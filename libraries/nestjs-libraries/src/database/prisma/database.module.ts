@@ -4,6 +4,8 @@ import { OwnerAlertsService } from '@gitroom/nestjs-libraries/database/prisma/ow
 import { OwnerAlertsRepository } from '@gitroom/nestjs-libraries/database/prisma/owner-alerts/owner.alerts.repository';
 import { FeedbackService } from '@gitroom/nestjs-libraries/database/prisma/feedback/feedback.service';
 import { FeedbackRepository } from '@gitroom/nestjs-libraries/database/prisma/feedback/feedback.repository';
+import { WaitlistService } from '@gitroom/nestjs-libraries/database/prisma/waitlist/waitlist.service';
+import { WaitlistRepository } from '@gitroom/nestjs-libraries/database/prisma/waitlist/waitlist.repository';
 import { AgentCredentialService } from '../../chat/agent-credential.service';
 import { AgentCredentialRepository } from './agent-credentials/agent.credential.repository';
 import { Global, Module } from '@nestjs/common';
@@ -114,6 +116,8 @@ import { ApprovalsService } from '@gitroom/nestjs-libraries/database/prisma/appr
     OwnerAlertsRepository,
     FeedbackService,
     FeedbackRepository,
+    WaitlistService,
+    WaitlistRepository,
     PrismaService,
     AgentCredentialService,
     AgentCredentialRepository,

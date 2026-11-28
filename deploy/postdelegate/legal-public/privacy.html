@@ -13,7 +13,9 @@
   <header><span class="brand">PostDelegate</span><nav aria-label="Legal"><a href="/legal/privacy/" aria-current="page">Privacy</a><a href="/legal/terms/">Terms</a><a href="/legal/data-deletion/">Data deletion</a><a href="/legal/dpa/">DPA</a></nav></header>
   <main>
     <h1>Privacy Policy</h1>
-    <p class="meta">Effective date: 27 November 2026</p>
+    <p class="meta">Effective date: 28 November 2026</p>
+
+    <p><strong>What changed on 28 November 2026:</strong> we added the waitlist for networks that are not available yet, where you can ask to be emailed once when one goes live (<a href="#waitlist">waitlist</a>), and a section on the <a href="#browser-extension">Share to PostDelegate browser extension</a>.</p>
 
     <p><strong>What changed on 27 November 2026:</strong> we added the <code>pd_utm</code> session storage entry on <code>postdelegate.com</code>, which keeps the campaign values of the link you arrived on for the rest of that visit, only if you agree to Referrals (<a href="#cookies">cookies and browser storage</a>).</p>
 
@@ -43,6 +45,7 @@
           <tr><th scope="row">Affiliate data</th><td>Your referral code and, if you choose to provide it, a PayPal payout email address. For a referred account: the referrer, the referred workspace and the dates of attribution, and a commission ledger tied to Stripe invoice identifiers.</td></tr>
           <tr><th scope="row">Reviews</th><td>A rating and review text you choose to submit, optionally a display name and role or company, whether you consent to publish it, and its moderation status. A review is shown publicly only if you consent and an administrator approves it.</td></tr>
           <tr><th scope="row">Technical data</th><td>IP address, browser and device information, request metadata and operational or security logs generated when the application, media host or Cloudflare edge handles a request.</td></tr>
+          <tr id="waitlist"><th scope="row">Waitlist</th><td>If you ask to be told when a network that is not available yet goes live (the "Notify me" form on <code>postdelegate.com</code>): your email address, the network, the page the form was on and when you agreed. We use it only to send you one email when that network is live, nothing else, and it is not linked to an account. The internet address you send the form from is not stored with it: it is used by our rate limit and appears in our normal request logs (Technical data).</td></tr>
           <tr><th scope="row">Communications</th><td>Information you send when contacting support, and records of transactional emails we send you.</td></tr>
         </tbody>
       </table>
@@ -50,7 +53,7 @@
 
     <h2>2. How we use data</h2>
     <p>We use account information to authenticate you, manage access and provide support. We process submitted content to store, display and manage it, and to publish it to the platforms you instruct us to, at the times you schedule. We use connected-account data to show your channels and, where the platform permits, post performance and analytics. We use billing data to start, renew, cancel and invoice subscriptions and prevent fraud, affiliate data to attribute referrals and pay commissions, and technical data to operate, secure and troubleshoot the service. We do not sell personal data, share it for cross-context behavioral advertising, or use it for advertising.</p>
-    <p>Where the GDPR or UK GDPR applies, we rely on contract for providing the service, legitimate interests for proportionate security, reliability, fraud-prevention and affiliate-attribution work, measuring visits to our website and app, and crediting payments to the visit that brought them, legal obligations such as tax and accounting records, and consent where requested (for example for storing the referral cookie and campaign source in your browser, for Pulse's analytics cookie, or for publishing a review).</p>
+    <p>Where the GDPR or UK GDPR applies, we rely on contract for providing the service, legitimate interests for proportionate security, reliability, fraud-prevention and affiliate-attribution work, measuring visits to our website and app, and crediting payments to the visit that brought them, legal obligations such as tax and accounting records, and consent where requested (for example for storing the referral cookie and campaign source in your browser, for Pulse's analytics cookie, for publishing a review, or for emailing you once when a network on the waitlist goes live).</p>
 
     <h2 id="connected-platforms">3. Social platforms you connect</h2>
     <p>You decide which accounts to connect and can disconnect them at any time. For every platform, we access only the permissions you approve in that platform's consent screen, and we use them only to carry out what you ask for in PostDelegate: publishing content you create or schedule, showing your channels, and displaying analytics. We do not sell data we receive from platforms, do not use it for advertising, and do not use it to train generalized AI models.</p>
@@ -166,6 +169,7 @@
       <li><strong>Logs:</strong> operational and security logs are rotated automatically and are not kept as a long-term archive: application and web-server logs are capped in size and are replaced when the service is updated, and operating-system logs are rotated weekly. Logs may be kept longer when needed to investigate abuse or a security incident.</li>
       <li><strong>Billing records:</strong> invoices and Stripe identifiers are kept for at least 7 years after the account or workspace closes, which is the period we have set to meet our tax and accounting obligations, and longer where a tax authority in your country requires it or while a dispute, chargeback or legal claim about them is unresolved. We delete them once none of that applies. They hold the billing contact, the amounts and the Stripe references, not your posts or connected-channel credentials.</li>
       <li><strong>The affiliate commission ledger</strong> is kept as a permanent financial record of what was earned and paid, and is not deleted when an account closes, as the <a href="/legal/affiliate-terms/">Affiliate Program Terms</a> say. An entry holds a workspace identifier, a Stripe invoice identifier, the amounts, the status and a payment reference. A payout email address held on an affiliate profile is removed when the account is erased.</li>
+      <li><strong>Waitlist:</strong> deleted after we send the "it's live" email for that network, or earlier if you ask us to remove it.</li>
       <li><strong>Reviews:</strong> kept until you ask us to delete or withdraw them; withdrawn reviews are no longer displayed.</li>
       <li><strong>Uploaded media:</strong> deleting a record may not immediately remove the stored object or cached copies; see <a href="#media">section 11</a>.</li>
     </ul>
@@ -186,10 +190,19 @@
     <p>We have not appointed a data protection officer. One is not required of us under Article 37 of the GDPR. Privacy questions and requests go to <!--email_off--><a href="mailto:support@postdelegate.com">support@postdelegate.com</a><!--/email_off-->, which reaches the people responsible for this policy, and we would rather hear from you first.</p>
     <p>You can also complain to a data protection authority. In the EU and the EEA that is the authority of the country where you live or work; in the UK it is the <a href="https://ico.org.uk/make-a-complaint/" rel="noopener noreferrer">Information Commissioner's Office</a>. Complaining to an authority does not require you to contact us first, and does not affect any other remedy you have.</p>
 
-    <h2>18. Children</h2>
+    <h2 id="browser-extension">18. Browser extension (Share to PostDelegate)</h2>
+    <p>The optional Share to PostDelegate extension for Chrome lets you share the page you are viewing to your channels.</p>
+    <ul>
+      <li><strong>What it stores:</strong> your PostDelegate API key, the name of the connected workspace and the channels you last picked, in the browser's local extension storage (<code>chrome.storage.local</code>) on that device only. It never uses <code>chrome.storage.sync</code>, so the key is not copied to your Google account. When you share from the right-click menu, what you right-clicked is kept in session storage for up to one minute so the extension window can open filled in, then deleted. Disconnecting in the extension, or removing it, deletes what it stored.</li>
+      <li><strong>What it reads:</strong> only when you click its toolbar button or one of its right-click menu items, and only in that tab: the page address and title, the text you selected, the preview image the page declares (<code>og:image</code> or <code>twitter:image</code>) or the image you right-clicked. It does not read other tabs, your browsing history or anything in the background, and it does not change the page.</li>
+      <li><strong>Where it sends it:</strong> only to <code>app.postdelegate.com</code>, with your API key. When you connect it or open it, it uses the key to check it and to list your workspace and channels. Page content is sent only when you press Post now, Schedule or Save as draft, to create the post or draft you asked for. If you include the image, our server downloads it from its address. That content is then handled like any other post (see <a href="#connected-platforms">section 3</a>).</li>
+      <li>It has no analytics, tracking or ads, runs no remotely hosted code, and we do not sell or share what it handles.</li>
+    </ul>
+
+    <h2>19. Children</h2>
     <p>PostDelegate is not intended for anyone under 16, and we do not knowingly collect data from children. If you believe a child has given us data, contact us and we will delete it.</p>
 
-    <h2>19. Changes and contact</h2>
+    <h2>20. Changes and contact</h2>
     <p>We may update this policy and will post the new version with a new effective date. Material changes will be communicated through the service or another available contact method.</p>
     <p>Nasida Apps LLC<br><!--email_off--><a href="mailto:support@postdelegate.com">support@postdelegate.com</a><!--/email_off--> (privacy and support)<br><!--email_off--><a href="mailto:security@postdelegate.com">security@postdelegate.com</a><!--/email_off--> (security reports)</p>
     <p>Related documents: <a href="/legal/terms/">Terms of Service</a>, <a href="/legal/dpa/">Data Processing Addendum</a>, <a href="/legal/data-deletion/">Data Deletion Instructions</a>, <a href="/legal/affiliate-terms/">Affiliate Program Terms</a>.</p>

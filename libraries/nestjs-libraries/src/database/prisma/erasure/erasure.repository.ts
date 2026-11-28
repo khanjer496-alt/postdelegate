@@ -366,6 +366,16 @@ const sharedOrganizationSteps = (user: string, org: string): Step[] => [
   },
 ];
 
+// The "notify me" waitlist is keyed by the email the person typed on the
+// site, not by a user, so it goes once per request, by the requested email
+const waitlistSteps = (email: string): Step[] => [
+  {
+    table: 'NetworkWaitlist',
+    model: 'networkWaitlist',
+    where: { email: { equals: email, mode: 'insensitive' } },
+  },
+];
+
 const userSteps = (user: string): Step[] => [
   {
     table: 'Comments.userId',
@@ -829,6 +839,20 @@ export class ErasureRepository {
         : ('deleted' as const),
       commissions: affiliate?.commissions || 0,
     };
+  }
+
+  planWaitlist(email: string) {
+    return this.runSteps(
+      this._prisma.model as unknown as Db,
+      waitlistSteps(email),
+      false
+    );
+  }
+
+  eraseWaitlist(email: string) {
+    return this._transaction.model.$transaction((tx) =>
+      this.runSteps(tx as unknown as Db, waitlistSteps(email), true)
+    );
   }
 
   // Hard-deletes the person. With an affiliate commission ledger the user row

@@ -1,6 +1,7 @@
 // the real services pull in every social provider, the spec only needs the shape
 jest.mock('@gitroom/nestjs-libraries/database/prisma/errors/errors.service', () => ({ ErrorsService: class {} }));
 jest.mock('@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.service', () => ({ AdminStatsService: class {} }));
+jest.mock('@gitroom/nestjs-libraries/database/prisma/waitlist/waitlist.service', () => ({ WaitlistService: class {} }));
 jest.mock('@gitroom/nestjs-libraries/database/prisma/affiliates/affiliate.service', () => ({ AffiliateService: class {} }));
 jest.mock('@gitroom/nestjs-libraries/database/prisma/reviews/review.service', () => ({ ReviewService: class {} }));
 jest.mock('@gitroom/nestjs-libraries/database/prisma/measurement/measurement.service', () => ({ MeasurementService: class {} }));

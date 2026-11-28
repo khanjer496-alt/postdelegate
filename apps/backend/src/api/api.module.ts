@@ -55,6 +55,7 @@ import { AffiliatesController } from '@gitroom/backend/api/routes/affiliates.con
 import { ReviewsController } from '@gitroom/backend/api/routes/reviews.controller';
 import { FeedbackController } from '@gitroom/backend/api/routes/feedback.controller';
 import { PublicReviewsController } from '@gitroom/backend/api/routes/public.reviews.controller';
+import { PublicWaitlistController } from '@gitroom/backend/api/routes/public.waitlist.controller';
 import { ActivationController } from '@gitroom/backend/api/routes/activation.controller';
 import { AuthProviderManager } from '@gitroom/backend/services/auth/providers/providers.manager';
 import { GithubProvider } from '@gitroom/backend/services/auth/providers/github.provider';
@@ -130,6 +131,7 @@ const authenticatedController = [
         AuthController,
         PublicController,
         PublicReviewsController,
+        PublicWaitlistController,
         PublicApprovalsController,
         PublicSmartLinksController,
         MonitorController,

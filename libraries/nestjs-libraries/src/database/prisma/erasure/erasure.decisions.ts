@@ -204,6 +204,10 @@ export const ERASURE_DECISIONS: Record<string, ErasureDecision> = {
     note: 'deleted (text, displayName, roleCompany)',
   },
   ReviewPrompt: { scope: 'user', note: 'deleted' },
+  NetworkWaitlist: {
+    scope: 'user',
+    note: 'deleted by the requested email (it is not tied to a user row), also when no account matches',
+  },
   FeedbackAnswer: {
     scope: 'org+user',
     note: 'deleted (choice and the free text of a one-question survey)',

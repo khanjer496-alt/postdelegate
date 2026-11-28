@@ -127,6 +127,24 @@ export class IntegrationManager {
     );
   }
 
+  // The networks people can ask to be told about (the public site's "notify
+  // me" form): providers that exist and are hidden from everyone right now.
+  // WAITLIST_NETWORKS ("instagram,threads") narrows that to the ones actually
+  // on their way, so a provider kept hidden for good (one with no public API)
+  // collects no promises. A provider that goes live leaves the list by itself.
+  getWaitlistNetworks(): string[] {
+    const wanted = (process.env.WAITLIST_NETWORKS || '')
+      .split(',')
+      .map((p) => p.trim().toLowerCase())
+      .filter(Boolean);
+
+    return this.getAllowedSocialsIntegrations().filter(
+      (identifier) =>
+        this.isHiddenProvider(identifier) &&
+        (!wanted.length || wanted.includes(identifier.toLowerCase()))
+    );
+  }
+
   // Note: a target provider that implements `reConnect` is not supported - the
   // connect callback would run reConnect with the old app-scoped id before the
   // migration is attempted.

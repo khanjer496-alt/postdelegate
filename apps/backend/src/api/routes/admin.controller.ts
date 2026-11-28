@@ -20,6 +20,7 @@ import { UpdateReviewStatusDto } from '@gitroom/nestjs-libraries/dtos/reviews/up
 import { MeasurementExportDto } from '@gitroom/nestjs-libraries/dtos/measurement/measurement.export.dto';
 import { OwnerAlertsService } from '@gitroom/nestjs-libraries/database/prisma/owner-alerts/owner.alerts.service';
 import { AdminTrialsDto } from '@gitroom/nestjs-libraries/dtos/owner-alerts/admin.trials.dto';
+import { WaitlistService } from '@gitroom/nestjs-libraries/database/prisma/waitlist/waitlist.service';
 import dayjs from 'dayjs';
 
 @ApiTags('Admin')
@@ -31,7 +32,8 @@ export class AdminController {
     private _affiliateService: AffiliateService,
     private _reviewService: ReviewService,
     private _measurementService: MeasurementService,
-    private _ownerAlertsService: OwnerAlertsService
+    private _ownerAlertsService: OwnerAlertsService,
+    private _waitlistService: WaitlistService
   ) {}
 
   private assertSuperAdmin(user: User) {
@@ -131,6 +133,14 @@ export class AdminController {
   ) {
     this.assertSuperAdmin(user);
     return this._ownerAlertsService.trialsReport(query.workspace);
+  }
+
+  // People waiting for a network that is not offered yet (the site's
+  // "notify me" form), per network: { instagram: 12 }
+  @Get('/stats/waitlist')
+  async getWaitlist(@GetUserFromRequest() user: User) {
+    this.assertSuperAdmin(user);
+    return this._waitlistService.countWaiting();
   }
 
   // Visitors and Google search of the marketing site, same range as /stats

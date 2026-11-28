@@ -88,6 +88,8 @@ export interface ErasureReport {
   finishedAt?: string;
   users: UserReport[];
   organizations: OrganizationReport[];
+  // rows of the "notify me" waitlist with the requested email
+  waitlist: TableCounts;
   notes: string[];
   // contains operator-only identifiers (Stripe customer ids), receipt is 0600
   followUp: string[];
@@ -144,6 +146,7 @@ export class ErasureService {
       startedAt: new Date().toISOString(),
       users: [],
       organizations: [],
+      waitlist: {},
       notes: [],
       followUp: [],
       status: 'planned',
@@ -187,6 +190,9 @@ export class ErasureService {
       );
     }
     await this.planUsers(report, users, options);
+    if (!options.orgId) {
+      report.waitlist = await this._repository.planWaitlist(email);
+    }
 
     report.notes.push(
       'Posts already published to a social network, and media shared by URL in them, are outside PostDelegate control and stay there.',
@@ -214,6 +220,9 @@ export class ErasureService {
 
     try {
       await this.execute(report, orgs, users, options);
+      if (!options.orgId) {
+        report.waitlist = await this._repository.eraseWaitlist(email);
+      }
       report.status = 'completed';
     } catch (err: any) {
       report.status = 'failed';
@@ -236,7 +245,11 @@ export class ErasureService {
     const users = rows.filter(
       (row) => row.email.toLowerCase() === email || row.email.startsWith(prefix)
     );
-    if (!users.length) {
+    // someone who only joined the site's waitlist has no account to match
+    if (
+      !users.length &&
+      !Object.values(await this._repository.planWaitlist(email)).some(Boolean)
+    ) {
       throw new ErasureRefusal(
         'USER_NOT_FOUND',
         'No account matches this email, neither live nor removed from the app.'

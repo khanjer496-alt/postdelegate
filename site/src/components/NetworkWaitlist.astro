@@ -1,0 +1,120 @@
+---
+// "Notify me when it's live" for the networks that are waiting on platform approval.
+// Posts { email, network, consent, source } to the app's public waitlist endpoint
+// (PublicWaitlistController); the app only answers this site's origin there
+// (WAITLIST_ORIGINS). Needs JavaScript: without it the form stays hidden and a line
+// with the support address shows instead.
+import { WAITING_NETWORKS } from '../data/networks';
+import { SITE } from '../data/site';
+import { strings, type Lang } from '../i18n';
+interface Props { lang?: Lang; source: string }
+const { lang = 'en', source } = Astro.props;
+const w = strings(lang).waitlist;
+const id = `waitlist-${source}`;
+const messages = { success: w.success, invalid: w.invalid, unavailable: w.unavailable, busy: w.busy, error: w.error, sending: w.sending };
+---
+<section class="waitlist" aria-labelledby={`${id}-title`}>
+  <h3 id={`${id}-title`}>{w.title}</h3>
+  <p class="waitlist-lead">{w.lead}</p>
+  <form class="waitlist-form" data-waitlist data-endpoint={`${SITE.app}/api/public/waitlist`} data-source={source} data-messages={JSON.stringify(messages)} novalidate hidden>
+    <div class="waitlist-fields">
+      <div class="waitlist-field">
+        <label for={`${id}-network`}>{w.network}</label>
+        <select id={`${id}-network`} name="network">
+          {WAITING_NETWORKS.map((network) => <option value={network.identifier ?? network.key}>{network.name}</option>)}
+        </select>
+      </div>
+      <div class="waitlist-field waitlist-email">
+        <label for={`${id}-email`}>{w.email}</label>
+        <input id={`${id}-email`} name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required aria-describedby={`${id}-consent ${id}-status`} />
+      </div>
+      <button type="submit" class="button">{w.submit}</button>
+    </div>
+    <p id={`${id}-consent`} class="waitlist-consent" set:html={w.consent(`${SITE.legal.privacy}#waitlist`)} />
+    <p id={`${id}-status`} class="waitlist-status" role="status" aria-live="polite"></p>
+  </form>
+  <noscript><p class="waitlist-consent">{w.nojs}</p></noscript>
+</section>
+<script>
+  type Messages = Record<'success' | 'invalid' | 'unavailable' | 'busy' | 'error' | 'sending', string>;
+  // Pulse's command queue, as in CookieConsent: a goal sent before its deferred script loads waits in pulse.q
+  type Pulse = ((...args: unknown[]) => void) & { q?: unknown[][] };
+  const pulse = (...args: unknown[]) => {
+    const w = window as unknown as { pulse?: Pulse };
+    if (typeof w.pulse === 'function') return w.pulse(...args);
+    const stub: Pulse = (...queued: unknown[]) => { (stub.q ??= []).push(queued); };
+    stub(...args);
+    w.pulse = stub;
+  };
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  document.querySelectorAll<HTMLFormElement>('form[data-waitlist]').forEach((form) => {
+    form.hidden = false;
+    const messages = JSON.parse(form.dataset.messages || '{}') as Messages;
+    const status = form.querySelector<HTMLElement>('.waitlist-status')!;
+    const email = form.querySelector<HTMLInputElement>('input[name="email"]')!;
+    const network = form.querySelector<HTMLSelectElement>('select[name="network"]')!;
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const show = (text: string, state: 'ok' | 'error' | '') => {
+      status.textContent = text;
+      status.dataset.state = state;
+      email.setAttribute('aria-invalid', String(state === 'error' && text === messages.invalid));
+    };
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const value = email.value.trim();
+      if (!EMAIL.test(value) || value.length > 254) {
+        show(messages.invalid, 'error');
+        email.focus();
+        return;
+      }
+      const chosen = network.value;
+      button.disabled = true;
+      show(messages.sending, '');
+      try {
+        const response = await fetch(form.dataset.endpoint!, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: value, network: chosen, consent: true, source: form.dataset.source }),
+        });
+        if (response.ok) {
+          show(messages.success, 'ok');
+          email.value = '';
+          pulse('waitlist_joined', { network: chosen, location: form.dataset.source });
+          return;
+        }
+        const body = (await response.json().catch(() => ({}))) as { message?: unknown };
+        const text = JSON.stringify(body.message ?? '');
+        show(response.status === 429 ? messages.busy : /network/i.test(text) ? messages.unavailable : response.status === 400 ? messages.invalid : messages.error, 'error');
+      } catch {
+        show(messages.error, 'error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
+</script>
+<style>
+  .waitlist { margin: 18px 0 0; padding: 20px; border: 1px solid #363636; border-radius: 18px; background: #151515; color: #b9b9b9; text-align: start; }
+  .waitlist h3 { margin: 0 0 6px; color: #eee; font-size: 17px; font-weight: 750; letter-spacing: -.01em; }
+  .waitlist-lead { margin: 0 0 14px; font-size: 14px; line-height: 1.6; }
+  .waitlist-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+  .waitlist-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .waitlist-email { flex: 1 1 220px; }
+  .waitlist-field label { color: #ddd; font-size: 13px; font-weight: 650; }
+  .waitlist-field select, .waitlist-field input { box-sizing: border-box; width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid #454545; border-radius: 12px; background: #0f0f0f; color: #fff; font: inherit; font-size: 15px; }
+  .waitlist-field select:focus-visible, .waitlist-field input:focus-visible, .waitlist .button:focus-visible { outline: 2px solid #c8ff4d; outline-offset: 2px; }
+  .waitlist-field input[aria-invalid="true"] { border-color: #ff8a8a; }
+  .waitlist .button { min-height: 48px; padding: 10px 22px; }
+  .waitlist .button:disabled { opacity: .6; transform: none; cursor: progress; }
+  .waitlist-consent { margin: 10px 0 0; font-size: 12px; line-height: 1.6; }
+  .waitlist-consent :global(a) { color: #d1bfff; text-decoration: underline; text-underline-offset: 3px; }
+  .waitlist-status { margin: 8px 0 0; min-height: 1.5em; font-size: 14px; }
+  .waitlist-status[data-state="ok"] { color: #c8ff4d; }
+  .waitlist-status[data-state="error"] { color: #ff8a8a; }
+  @media (max-width: 580px) {
+    .waitlist { padding: 16px; }
+    .waitlist-field, .waitlist .button { flex: 1 1 100%; }
+  }
+</style>

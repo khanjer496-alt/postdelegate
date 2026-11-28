@@ -14,6 +14,10 @@ process.env.TZ = 'UTC';
 
 import cookieParser from 'cookie-parser';
 import { Logger, ValidationPipe } from '@nestjs/common';
+import type {
+  CorsOptions,
+  CorsOptionsDelegate,
+} from '@nestjs/common/interfaces/external/cors-options.interface';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
@@ -25,43 +29,68 @@ import { startMcp } from '@gitroom/nestjs-libraries/chat/start.mcp';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 
 async function start() {
+  const appCors: CorsOptions = {
+    ...(!process.env.NOT_SECURED ? { credentials: true } : {}),
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'auth',
+      'showorg',
+      'impersonate',
+      'x-postiz-org',
+      'x-postiz-include-deleted',
+      'x-copilotkit-runtime-client-gql-version',
+      'x-measurement-event',
+    ],
+    exposedHeaders: [
+      'reload',
+      'onboarding',
+      'activate',
+      'x-copilotkit-runtime-client-gql-version',
+      ...(process.env.NOT_SECURED ? ['auth', 'showorg', 'impersonate'] : []),
+    ],
+    origin: [
+      process.env.FRONTEND_URL,
+      'http://localhost:6274',
+      ...(process.env.MAIN_URL ? [process.env.MAIN_URL] : []),
+      // Optional: the Canva app calls the public API from its iframe origin
+      // (browsers send it lowercase, e.g. https://app-aabbcc.canva-apps.com)
+      ...(process.env.CANVA_APP_ORIGIN
+        ? [
+            process.env.CANVA_APP_ORIGIN.trim()
+              .replace(/\/+$/, '')
+              .toLowerCase(),
+          ]
+        : []),
+    ],
+  };
+
+  // The public waitlist form is posted from the marketing site, which is on
+  // another origin. It gets its own CORS answer with no cookies, so adding
+  // the site here never lets it make signed-in calls to the rest of the API.
+  // WAITLIST_ORIGINS is comma separated, e.g. "https://postdelegate.com"
+  const waitlistCors: CorsOptions = {
+    credentials: false,
+    methods: ['POST'],
+    allowedHeaders: ['Content-Type'],
+    maxAge: 86400,
+    origin: [
+      process.env.FRONTEND_URL,
+      process.env.MAIN_URL,
+      ...(process.env.WAITLIST_ORIGINS || '').split(','),
+    ]
+      .map((origin) => (origin || '').trim().replace(/\/+$/, '').toLowerCase())
+      .filter(Boolean),
+  };
+  const isWaitlist = (url?: string) => /^\/public\/waitlist\/?(\?|$)/.test(url || '');
+
   const app = await NestFactory.create(AppModule, {
     rawBody: true,
-    cors: {
-      ...(!process.env.NOT_SECURED ? { credentials: true } : {}),
-      allowedHeaders: [
-        'Content-Type',
-        'Authorization',
-        'auth',
-        'showorg',
-        'impersonate',
-        'x-postiz-org',
-        'x-postiz-include-deleted',
-        'x-copilotkit-runtime-client-gql-version',
-        'x-measurement-event',
-      ],
-      exposedHeaders: [
-        'reload',
-        'onboarding',
-        'activate',
-        'x-copilotkit-runtime-client-gql-version',
-        ...(process.env.NOT_SECURED ? ['auth', 'showorg', 'impersonate'] : []),
-      ],
-      origin: [
-        process.env.FRONTEND_URL,
-        'http://localhost:6274',
-        ...(process.env.MAIN_URL ? [process.env.MAIN_URL] : []),
-        // Optional: the Canva app calls the public API from its iframe origin
-        // (browsers send it lowercase, e.g. https://app-aabbcc.canva-apps.com)
-        ...(process.env.CANVA_APP_ORIGIN
-          ? [
-              process.env.CANVA_APP_ORIGIN.trim()
-                .replace(/\/+$/, '')
-                .toLowerCase(),
-            ]
-          : []),
-      ],
-    },
+    cors: ((req, callback) =>
+      callback(
+        null,
+        isWaitlist(req.url) ? waitlistCors : appCors
+      )) as CorsOptionsDelegate<{ url?: string }>,
   });
 
   await startMcp(app);
