@@ -451,7 +451,7 @@ export const trialEndsSoonDetails = (
 };
 
 // What an auto-apply promotion gives, read from its Stripe coupon: the
-// discount, for how long and until when it can be redeemed. Null when the
+// discount and for how long. Null when the
 // coupon isn't expanded or gives nothing.
 export type LaunchOffer = {
   percentOff: number | null;
@@ -459,7 +459,6 @@ export type LaunchOffer = {
   currency: string | null;
   duration: Stripe.Coupon.Duration;
   months: number | null;
-  endsAt: number | null;
 };
 
 export const launchOfferOf = (
@@ -472,24 +471,13 @@ export const launchOfferOf = (
   if (!coupon || (!coupon.percent_off && !coupon.amount_off)) {
     return null;
   }
-  const ends = [promotion.expires_at, coupon.redeem_by].filter(
-    (at): at is number => !!at
-  );
   return {
     percentOff: coupon.percent_off || null,
     amountOff: coupon.amount_off || null,
     currency: coupon.currency || null,
     duration: coupon.duration,
     months: coupon.duration_in_months || null,
-    endsAt: ends.length ? Math.min(...ends) : null,
   };
-};
-
-const OFFER_DATE: Intl.DateTimeFormatOptions = {
-  timeZone: 'UTC',
-  month: 'long',
-  day: 'numeric',
-  year: 'numeric',
 };
 
 // The launch offer line of the trial ending reminder, for a promotion that
@@ -508,17 +496,9 @@ export const launchOfferLine = (offer: LaunchOffer) => {
       : offer.duration === 'repeating' && months > 1
       ? `your first ${months} months`
       : 'your first month';
-  const ends = offer.endsAt
-    ? ` The offer ends on ${new Date(offer.endsAt * 1000).toLocaleDateString(
-        'en-US',
-        OFFER_DATE
-      )}.`
-    : '';
   return `<p style="margin:0 0 16px"><strong>Launch offer:</strong> ${escape(
     `${discount} ${period}.`
-  )} It's already on your plan and applied automatically when you add a card, no code needed.${escape(
-    ends
-  )}</p>`;
+  )} It's already on your plan and applied automatically when you add a card, no code needed.</p>`;
 };
 
 // The Stripe subscriptions of the admin growth stats are listed at most once

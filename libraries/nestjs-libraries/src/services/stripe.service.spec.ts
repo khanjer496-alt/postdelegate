@@ -1453,7 +1453,8 @@ describe('StripeService cardless trial', () => {
         notificationService.sendEmailsToOrgAdmins.mock.calls[0];
       expect(email).toContain('<strong>Launch offer:</strong> 30% off your first 3 months.');
       expect(email).toContain('applied automatically');
-      expect(email).toContain('The offer ends on December 31, 2026.');
+      // the discount is already on the plan, a redeem deadline would mislead
+      expect(email).not.toContain('The offer ends');
       expect(email).toContain('plan has a discount');
     });
 
@@ -1951,7 +1952,7 @@ describe('launchOfferOf and launchOfferLine', () => {
       promotion: { coupon: { id: 'coupon_1', metadata: {}, ...coupon } },
     }) as any;
 
-  it('reads the discount, the months and the earliest end from Stripe', () => {
+  it('reads the discount and the months from Stripe', () => {
     const offer = launchOfferOf(
       promotion(
         {
@@ -1969,10 +1970,9 @@ describe('launchOfferOf and launchOfferLine', () => {
       currency: null,
       duration: 'repeating',
       months: 3,
-      endsAt: Date.UTC(2026, 11, 31, 23, 59) / 1000,
     });
     expect(launchOfferLine(offer!)).toBe(
-      "<p style=\"margin:0 0 16px\"><strong>Launch offer:</strong> 30% off your first 3 months. It's already on your plan and applied automatically when you add a card, no code needed. The offer ends on December 31, 2026.</p>"
+      "<p style=\"margin:0 0 16px\"><strong>Launch offer:</strong> 30% off your first 3 months. It's already on your plan and applied automatically when you add a card, no code needed.</p>"
     );
   });
 
