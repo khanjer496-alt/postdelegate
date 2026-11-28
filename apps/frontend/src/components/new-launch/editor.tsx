@@ -472,6 +472,7 @@ export const EditorWrapper: FC<{
       <CompositionCapabilityNotice
         commentsUnavailable={selectedIntegration.some(p => (current === 'global' || p.integration.id === current) && p.integration.commentsAvailable === false)}
         analyticsUnavailable={selectedIntegration.some(p => (current === 'global' || p.integration.id === current) && p.integration.analyticsAvailable === false)}
+        notices={Array.from(new Set(selectedIntegration.filter(p => (current === 'global' || p.integration.id === current) && !!p.integration.composerNotice).map(p => p.integration.composerNotice!)))}
       />
       {isCreateSet && current !== 'global' && (
         <>

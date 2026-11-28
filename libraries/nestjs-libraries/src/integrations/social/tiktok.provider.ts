@@ -42,6 +42,7 @@ type TikTokCreatorInfo = {
   duetDisabled: boolean;
   stitchDisabled: boolean;
   maxDurationSeconds: number;
+  publicPostingAvailable: boolean;
 };
 
 export type TikTokProfileInfo = {
@@ -66,6 +67,17 @@ export const safeTikTokProfileUrl = (value: unknown): string | undefined => {
     return undefined;
   }
 };
+
+// Until TikTok's Direct Post audit passes, an unaudited app can only post
+// "Only me" posts, to accounts set to private; anything else fails when it
+// publishes (unaudited_client_can_only_post_to_private_accounts). Set
+// TIKTOK_DIRECT_POST_PUBLIC=true once the audit is approved.
+export const isTikTokPublicPostingApproved = () =>
+  ['true', 'on'].includes(
+    (process.env.TIKTOK_DIRECT_POST_PUBLIC || '').trim().toLowerCase()
+  );
+export const TIKTOK_PRIVATE_ONLY_NOTICE =
+  'TikTok is still reviewing PostDelegate for public posting. Until it approves, posts published straight to TikTok can only be set to "Only me", and the TikTok account has to be private.';
 
 export const TIKTOK_DAILY_APP_LIMIT_MESSAGE =
   "TikTok's daily posting limit for this app has been reached. Try again later.";
@@ -500,6 +512,12 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
+  composerNotice() {
+    return isTikTokPublicPostingApproved()
+      ? undefined
+      : TIKTOK_PRIVATE_ONLY_NOTICE;
+  }
+
   @DashboardFunction()
   async creatorInfo(accessToken: string): Promise<TikTokCreatorInfo> {
     const response = await (
@@ -567,6 +585,8 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       duetDisabled: data.duet_disabled,
       stitchDisabled: data.stitch_disabled,
       maxDurationSeconds: data.max_video_post_duration_sec,
+      // the composer offers only "Only me" while this is false
+      publicPostingAvailable: isTikTokPublicPostingApproved(),
     };
   }
 

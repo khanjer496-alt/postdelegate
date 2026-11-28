@@ -11,6 +11,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
+import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import {
   ConnectAiSection,
   CopyButton,
@@ -18,12 +19,22 @@ import {
 
 interface OnboardingModalProps {
   onClose: () => void;
+  // closes the onboarding and opens the composer
+  onWritePost?: () => void;
 }
 
-export const OnboardingModal: FC<OnboardingModalProps> = ({ onClose }) => {
+export const OnboardingModal: FC<OnboardingModalProps> = ({
+  onClose,
+  onWritePost,
+}) => {
   const [step, setStep] = useState(1);
   const modals = useModals();
   const t = useT();
+  // with a channel to post to, the last step leads to the first post
+  const { data: channels } = useIntegrationList();
+  const canWritePost =
+    !!onWritePost &&
+    (channels || []).some((channel: any) => channel.state === 'ready');
 
   const steps = useMemo(
     () => [
@@ -98,7 +109,11 @@ export const OnboardingModal: FC<OnboardingModalProps> = ({ onClose }) => {
               />
             )}
             {step === 2 && (
-              <OnboardingStep2 onBack={() => setStep(1)} onNext={onClose} />
+              <OnboardingStep2
+                onBack={() => setStep(1)}
+                onNext={onClose}
+                onWritePost={canWritePost ? onWritePost : undefined}
+              />
             )}
           </div>
         </div>
@@ -243,10 +258,11 @@ const apiTab = 'API' as const;
 const connectTab = 'AI' as const;
 type OnboardingTab = typeof connectTab | typeof apiTab;
 
-const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
-  onBack,
-  onNext,
-}) => {
+const OnboardingStep2: FC<{
+  onBack: () => void;
+  onNext: () => void;
+  onWritePost?: () => void;
+}> = ({ onBack, onNext, onWritePost }) => {
   const t = useT();
   const user = useUser();
   const { backendUrl } = useVariables();
@@ -383,27 +399,40 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
             'More agents and full instructions are available under Settings > Agents / Dev'
           )}
         </div>
-        <button
-          onClick={onNext}
-          className="group flex items-center gap-[12px] bg-gradient-to-r from-[#622aff] to-[#8b5cf6] hover:from-[#7c3aff] hover:to-[#9d6eff] text-white font-semibold px-[32px] py-[14px] rounded-[12px] text-[16px] transition-all shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40"
-        >
-          {t('continue_skip', 'Continue / Skip')}
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="group-hover:translate-x-1 transition-transform"
+        <div className="flex items-center gap-[16px]">
+          {onWritePost && (
+            <button
+              type="button"
+              onClick={onNext}
+              className="text-[15px] font-medium text-textItemBlur hover:text-newTextColor transition-colors"
+            >
+              {t('skip_for_now', 'Skip for now')}
+            </button>
+          )}
+          <button
+            onClick={onWritePost || onNext}
+            className="group flex items-center gap-[12px] bg-gradient-to-r from-[#622aff] to-[#8b5cf6] hover:from-[#7c3aff] hover:to-[#9d6eff] text-white font-semibold px-[32px] py-[14px] rounded-[12px] text-[16px] transition-all shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40"
           >
-            <path d="M5 12h14" />
-            <path d="m12 5 7 7-7 7" />
-          </svg>
-        </button>
+            {onWritePost
+              ? t('write_your_first_post', 'Write your first post')
+              : t('continue_skip', 'Continue / Skip')}
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="group-hover:translate-x-1 transition-transform"
+            >
+              <path d="M5 12h14" />
+              <path d="m12 5 7 7-7 7" />
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
   );

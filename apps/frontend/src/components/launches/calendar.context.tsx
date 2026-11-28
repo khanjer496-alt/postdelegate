@@ -108,6 +108,8 @@ export interface Integrations {
   analyticsAvailable?: boolean;
   name: string;
   dataDeletionNotice?: string;
+  // the provider's word up front, shown in the composer while it is picked
+  composerNotice?: string;
   originalName?: string;
   id: string;
   disabled?: boolean;

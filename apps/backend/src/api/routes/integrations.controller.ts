@@ -223,6 +223,8 @@ export class IntegrationsController {
             identifier: p.providerIdentifier,
             dataDeletionNotice:
               findIntegration.authorizationPolicy?.deletionNotice,
+            // shown in the composer while this channel is picked
+            composerNotice: findIntegration.composerNotice?.(),
             inBetweenSteps: p.inBetweenSteps,
             refreshNeeded: p.refreshNeeded,
             // what those two flags and `disabled` mean together, decided in

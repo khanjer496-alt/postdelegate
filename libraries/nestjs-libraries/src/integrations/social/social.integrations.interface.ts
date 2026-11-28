@@ -411,6 +411,11 @@ export interface SocialProvider
   // with instead, or why only the composer can make it - for rules a network
   // ties to the composer, like TikTok's consent before a Direct Post.
   settingsOutsideComposer?(settings: any): { settings: any } | { error: string };
+  // A sentence the composer shows while this channel is picked, before the
+  // post is scheduled: a limit on what this app may do on the network right
+  // now (like a pending API review), so it is said up front instead of in a
+  // failed post. Read on every channel list, so no network call.
+  composerNotice?(): string | undefined;
   // auto post (RSS feeds) never creates posts for this network
   autoPostUnsupported?: boolean;
   // what lifts the plan's monthly cap on this network

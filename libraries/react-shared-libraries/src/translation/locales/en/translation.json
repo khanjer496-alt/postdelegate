@@ -2476,5 +2476,8 @@
   "feedback_text_placeholder": "Anything to add? (optional)",
   "feedback_send": "Send",
   "feedback_skip": "Skip",
-  "feedback_thanks": "Thanks, that helps."
+  "feedback_thanks": "Thanks, that helps.",
+  "skip_for_now": "Skip for now",
+  "write_your_first_post": "Write your first post",
+  "tiktok_only_me_until_approved": "“Only me” is the only option until TikTok approves PostDelegate for public posting."
 }
