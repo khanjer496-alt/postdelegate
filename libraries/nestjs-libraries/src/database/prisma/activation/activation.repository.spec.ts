@@ -32,6 +32,8 @@ describe('ActivationRepository', () => {
     expect(await repo.hasChannel('org-A')).toBe(true);
     expect(await repo.hasPost('org-A')).toBe(false);
     expect(await repo.hasScheduledPost('org-A')).toBe(false);
+    expect(await repo.hasPublishedPost('org-A')).toBe(false);
+    expect(await repo.hasFailedPost('org-A')).toBe(false);
     expect(await repo.hasTeammate('org-A')).toBe(true);
 
     expect(integration.findFirst.mock.calls[0][0].where).toEqual({
@@ -46,6 +48,16 @@ describe('ActivationRepository', () => {
       organizationId: 'org-A',
       deletedAt: null,
       state: { in: ['QUEUE', 'PUBLISHED', 'ERROR'] },
+    });
+    // a published post that was deleted later still went out
+    expect(post.findFirst.mock.calls[2][0].where).toEqual({
+      organizationId: 'org-A',
+      state: 'PUBLISHED',
+    });
+    expect(post.findFirst.mock.calls[3][0].where).toEqual({
+      organizationId: 'org-A',
+      deletedAt: null,
+      state: 'ERROR',
     });
     expect(userOrganization.findMany.mock.calls[0][0]).toMatchObject({
       where: { organizationId: 'org-A', disabled: false },

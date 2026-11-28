@@ -13,6 +13,8 @@ const makeRepository = () => ({
   hasChannel: jest.fn().mockResolvedValue(false),
   hasPost: jest.fn().mockResolvedValue(false),
   hasScheduledPost: jest.fn().mockResolvedValue(false),
+  hasPublishedPost: jest.fn().mockResolvedValue(false),
+  hasFailedPost: jest.fn().mockResolvedValue(false),
   hasTeammate: jest.fn().mockResolvedValue(false),
   getChecklistDismissedAt: jest.fn().mockResolvedValue(null),
   dismissChecklist: jest.fn().mockResolvedValue({ count: 1 }),
@@ -39,7 +41,14 @@ describe('ActivationService checklist', () => {
 
     expect(await service.getChecklist('u1', 'org1')).toEqual({
       dismissed: false,
-      steps: { channel: true, post: true, scheduled: false, teammate: false },
+      steps: {
+        channel: true,
+        post: true,
+        scheduled: false,
+        published: false,
+        failed: false,
+        teammate: false,
+      },
     });
     expect(repository.getChecklistDismissedAt).toHaveBeenCalledWith(
       'u1',
@@ -49,6 +58,8 @@ describe('ActivationService checklist', () => {
       'hasChannel',
       'hasPost',
       'hasScheduledPost',
+      'hasPublishedPost',
+      'hasFailedPost',
       'hasTeammate',
     ] as const) {
       expect(repository[fact]).toHaveBeenCalledWith('org1');
@@ -64,6 +75,15 @@ describe('ActivationService checklist', () => {
     expect(steps.scheduled).toBe(true);
   });
 
+  // a post deleted after it went out still counts, so only published is set
+  it('counts a published post as scheduled and created', async () => {
+    const { service, repository } = setup();
+    repository.hasPublishedPost.mockResolvedValue(true);
+
+    const { steps } = await service.getChecklist('u1', 'org1');
+    expect(steps).toMatchObject({ post: true, scheduled: true, published: true });
+  });
+
   it('skips the queries once the member dismissed it', async () => {
     const { service, repository } = setup();
     repository.getChecklistDismissedAt.mockResolvedValue(NOW);
@@ -72,6 +92,8 @@ describe('ActivationService checklist', () => {
     expect(repository.hasChannel).not.toHaveBeenCalled();
     expect(repository.hasPost).not.toHaveBeenCalled();
     expect(repository.hasScheduledPost).not.toHaveBeenCalled();
+    expect(repository.hasPublishedPost).not.toHaveBeenCalled();
+    expect(repository.hasFailedPost).not.toHaveBeenCalled();
     expect(repository.hasTeammate).not.toHaveBeenCalled();
   });
 

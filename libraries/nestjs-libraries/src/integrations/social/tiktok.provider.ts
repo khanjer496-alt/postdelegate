@@ -132,18 +132,18 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
   ): Promise<string | true> {
     const [firstItems] = items ?? [];
     if ((firstItems?.length ?? 0) === 0) {
-      return 'No video / images selected';
+      return 'Add a video, or one or more photos, to post to TikTok';
     }
     if (
       (firstItems?.length ?? 0) > 1 &&
       firstItems?.some((p) => this.isVideo(p?.path))
     ) {
-      return 'Only pictures are supported when selecting multiple items';
+      return 'TikTok takes one video or several photos, not both';
     } else if (
       firstItems?.length !== 1 &&
       this.isVideo(firstItems?.[0]?.path)
     ) {
-      return 'You need one media';
+      return 'TikTok takes one video per post, remove the other files';
     }
 
     // TikTok fails the whole photo post when a single image is oversized, and

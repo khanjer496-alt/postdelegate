@@ -17,6 +17,8 @@ export interface ChecklistState {
     channel: boolean;
     post: boolean;
     scheduled: boolean;
+    published: boolean;
+    failed: boolean;
     teammate: boolean;
   };
 }
@@ -103,21 +105,38 @@ export class ActivationService {
     if (dismissedAt) {
       return {
         dismissed: true,
-        steps: { channel: false, post: false, scheduled: false, teammate: false },
+        steps: {
+          channel: false,
+          post: false,
+          scheduled: false,
+          published: false,
+          failed: false,
+          teammate: false,
+        },
       };
     }
 
-    const [channel, post, scheduled, teammate] = await Promise.all([
-      this._activationRepository.hasChannel(organizationId),
-      this._activationRepository.hasPost(organizationId),
-      this._activationRepository.hasScheduledPost(organizationId),
-      this._activationRepository.hasTeammate(organizationId),
-    ]);
+    const [channel, post, scheduled, published, failed, teammate] =
+      await Promise.all([
+        this._activationRepository.hasChannel(organizationId),
+        this._activationRepository.hasPost(organizationId),
+        this._activationRepository.hasScheduledPost(organizationId),
+        this._activationRepository.hasPublishedPost(organizationId),
+        this._activationRepository.hasFailedPost(organizationId),
+        this._activationRepository.hasTeammate(organizationId),
+      ]);
 
     return {
       dismissed: false,
-      // a scheduled post is also a created post
-      steps: { channel, post: post || scheduled, scheduled, teammate },
+      // a published post was scheduled, and a scheduled post was created
+      steps: {
+        channel,
+        post: post || scheduled || published,
+        scheduled: scheduled || published,
+        published,
+        failed,
+        teammate,
+      },
     };
   }
 

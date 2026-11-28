@@ -68,6 +68,23 @@ export class ActivationRepository {
     }));
   }
 
+  // A post that went out. Deleting it afterwards does not undo that, so
+  // deleted posts count too
+  async hasPublishedPost(organizationId: string) {
+    return !!(await this._post.model.post.findFirst({
+      where: { organizationId, state: 'PUBLISHED' },
+      select: { id: true },
+    }));
+  }
+
+  // A post that was due and did not go out
+  async hasFailedPost(organizationId: string) {
+    return !!(await this._post.model.post.findFirst({
+      where: { organizationId, deletedAt: null, state: 'ERROR' },
+      select: { id: true },
+    }));
+  }
+
   // More than one active member means someone was invited
   async hasTeammate(organizationId: string) {
     const members = await this._userOrganization.model.userOrganization.findMany(
