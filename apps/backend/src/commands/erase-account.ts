@@ -106,6 +106,14 @@ export const formatReport = (report: ErasureReport) => {
     }
   }
 
+  if (Object.values(report.waitlist || {}).some(Boolean)) {
+    lines.push(
+      '',
+      `network waitlist: ${real ? 'erased' : 'will be erased'}`,
+      formatCounts(report.waitlist)
+    );
+  }
+
   if (report.notes.length) {
     lines.push('', ...report.notes.map((note) => `note: ${note}`));
   }

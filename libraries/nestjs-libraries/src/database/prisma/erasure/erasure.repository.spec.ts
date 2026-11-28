@@ -146,6 +146,32 @@ describe('ErasureRepository planning', () => {
   });
 });
 
+describe('ErasureRepository waitlist', () => {
+  it('counts on a dry run and deletes on a real one, by the email only', async () => {
+    const dry = makeDb({ 'networkWaitlist.count': 2 });
+    expect(await dry.repo.planWaitlist('person@example.com')).toEqual({
+      NetworkWaitlist: 2,
+    });
+    expect(writes(dry.calls)).toEqual([]);
+
+    const real = makeDb({ 'networkWaitlist.deleteMany': { count: 2 } });
+    expect(await real.repo.eraseWaitlist('person@example.com')).toEqual({
+      NetworkWaitlist: 2,
+    });
+    expect(writes(real.calls)).toEqual([
+      {
+        model: 'networkWaitlist',
+        op: 'deleteMany',
+        args: {
+          where: {
+            email: { equals: 'person@example.com', mode: 'insensitive' },
+          },
+        },
+      },
+    ]);
+  });
+});
+
 describe('ErasureRepository.eraseUser', () => {
   const user = { id: 'user-1', pictureId: null, agencies: null };
 

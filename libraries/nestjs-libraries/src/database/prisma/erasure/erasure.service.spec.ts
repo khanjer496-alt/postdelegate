@@ -132,6 +132,8 @@ const setup = (
       tombstone: false,
     }),
     countObjectReferences: jest.fn().mockResolvedValue(0),
+    planWaitlist: jest.fn().mockResolvedValue({ NetworkWaitlist: 0 }),
+    eraseWaitlist: jest.fn().mockResolvedValue({ NetworkWaitlist: 0 }),
   };
   const lifecycle = {
     closeWorkflows: jest.fn().mockResolvedValue({
@@ -167,6 +169,7 @@ const writeMocks = (s: ReturnType<typeof setup>) => [
   s.repository.eraseOrganization,
   s.repository.leaveSharedOrganization,
   s.repository.eraseUser,
+  s.repository.eraseWaitlist,
   s.lifecycle.closeWorkflows,
   s.lifecycle.purgeAnalytics,
   s.lifecycle.requestOrganizationDeletion,
@@ -560,6 +563,43 @@ describe('ErasureService', () => {
       await expect(s.service.run({ email: EMAIL })).rejects.toMatchObject({
         code: 'USER_NOT_FOUND',
       });
+    });
+
+    it('erases the waitlist rows of the email with the person', async () => {
+      const s = setup();
+      s.repository.planWaitlist.mockResolvedValue({ NetworkWaitlist: 2 });
+      s.repository.eraseWaitlist.mockResolvedValue({ NetworkWaitlist: 2 });
+
+      const dry = await s.service.run({ email: EMAIL });
+      expect(dry.waitlist).toEqual({ NetworkWaitlist: 2 });
+      expect(s.repository.planWaitlist).toHaveBeenCalledWith(EMAIL);
+      expect(s.repository.eraseWaitlist).not.toHaveBeenCalled();
+
+      const real = await s.service.run({
+        email: EMAIL,
+        confirm: EMAIL,
+        receiptDir: s.receiptDir,
+      });
+      expect(s.repository.eraseWaitlist).toHaveBeenCalledWith(EMAIL);
+      expect(real.waitlist).toEqual({ NetworkWaitlist: 2 });
+    });
+
+    it('erases a waitlist-only email that has no account', async () => {
+      const s = setup({ users: [], memberships: [], members: [] });
+      s.repository.planWaitlist.mockResolvedValue({ NetworkWaitlist: 1 });
+      s.repository.eraseWaitlist.mockResolvedValue({ NetworkWaitlist: 1 });
+
+      const report = await s.service.run({
+        email: EMAIL,
+        confirm: EMAIL,
+        receiptDir: s.receiptDir,
+      });
+
+      expect(report.users).toEqual([]);
+      expect(report.organizations).toEqual([]);
+      expect(s.repository.eraseUser).not.toHaveBeenCalled();
+      expect(report.waitlist).toEqual({ NetworkWaitlist: 1 });
+      expect(report.status).toBe('completed');
     });
   });
 
