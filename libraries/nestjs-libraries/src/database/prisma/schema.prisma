@@ -2618,3 +2618,21 @@ model FeedbackAnswer {
   @@index([kind, createdAt])
   @@index([userId])
 }
+
+// People who asked to be emailed once a network that is not offered yet
+// (a provider in HIDDEN_PROVIDERS) goes live. Not tied to a user or a
+// workspace: the form is on the public site. One row per email and network,
+// so joining again changes nothing. notifiedAt is set once the "it's live"
+// email was sent, and the row is deleted after that or on request.
+model NetworkWaitlist {
+  id         String    @id @default(uuid())
+  email      String
+  network    String
+  source     String    @default("")
+  consentAt  DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+  notifiedAt DateTime?
+
+  @@unique([email, network])
+  @@index([network, notifiedAt])
+}

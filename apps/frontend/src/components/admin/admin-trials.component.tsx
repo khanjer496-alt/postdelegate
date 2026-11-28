@@ -91,6 +91,25 @@ const useAdminTrials = (workspace: string) => {
   );
 };
 
+// People waiting for a network that is not offered yet, per network
+const useAdminWaitlist = () => {
+  const fetch = useFetch();
+  return useSWR<Record<string, number>>(
+    '/admin/stats/waitlist',
+    async (url: string) => {
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error('Failed to load the waitlist');
+      }
+      return res.json();
+    },
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+    }
+  );
+};
+
 const duration = (hours: number) =>
   hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 
@@ -179,6 +198,8 @@ export const TrialsSection: FC = () => {
   const searchParams = useSearchParams();
   const workspace = searchParams?.get('workspace') || '';
   const { data, isLoading, error } = useAdminTrials(workspace);
+  const { data: waitlist } = useAdminWaitlist();
+  const waiting = Object.entries(waitlist || {});
 
   return (
     <div id="trials" className="flex flex-col gap-[12px]">
@@ -191,6 +212,15 @@ export const TrialsSection: FC = () => {
           </div>
         )}
       </div>
+
+      {waiting.length > 0 && (
+        <div className="text-[13px]">
+          <span className="opacity-70">Waiting for a network: </span>
+          {waiting
+            .map(([network, count]) => `${network} ${count}`)
+            .join(' · ')}
+        </div>
+      )}
 
       {workspace && (
         <div className="text-[13px] flex gap-[8px]">

@@ -7,7 +7,7 @@ const t = strings(lang);
 ---
 <aside class="network-coverage" aria-label={t.platformsPage.h1(AVAILABLE_NETWORKS.length)}>
   <div class="coverage-available"><strong>{t.launch.available(AVAILABLE_NETWORKS.length)}</strong><p>{t.launch.examples}</p><a href={localeHref(lang, '/platforms')}>{t.networkGrid.status} ↗</a></div>
-  <div><strong>{t.launch.pending}</strong><p>{WAITING_NETWORKS.map((n) => n.name).join(' · ')}</p></div>
+  <div><strong>{t.launch.pending}</strong><p>{WAITING_NETWORKS.map((n) => n.name).join(' · ')}</p><a href={`${localeHref(lang, '/platforms')}#waitlist-platforms-title`} data-pulse-goal="waitlist_link_clicked" data-pulse-goal-location="pricing">{t.waitlist.notifyLink} ↗</a></div>
   <div><strong>{t.launch.unavailable}</strong><p>X</p></div>
 </aside>
 <style>

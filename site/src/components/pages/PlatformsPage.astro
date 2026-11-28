@@ -3,6 +3,7 @@ import Base from '../../layouts/Base.astro';
 import NetworkBadge from '../NetworkBadge.astro';
 import PageHero from '../PageHero.astro';
 import CtaBand from '../CtaBand.astro';
+import NetworkWaitlist from '../NetworkWaitlist.astro';
 import { AVAILABLE_NETWORKS, OWN_APP_NETWORKS, WAITING_NETWORKS, type Network } from '../../data/networks';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
 import { SITE, PAY_HREF } from '../../data/site';
@@ -43,6 +44,7 @@ const href = (network: Network, docs?: string) => docs ? localeHref(lang, docs) 
             </a></li>
           ))}
         </ul>
+        {section.id === 'waiting' && <NetworkWaitlist lang={lang} source="platforms" />}
       </section>
     ))}
     <section class="coverage-group" aria-labelledby="platforms-x">
