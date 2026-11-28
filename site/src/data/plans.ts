@@ -20,6 +20,13 @@ export interface Plan {
 
 export const TRIAL_DAYS = 7;
 
+// The launch offer. It mirrors the live Stripe coupon LAUNCH30-3M and its
+// promotion code LAUNCH30 (metadata autoapply=true), which the app pre-fills on
+// monthly checkout and adds when a no-card monthly trial converts. Change both
+// together. Pages hide it after `ends`, at build time and again in the browser.
+export const LAUNCH_OFFER = { code: 'LAUNCH30', percent: 30, months: 3, ends: '2026-12-31T23:59:59Z' };
+export const launchOfferLive = () => Date.now() < Date.parse(LAUNCH_OFFER.ends);
+
 export const PLANS: Plan[] = [
   {
     slug: 'starter', name: 'Starter', tagline: 'For your own content.',

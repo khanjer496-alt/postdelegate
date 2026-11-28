@@ -277,6 +277,8 @@ const en = {
     perMonth: '/month',
     orYearly: (yearly: string, save: string) => `or $${yearly} a year, save $${save}`,
     billedYearly: (yearly: string, save: string) => `billed $${yearly} a year, save $${save}`,
+    offerBanner: (percent: number, months: number, ends: string) => `Launch offer: ${percent}% off your first ${months} months on any monthly plan, until ${ends}. Applied at checkout, no code needed.`,
+    offerPrice: (price: string, months: number) => `$${price}/month for your first ${months} months`,
     startTrial: 'Start free trial',
     trialNote: (days: number) => `${days} days free · no card`,
     channels: 'channels',

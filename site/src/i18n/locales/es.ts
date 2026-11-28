@@ -156,6 +156,8 @@ const dict: Dict = {
     perMonth: '/mes',
     orYearly: (yearly: string, save: string) => `o $${yearly} al año, ahorras $${save}`,
     billedYearly: (yearly: string, save: string) => `$${yearly} facturados al año, ahorras $${save}`,
+    offerBanner: (percent: number, months: number, ends: string) => `Oferta de lanzamiento: ${percent}% de descuento en tus primeros ${months} meses en cualquier plan mensual, hasta el ${ends}. Se aplica al pagar, sin código.`,
+    offerPrice: (price: string, months: number) => `$${price}/mes tus primeros ${months} meses`,
     startTrial: 'Prueba gratis',
     trialNote: (days: number) => `${days} días gratis · sin tarjeta`,
     channels: 'canales',
