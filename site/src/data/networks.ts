@@ -1,7 +1,8 @@
 // Network families in the PostDelegate channel directory.
 // `available` marks networks that can be connected in the app today. WAITING_KEYS are the
 // networks that are not live yet but are on their way (waiting on platform approval or verification).
-// Every other network here (X, Farcaster) is not offered on
+// X is here for the free tools' character limits; it connects only through the customer's own
+// developer app, so its status comes from OWN_APP_NETWORKS below. Farcaster is not offered on
 // PostDelegate and is listed only for the free tools' character limits.
 // Caption limits are tool estimates; providers validate the actual post.
 // unit: codepoints | utf16 | utf8_bytes | graphemes | codepoints_emoji_bytes | weighted (X)
@@ -16,6 +17,8 @@ export interface Network {
   pendingIdentifier?: string;
   /** Available networks: one line on what you can schedule there, from its channel guide. */
   blurb?: string;
+  /** Own-app networks: the network's own name, without "(your own app)". */
+  platform?: string;
 }
 export const NETWORKS: Network[] = [
   { key: 'instagram', name: 'Instagram', color: '#c4256e', abbr: 'Ig', limit: 2200, unit: 'codepoints', scheduler: 'instagram-scheduler' },
@@ -50,12 +53,16 @@ export const NETWORKS: Network[] = [
 export const NETWORK_COUNT = NETWORKS.length;
 export const AVAILABLE_NETWORKS = NETWORKS.filter((network) => network.available);
 // Networks that can be connected only through the customer's own developer app, which Add Channel
-// lists as "Reddit (Own app)". They are deliberately NOT in NETWORKS or AVAILABLE_NETWORKS: every
-// "N networks live" claim counts the networks connected through PostDelegate's own apps.
+// lists as "Reddit (Own app)" and "X (Own app)". They are deliberately NOT in AVAILABLE_NETWORKS:
+// every "N networks live" claim counts the networks connected through PostDelegate's own apps.
+// A key that is also in NETWORKS (X, for the free tools) gets the 'own-app' status from networkStatus.
+// Each one has its setup guide at /docs/channels/<key>.
 // limit is unused here (no counter or scheduler page is built from this list).
 export const OWN_APP_NETWORKS: Network[] = [
-  { key: 'reddit', name: 'Reddit (your own app)', color: '#ff4500', abbr: 'Re', limit: 0, unit: 'codepoints', blurb: 'Posts to subreddits through a Reddit app you create yourself, for personal, non-commercial use.' },
+  { key: 'reddit', name: 'Reddit (your own app)', color: '#ff4500', abbr: 'Re', limit: 0, unit: 'codepoints', identifier: 'reddit-own-key', platform: 'Reddit', blurb: 'Posts to subreddits through a Reddit app you create yourself, for personal, non-commercial use.' },
+  { key: 'x', name: 'X (your own app)', color: '#e7e7ea', abbr: 'X', limit: 0, unit: 'weighted', identifier: 'x-own-key', platform: 'X', blurb: 'Posts, threads, images or a video, and articles through an X developer app you create yourself. X bills your developer account for API use.' },
 ];
+const OWN_APP_KEYS = OWN_APP_NETWORKS.map((network) => network.key);
 // Live networks with the ones people ask about most first, for logo stacks.
 const FEATURED_KEYS = ['youtube', 'facebook', 'tiktok', 'bluesky', 'discord', 'telegram', 'wordpress', 'slack'];
 export const FEATURED_LIVE_NETWORKS = [
@@ -64,15 +71,16 @@ export const FEATURED_LIVE_NETWORKS = [
 ];
 // The networks listed on /docs/channels/coming-soon as waiting on approval, in that order.
 // pendingName distinguishes a pending destination from a live account type in the same family.
-// X is not one of them: it is not available on PostDelegate.
+// X is not one of them: it connects only through your own X developer app (OWN_APP_NETWORKS).
 export const WAITING_KEYS = ['instagram', 'threads', 'linkedin', 'pinterest'];
 export const WAITING_NETWORKS = WAITING_KEYS
   .map((key) => NETWORKS.find((network) => network.key === key))
   .filter((network): network is Network => Boolean(network))
   .map((network) => network.pendingName ? { ...network, name: network.pendingName, identifier: network.pendingIdentifier, available: false } : network);
-export type NetworkStatus = 'live' | 'waiting' | 'unavailable';
+// 'own-app': connectable only through the customer's own developer app (see OWN_APP_NETWORKS).
+export type NetworkStatus = 'live' | 'own-app' | 'waiting' | 'unavailable';
 export const networkStatus = (network: Network): NetworkStatus =>
-  network.available ? 'live' : WAITING_KEYS.includes(network.key) ? 'waiting' : 'unavailable';
+  network.available ? 'live' : OWN_APP_KEYS.includes(network.key) ? 'own-app' : WAITING_KEYS.includes(network.key) ? 'waiting' : 'unavailable';
 // Scheduler pages for a menu, in the order given with the available networks first.
 // The header and footer menus show only available networks, so a network joins them once it is marked available above.
 export const menuNetworks = (keys: string[]) => keys

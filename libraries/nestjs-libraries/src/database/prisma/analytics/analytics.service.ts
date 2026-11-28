@@ -101,11 +101,13 @@ type PostContentRow = Awaited<
   ReturnType<AnalyticsRepository['getPostsContent']>
 >[number];
 
-// A provider can feed the daily history when it has a source of stats and its
-// authorization policy allows keeping its analytics (YouTube does not)
+// A provider can feed the daily history when it has a source of stats, its
+// authorization policy allows keeping its analytics (YouTube does not) and its
+// reads are not billed to the customer (analyticsHistory: false)
 export const isHistoryProvider = (provider?: SocialProvider) =>
   !!provider &&
   provider.analyticsAvailable !== false &&
+  provider.analyticsHistory !== false &&
   !provider.authorizationPolicy?.bypassAnalyticsCache &&
   !!(
     provider.accountStats ||

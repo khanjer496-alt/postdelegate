@@ -59,7 +59,7 @@ const jsonLd = comparisonJsonLd({ path, title: list.h1, description: list.descri
         </h3>
         <dl>
           {list.facts.map((f) => <div><dt>{f.label}</dt><dd><FactCell fact={bestFact(t, f.key)} vendor={t.name} missingLabel={bestMissingLabel(f.key)} /></dd></div>)}
-          {ours(t.slug) && networkNote && <div><dt>Networks</dt><dd>{AVAILABLE_NETWORKS.length} live today. Waiting on platform approval, so not connectable yet: {WAITING_NETWORKS.map((n) => n.name).join(', ')}. X is not available. <a href="/platforms">Platform status</a></dd></div>}
+          {ours(t.slug) && networkNote && <div><dt>Networks</dt><dd>{AVAILABLE_NETWORKS.length} live today. Waiting on platform approval, so not connectable yet: {WAITING_NETWORKS.map((n) => n.name).join(', ')}. X works only through your own X developer app, and X bills you for API use. <a href="/platforms">Platform status</a></dd></div>}
         </dl>
         <p class="best-pick"><strong>Pick it if</strong> {list.picks[t.slug]}</p>
         <p class="best-small">Facts checked on <time datetime={t.checked}>{formatDate(t.checked)}</time>.</p>

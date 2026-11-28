@@ -13,14 +13,15 @@ const { lang } = Astro.props;
 const t = strings(lang);
 const p = t.platformsPage;
 const lowestPrice = Math.min(...PLANS.map((plan) => plan.monthly));
-// Live networks, then the ones waiting on approval, then one line for X. Networks that are
-// not offered at all are not listed.
+// Live networks, then the ones connected through your own developer app, then the ones waiting
+// on approval. Networks that are not offered at all are not listed.
 const sections = [
   { id: 'live', title: p.liveTitle(AVAILABLE_NETWORKS.length), networks: AVAILABLE_NETWORKS, live: true },
-  { id: 'own-app', title: p.ownAppTitle, text: p.ownAppText(AVAILABLE_NETWORKS.length), networks: OWN_APP_NETWORKS, live: true, ownApp: true, docs: '/docs/channels/reddit' },
+  { id: 'own-app', title: p.ownAppTitle, text: p.ownAppText(AVAILABLE_NETWORKS.length), networks: OWN_APP_NETWORKS, live: true, ownApp: true },
   { id: 'waiting', title: p.waitingTitle(WAITING_NETWORKS.length), text: p.waitingText, networks: WAITING_NETWORKS, live: false },
 ];
-const href = (network: Network, docs?: string) => docs ? localeHref(lang, docs) : localeHref(lang, network.scheduler ? `/${network.scheduler}` : network.available ? `/docs/channels/${network.key}` : '/docs/channels/coming-soon');
+// An own-app network links to its setup guide at /docs/channels/<key>.
+const href = (network: Network, ownApp?: boolean) => localeHref(lang, ownApp ? `/docs/channels/${network.key}` : network.scheduler ? `/${network.scheduler}` : network.available ? `/docs/channels/${network.key}` : '/docs/channels/coming-soon');
 ---
 <Base title={p.title(AVAILABLE_NETWORKS.length)} description={p.description(AVAILABLE_NETWORKS.length)} lang={lang}>
   <PageHero eyebrow={p.eyebrow} title={p.h1(AVAILABLE_NETWORKS.length)} lead={p.lead}>
@@ -37,7 +38,7 @@ const href = (network: Network, docs?: string) => docs ? localeHref(lang, docs) 
         {section.text && <p class="coverage-text muted">{section.text}</p>}
         <ul class="network-grid">
           {section.networks.map((network) => (
-            <li><a href={href(network, section.docs)} class="network-card">
+            <li><a href={href(network, section.ownApp)} class="network-card">
               <NetworkBadge n={network} size="lg" />
               <span class="network-copy"><strong>{network.name}</strong><span>{section.ownApp ? p.ownAppCard : section.live ? p.connectIt : p.notYet}</span></span>
               <span class={section.live && !section.ownApp ? 'rollout-label is-available' : 'rollout-label'}>{section.ownApp ? p.ownAppLabel : section.live ? p.available : p.waiting}</span>
@@ -47,10 +48,6 @@ const href = (network: Network, docs?: string) => docs ? localeHref(lang, docs) 
         {section.id === 'waiting' && <NetworkWaitlist lang={lang} source="platforms" />}
       </section>
     ))}
-    <section class="coverage-group" aria-labelledby="platforms-x">
-      <h2 id="platforms-x">{p.xTitle}</h2>
-      <p class="coverage-text muted">{p.xText}</p>
-    </section>
     <p class="coverage-note muted">{p.googleNote}</p>
   </div></section>
   <CtaBand lang={lang} />

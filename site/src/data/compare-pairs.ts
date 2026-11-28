@@ -319,10 +319,11 @@ export const pairHref = (pair: { a: string; b: string }) => `/compare/${pair.a}-
 // The PostDelegate box under every generated pair. Prices come from plans.ts.
 const [starter, team] = PLANS;
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0] ?? '');
-// X is the one network readers expect that PostDelegate does not offer at all.
+// X is the network readers expect most that PostDelegate offers only through the customer's own X developer app.
 const x = NETWORKS.find((n) => n.key === 'x');
 const unavailable = x && networkStatus(x) === 'unavailable' ? [x.name] : [];
-export const PAIR_FIT = `PostDelegate is a lighter alternative to both: a scheduler with flat plans from $${starter.monthly}, team members from $${team.monthly} and the API and MCP server on every plan, with AI on your own assistant or key. It cannot reach ${list(WAITING_NETWORKS.map((n) => n.name))} yet, because those are waiting on platform approval${unavailable.length ? `, and ${list(unavailable)} is not available` : ''}. Every plan starts with a ${TRIAL_DAYS}-day trial and no card.`;
+const ownApp = x && networkStatus(x) === 'own-app' ? [x.name] : [];
+export const PAIR_FIT = `PostDelegate is a lighter alternative to both: a scheduler with flat plans from $${starter.monthly}, team members from $${team.monthly} and the API and MCP server on every plan, with AI on your own assistant or key. It cannot reach ${list(WAITING_NETWORKS.map((n) => n.name))} yet, because those are waiting on platform approval${unavailable.length ? `, and ${list(unavailable)} is not available` : ''}${ownApp.length ? `. ${list(ownApp)} works only through your own ${list(ownApp)} developer app, which ${list(ownApp)} bills for API use` : ''}. Every plan starts with a ${TRIAL_DAYS}-day trial and no card.`;
 
 // Every generated pair needs both tools' data and a share card, and must not shadow a hand-written page.
 const handWritten = Object.keys(import.meta.glob('../pages/compare/*.astro')).map((path) => path.split('/').pop()!.replace('.astro', ''));

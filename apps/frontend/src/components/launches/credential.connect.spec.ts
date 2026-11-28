@@ -467,3 +467,81 @@ it('captures the MeWe hash token for POST and removes it from current history fi
   expect(snapshots[0].hash).toBe('#state=hash-state&safe=keep');
   expect(snapshots[0].body).toMatchObject({ code: 'EXAMPLE-mewe-token', state: 'hash-state' });
 });
+
+it('X (own app) shows its setup guide and saves the pasted keys without an OAuth start', async () => {
+  const view = render(
+    React.createElement(CustomVariables, {
+      identifier: 'x-own-key',
+      variables,
+      gotoUrl: navigate,
+    })
+  );
+  expect(view.getByTestId('own-app-redirect-uri').textContent).toBe(
+    'https://app.postdelegate.test/integrations/social/x-own-key'
+  );
+  expect(view.getByText('Callback URL')).toBeTruthy();
+  expect(view.getByTestId('own-app-settings').textContent).toContain(
+    'Read and write'
+  );
+  const pricing = view.getByRole('link', { name: 'X API pricing' });
+  expect(pricing.getAttribute('href')).toBe(
+    'https://docs.x.com/x-api/getting-started/pricing'
+  );
+  fireEvent.change(view.getByLabelText('Credential'), {
+    target: { value: fixture },
+  });
+  fireEvent.submit(view.container.querySelector('form')!);
+  await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+  expect(mockFetch).toHaveBeenCalledWith('/integrations/social/x-own-key');
+  expect(
+    mockFetch.mock.calls.some(([address]) => String(address).includes('own-app'))
+  ).toBe(false);
+});
+
+it('Reddit (own app) still starts OAuth on its own app with the keys in the body', async () => {
+  const assign = jest.fn();
+  const savedWindow = window;
+  const view = render(
+    React.createElement(CustomVariables, {
+      identifier: 'reddit-own-key',
+      variables,
+      gotoUrl: navigate,
+    })
+  );
+  expect(view.getByText('Redirect uri')).toBeTruthy();
+  expect(view.queryByTestId('own-app-pricing')).toBeNull();
+  mockFetch.mockResolvedValue({
+    status: 200,
+    ok: true,
+    json: async () => ({ url: 'https://www.reddit.com/api/v1/authorize?x=1' }),
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      ...savedWindow,
+      location: {
+        origin: originalLocation.origin,
+        set href(value: string) {
+          assign(value);
+        },
+      },
+    },
+  });
+  try {
+    fireEvent.change(view.getByLabelText('Credential'), {
+      target: { value: fixture },
+    });
+    fireEvent.submit(view.container.querySelector('form')!);
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+  } finally {
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: savedWindow,
+    });
+  }
+  expect(mockFetch).toHaveBeenCalledWith(
+    '/integrations/social/reddit-own-key/own-app',
+    { method: 'POST', body: JSON.stringify({ credential: fixture }) }
+  );
+  expect(navigate).not.toHaveBeenCalled();
+});

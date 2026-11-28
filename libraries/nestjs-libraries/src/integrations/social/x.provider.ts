@@ -89,9 +89,9 @@ export class XProvider extends SocialAbstract implements SocialProvider {
   toolTip =
     'You will be logged in into your current account, if you would like a different account, change it first on X';
   planLimitHint =
-    'Upgrade your plan, or connect X with your own API key for unlimited X posts.';
+    'Upgrade your plan, or connect X through your own X developer app for unlimited X posts.';
   planRepeatHint =
-    'Repeating and evergreen posts on X need your own API key. Connect X with your own API key to repeat this post.';
+    'Repeating and evergreen posts on X need your own X developer app. Connect X through your own app to repeat this post.';
 
   // The provider receives the rich HTML so articles keep their formatting;
   // regular tweets are stripped to plain text inside the provider.
@@ -738,6 +738,33 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
+  // A tweet image upload whose media_type always matches the encoded bytes:
+  // GIFs stay GIF (animation kept), every other picture becomes a JPEG, the
+  // format X takes for photos without a palette reduction. X processes
+  // tweet_gif uploads asynchronously; client.v2.uploadMedia waits for that
+  // processing before it returns the media id.
+  protected async tweetImage(path: string) {
+    const image = sharp(await this.readOrFetch(path), {
+      animated: lookup(path) === 'image/gif',
+    }).resize({ width: 1000 });
+
+    return lookup(path) === 'image/gif'
+      ? {
+          buffer: await image.gif().toBuffer(),
+          media_type: 'image/gif',
+          media_category: 'tweet_gif',
+        }
+      : {
+          // JPEG has no transparency: see-through pixels turn white, not black
+          buffer: await image
+            .flatten({ background: '#ffffff' })
+            .jpeg({ quality: 90 })
+            .toBuffer(),
+          media_type: 'image/jpeg',
+          media_category: 'tweet_image',
+        };
+  }
+
   private async uploadMediaEntries(
     client: TwitterApi,
     postDetails: PostDetails<any>[],
@@ -775,18 +802,8 @@ export class XProvider extends SocialAbstract implements SocialProvider {
                             media_category: 'tweet_image' as any,
                           }
                         )
-                      : client.v2.uploadMedia(
-                          await sharp(await this.readOrFetch(m.path), {
-                            animated: lookup(m.path) === 'image/gif',
-                          })
-                            .resize({
-                              width: 1000,
-                            })
-                            .gif()
-                            .toBuffer(),
-                          {
-                            media_type: (lookup(m.path) || '') as any,
-                          }
+                      : this.tweetImage(m.path).then(({ buffer, ...options }) =>
+                          client.v2.uploadMedia(buffer, options as any)
                         )
                   ),
                   processing: false,
