@@ -157,6 +157,8 @@ const dict: Dict = {
     perMonth: 'شهريًا',
     orYearly: (yearly: string, save: string) => `أو $${yearly} سنويًا، وفّر $${save}`,
     billedYearly: (yearly: string, save: string) => `تُدفع $${yearly} سنويًا، وفّر $${save}`,
+    offerBanner: (percent: number, months: number, ends: string) => `عرض الإطلاق: خصم ${percent}% على أول ${months} أشهر في أي خطة شهرية، حتى ${ends}. يُطبَّق عند الدفع، دون رمز.`,
+    offerPrice: (price: string, months: number) => `$${price} شهريًا لأول ${months} أشهر`,
     startTrial: 'ابدأ التجربة مجانًا',
     trialNote: (days: number) => `${days} أيام مجانًا · بلا بطاقة`,
     channels: 'قنوات',

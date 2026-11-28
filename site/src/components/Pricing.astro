@@ -1,5 +1,5 @@
 ---
-import { PLANS, TRIAL_DAYS, planPerks } from '../data/plans';
+import { PLANS, TRIAL_DAYS, planPerks, LAUNCH_OFFER, launchOfferLive } from '../data/plans';
 import { SITE, PAY_HREF } from '../data/site';
 import { AVAILABLE_NETWORKS, FEATURED_LIVE_NETWORKS } from '../data/networks';
 import LogoStack from './LogoStack.astro';
@@ -17,6 +17,10 @@ const bestSaving = Math.round(Math.max(...savings) * 100);
 const perMonth = (yearly: number) => { const value = yearly / 12; return num(value, Number.isInteger(value) ? 0 : 2); };
 const maxChannels = num(Math.max(...PLANS.map((plan) => plan.maxChannels || plan.channels)));
 const lowest = Math.min(...PLANS.map((plan) => plan.monthly));
+// The launch offer on monthly plans; hidden once it ends (see LAUNCH_OFFER)
+const offer = launchOfferLive() ? LAUNCH_OFFER : null;
+const offerEnds = new Date(LAUNCH_OFFER.ends).toLocaleDateString(t.numberLocale, { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const offerPrice = (monthly: number) => num(monthly * (100 - LAUNCH_OFFER.percent) / 100, 2);
 // Stroke icons for the perk list (24x24, drawn with currentColor).
 const icons: Record<string, string> = {
   team: 'M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19M10 10.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM20 19v-1.4a3.3 3.3 0 0 0-2.4-3.2M15.5 4.6a3 3 0 0 1 0 5.8',
@@ -40,6 +44,7 @@ const icons: Record<string, string> = {
   {/* pricing_viewed fires when half of it is on screen: the switch right above
       the plans, since half of the whole block never fits on a phone */}
   <NetworkCoverage lang={lang} />
+  {offer && <p class="launch-offer price-monthly-offer" data-offer-ends={offer.ends}>{p.offerBanner(offer.percent, offer.months, offerEnds)}</p>}
   <fieldset class="billing-toggle" data-pulse-scroll="pricing_viewed">
     <legend class="sr-only">{p.billingPeriod}</legend>
     <input type="radio" name="billing-period" id="billing-monthly" value="monthly" checked />
@@ -56,6 +61,7 @@ const icons: Record<string, string> = {
         </div>
         <p class="plan-tagline">{t.planTaglines[plan.slug]}</p>
         <p class="plan-price price-monthly"><strong>${plan.monthly}</strong><span>{p.perMonth}</span></p>
+        {offer && <p class="plan-offer price-monthly launch-offer" data-offer-ends={offer.ends}>{p.offerPrice(offerPrice(plan.monthly), offer.months)}</p>}
         <p class="plan-yearly price-monthly">{p.orYearly(num(plan.yearly), num(plan.monthly * 12 - plan.yearly))}</p>
         <p class="plan-price price-yearly"><strong>${perMonth(plan.yearly)}</strong><span>{p.perMonth}</span></p>
         <p class="plan-yearly price-yearly">{p.billedYearly(num(plan.yearly), num(plan.monthly * 12 - plan.yearly))}</p>
@@ -91,7 +97,11 @@ const icons: Record<string, string> = {
   <p class="pricing-note muted"><strong>{p.whyTitle}</strong> {p.whyText}</p>
   <p class="pricing-note muted" set:html={localizeLinks(lang, p.note)} />
 </div>
+{offer && <script is:inline>document.querySelectorAll('[data-offer-ends]').forEach(function(el){if(Date.now()>=Date.parse(el.getAttribute('data-offer-ends')))el.remove()})</script>}
 <style>
+  .launch-offer.price-monthly-offer { max-width: 640px; margin: 0 auto 18px; padding: 10px 16px; border: 1px solid #c8ff4d55; border-radius: 14px; background: #c8ff4d12; color: #e8ffb8; font-size: 14px; font-weight: 650; line-height: 1.5; text-align: center; text-wrap: pretty; }
+  .pricing:has(#billing-yearly:checked) .price-monthly-offer { display: none; }
+  .plan-offer { margin-top: 8px; color: #c8ff4d; font-size: 13px; font-weight: 700; line-height: 1.4; }
   .pricing-heading { text-align: center; max-width: 760px; margin: 0 auto 40px; }
   .pricing-heading h2 { font-size: clamp(32px, 4.6vw, 54px); line-height: 1.08; font-weight: 800; letter-spacing: -.045em; margin: 16px 0 20px; text-wrap: balance; }
   .pricing-heading > p:last-child { line-height: 1.75; font-size: 17px; text-wrap: pretty; }
