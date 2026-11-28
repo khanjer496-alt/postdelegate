@@ -21,6 +21,8 @@ export class WaitlistService {
       .trim()
       .toLowerCase();
 
+    // the DTO checks these too; repeated here for callers that skip the
+    // ValidationPipe (tests, a future command), after trimming
     if (body.consent !== true) {
       throw new BadRequestException('Consent is required');
     }

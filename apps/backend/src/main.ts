@@ -14,7 +14,10 @@ process.env.TZ = 'UTC';
 
 import cookieParser from 'cookie-parser';
 import { Logger, ValidationPipe } from '@nestjs/common';
-import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
+import type {
+  CorsOptions,
+  CorsOptionsDelegate,
+} from '@nestjs/common/interfaces/external/cors-options.interface';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
@@ -83,8 +86,11 @@ async function start() {
 
   const app = await NestFactory.create(AppModule, {
     rawBody: true,
-    cors: (req: any, callback: any) =>
-      callback(null, isWaitlist(req.url) ? waitlistCors : appCors),
+    cors: ((req, callback) =>
+      callback(
+        null,
+        isWaitlist(req.url) ? waitlistCors : appCors
+      )) as CorsOptionsDelegate<{ url?: string }>,
   });
 
   await startMcp(app);
