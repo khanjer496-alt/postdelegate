@@ -51,7 +51,7 @@ export const ownAppProviders: Record<
       { label: 'Website URL', value: 'Your website (any https address)' },
     ],
     pricing: {
-      note: 'X charges for every API call, so your X developer account needs API credits before you can connect and post. X bills your developer account for posts, media uploads and the analytics you open; PostDelegate charges nothing for X and does not read your X account in the background for analytics history (auto-repost and auto-plug, if you turn them on, check your posts every few hours and X bills those reads). Check the current rates:',
+      note: 'X charges for every API call, so your X developer account needs API credits before you can connect and post. X bills your developer account for posts, media uploads and the analytics you open or that an AI agent requests; PostDelegate charges nothing for X and does not read your X account in the background for analytics history (auto-repost and auto-plug, if you turn them on, check your posts every few hours and X bills those reads). Check the current rates:',
       url: 'https://docs.x.com/x-api/getting-started/pricing',
     },
   },

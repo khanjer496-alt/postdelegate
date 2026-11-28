@@ -162,6 +162,14 @@ describe('XOwnKeyProvider', () => {
     expect(await connect()).toMatch(/^X refused the request because your X app has no API access/);
 
     get.mockRejectedValue(
+      Object.assign(new Error('Request failed with code 403'), {
+        code: 403,
+        data: { type: 'https://api.x.com/2/problems/client-forbidden' },
+      })
+    );
+    expect(await connect()).toMatch(/your X app has no API access/);
+
+    get.mockRejectedValue(
       Object.assign(new Error('Request failed with code 403'), { code: 403 })
     );
     expect(await connect()).toMatch(/^X refused these keys/);
@@ -184,6 +192,9 @@ describe('XOwnKeyProvider', () => {
       provider.handleErrors('{"reason":"client-not-enrolled"}', 403)
     ).toMatchObject({ type: 'bad-body', value: expect.stringMatching(/no API access/) });
     expect(
+      provider.handleErrors('{"type":"https://api.twitter.com/2/problems/client-forbidden"}', 403)
+    ).toMatchObject({ type: 'bad-body', value: expect.stringMatching(/no API access/) });
+    expect(
       provider.handleErrors(
         '{"detail":"Your client app is not configured with the appropriate oauth1 app permissions for this endpoint."}',
         403
@@ -204,5 +215,53 @@ describe('XOwnKeyProvider', () => {
     expect(isHistoryProvider(new XOwnKeyProvider() as any)).toBe(false);
     // the shared app's channels keep their history
     expect(isHistoryProvider(new XProvider() as any)).toBe(true);
+  });
+});
+
+describe('XProvider tweet images', () => {
+  // real sharp: the media_type sent to X must name the format of the bytes
+  const sharp = jest.requireActual('sharp');
+  const withFile = (buffer: Buffer) => {
+    const provider = new XOwnKeyProvider() as any;
+    provider.readOrFetch = jest.fn(async () => buffer);
+    return provider;
+  };
+  const png = () =>
+    sharp({
+      create: { width: 20, height: 10, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 0.5 } },
+    })
+      .png()
+      .toBuffer();
+
+  it('sends photos as JPEG labelled image/jpeg', async () => {
+    for (const path of ['https://cdn.test/a.png', 'https://cdn.test/a.webp', 'https://cdn.test/a.jpg']) {
+      const upload = await withFile(await png()).tweetImage(path);
+      expect(upload).toMatchObject({
+        media_type: 'image/jpeg',
+        media_category: 'tweet_image',
+      });
+      expect((await sharp(upload.buffer).metadata()).format).toBe('jpeg');
+    }
+  });
+
+  it('keeps a GIF a GIF labelled image/gif, animation included', async () => {
+    const frame = (r: number) =>
+      sharp({ create: { width: 8, height: 8, channels: 3, background: { r, g: 0, b: 0 } } })
+        .raw()
+        .toBuffer();
+    const animated = await sharp(Buffer.concat([await frame(255), await frame(0)]), {
+      raw: { width: 8, height: 16, channels: 3, pageHeight: 8 },
+    })
+      .gif()
+      .toBuffer();
+
+    const upload = await withFile(animated).tweetImage('https://cdn.test/a.gif');
+    expect(upload).toMatchObject({
+      media_type: 'image/gif',
+      media_category: 'tweet_gif',
+    });
+    const meta = await sharp(upload.buffer, { animated: true }).metadata();
+    expect(meta.format).toBe('gif');
+    expect(meta.pages).toBe(2);
   });
 });

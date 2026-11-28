@@ -738,6 +738,33 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
+  // A tweet image upload whose media_type always matches the encoded bytes:
+  // GIFs stay GIF (animation kept), every other picture becomes a JPEG, the
+  // format X takes for photos without a palette reduction. X processes
+  // tweet_gif uploads asynchronously; client.v2.uploadMedia waits for that
+  // processing before it returns the media id.
+  protected async tweetImage(path: string) {
+    const image = sharp(await this.readOrFetch(path), {
+      animated: lookup(path) === 'image/gif',
+    }).resize({ width: 1000 });
+
+    return lookup(path) === 'image/gif'
+      ? {
+          buffer: await image.gif().toBuffer(),
+          media_type: 'image/gif',
+          media_category: 'tweet_gif',
+        }
+      : {
+          // JPEG has no transparency: see-through pixels turn white, not black
+          buffer: await image
+            .flatten({ background: '#ffffff' })
+            .jpeg({ quality: 90 })
+            .toBuffer(),
+          media_type: 'image/jpeg',
+          media_category: 'tweet_image',
+        };
+  }
+
   private async uploadMediaEntries(
     client: TwitterApi,
     postDetails: PostDetails<any>[],
@@ -775,18 +802,8 @@ export class XProvider extends SocialAbstract implements SocialProvider {
                             media_category: 'tweet_image' as any,
                           }
                         )
-                      : client.v2.uploadMedia(
-                          await sharp(await this.readOrFetch(m.path), {
-                            animated: lookup(m.path) === 'image/gif',
-                          })
-                            .resize({
-                              width: 1000,
-                            })
-                            .gif()
-                            .toBuffer(),
-                          {
-                            media_type: (lookup(m.path) || '') as any,
-                          }
+                      : this.tweetImage(m.path).then(({ buffer, ...options }) =>
+                          client.v2.uploadMedia(buffer, options as any)
                         )
                   ),
                   processing: false,

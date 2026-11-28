@@ -56,7 +56,7 @@ export class XOwnKeyProvider extends XProvider {
     if (body.includes('usage-capped') || body.includes('UsageCapExceeded')) {
       return { type: 'bad-body' as const, value: USAGE_CAPPED };
     }
-    if (body.includes('client-not-enrolled')) {
+    if (/client-not-enrolled|problems\/client-forbidden/.test(body)) {
       return { type: 'bad-body' as const, value: NOT_ENROLLED };
     }
     if (
@@ -179,7 +179,9 @@ export class XOwnKeyProvider extends XProvider {
         return OUT_OF_CREDITS;
       }
       if (err?.code === 403) {
-        return JSON.stringify(err?.data || {}).includes('client-not-enrolled')
+        return /client-not-enrolled|problems\/client-forbidden/.test(
+          JSON.stringify(err?.data || {})
+        )
           ? NOT_ENROLLED
           : 'X refused these keys. Check that your developer account has API access and that the keys come from an app in console.x.com';
       }

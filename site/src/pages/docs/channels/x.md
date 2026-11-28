@@ -16,7 +16,7 @@ X is not counted in the networks listed as available on the [platform status](/p
 
 ## Who pays for X API use
 
-X's API is pay-per-use: your X developer account needs API credits, and X takes them for each call. Checking your keys when you connect, posts, media uploads and the analytics you open are billed by X to your own X developer account, not by PostDelegate. PostDelegate does not read your X account in the background for its daily analytics history. Auto-repost and auto-plug, if you turn them on for a post, check its likes every few hours, and X bills those reads too. Check [X's current API pricing](https://docs.x.com/x-api/getting-started/pricing) before you connect.
+X's API is pay-per-use: your X developer account needs API credits, and X takes them for each call. Checking your keys when you connect, posts, media uploads and the analytics you open or that an AI agent requests (over MCP or the API) are billed by X to your own X developer account, not by PostDelegate. PostDelegate does not read your X account in the background for its daily analytics history. Auto-repost and auto-plug, if you turn them on for a post, check its likes every few hours, and X bills those reads too. Check [X's current API pricing](https://docs.x.com/x-api/getting-started/pricing) before you connect.
 
 Your PostDelegate plan does not cap the X posts you make through your own app. X's own limits and charges still apply.
 
@@ -56,7 +56,7 @@ Tokens generated before you set **Read and write** can only read. If yours were 
 - Up to 4 images, or 1 video, per post.
 - Long-form articles. X requires X Premium for these.
 - Posts to communities, and a setting for who can reply.
-- Analytics for your posts when you open them. Each analytics read is API use that X bills to your developer account.
+- Analytics for your posts when you open them or an AI agent requests them. Each analytics read is API use that X bills to your developer account.
 
 ## Troubleshooting
 
