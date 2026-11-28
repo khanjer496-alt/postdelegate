@@ -63,14 +63,13 @@ export const useChecklist = () => {
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
-      // a scheduled post ticks "See it go out" off when it publishes; a
-      // failed one waits for the member to fix it, nothing to poll for
+      // a scheduled post ticks "See it go out" off when it publishes; an
+      // older failed post doesn't stop that, a later one may still go out
       refreshInterval: (checklist) =>
         checklist &&
         !checklist.dismissed &&
         checklist.steps.scheduled &&
-        !checklist.steps.published &&
-        !checklist.steps.failed
+        !checklist.steps.published
           ? 60000
           : 0,
     }
