@@ -24,6 +24,7 @@ export const SOCIAL_PROFILES = [
   { name: 'Medium', href: 'https://medium.com/@postdelegate_app' },
   { name: 'Bluesky', href: 'https://bsky.app/profile/postdelegate.com' },
   { name: 'YouTube', href: 'https://www.youtube.com/@postdelegate' },
+  { name: 'LinkedIn', href: 'https://www.linkedin.com/company/postdelegate' },
   { name: 'GitHub', href: 'https://github.com/khanjer496-alt/postdelegate-app' },
 ] as const;
 // Pages kept out of search and the sitemap: X, which is not available. A scheduler page for a
