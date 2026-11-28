@@ -11,6 +11,7 @@ import { validateSync } from 'class-validator';
 import {
   TiktokProvider,
   TIKTOK_DAILY_APP_LIMIT_MESSAGE,
+  TIKTOK_PRIVATE_ONLY_NOTICE,
 } from '@gitroom/nestjs-libraries/integrations/social/tiktok.provider';
 import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { TikTokDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/tiktok.dto';
@@ -186,6 +187,38 @@ describe('TiktokProvider creator_info gate', () => {
       )
     ).rejects.toThrow('Branded content visibility cannot be set to private.');
     expect(initCalls(urls)).toBe(0);
+  });
+});
+
+describe('TiktokProvider before the Direct Post audit', () => {
+  const original = process.env.TIKTOK_DIRECT_POST_PUBLIC;
+  afterEach(() => {
+    if (original === undefined) delete process.env.TIKTOK_DIRECT_POST_PUBLIC;
+    else process.env.TIKTOK_DIRECT_POST_PUBLIC = original;
+  });
+
+  // off by default: an unaudited app can only post "Only me"
+  it('tells the composer up front, and the creator info says so', async () => {
+    delete process.env.TIKTOK_DIRECT_POST_PUBLIC;
+    const { instance } = provider({ data: creator, error: { code: 'ok' } });
+
+    expect(instance.composerNotice()).toBe(TIKTOK_PRIVATE_ONLY_NOTICE);
+    expect(await instance.creatorInfo('test-token')).toMatchObject({
+      privacyLevelOptions: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'],
+      publicPostingAvailable: false,
+    });
+  });
+
+  it('says nothing once TIKTOK_DIRECT_POST_PUBLIC is on', async () => {
+    for (const value of ['true', 'on', ' ON ']) {
+      process.env.TIKTOK_DIRECT_POST_PUBLIC = value;
+      const { instance } = provider({ data: creator, error: { code: 'ok' } });
+
+      expect(instance.composerNotice()).toBeUndefined();
+      expect((await instance.creatorInfo('test-token')).publicPostingAvailable).toBe(true);
+    }
+    process.env.TIKTOK_DIRECT_POST_PUBLIC = 'off';
+    expect(new TiktokProvider().composerNotice()).toBe(TIKTOK_PRIVATE_ONLY_NOTICE);
   });
 });
 

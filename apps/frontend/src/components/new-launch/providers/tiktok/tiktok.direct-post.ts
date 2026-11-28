@@ -6,6 +6,8 @@ export type TikTokCreatorInfo = {
   duetDisabled: boolean;
   stitchDisabled: boolean;
   maxDurationSeconds: number;
+  // false until TikTok approves the app for public posting: only "Only me"
+  publicPostingAvailable?: boolean;
 };
 
 const privacyLevels = new Set([
@@ -28,7 +30,8 @@ export function parseTikTokCreatorInfo(value: unknown): TikTokCreatorInfo | unde
     typeof info.commentDisabled !== 'boolean' ||
     typeof info.duetDisabled !== 'boolean' ||
     typeof info.stitchDisabled !== 'boolean' ||
-    !Number.isFinite(info.maxDurationSeconds) || info.maxDurationSeconds <= 0
+    !Number.isFinite(info.maxDurationSeconds) || info.maxDurationSeconds <= 0 ||
+    (info.publicPostingAvailable !== undefined && typeof info.publicPostingAvailable !== 'boolean')
   ) return undefined;
   return info;
 }
@@ -119,10 +122,13 @@ export function getTikTokDirectPostState(input: {
 }) {
   const info = input.creatorInfo;
   const branded = input.disclose && input.brandedContent;
-  const privacyOptions = (info?.privacyLevelOptions || []).map((value) => ({
-    value,
-    disabled: branded && value === 'SELF_ONLY',
-  }));
+  // an app TikTok has not approved for public posting can only post "Only me"
+  const privacyOptions = (info?.privacyLevelOptions || [])
+    .filter((value) => info?.publicPostingAvailable !== false || value === 'SELF_ONLY')
+    .map((value) => ({
+      value,
+      disabled: branded && value === 'SELF_ONLY',
+    }));
   const validDuration = input.mediaKind !== 'video' || (
     Number.isFinite(input.videoDurationSeconds) &&
     input.videoDurationSeconds! > 0 &&

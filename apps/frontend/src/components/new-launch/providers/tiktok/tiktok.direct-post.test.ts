@@ -31,6 +31,25 @@ const video = {
   brandedContent: false,
 };
 
+test('an app not approved for public posting only offers Only me', () => {
+  const restricted = { ...creator, publicPostingAvailable: false };
+  assert.deepEqual(parseTikTokCreatorInfo(restricted), restricted);
+  const state = getTikTokDirectPostState({ ...video, creatorInfo: restricted, privacyLevel: 'PUBLIC_TO_EVERYONE' });
+  assert.deepEqual(state.privacyOptions.map((option) => option.value), ['SELF_ONLY']);
+  assert.equal(state.selectedPrivacyAllowed, false);
+  assert.equal(
+    getTikTokDirectPostState({ ...video, creatorInfo: restricted, privacyLevel: 'SELF_ONLY' }).selectedPrivacyAllowed,
+    true
+  );
+  // approved, or an older backend that does not say: TikTok's options as they are
+  assert.deepEqual(
+    getTikTokDirectPostState({ ...video, creatorInfo: { ...creator, publicPostingAvailable: true } }).privacyOptions.map((option) => option.value),
+    ['PUBLIC_TO_EVERYONE', 'SELF_ONLY']
+  );
+  assert.equal(getTikTokDirectPostState(video).privacyOptions.length, 2);
+  assert.equal(parseTikTokCreatorInfo({ ...creator, publicPostingAvailable: 'no' }), undefined);
+});
+
 test('creator API error responses cannot unlock direct posting', () => {
   assert.equal(parseTikTokCreatorInfo({ statusCode: 429, message: 'Try later' }), undefined);
   assert.equal(getTikTokDirectPostState({ ...video, creatorInfo: undefined }).creatorReady, false);
