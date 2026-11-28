@@ -8,6 +8,8 @@ export interface ChecklistState {
     channel: boolean;
     post: boolean;
     scheduled: boolean;
+    published: boolean;
+    failed: boolean;
     teammate: boolean;
   };
 }
@@ -61,6 +63,15 @@ export const useChecklist = () => {
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
+      // a scheduled post ticks "See it go out" off when it publishes; an
+      // older failed post doesn't stop that, a later one may still go out
+      refreshInterval: (checklist) =>
+        checklist &&
+        !checklist.dismissed &&
+        checklist.steps.scheduled &&
+        !checklist.steps.published
+          ? 60000
+          : 0,
     }
   );
 };

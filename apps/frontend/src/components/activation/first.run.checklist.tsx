@@ -2,11 +2,8 @@
 
 import { FC, useCallback, useEffect, useMemo, useRef } from 'react';
 import clsx from 'clsx';
-import { useRouter } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
-import { useVariables } from '@gitroom/react/helpers/variable.context';
-import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
 import { useAddProvider } from '@gitroom/frontend/components/launches/add.provider.component';
 import { useCreatePost } from '@gitroom/frontend/components/launches/new.post';
@@ -19,8 +16,8 @@ interface Step {
   hint: string;
   done: boolean;
   blocked: boolean;
-  optional?: boolean;
-  action: () => void;
+  // a step that ticks off on its own, like the post going out, has none
+  action?: () => void;
 }
 
 const CheckIcon = () => (
@@ -62,29 +59,24 @@ const ArrowIcon = () => (
   </svg>
 );
 
-// Getting started card above the calendar. Every step is read from the
-// workspace's data, so it ticks itself off and goes away once all are done.
+// Getting started card above the calendar: connect a channel, schedule a
+// post, see it go out. Every step is read from the workspace's data, so it
+// ticks itself off and goes away once the first post is published.
 export const FirstRunChecklist: FC = () => {
   const t = useT();
   const fetch = useFetch();
-  const router = useRouter();
-  const user = useUser();
-  const { isGeneral } = useVariables();
   const { data, mutate } = useChecklist();
   const { integrations, posts } = useCalendar();
   const { mutate: reloadIntegrations } = useIntegrationList();
   const addChannel = useAddProvider(() => reloadIntegrations());
   const createPost = useCreatePost();
 
-  const canInvite =
-    !!user?.tier?.team_members && isGeneral && user?.role !== 'USER';
-
   const steps = useMemo<Step[]>(() => {
     if (!data) {
       return [];
     }
-    const { channel, post, scheduled, teammate } = data.steps;
-    const list: Step[] = [
+    const { channel, scheduled, published, failed } = data.steps;
+    return [
       {
         id: 'channel',
         title: t('checklist_connect_channel', 'Connect a channel'),
@@ -94,46 +86,37 @@ export const FirstRunChecklist: FC = () => {
         action: addChannel,
       },
       {
-        id: 'post',
-        title: t('checklist_create_post', 'Create your first post'),
-        hint: channel
-          ? t('checklist_create_post_hint', 'Write it once, tweak it per channel')
-          : t('checklist_needs_channel', 'Connect a channel first'),
-        done: post,
-        blocked: !channel,
-        action: createPost,
-      },
-      {
         id: 'scheduled',
-        title: t('checklist_schedule', 'Schedule it'),
+        title: t('checklist_schedule_first', 'Schedule your first post'),
         hint: channel
-          ? t('checklist_schedule_hint', 'Pick a time and add it to the calendar')
+          ? t('checklist_schedule_first_hint', 'Write it once, pick a time')
           : t('checklist_needs_channel', 'Connect a channel first'),
         done: scheduled,
         blocked: !channel,
         action: createPost,
       },
+      {
+        id: 'published',
+        title: t('checklist_published', 'See it go out'),
+        hint: !scheduled
+          ? t('checklist_needs_post', 'Schedule a post first')
+          : failed
+          ? t(
+              'checklist_published_failed_hint',
+              'It didn’t go out, see what went wrong above'
+            )
+          : t(
+              'checklist_published_hint',
+              'It goes out at the time you picked, this ticks off when it does'
+            ),
+        done: published,
+        blocked: !scheduled,
+      },
     ];
-    if (canInvite) {
-      list.push({
-        id: 'teammate',
-        title: t('checklist_invite', 'Invite a teammate'),
-        hint: t('checklist_invite_hint', 'Optional, plan posts together'),
-        done: teammate,
-        blocked: false,
-        optional: true,
-        action: () => router.push('/settings?tab=teams'),
-      });
-    }
-    return list;
-  }, [data, canInvite, addChannel, createPost, router, t]);
+  }, [data, addChannel, createPost, t]);
 
   const done = steps.filter((step) => step.done).length;
-  // the optional teammate step never keeps the card around on its own
-  const visible =
-    !!data &&
-    !data.dismissed &&
-    steps.some((step) => !step.done && !step.optional);
+  const visible = !!data && !data.dismissed && !data.steps.published;
   const nextStep = steps.find((step) => !step.done && !step.blocked);
 
   // a channel was added or a post created, check the steps again
@@ -237,16 +220,22 @@ export const FirstRunChecklist: FC = () => {
               <button
                 type="button"
                 onClick={step.action}
-                disabled={step.done || step.blocked}
+                disabled={step.done || step.blocked || !step.action}
                 aria-current={isNext ? 'step' : undefined}
                 className={clsx(
                   'w-full h-full text-start flex items-center gap-[10px] rounded-[10px] p-[10px] border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-btnPrimary',
                   isNext
-                    ? 'border-btnPrimary dark:border-btnCta bg-boxHover hover:bg-boxFocused'
+                    ? 'border-btnPrimary dark:border-btnCta bg-boxHover'
                     : 'border-newTableBorder',
-                  !step.done && !step.blocked && !isNext && 'hover:bg-boxHover',
+                  isNext && !!step.action && 'hover:bg-boxFocused',
+                  !step.done &&
+                    !step.blocked &&
+                    !!step.action &&
+                    !isNext &&
+                    'hover:bg-boxHover',
                   step.blocked && 'cursor-not-allowed',
-                  step.done && 'cursor-default'
+                  (step.done || (!step.blocked && !step.action)) &&
+                    'cursor-default'
                 )}
               >
                 <span
@@ -273,7 +262,7 @@ export const FirstRunChecklist: FC = () => {
                     {step.done ? t('checklist_done', 'Done') : step.hint}
                   </span>
                 </span>
-                {!step.done && !step.blocked && <ArrowIcon />}
+                {!step.done && !step.blocked && !!step.action && <ArrowIcon />}
               </button>
             </li>
           );

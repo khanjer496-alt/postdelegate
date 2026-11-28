@@ -324,11 +324,14 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     texts: string[] = []
   ): Promise<string | true> {
     const [firstItems] = items ?? [];
-    if (items?.[0]?.length !== 1) {
-      return 'You need one media';
+    if (!firstItems?.length) {
+      return 'Add a video to post to YouTube';
+    }
+    if (firstItems.length !== 1) {
+      return 'YouTube takes one video per post, remove the other files';
     }
     if ((firstItems?.[0]?.path?.indexOf?.('mp4') ?? -1) === -1) {
-      return 'Item must be a video';
+      return 'YouTube needs an MP4 video';
     }
     // the post text is the video description: YouTube caps it at 5,000
     // bytes, not characters, and refuses < and >

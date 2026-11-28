@@ -93,18 +93,18 @@ export class TiktokBusinessProvider
   ): Promise<string | true> {
     const [firstItems] = items ?? [];
     if ((firstItems?.length ?? 0) === 0) {
-      return 'No video / images selected';
+      return 'Add a video, or one or more photos, to post to TikTok';
     }
     if (
       (firstItems?.length ?? 0) > 1 &&
       firstItems?.some((p) => (p?.path?.indexOf?.('mp4') ?? -1) > -1)
     ) {
-      return 'Only pictures are supported when selecting multiple items';
+      return 'TikTok takes one video or several photos, not both';
     } else if (
       firstItems?.length !== 1 &&
       (firstItems?.[0]?.path?.indexOf?.('mp4') ?? -1) > -1
     ) {
-      return 'You need one media';
+      return 'TikTok takes one video per post, remove the other files';
     }
     if ((firstItems?.length ?? 0) > 35) {
       return 'You can select up to 35 pictures';

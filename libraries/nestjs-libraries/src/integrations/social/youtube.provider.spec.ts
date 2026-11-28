@@ -115,8 +115,23 @@ describe('YoutubeProvider.checkValidity description', () => {
 
   it('still checks the video, and works without a description', async () => {
     expect(await new YoutubeProvider().checkValidity([[]], {}, [])).toBe(
-      'You need one media'
+      'Add a video to post to YouTube'
     );
     expect(await new YoutubeProvider().checkValidity(video, {}, [])).toBe(true);
+  });
+
+  // a new user sees these in the composer, they say what to do
+  it('says what the media needs', async () => {
+    const provider = new YoutubeProvider();
+    expect(
+      await provider.checkValidity([[video[0][0], video[0][0]]], {}, [])
+    ).toBe('YouTube takes one video per post, remove the other files');
+    expect(
+      await provider.checkValidity(
+        [[{ path: 'https://cdn.example/photo.png' }]],
+        {},
+        []
+      )
+    ).toBe('YouTube needs an MP4 video');
   });
 });

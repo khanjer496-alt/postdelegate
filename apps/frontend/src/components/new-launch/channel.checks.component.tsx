@@ -66,16 +66,27 @@ export const ChannelChecks: FC<{
   onFix: (where: 'fix' | 'preview') => void;
 }> = ({ providers, onFix }) => {
   const t = useT();
-  const { global, internal, selectedIntegrations, date, channelDates } =
-    useLaunchStore(
-      useShallow((state) => ({
-        global: state.global,
-        internal: state.internal,
-        selectedIntegrations: state.selectedIntegrations,
-        date: state.date,
-        channelDates: state.channelDates,
-      }))
-    );
+  const {
+    global,
+    internal,
+    selectedIntegrations,
+    date,
+    channelDates,
+    publishBlocked,
+    publishBlockedReason,
+    current,
+  } = useLaunchStore(
+    useShallow((state) => ({
+      current: state.current,
+      global: state.global,
+      internal: state.internal,
+      selectedIntegrations: state.selectedIntegrations,
+      date: state.date,
+      channelDates: state.channelDates,
+      publishBlocked: state.publishBlocked,
+      publishBlockedReason: state.publishBlockedReason,
+    }))
+  );
 
   // a channel that already went out (or is going out right now) is saved as
   // an update, like the schedule button does
@@ -199,7 +210,7 @@ export const ChannelChecks: FC<{
 
   const { data } = useChannelChecks(check);
 
-  const issues = (check ? data || [] : [])
+  const serverIssues = (check ? data || [] : [])
     .filter((item) =>
       selectedIntegrations.some((p) => p.integration.id === item.id)
     )
@@ -233,6 +244,42 @@ export const ChannelChecks: FC<{
       }
       return messages.map((m) => ({ ...m, item }));
     });
+
+  // a channel's own settings can hold the schedule button back (it says why
+  // with setPublishBlocked); that reason only showed on hover, so it is
+  // listed here too, once the server has nothing else to say about the
+  // channel and there is something to check, like the server issues. An
+  // existing post saves only the channel in view, so only that one blocks,
+  // like the schedule button decides
+  const channelInView = existingData.integration
+    ? (
+        [existingData, ...(existingData.siblings || [])].find(
+          (p) => p.integration === current
+        ) || existingData
+      ).integration
+    : undefined;
+  const blockedIssues = !check
+    ? []
+    : selectedIntegrations
+        .filter(
+          ({ integration }) =>
+            (!channelInView || integration.id === channelInView) &&
+            publishBlocked[integration.id] &&
+            !!publishBlockedReason[integration.id] &&
+            !publishedChannels.includes(integration.id) &&
+            !serverIssues.some((issue) => issue.item.id === integration.id)
+        )
+        .map(({ integration }) => ({
+          where: 'fix' as const,
+          message: publishBlockedReason[integration.id]!,
+          item: {
+            id: integration.id,
+            identifier: integration.identifier,
+            name: integration.name,
+          },
+        }));
+
+  const issues = [...serverIssues, ...blockedIssues];
 
   const focus = useCallback(
     (id: string, where: 'fix' | 'preview') => () => {
@@ -274,7 +321,7 @@ export const ChannelChecks: FC<{
 const ChecksList: FC<{
   summary: string;
   issues: {
-    item: ChannelCheck;
+    item: Pick<ChannelCheck, 'id' | 'identifier' | 'name'>;
     where: 'fix' | 'preview';
     message: string;
   }[];
