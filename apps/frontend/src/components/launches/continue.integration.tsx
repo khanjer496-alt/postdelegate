@@ -297,9 +297,18 @@ export const ContinueIntegration: FC<{
     }
 
     if (!data.ok) {
+      // A provider's own reason (e.g. keys it rejected) comes back as `msg`,
+      // the same field the NotAcceptable branch above reads
+      const { msg } = await data
+        .clone()
+        .json()
+        .catch(() => ({}));
       setState({
         status: 'error',
-        message: (await errorMessage(data, '')) || undefined,
+        message:
+          (typeof msg === 'string' && msg) ||
+          (await errorMessage(data, '')) ||
+          undefined,
       });
       return;
     }
@@ -687,7 +696,10 @@ export const ContinueIntegration: FC<{
                   )
                 : t('error_occurred', 'An error occurred. Please try again.'))}
           </div>
-          {logged && <Redirect url="/launches" delay={3000} />}
+          {/* A specific reason needs time to be read before going back */}
+          {logged && (
+            <Redirect url="/launches" delay={state.message ? 12000 : 3000} />
+          )}
         </div>
       </div>
     );
