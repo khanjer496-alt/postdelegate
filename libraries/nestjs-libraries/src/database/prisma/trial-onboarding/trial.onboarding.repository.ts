@@ -11,8 +11,162 @@ export class TrialOnboardingRepository {
     private _userOrg: PrismaRepository<'userOrganization'>,
     private _integration: PrismaRepository<'integration'>,
     private _post: PrismaRepository<'post'>,
-    private _approvalSettings: PrismaRepository<'approvalSettings'>
+    private _approvalSettings: PrismaRepository<'approvalSettings'>,
+    private _organization: PrismaRepository<'organization'>,
+    private _measurementEvent: PrismaRepository<'measurementEvent'>
   ) {}
+
+  // A workspace the activation emails are for: in its trial, or signed up
+  // and not started it yet (no plan and the trial still allowed). One that
+  // pays, has a lifetime plan, cancelled or ended its trial is not, and
+  // neither is one a super admin belongs to (ours, like the staging ones).
+  private activationWorkspace(steps: string[]): Prisma.OrganizationWhereInput {
+    return {
+      deletedAt: null,
+      isTrailing: true,
+      users: {
+        none: {
+          user: {
+            isSuperAdmin: true,
+          },
+        },
+      },
+      trialOnboardingEmails: {
+        none: {
+          step: {
+            in: steps,
+          },
+        },
+      },
+      OR: [
+        {
+          allowTrial: true,
+          subscription: { is: null },
+        },
+        {
+          subscription: {
+            is: {
+              deletedAt: null,
+              isLifetime: false,
+              cancelAt: null,
+            },
+          },
+        },
+      ],
+    };
+  }
+
+  // The workspaces created in the window that didn't get any of `steps`, a
+  // page at a time
+  getSignups(
+    steps: string[],
+    from: Date,
+    to: Date,
+    cursor: string | undefined,
+    take: number
+  ) {
+    return this._organization.model.organization.findMany({
+      where: {
+        ...this.activationWorkspace(steps),
+        createdAt: {
+          gte: from,
+          lt: to,
+        },
+        ...(cursor ? { id: { gt: cursor } } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        subscription: {
+          select: {
+            id: true,
+          },
+        },
+      },
+      orderBy: {
+        id: 'asc',
+      },
+      take,
+    });
+  }
+
+  // The workspaces whose first connected channel was connected in the window
+  // and that didn't get any of `steps`, a page at a time
+  getFirstChannels(
+    steps: string[],
+    from: Date,
+    to: Date,
+    cursor: string | undefined,
+    take: number
+  ) {
+    return this._integration.model.integration.groupBy({
+      by: ['organizationId'],
+      where: {
+        ...CHANNEL_CONNECTED,
+        // a workspace with a channel since `to` still has its first before it
+        createdAt: {
+          lt: to,
+        },
+        organization: this.activationWorkspace(steps),
+        ...(cursor ? { organizationId: { gt: cursor } } : {}),
+      },
+      having: {
+        createdAt: {
+          _min: {
+            gte: from,
+            lt: to,
+          },
+        },
+      },
+      _min: {
+        createdAt: true,
+      },
+      orderBy: {
+        organizationId: 'asc',
+      },
+      take,
+    });
+  }
+
+  getOrganizationName(orgId: string) {
+    return this._organization.model.organization.findUnique({
+      where: {
+        id: orgId,
+      },
+      select: {
+        name: true,
+      },
+    });
+  }
+
+  // when the workspace got a step, if it did
+  getSent(orgId: string, step: string) {
+    return this._trialOnboardingEmail.model.trialOnboardingEmail.findUnique({
+      where: {
+        organizationId_step: {
+          organizationId: orgId,
+          step,
+        },
+      },
+      select: {
+        createdAt: true,
+      },
+    });
+  }
+
+  // a workspace Measurement marked internal or test, like the owner alerts
+  isInternal(orgId: string) {
+    return this._measurementEvent.model.measurementEvent.findFirst({
+      where: {
+        organizationId: orgId,
+        kind: 'acquisition',
+        internalOrTest: true,
+      },
+      select: {
+        key: true,
+      },
+    });
+  }
 
   // The workspaces whose trial started in the window and that didn't get this
   // step yet, a page at a time. The subscription row is created when the trial

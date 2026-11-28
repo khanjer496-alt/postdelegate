@@ -14,4 +14,12 @@ export class TrialOnboardingActivity {
   }> {
     return this._trialOnboardingService.sendDueEmails();
   }
+
+  @ActivityMethod()
+  async sendActivationEmailsV1(): Promise<{
+    checked: number;
+    sent: number;
+  }> {
+    return this._trialOnboardingService.sendActivationEmails();
+  }
 }
