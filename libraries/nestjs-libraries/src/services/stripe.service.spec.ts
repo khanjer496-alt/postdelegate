@@ -56,6 +56,8 @@ import {
   currentSubscriptionOf,
   extraChannelsOf,
   growthStatsOf,
+  launchOfferLine,
+  launchOfferOf,
   monthlyAmountOf,
   planItemOf,
   planProductIds,
@@ -1417,6 +1419,81 @@ describe('StripeService cardless trial', () => {
       });
     });
 
+    it('tells the reminder about the offer it just added, from the coupon', async () => {
+      mockStripe.promotionCodes.list.mockResolvedValue({
+        data: [
+          {
+            ...autoApply,
+            expires_at: null,
+            promotion: {
+              coupon: {
+                id: 'coupon_1',
+                metadata: { autoapply: 'true' },
+                percent_off: 30,
+                duration: 'repeating',
+                duration_in_months: 3,
+                redeem_by: Date.UTC(2026, 11, 31, 23, 59) / 1000,
+              },
+            },
+          },
+        ],
+      });
+
+      await service.dispatchWebhook(
+        subscriptionEvent('customer.subscription.trial_will_end', {
+          status: 'trialing',
+          trial_end: 1793664000,
+          discounts: [],
+          ...monthly('month'),
+          ...cardless,
+        })
+      );
+
+      const [, , email] =
+        notificationService.sendEmailsToOrgAdmins.mock.calls[0];
+      expect(email).toContain('<strong>Launch offer:</strong> 30% off your first 3 months.');
+      expect(email).toContain('applied automatically');
+      // the discount is already on the plan, a redeem deadline would mislead
+      expect(email).not.toContain('The offer ends');
+      expect(email).toContain('plan has a discount');
+    });
+
+    it('says nothing about an offer when there is no auto-apply promotion', async () => {
+      mockStripe.promotionCodes.list.mockResolvedValue({ data: [] });
+
+      await service.dispatchWebhook(
+        subscriptionEvent('customer.subscription.trial_will_end', {
+          status: 'trialing',
+          trial_end: 1793664000,
+          discounts: [],
+          ...monthly('month'),
+          ...cardless,
+        })
+      );
+
+      const [, , email] =
+        notificationService.sendEmailsToOrgAdmins.mock.calls[0];
+      expect(mockStripe.subscriptions.update).not.toHaveBeenCalled();
+      expect(email).not.toContain('Launch offer');
+      expect(email).toContain('<strong>Starter</strong> at $19 a month');
+    });
+
+    it('says nothing about an offer on a yearly trial', async () => {
+      await service.dispatchWebhook(
+        subscriptionEvent('customer.subscription.trial_will_end', {
+          status: 'trialing',
+          trial_end: 1793664000,
+          discounts: [],
+          ...monthly('year'),
+          ...cardless,
+        })
+      );
+
+      const [, , email] =
+        notificationService.sendEmailsToOrgAdmins.mock.calls[0];
+      expect(email).not.toContain('Launch offer');
+    });
+
     it('is not added again by a late retry after the trial converted', async () => {
       const event = subscriptionEvent('customer.subscription.trial_will_end', {
         status: 'trialing',
@@ -1863,6 +1940,62 @@ describe('currentSubscriptionOf', () => {
       subscription: undefined,
       entitled: false,
     });
+  });
+});
+
+describe('launchOfferOf and launchOfferLine', () => {
+  const promotion = (coupon: Record<string, unknown>, expires_at: number | null = null) =>
+    ({
+      id: 'promo_1',
+      code: 'LAUNCH30',
+      expires_at,
+      promotion: { coupon: { id: 'coupon_1', metadata: {}, ...coupon } },
+    }) as any;
+
+  it('reads the discount and the months from Stripe', () => {
+    const offer = launchOfferOf(
+      promotion(
+        {
+          percent_off: 30,
+          duration: 'repeating',
+          duration_in_months: 3,
+          redeem_by: Date.UTC(2027, 0, 31) / 1000,
+        },
+        Date.UTC(2026, 11, 31, 23, 59) / 1000
+      )
+    );
+    expect(offer).toEqual({
+      percentOff: 30,
+      amountOff: null,
+      currency: null,
+      duration: 'repeating',
+      months: 3,
+    });
+    expect(launchOfferLine(offer!)).toBe(
+      "<p style=\"margin:0 0 16px\"><strong>Launch offer:</strong> 30% off your first 3 months. It's already on your plan and applied automatically when you add a card, no code needed.</p>"
+    );
+  });
+
+  it('words other coupons from their own data', () => {
+    expect(
+      launchOfferLine(
+        launchOfferOf(
+          promotion({ amount_off: 500, currency: 'usd', duration: 'once' })
+        )!
+      )
+    ).toContain('$5 off your first month.');
+    const forever = launchOfferLine(
+      launchOfferOf(promotion({ percent_off: 10, duration: 'forever' }))!
+    );
+    expect(forever).toContain('10% off every payment.');
+    expect(forever).not.toContain('The offer ends');
+  });
+
+  it('is no offer without an expanded coupon that gives something', () => {
+    expect(
+      launchOfferOf({ promotion: { coupon: 'coupon_1' } } as any)
+    ).toBeNull();
+    expect(launchOfferOf(promotion({ duration: 'once' }))).toBeNull();
   });
 });
 

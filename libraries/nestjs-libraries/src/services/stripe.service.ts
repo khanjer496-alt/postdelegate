@@ -450,6 +450,57 @@ export const trialEndsSoonDetails = (
   return html.join('');
 };
 
+// What an auto-apply promotion gives, read from its Stripe coupon: the
+// discount and for how long. Null when the
+// coupon isn't expanded or gives nothing.
+export type LaunchOffer = {
+  percentOff: number | null;
+  amountOff: number | null;
+  currency: string | null;
+  duration: Stripe.Coupon.Duration;
+  months: number | null;
+};
+
+export const launchOfferOf = (
+  promotion: Stripe.PromotionCode
+): LaunchOffer | null => {
+  const coupon =
+    typeof promotion.promotion?.coupon === 'string'
+      ? null
+      : promotion.promotion?.coupon;
+  if (!coupon || (!coupon.percent_off && !coupon.amount_off)) {
+    return null;
+  }
+  return {
+    percentOff: coupon.percent_off || null,
+    amountOff: coupon.amount_off || null,
+    currency: coupon.currency || null,
+    duration: coupon.duration,
+    months: coupon.duration_in_months || null,
+  };
+};
+
+// The launch offer line of the trial ending reminder, for a promotion that
+// was put on the trial's plan, so it comes off the first payments by itself
+export const launchOfferLine = (offer: LaunchOffer) => {
+  const amount = (offer.amountOff || 0) / 100;
+  const discount = offer.percentOff
+    ? `${offer.percentOff}% off`
+    : !offer.currency || offer.currency === 'usd'
+    ? `$${Number.isInteger(amount) ? amount : amount.toFixed(2)} off`
+    : `${amount.toFixed(2)} ${offer.currency.toUpperCase()} off`;
+  const months = offer.months || 1;
+  const period =
+    offer.duration === 'forever'
+      ? 'every payment'
+      : offer.duration === 'repeating' && months > 1
+      ? `your first ${months} months`
+      : 'your first month';
+  return `<p style="margin:0 0 16px"><strong>Launch offer:</strong> ${escape(
+    `${discount} ${period}.`
+  )} It's already on your plan and applied automatically when you add a card, no code needed.</p>`;
+};
+
 // The Stripe subscriptions of the admin growth stats are listed at most once
 // per 5 minutes, reloading the stats page reads them from memory
 const GROWTH_CACHE_MS = 5 * 60 * 1000;
@@ -1122,9 +1173,10 @@ export class StripeService extends PaymentProviderAbstract {
             stripe_subscription_id: subscription.id,
             err,
           });
-          return false;
+          return null;
         }
       );
+      const offer = discountAdded ? launchOfferOf(discountAdded) : null;
 
       const needsCard = await this.needsPaymentMethod(subscription);
       // a trial with a card is charged when it ends, the admins are told when
@@ -1171,13 +1223,15 @@ export class StripeService extends PaymentProviderAbstract {
           process.env.FRONTEND_URL
         }/billing) to keep your plan. Without a card, your workspace is paused until you choose a plan.`,
         'Add a card',
-        // the email also says what a card keeps and what the plans cost
-        trialEndsSoonDetails(
-          subscription.metadata?.billing,
-          subscription.metadata?.period,
-          // the subscription was read before the promotion was added
-          discountAdded || !!subscription.discounts?.length
-        )
+        // the email also says what a card keeps and what the plans cost, and
+        // the launch offer when the auto-apply promotion was just put on it
+        (offer ? launchOfferLine(offer) : '') +
+          trialEndsSoonDetails(
+            subscription.metadata?.billing,
+            subscription.metadata?.period,
+            // the subscription was read before the promotion was added
+            !!discountAdded || !!subscription.discounts?.length
+          )
       );
     } catch (err) {
       console.error('stripe_trial_will_end_failed', {
@@ -1691,8 +1745,10 @@ export class StripeService extends PaymentProviderAbstract {
   // A monthly trial gets the auto-apply promotion the monthly checkout
   // pre-fills. It is added when the trial is about to convert, so a one-time
   // coupon is not used up by the $0 trial invoice.
-  // True when it added the promotion
-  private async applyTrialDiscount(subscription: Stripe.Subscription) {
+  // The promotion it added, null when it added none
+  private async applyTrialDiscount(
+    subscription: Stripe.Subscription
+  ): Promise<Stripe.PromotionCode | null> {
     if (
       !isCardlessTrial(subscription) ||
       subscription.cancel_at_period_end ||
@@ -1700,18 +1756,18 @@ export class StripeService extends PaymentProviderAbstract {
       subscription.discounts?.length ||
       subscription.items.data[0]?.price?.recurring?.interval !== 'month'
     ) {
-      return false;
+      return null;
     }
 
     const promotion = await this.findAutoApplyPromotion();
     if (!promotion) {
-      return false;
+      return null;
     }
 
     await stripe.subscriptions.update(subscription.id, {
       discounts: [{ promotion_code: promotion.id }],
     });
-    return true;
+    return promotion;
   }
 
   // The auto-apply promotion is for monthly plans only, so a switch to yearly

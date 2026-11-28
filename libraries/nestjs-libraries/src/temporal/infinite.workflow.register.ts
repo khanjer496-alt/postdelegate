@@ -36,6 +36,10 @@ export class InfiniteWorkflowRegister implements OnModuleInit {
             taskQueue: 'main',
           });
       } catch (err) {}
+      // the activation emails of new workspaces; the activity does nothing
+      // without an email provider, with ACTIVATION_EMAILS_DISABLED=true or
+      // TRIAL_ONBOARDING_EMAILS_DISABLED=true, or on MEASUREMENT_INTERNAL_ONLY
+      await this.startSingleton('activationEmailsWorkflowV1', 'activation-emails-workflow-v1');
       // the owner's daily trials digest; the activity does nothing without
       // OWNER_ALERT_EMAILS or an email provider
       await this.startSingleton('ownerDigestWorkflowV1', 'owner-digest-workflow-v1');
