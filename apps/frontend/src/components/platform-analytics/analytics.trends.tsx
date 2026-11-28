@@ -530,7 +530,7 @@ export const ChannelHistory: FC<{ days: Range; integration: string }> = ({
       <p className="text-[13px] text-newTableText">
         {t(
           'analytics_channel_not_collected',
-          'Daily history is not kept for this channel: its platform does not allow storing analytics, or history is switched off.'
+          'Daily history is not kept for this channel: its platform does not allow storing analytics, the platform bills your own developer account for every read, or history is switched off.'
         )}
       </p>
     );

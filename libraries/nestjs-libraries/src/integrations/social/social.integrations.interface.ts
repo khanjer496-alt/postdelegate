@@ -387,6 +387,10 @@ export interface SocialProvider
   // how many posts per channel the daily analytics history may read (ids sent
   // to postsStats, or postAnalytics calls), 25 when not set
   analyticsHistoryPostLimit?: number;
+  // false: the daily analytics history never reads this channel in the
+  // background, for providers where the customer pays the platform per read
+  // (their own developer app). Opened analytics still load on demand.
+  analyticsHistory?: boolean;
   convertToJPEG?: boolean;
   stripLinks?: () => boolean;
   refreshCron?: boolean;

@@ -13,7 +13,7 @@ const review = WAITING_NETWORKS.map((network) => ({ name: network.name, status: 
     <thead><tr><th>Network</th><th>Status</th></tr></thead>
     <tbody>{review.map((row) => <tr><td>{row.name}</td><td>{row.status}</td></tr>)}</tbody>
   </table>
-  <p>X is not available on PostDelegate.</p>
+  <p>X is not in review: it works only through <a href="/docs/channels/x">your own X developer app</a>, and X bills you for API use.</p>
   <p>We do not publish dates, because approval timelines belong to each network. When a connection opens it appears under <strong>Add Channel</strong> in the app, gets a guide in the docs and an entry in the <a href="/changelog">changelog</a>.</p>
   <h2>Live today</h2>
   <p>{AVAILABLE_NETWORKS.length} networks connect now: {AVAILABLE_NETWORKS.map((n) => n.name).join(', ')}. See <a href="/platforms">platform status</a>.</p>

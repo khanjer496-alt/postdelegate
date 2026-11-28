@@ -1527,7 +1527,7 @@
   "analytics_recent_posts_post": "Post",
   "refresh_channel": "Refresh Channel",
   "analytics_history_off": "Daily history is switched off on this server, so trends are not collected.",
-  "analytics_channel_not_collected": "Daily history is not kept for this channel: its platform does not allow storing analytics, or history is switched off.",
+  "analytics_channel_not_collected": "Daily history is not kept for this channel: its platform does not allow storing analytics, the platform bills your own developer account for every read, or history is switched off.",
   "new_idea": "New idea",
   "ideas": "Ideas",
   "ideas_board": "Ideas board",

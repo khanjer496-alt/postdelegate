@@ -57,7 +57,7 @@ function ownFact(key: FactKey): Fact | undefined {
     return { value: `$${plan.monthly}`, note: `${plan.name}, ${plan.channels} channels`, src: PRICING };
   }
   if (key === 'entryPaid') return { value: `${starter.name}, $${starter.monthly}/month for ${starter.channels} channels`, src: PRICING };
-  if (key === 'networks') return { value: `${AVAILABLE_NETWORKS.length} live: ${names(AVAILABLE_NETWORKS)}. Waiting on platform approval, so not connectable yet: ${names(WAITING_NETWORKS)}. X is not available`, src: PLATFORMS };
+  if (key === 'networks') return { value: `${AVAILABLE_NETWORKS.length} live: ${names(AVAILABLE_NETWORKS)}. Waiting on platform approval, so not connectable yet: ${names(WAITING_NETWORKS)}. X only through your own X developer app (X bills you for API use)`, src: PLATFORMS };
   return undefined;
 }
 
@@ -156,7 +156,7 @@ export const BEST_LISTS: BestList[] = [
       { q: 'What is a social media MCP server?', a: 'It lets an AI assistant such as Claude or ChatGPT use a scheduler\'s tools, for example to list your channels or create a draft, instead of only writing text for you to paste. Our guide, <a href="/guides/social-media-mcp-server">what is a social media MCP server</a>, explains how they work and how to stay in control.' },
       { q: 'Which social media MCP servers are free?', a: 'Buffer, Metricool and Typefully list MCP on their free plans. Buffer Free covers 3 channels with 10 scheduled posts per channel. Metricool Free covers 1 brand and 20 posts a month, and Metricool says limits may apply. Typefully Free covers 1 social set and 10 posts a month.' },
       { q: 'Can the assistant publish through these servers?', a: 'It depends on the server. Agorapulse says its connector does not publish or schedule posts, and Planable says its connector cannot publish directly. Vista Social lists scheduling among its MCP tools. For the others, the pages we read do not say either way. PostDelegate\'s server can create drafts, scheduled posts or immediate posts; see the <a href="/docs/mcp/tools">MCP tools reference</a>.' },
-      { q: 'Why is PostDelegate on this list?', a: `Because it meets the same rule as every other tool: its own docs describe an MCP server. We make PostDelegate, so read its entry with that in mind. ${and(WAITING_NETWORKS)} are waiting on platform approval and cannot be connected yet, and X is not available.` },
+      { q: 'Why is PostDelegate on this list?', a: `Because it meets the same rule as every other tool: its own docs describe an MCP server. We make PostDelegate, so read its entry with that in mind. ${and(WAITING_NETWORKS)} are waiting on platform approval and cannot be connected yet, and X works only through your own X developer app (X bills you for API use).` },
     ],
     links: [
       { href: '/guides/social-media-mcp-server', label: 'What is a social media MCP server?' },

@@ -39,12 +39,13 @@ A channel is one connected account or destination, such as a Bluesky profile, a 
 | Network | How you connect | What you publish |
 | --- | --- | --- |
 | [Reddit (Own app)](/docs/channels/reddit) | Create a Reddit "web app" in your own account, then paste its client ID and secret | Posts to subreddits, for personal, non-commercial use |
+| [X (Own app)](/docs/channels/x) | Create an app at console.x.com with Read and write permissions, then paste its API Key, API Key Secret, Access Token and Access Token Secret | Posts and threads, up to 4 images or 1 video, and articles |
 
-Reddit is not in the list above and is not counted in the networks available on the [platform status](/platforms) page. PostDelegate doesn't offer a shared Reddit connection, so Reddit works only through an app you create yourself.
+Reddit and X are not in the list above and are not counted in the networks available on the [platform status](/platforms) page. PostDelegate doesn't offer a shared Reddit or X connection, so they work only through an app you create yourself. X charges for API access and bills your own X developer account, not PostDelegate.
 
 ## Waiting on approval
 
-Instagram, Threads, LinkedIn company Pages, and Pinterest are waiting on approval from each network. We do not give dates. See [Waiting on approval](/docs/channels/coming-soon). X is not available on PostDelegate. A network that is not in the tables above does not work today.
+Instagram, Threads, LinkedIn company Pages, and Pinterest are waiting on approval from each network. We do not give dates. See [Waiting on approval](/docs/channels/coming-soon). A network that is not in the tables above does not work today.
 
 ## How connections work
 
@@ -56,7 +57,7 @@ There are four kinds of connection.
 
 **Add a bot.** For Telegram you add @PostDelegateBot to your channel or group and send a short connect command there. No password or key is involved.
 
-**Use your own app.** For Reddit you create an app in your own Reddit account and paste its client ID and secret into PostDelegate, then approve the connection on Reddit. It is for personal, non-commercial use and is connected from the app only.
+**Use your own app.** For Reddit you create an app in your own Reddit account and paste its client ID and secret into PostDelegate, then approve the connection on Reddit. It is for personal, non-commercial use and is connected from the app only. For X you create an app in your own X developer account and paste its four keys; PostDelegate checks them with X and connects the X account the Access Token belongs to.
 
 Whichever kind it is, you start from **Add Channel** on the calendar page.
 

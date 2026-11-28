@@ -2,8 +2,20 @@ import { TwitterApi, UserV2Result } from 'twitter-api-v2';
 import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 
-// No colon or space: the four values are stored joined by colons in the token
-const keyValidation = `/^[^:\\s]+$/`;
+// No colon or space: the four values are stored joined by colons in the token.
+// Spaces around a pasted value are fine, authenticate trims them.
+const keyValidation = `/^\\s*[^:\\s]+\\s*$/`;
+
+// What X answers when the customer's developer account cannot pay for a call
+// or the app has no API access: shown on connect and on failed posts.
+const OUT_OF_CREDITS =
+  'X refused the request because your X developer account has no API credits or its plan does not include this. Add credits or change the plan in console.x.com, then try again';
+const NOT_ENROLLED =
+  'X refused the request because your X app has no API access. In console.x.com check that the app is set up for the X API (and attached to a Project if X asks for one), then try again';
+const USAGE_CAPPED =
+  'X stopped the request because your X developer account reached a usage cap or the spending limit you set. Check your usage and limits in console.x.com, then try again';
+const NO_WRITE =
+  'Your X app can only read. Set App permissions to Read and write in console.x.com, generate the Access Token and Secret again, and reconnect the channel with the new ones';
 
 // X through the customer's own developer app: they bring the app's keys and
 // the account's OAuth 1.0a access token, and X bills their developer account.
@@ -12,13 +24,48 @@ const keyValidation = `/^[^:\\s]+$/`;
 // accessToken:accessSecret:appKey:appSecret
 export class XOwnKeyProvider extends XProvider {
   override identifier = 'x-own-key';
-  override name = 'X\n(Own API key)';
+  override name = 'X\n(Own app)';
   override toolTip =
-    'Posts through your own X developer app. X bills your developer account for the API use, and your plan does not cap these X posts.';
+    'Posts through your own X developer app. X charges your X developer account for the API use, PostDelegate does not, and your plan does not cap these X posts.';
+
+  // X bills the customer's developer account for every read, so the daily
+  // analytics history never reads this channel in the background; analytics
+  // the customer opens still load on demand.
+  analyticsHistory = false;
 
   protected override appCredentials(accessToken = '') {
     const [, , appKey, appSecret] = accessToken.split(':');
     return { appKey, appSecret };
+  }
+
+  // The customer's developer account pays for every call, so its billing and
+  // access errors get their own words; everything else is XProvider's.
+  override handleErrors(body: string, status?: number) {
+    // X's docs say requests fail while the balance is out of credits but name
+    // no error code, so the 402 and the credit wordings are all matched
+    if (
+      status === 402 ||
+      // twitter-api-v2 errors arrive stringified, with X's status as "code"
+      /"code":\s*402\b/.test(body) ||
+      body.includes('problems/credits') ||
+      body.includes('CreditsDepleted') ||
+      /(out of|insufficient|no) credits/i.test(body)
+    ) {
+      return { type: 'bad-body' as const, value: OUT_OF_CREDITS };
+    }
+    if (body.includes('usage-capped') || body.includes('UsageCapExceeded')) {
+      return { type: 'bad-body' as const, value: USAGE_CAPPED };
+    }
+    if (body.includes('client-not-enrolled')) {
+      return { type: 'bad-body' as const, value: NOT_ENROLLED };
+    }
+    if (
+      body.includes('oauth1-permissions') ||
+      body.includes('appropriate oauth1 app permissions')
+    ) {
+      return { type: 'refresh-token' as const, value: NO_WRITE };
+    }
+    return super.handleErrors(body);
   }
 
   async customFields() {
@@ -28,7 +75,7 @@ export class XOwnKeyProvider extends XProvider {
         label: 'API Key',
         validation: keyValidation,
         type: 'text' as const,
-        hint: 'In developer.x.com create a Project and an App, then open the App. Under User authentication settings set App permissions to Read and write, then copy the API Key from Keys and tokens.',
+        hint: 'In console.x.com open your App, set App permissions to Read and write, then copy the API Key from Keys and tokens.',
       },
       {
         key: 'apiKeySecret',
@@ -41,14 +88,14 @@ export class XOwnKeyProvider extends XProvider {
         label: 'Access Token',
         validation: keyValidation,
         type: 'text' as const,
-        hint: 'Generate the Access Token and Secret in Keys and tokens after setting Read and write. If you change the permissions later, generate them again.',
+        hint: 'Generate the Access Token and Secret in Keys and tokens after setting Read and write. If you generated them before, or change the permissions later, generate them again.',
       },
       {
         key: 'accessTokenSecret',
         label: 'Access Token Secret',
         validation: keyValidation,
         type: 'password' as const,
-        hint: 'X bills your own developer account for the posts and reads made with these keys.',
+        hint: 'X charges your own developer account for the posts and reads made with these keys.',
       },
     ];
   }
@@ -128,8 +175,13 @@ export class XOwnKeyProvider extends XProvider {
       if (err?.code === 401) {
         return 'X did not accept these keys. Check that the API Key, API Key Secret, Access Token and Access Token Secret are copied in full and come from the same X app';
       }
+      if (err?.code === 402) {
+        return OUT_OF_CREDITS;
+      }
       if (err?.code === 403) {
-        return 'X refused these keys. Check that the app belongs to a Project in developer.x.com and that your developer account has API access';
+        return JSON.stringify(err?.data || {}).includes('client-not-enrolled')
+          ? NOT_ENROLLED
+          : 'X refused these keys. Check that your developer account has API access and that the keys come from an app in console.x.com';
       }
       if (err?.code === 429) {
         return 'X is rate limiting these keys, please try again in a few minutes';

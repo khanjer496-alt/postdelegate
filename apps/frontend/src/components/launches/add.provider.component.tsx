@@ -228,7 +228,7 @@ export const CustomVariables: FC<{
       ]
         .filter(Boolean)
         .join('&');
-      if (ownApp) {
+      if (ownApp?.oauth) {
         // the app's keys go in the body, never in a url
         const ownAppResponse = await fetch(
           `/integrations/social/${identifier}/own-app${
@@ -307,8 +307,21 @@ export const CustomVariables: FC<{
               >
                 {ownApp.appsUrl}
               </a>
+              {!!ownApp.settings?.length && (
+                <div
+                  data-testid="own-app-settings"
+                  className="grid grid-cols-[auto_1fr] gap-x-[12px] gap-y-[4px] rounded-[4px] bg-input px-[8px] py-[6px] text-[13px]"
+                >
+                  {ownApp.settings.map((setting) => (
+                    <React.Fragment key={setting.label}>
+                      <span className="text-textColor/60">{setting.label}</span>
+                      <span>{setting.value}</span>
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
               <div className="flex flex-col gap-[4px]">
-                <span>Redirect uri</span>
+                <span>{ownApp.redirectLabel}</span>
                 <div className="flex gap-[8px] items-center">
                   <code
                     data-testid="own-app-redirect-uri"
@@ -321,13 +334,29 @@ export const CustomVariables: FC<{
                     className="!h-[32px]"
                     onClick={() => {
                       copy(redirectUri);
-                      toaster.show('Redirect uri copied', 'success');
+                      toaster.show(`${ownApp.redirectLabel} copied`, 'success');
                     }}
                   >
                     Copy
                   </Button>
                 </div>
               </div>
+              {!!ownApp.pricing && (
+                <div
+                  data-testid="own-app-pricing"
+                  className="text-[13px] text-textColor/80"
+                >
+                  {ownApp.pricing.note}{' '}
+                  <a
+                    href={ownApp.pricing.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline"
+                  >
+                    {ownApp.platform} API pricing
+                  </a>
+                </div>
+              )}
             </div>
           )}
           {variables.map((variable) => (

@@ -13,7 +13,7 @@ These networks are not live yet. **None of them can be connected on PostDelegate
 | LinkedIn company Pages | Waiting for platform approval |
 | Pinterest | Waiting for platform approval |
 
-[LinkedIn personal profiles](/docs/channels/linkedin), [Facebook Pages](/docs/channels/facebook) and [TikTok](/docs/channels/tiktok) are available now; the pending LinkedIn destination above is company Pages only. X is not available on PostDelegate.
+[LinkedIn personal profiles](/docs/channels/linkedin), [Facebook Pages](/docs/channels/facebook) and [TikTok](/docs/channels/tiktok) are available now; the pending LinkedIn destination above is company Pages only. X works only through your own X developer app, and X bills you for API use.
 
 We do not publish dates, because approval timelines belong to each network. When a connection opens it will appear under **Add Channel** in the app and get a guide here.
 

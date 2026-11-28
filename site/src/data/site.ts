@@ -27,9 +27,9 @@ export const SOCIAL_PROFILES = [
   { name: 'LinkedIn', href: 'https://www.linkedin.com/company/postdelegate' },
   { name: 'GitHub', href: 'https://github.com/khanjer496-alt/postdelegate-app' },
 ] as const;
-// Pages kept out of search and the sitemap: X, which is not available. A scheduler page for a
-// network that is not switched on yet goes here too, and comes out when its network goes live.
-export const NOINDEX_PATHS = ['/docs/channels/x'];
+// Pages kept out of search and the sitemap. A scheduler page for a network that is not switched on
+// yet goes here, and comes out when its network goes live. Empty while every page is indexable.
+export const NOINDEX_PATHS: string[] = [];
 
 // The page's own path, from Astro.url.pathname, as the site writes URLs:
 // no .html, no trailing slash, "/" for the home page.

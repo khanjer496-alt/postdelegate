@@ -107,7 +107,7 @@ An assistant connected over MCP can do what the tools allow, and that includes s
 
 ## What Claude cannot do
 
-Claude can only work with channels that are connected in PostDelegate. Instagram, LinkedIn company Pages and other networks are waiting on each network's approval, and X is not available on PostDelegate, so Claude cannot publish to them. It can still help you write the text.
+Claude can only work with channels that are connected in PostDelegate. Instagram, LinkedIn company Pages and other networks are waiting on each network's approval, so Claude cannot publish to them. It can still help you write the text. X works once you connect it through [your own X developer app](/docs/channels/x); X bills that developer account for API use.
 
 ## Troubleshooting
 
