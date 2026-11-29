@@ -4,28 +4,55 @@ import { Organization, SignatureType } from '@prisma/client';
 import { ApiTags } from '@nestjs/swagger';
 import { SignatureService } from '@gitroom/nestjs-libraries/database/prisma/signatures/signature.service';
 import { SignatureDto } from '@gitroom/nestjs-libraries/dtos/signature/signature.dto';
+import {
+  TikTokFormatGenerateDto,
+  TikTokFormatPreviewDto,
+} from '@gitroom/nestjs-libraries/dtos/signature/tiktok.format.dto';
+import { TikTokFormatService } from '@gitroom/nestjs-libraries/openai/tiktok.format.service';
+import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
+import {
+  AuthorizationActions,
+  Sections,
+} from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 
 @ApiTags('Signatures')
 @Controller('/signatures')
 export class SignatureController {
-  constructor(private _signatureService: SignatureService) {}
+  constructor(
+    private readonly signatureService: SignatureService,
+    private readonly tikTokFormatService: TikTokFormatService
+  ) {}
 
   @Get('/')
   async getSignatures(@GetOrgFromRequest() org: Organization) {
-    return this._signatureService.getSignaturesByOrgId(org.id);
+    return this.signatureService.getSignaturesByOrgId(org.id);
   }
 
   @Get('/templates')
   async getTemplates(@GetOrgFromRequest() org: Organization) {
-    return this._signatureService.getSignaturesByOrgId(
+    return this.signatureService.getSignaturesByOrgId(
       org.id,
       SignatureType.TEMPLATE
     );
   }
 
+  @Post('/templates/tiktok/preview')
+  previewTikTok(@Body() body: TikTokFormatPreviewDto) {
+    return this.tikTokFormatService.preview(body.url);
+  }
+
+  @Post('/templates/tiktok/generate')
+  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
+  generateTikTokFormat(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: TikTokFormatGenerateDto
+  ) {
+    return this.tikTokFormatService.generate(org.id, body.caption);
+  }
+
   @Get('/default')
   async getDefaultSignature(@GetOrgFromRequest() org: Organization) {
-    return (await this._signatureService.getDefaultSignature(org.id)) || {};
+    return (await this.signatureService.getDefaultSignature(org.id)) || {};
   }
 
   @Post('/')
@@ -33,7 +60,7 @@ export class SignatureController {
     @GetOrgFromRequest() org: Organization,
     @Body() body: SignatureDto
   ) {
-    return this._signatureService.createOrUpdateSignature(org.id, body);
+    return this.signatureService.createOrUpdateSignature(org.id, body);
   }
 
   @Delete('/:id')
@@ -41,7 +68,7 @@ export class SignatureController {
     @GetOrgFromRequest() org: Organization,
     @Param('id') id: string
   ) {
-    return this._signatureService.deleteSignature(org.id, id);
+    return this.signatureService.deleteSignature(org.id, id);
   }
 
   @Put('/:id')
@@ -50,6 +77,6 @@ export class SignatureController {
     @GetOrgFromRequest() org: Organization,
     @Body() body: SignatureDto
   ) {
-    return this._signatureService.createOrUpdateSignature(org.id, body, id);
+    return this.signatureService.createOrUpdateSignature(org.id, body, id);
   }
 }

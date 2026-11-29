@@ -10,6 +10,7 @@ import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { Button } from '@gitroom/react/form/button';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { TrashIcon } from '@gitroom/frontend/components/ui/icons';
+import { TikTokFormatImport } from '@gitroom/frontend/components/new-launch/tiktok.format.import';
 
 interface Template {
   id: string;
@@ -110,6 +111,37 @@ const TemplatesModal: FC<{
   const [saving, setSaving] = useState(false);
   const hasContent = !!plainText(value);
 
+  const saveTemplate = useCallback(
+    async (templateName: string, content: string) => {
+      let ok = false;
+      try {
+        const response = await fetch('/signatures', {
+          method: 'POST',
+          body: JSON.stringify({
+            type: 'TEMPLATE',
+            name: templateName.trim().slice(0, 100),
+            content,
+            autoAdd: false,
+          }),
+        });
+        ok = response.ok;
+      } catch {
+        ok = false;
+      }
+      if (!ok) {
+        toaster.show(
+          t('template_save_failed', 'Could not save the template'),
+          'warning'
+        );
+        return false;
+      }
+      mutate();
+      toaster.show(t('template_saved', 'Template saved'), 'success');
+      return true;
+    },
+    [fetch, mutate, toaster, t]
+  );
+
   const save = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
@@ -117,35 +149,15 @@ const TemplatesModal: FC<{
         return;
       }
       setSaving(true);
-      let ok = false;
       try {
-        const response = await fetch('/signatures', {
-          method: 'POST',
-          body: JSON.stringify({
-            type: 'TEMPLATE',
-            name: name.trim().slice(0, 100),
-            content: value,
-            autoAdd: false,
-          }),
-        });
-        ok = response.ok;
-      } catch (err) {
-        ok = false;
+        if (await saveTemplate(name, value)) {
+          setName('');
+        }
       } finally {
         setSaving(false);
       }
-      if (!ok) {
-        toaster.show(
-          t('template_save_failed', 'Could not save the template'),
-          'warning'
-        );
-        return;
-      }
-      setName('');
-      mutate();
-      toaster.show(t('template_saved', 'Template saved'), 'success');
     },
-    [hasContent, name, saving, value, mutate, toaster, t]
+    [hasContent, name, saving, value, saveTemplate]
   );
 
   const remove = useCallback(
@@ -208,6 +220,7 @@ const TemplatesModal: FC<{
           </div>
         )}
       </form>
+      <TikTokFormatImport saveTemplate={saveTemplate} />
       <div className="flex flex-col gap-[8px]">
         <div className="text-[14px] font-[600]">
           {t('your_templates', 'Your templates')}
