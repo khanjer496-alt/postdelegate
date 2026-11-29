@@ -15,14 +15,19 @@ import type {
   StudioAiSlidesRequest,
 } from '@gitroom/nestjs-libraries/studio/ai/studio.ai.interface';
 import {
-  CAROUSEL_BOX_PADDING,
+  CAROUSEL_BLUEPRINTS,
   CAROUSEL_CAPTION_CHARS,
   CAROUSEL_COLOR,
   CAROUSEL_DEFAULT_COUNT,
   CAROUSEL_MAX_AI_PICTURES,
-  CAROUSEL_TEXT_SIZES,
+  CAROUSEL_PHOTO_QUERY_CHARS,
+  CAROUSEL_SUBTEXT_CHARS,
+  carouselBlueprintPlan,
   carouselFooterMargin,
+  carouselLookStyle,
+  carouselSubtextSize,
   carouselTextMargin,
+  carouselTextSize,
   CAROUSEL_MAX_SLIDES,
   CAROUSEL_MIN_SLIDES,
   CAROUSEL_SIZES,
@@ -52,8 +57,9 @@ const clip = (text: string | undefined, length: number) =>
   description:
     'Two to ten text slides over colours or pictures, saved as pictures to post together. Your AI can write the slides and make the pictures on your own OpenAI key.',
   agentDescription:
-    'Two to ten text slides saved as pictures (JPEG), not a video: an Instagram, Facebook or LinkedIn carousel, or a TikTok photo post. Write the text of each slide yourself; the first one is the hook, the last one the call to action. Each slide has a background colour or a picture of the media library (background.mediaId). An AI picture (background.ai: true), 4 at most, needs the workspace\'s own OpenAI key. Shape "portrait" is 1080x1350 (4:5), "story" 1080x1920 (9:16). When the render is completed, its "images" are the pictures in order, to attach to one post.',
+    'Two to ten text slides saved as pictures (JPEG), not a video: an Instagram, Facebook or LinkedIn carousel, or a TikTok photo post. Write the text of each slide yourself; the first one is the hook, the last one the call to action. Each slide has a background colour or a picture of the media library (background.mediaId). An AI picture (background.ai: true), 4 at most, needs the workspace\'s own OpenAI key. Shape "portrait" is 1080x1350 (4:5), "story" 1080x1920 (9:16). When the render is completed, its "images" are the pictures in order, to attach to one post. For a TikTok photo post use shape "story", style "tiktok" and look "classic" (white text, black stroke) or "background" (a box behind each line). "guide.blueprints" are proven slideshow shapes: pick one, set "blueprint" to its key and write the slides following its hook formula, slide plan and call to action. A slide can change textColor, position and size for itself, and add a smaller "subtext" line under its text.',
   agentDefaults: { shape: 'portrait' },
+  agentGuide: { blueprints: CAROUSEL_BLUEPRINTS },
   dto: CarouselDto,
   captions: false,
   ai: true,
@@ -107,9 +113,12 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
     }
 
     const reference = clip(spec.reference, 2000);
+    const blueprint = spec.blueprint || 'tips';
     return {
       brief,
-      blueprint: spec.blueprint || 'tips',
+      blueprint,
+      plan: carouselBlueprintPlan(blueprint),
+      photos: CAROUSEL_BLUEPRINTS[blueprint]?.photos || '',
       slides: spec.count || CAROUSEL_DEFAULT_COUNT,
       ...(reference ? { reference } : {}),
     };
@@ -118,21 +127,33 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
   // What the AI wrote as the slides, the backgrounds of the slides already
   // there kept in place, cut to what the project takes
   applyAiSlides(spec: CarouselDto, slides: StudioAiSlides): CarouselDto {
+    // the photo search of every slide, in the order the AI wrote them
+    const body = slides.body || [];
+    const photo = (index: number) =>
+      clip(slides.photos?.[index], CAROUSEL_PHOTO_QUERY_CHARS);
     // the hook and the call to action stay, the middle is cut to fit
-    const body = (slides.body || [])
-      .map((text) => clip(text, CAROUSEL_TEXT_CHARS))
-      .filter(Boolean)
-      .slice(0, CAROUSEL_MAX_SLIDES - 2);
-    const texts = [
-      clip(slides.hook, CAROUSEL_TEXT_CHARS),
-      ...body,
-      clip(slides.cta, CAROUSEL_TEXT_CHARS),
-    ].filter(Boolean);
+    const written = [
+      { text: clip(slides.hook, CAROUSEL_TEXT_CHARS), photoQuery: photo(0) },
+      ...body
+        .map((text, index) => ({
+          text: clip(text, CAROUSEL_TEXT_CHARS),
+          photoQuery: photo(index + 1),
+        }))
+        .filter((slide) => slide.text)
+        .slice(0, CAROUSEL_MAX_SLIDES - 2),
+      {
+        text: clip(slides.cta, CAROUSEL_TEXT_CHARS),
+        photoQuery: photo(body.length + 1),
+      },
+    ].filter((slide) => slide.text);
     const last = spec.slides?.[spec.slides.length - 1]?.background;
     return {
       ...spec,
-      slides: texts.map((text, index) => ({
+      // what the customer changed on a slide stays with it
+      slides: written.map(({ text, photoQuery }, index) => ({
+        ...spec.slides?.[index],
         text,
+        ...(photoQuery ? { photoQuery } : {}),
         background: spec.slides?.[index]?.background ||
           last || { color: CAROUSEL_COLOR },
       })),
@@ -161,39 +182,47 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
       }));
   }
 
-  // the text of one slide, and the footer, on the slide's own canvas
+  // the text of one slide, its small line and the footer, on the slide's own
+  // canvas; what the slide sets wins over the carousel
   slideAss(spec: CarouselDto, slide: CarouselSlideDto) {
     const canvas = CAROUSEL_SIZES[spec.shape || 'portrait'];
     const style = spec.style || 'bold';
     const look = spec.look || 'outline';
-    const size =
-      CAROUSEL_TEXT_SIZES[spec.size || 'medium'] +
-      (style === 'impact' ? 12 : 0);
-    const position = spec.position || 'center';
-    const text = clip(slide.text, CAROUSEL_TEXT_CHARS)
-      .split('\n')
-      .map((line) => escapeAssText(line.trim()))
-      .join('\\N');
+    const size = carouselTextSize(style, slide.size || spec.size);
+    const position = slide.position || spec.position || 'center';
+    const lines = (value: string | undefined, length: number) =>
+      clip(value, length)
+        .split('\n')
+        .map((line) => escapeAssText(line.trim()))
+        .join('\\N');
+    const text = lines(slide.text, CAROUSEL_TEXT_CHARS);
+    const subtext = lines(slide.subtext, CAROUSEL_SUBTEXT_CHARS);
     const footer = clip(spec.footer, 60).replace(/\n/g, ' ');
 
-    const styles: AssStyle[] = [
-      {
-        name: 'Slide',
+    const textStyle = (name: string, fontSize: number): AssStyle => {
+      const drawn = carouselLookStyle(look, fontSize);
+      return {
+        name,
         font: style,
-        size,
-        color: spec.textColor || '#FFFFFF',
+        size: fontSize,
+        color: slide.textColor || spec.textColor || drawn.textColor,
         position,
         margin: carouselTextMargin(spec.shape, position),
-        ...(look === 'box'
+        ...(drawn.box
           ? {
               box: true,
-              outline: CAROUSEL_BOX_PADDING,
-              outlineColor: spec.boxColor || '#000000',
+              outline: drawn.outline,
+              outlineColor: spec.boxColor || drawn.boxColor,
             }
-          : look === 'shadow'
-          ? { outline: 0, shadow: 5, shadowAlpha: 80 }
-          : { outline: 5 }),
-      },
+          : drawn.shadow
+          ? { outline: 0, shadow: drawn.shadow, shadowAlpha: 80 }
+          : { outline: drawn.outline }),
+      };
+    };
+
+    const styles: AssStyle[] = [
+      textStyle('Slide', size),
+      ...(subtext ? [textStyle('Subtext', carouselSubtextSize(size))] : []),
       {
         name: 'Footer',
         font: 'clean',
@@ -201,14 +230,20 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
         color: spec.textColor || '#FFFFFF',
         position: 'bottom',
         margin: carouselFooterMargin(spec.shape),
-        outline: look === 'outline' ? 3 : 0,
-        shadow: look === 'outline' ? 0 : 3,
+        outline: look === 'outline' || look === 'classic' ? 3 : 0,
+        shadow: look === 'outline' || look === 'classic' ? 0 : 3,
       },
     ];
 
+    // the small line goes under the text in the same event, so both move as
+    // one block; {\r...} switches to its style, user text never opens a block
+    const block = [text, subtext ? `{\\rSubtext}${subtext}` : '']
+      .filter(Boolean)
+      .join('\\N');
+
     return [
       assHeader(styles, canvas),
-      ...(text ? [assDialogue(0, 10, 'Slide', text)] : []),
+      ...(block ? [assDialogue(0, 10, 'Slide', block)] : []),
       ...(footer ? [assDialogue(0, 10, 'Footer', escapeAssText(footer))] : []),
       '',
     ].join('\n');

@@ -28,10 +28,13 @@ import { say } from '@gitroom/nestjs-libraries/dtos/studio/studio.media.dto';
 import {
   CAROUSEL_BRIEF_CHARS,
   CAROUSEL_CAPTION_CHARS,
+  CAROUSEL_CREDIT_CHARS,
   CAROUSEL_FOOTER_CHARS,
   CAROUSEL_MAX_SLIDES,
   CAROUSEL_MIN_SLIDES,
+  CAROUSEL_PHOTO_QUERY_CHARS,
   CAROUSEL_REFERENCE_CHARS,
+  CAROUSEL_SUBTEXT_CHARS,
   CAROUSEL_TEXT_CHARS,
   CarouselBlueprint,
   CarouselLook,
@@ -60,6 +63,15 @@ const BACKGROUND_COLOR = say(
 );
 const BACKGROUND_MEDIA = say('Pick the background picture again');
 const BACKGROUND_AI = say('Turn the AI picture on or off');
+const CREDIT = say(
+  `The credit of a photo is ${CAROUSEL_CREDIT_CHARS} characters at most`
+);
+const SUBTEXT = say(
+  `The small line of a slide is ${CAROUSEL_SUBTEXT_CHARS} characters at most`
+);
+const PHOTO_QUERY = say(
+  `The photo search of a slide is ${CAROUSEL_PHOTO_QUERY_CHARS} characters at most`
+);
 const FOCUS = say('Drag the crop back onto the picture');
 const SHAPE = say('Pick the shape of the slides');
 const LOOK = say('Pick how the text stands out');
@@ -109,6 +121,13 @@ export class CarouselBackgroundDto {
   @IsOptional()
   @IsBoolean(BACKGROUND_AI)
   ai?: boolean;
+
+  // who took a stock photo ("Photo by X on Unsplash"), offered for the
+  // caption; never drawn on the slide
+  @IsOptional()
+  @IsString(CREDIT)
+  @MaxLength(CAROUSEL_CREDIT_CHARS, CREDIT)
+  credit?: string;
 }
 
 export class CarouselSlideDto {
@@ -120,10 +139,36 @@ export class CarouselSlideDto {
   @MaxLength(CAROUSEL_TEXT_CHARS, TEXT)
   text?: string;
 
+  // a smaller line under the text, a new line kept as one
+  @IsOptional()
+  @IsString(SUBTEXT)
+  @MaxLength(CAROUSEL_SUBTEXT_CHARS, SUBTEXT)
+  subtext?: string;
+
   @IsDefined(BACKGROUND)
   @Type(() => CarouselBackgroundDto)
   @ValidateNested(BACKGROUND)
   background: CarouselBackgroundDto;
+
+  // what this slide changes of the look of the carousel
+  @IsOptional()
+  @Matches(HEX_COLOR, TEXT_COLOR)
+  textColor?: string;
+
+  @IsOptional()
+  @IsIn(studioPositions, POSITION)
+  position?: StudioPosition;
+
+  @IsOptional()
+  @IsIn(carouselTextSizes, SIZE)
+  size?: CarouselTextSize;
+
+  // the words a stock photo is searched with for this slide, which the
+  // editor offers; the render never reads it
+  @IsOptional()
+  @IsString(PHOTO_QUERY)
+  @MaxLength(CAROUSEL_PHOTO_QUERY_CHARS, PHOTO_QUERY)
+  photoQuery?: string;
 }
 
 // "Carousel": 2 to 10 text slides over colours or pictures, each saved as a
