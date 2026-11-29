@@ -70,7 +70,7 @@ app.postdelegate.com {
     # MCP OAuth (custom connectors in Claude/ChatGPT): clients probe the
     # resource and its discovery documents at the origin root; the backend
     # serves them under /api, so re-enter the /api mapping.
-    @mcpOauth path /mcp-oauth-dynamic /mcp-oauth-dynamic/* /.well-known/oauth-protected-resource/mcp-oauth-dynamic /.well-known/oauth-authorization-server/mcp-oauth-dynamic
+    @mcpOauth path /mcp-oauth-dynamic /mcp-oauth-dynamic/* /.well-known/oauth-protected-resource/mcp-oauth-dynamic /.well-known/oauth-authorization-server/mcp-oauth-dynamic /mcp-oauth-claude /mcp-oauth-claude/* /.well-known/oauth-protected-resource/mcp-oauth-claude /mcp-oauth-chatgpt /mcp-oauth-chatgpt/* /.well-known/oauth-protected-resource/mcp-oauth-chatgpt /.well-known/oauth-authorization-server/mcp-oauth-chatgpt
     handle @mcpOauth {
         rewrite * /api{uri}
         reverse_proxy postiz:5000
@@ -217,7 +217,7 @@ staging.postdelegate.com {
     handle @machine {
         reverse_proxy postdelegate-staging-app-1:5000
     }
-    @mcpOauth path /mcp-oauth-dynamic /mcp-oauth-dynamic/* /.well-known/oauth-protected-resource/mcp-oauth-dynamic /.well-known/oauth-authorization-server/mcp-oauth-dynamic
+    @mcpOauth path /mcp-oauth-dynamic /mcp-oauth-dynamic/* /.well-known/oauth-protected-resource/mcp-oauth-dynamic /.well-known/oauth-authorization-server/mcp-oauth-dynamic /mcp-oauth-claude /mcp-oauth-claude/* /.well-known/oauth-protected-resource/mcp-oauth-claude /mcp-oauth-chatgpt /mcp-oauth-chatgpt/* /.well-known/oauth-protected-resource/mcp-oauth-chatgpt /.well-known/oauth-authorization-server/mcp-oauth-chatgpt
     handle @mcpOauth {
         rewrite * /api{uri}
         reverse_proxy postdelegate-staging-app-1:5000
