@@ -35,30 +35,41 @@ export function tikTokPostFailureReason(response: unknown, isBusiness = false) {
   if (typeof response !== 'object' || response === null) {
     return undefined;
   }
-  const { data, error, code } = response as {
+  const { data, error, code, outcome, mcpTimelineReason } = response as {
     data?: { status?: unknown; fail_reason?: unknown; reason?: unknown };
     error?: { code?: unknown };
     code?: unknown;
+    outcome?: unknown;
+    mcpTimelineReason?: unknown;
   };
+  const carriedReason =
+    outcome === 'FAILED' || outcome === 'OUTCOME_UNKNOWN'
+      ? mcpTimelineReason
+      : undefined;
   const reason =
-    data?.status === 'FAILED'
+    carriedReason ??
+    (data?.status === 'FAILED'
       ? isBusiness
         ? data.reason
         : data.fail_reason
-      : error?.code;
+      : error?.code);
   if (typeof reason === 'string' && safeReasons.has(reason)) {
     return reason;
   }
-  // Business API request errors use a numeric code. The response's free-form
-  // message is not a status reason and may include submitted values.
+  // Business API request errors use a numeric code. The tracked publishing
+  // activity only carries the already-validated code as a string.
+  const businessCode =
+    typeof carriedReason === 'string' && /^[1-9]\d{0,5}$/.test(carriedReason)
+      ? Number(carriedReason)
+      : code;
   if (
     isBusiness &&
-    typeof code === 'number' &&
-    Number.isInteger(code) &&
-    code > 0 &&
-    code <= 999999
+    typeof businessCode === 'number' &&
+    Number.isInteger(businessCode) &&
+    businessCode > 0 &&
+    businessCode <= 999999
   ) {
-    return String(code);
+    return String(businessCode);
   }
   return undefined;
 }

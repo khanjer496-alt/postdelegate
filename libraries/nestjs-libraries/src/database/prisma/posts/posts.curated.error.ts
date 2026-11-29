@@ -1,16 +1,43 @@
-// Only the structured response stored by an application failure may supply a
-// provider reason. Its request body and all other diagnostic fields are private.
-export const storedPostFailureResponse = (error: string): unknown => {
+// Only the structured response supplied by an application failure may supply
+// a provider reason. Its request body and other diagnostic fields are private.
+export const applicationPostFailureResponse = (failure: unknown): unknown => {
+  const cause = failure as {
+    type?: string;
+    details?: { json?: unknown }[];
+  } | null;
   try {
-    const { cause } = JSON.parse(error);
     if (!['bad_body', 'refresh_token', 'disconnect'].includes(cause?.type)) {
       return undefined;
     }
-    const response = cause.details?.[0]?.json;
+    const response = cause?.details?.[0]?.json;
     return typeof response === 'string' ? JSON.parse(response) : undefined;
   } catch {
     return undefined;
   }
+};
+
+export const storedPostFailureResponse = (error: string): unknown => {
+  try {
+    return applicationPostFailureResponse(JSON.parse(error)?.cause);
+  } catch {
+    return undefined;
+  }
+};
+
+// runMcpSegment writes this marker only after the provider allows the reason.
+export const mcpPostFailureDetails = (response: unknown) => {
+  const { outcome, mcpTimelineReason } = (response ?? {}) as {
+    outcome?: unknown;
+    mcpTimelineReason?: unknown;
+  };
+  if (
+    (outcome === 'FAILED' || outcome === 'OUTCOME_UNKNOWN') &&
+    typeof mcpTimelineReason === 'string' &&
+    /^[a-z0-9_]{1,64}$/.test(mcpTimelineReason)
+  ) {
+    return { outcome, mcpTimelineReason };
+  }
+  return undefined;
 };
 
 // Post.error persists the raw serialized workflow failure; only curated

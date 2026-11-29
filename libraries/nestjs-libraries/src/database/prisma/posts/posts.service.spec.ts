@@ -21,6 +21,7 @@ jest.mock('@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator', () =>
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { YoutubeSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/youtube.settings.dto';
 import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
+import { tikTokPostFailureReason } from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.failure';
 
 // MeasurementService never throws; these flows only need it to answer
 const measurement = {
@@ -2985,8 +2986,12 @@ describe('an MCP attempt that stopped before anything was sent', () => {
     expect(repo.markMcpUnfinished).toHaveBeenCalledWith('org', 'attempt');
   });
 
-  const failing = (err: unknown, settled = 'UNKNOWN') => {
-    const { service } = makeService({ getSocialIntegration: () => ({}) });
+  const failing = (
+    err: unknown,
+    settled = 'UNKNOWN',
+    provider: { postFailureReason?: (response: unknown) => { reason: string } | undefined } = {}
+  ) => {
+    const { service } = makeService({ getSocialIntegration: () => provider });
     const root: any = { id: 'root', organizationId: 'org', integrationId: 'channel', parentPostId: null, mcpWorkflowVersion: 114, state: 'QUEUE', approvalStatus: 'APPROVED', content: 'text', settings: '{}', image: '[]', publishDate: new Date('2026-12-01T12:00:00Z'), integration: { id: 'channel', organizationId: 'org', providerIdentifier: 'test' } };
     jest.spyOn(service, 'mcpThread').mockResolvedValue([root]);
     jest.spyOn(service, 'getStoredPostProblem').mockResolvedValue(null);
@@ -2998,6 +3003,34 @@ describe('an MCP attempt that stopped before anything was sent', () => {
   it('keeps the platform message of a provider refusal for the failed segment', async () => {
     const { BadBody } = jest.requireActual('@gitroom/nestjs-libraries/integrations/social.abstract');
     await expect(failing(new BadBody('test', '{}', '{}', 'Your video is longer than 60 seconds'))).rejects.toMatchObject({ type: 'bad_body', message: 'Your video is longer than 60 seconds' });
+  });
+
+  it('carries only the allowlisted refusal code in the tracked BadBody', async () => {
+    const { BadBody } = jest.requireActual('@gitroom/nestjs-libraries/integrations/social.abstract');
+    const provider = {
+      postFailureReason: (response: unknown) => {
+        const reason = tikTokPostFailureReason(response);
+        return reason ? { reason } : undefined;
+      },
+    };
+    const refusal = new BadBody(
+      'tiktok',
+      JSON.stringify({
+        data: { status: 'FAILED', fail_reason: 'spam_risk_text' },
+        error: { log_id: 'private diagnostic' },
+      }),
+      'private request',
+      'TikTok detected potential spam in the post text'
+    );
+
+    await expect(failing(refusal, 'UNKNOWN', provider)).rejects.toMatchObject({
+      type: 'bad_body',
+      message: 'TikTok detected potential spam in the post text',
+      details: [{
+        json: JSON.stringify({ outcome: 'OUTCOME_UNKNOWN', mcpTimelineReason: 'spam_risk_text' }),
+        body: '{}',
+      }],
+    });
   });
 
   it('never carries our own failures or the unmapped placeholder', async () => {

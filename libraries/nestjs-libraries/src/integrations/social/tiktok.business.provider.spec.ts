@@ -30,6 +30,15 @@ describe('TiktokBusinessProvider post timeline refusal', () => {
     ).toEqual({ reason: '40000' });
   });
 
+  it('keeps the exact business code from tracked publishing', () => {
+    expect(
+      instance.postFailureReason({
+        outcome: 'OUTCOME_UNKNOWN',
+        mcpTimelineReason: '40000',
+      })
+    ).toEqual({ reason: '40000' });
+  });
+
   it('omits unrecognized free-form Business status diagnostics', () => {
     expect(
       instance.postFailureReason({

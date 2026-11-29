@@ -701,6 +701,24 @@ describe('TiktokProvider post timeline refusal', () => {
     ).toEqual({ reason: 'invalid_param' });
   });
 
+  it('recognizes an allowlisted refusal from tracked publishing', () => {
+    expect(
+      instance.postFailureReason({
+        outcome: 'OUTCOME_UNKNOWN',
+        mcpTimelineReason: 'frame_rate_check_failed',
+      })
+    ).toEqual({
+      reason: 'frame_rate_check_failed',
+      message: 'Frame rate is invalid, please check video specifications',
+    });
+    expect(
+      instance.postFailureReason({
+        outcome: 'OUTCOME_UNKNOWN',
+        mcpTimelineReason: 'private_diagnostic',
+      })
+    ).toBeUndefined();
+  });
+
   it('ignores unrecognized reasons and cannot read an error from a request body', () => {
     expect(
       instance.postFailureReason({

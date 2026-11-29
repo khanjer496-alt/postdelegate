@@ -89,6 +89,7 @@ import {
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import {
+  applicationPostFailureResponse,
   curatedPostError,
   storedPostFailureResponse,
 } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
@@ -1563,7 +1564,24 @@ export class PostsService {
       // for the customer) is carried to the failed segment, which curates it
       // like any post error; other failures keep the generic outcome
       const reason = (err as any)?.type === 'bad_body' ? providerCause((err as any)?.message) : undefined;
-      if (reason) throw new BadBody(root.integration.providerIdentifier, JSON.stringify({ outcome }), '{}', reason);
+      if (reason) {
+        const identifier = root.integration.providerIdentifier;
+        const response = applicationPostFailureResponse(err);
+        const refusal = response
+          ? this._integrationManager
+              .getSocialIntegration(identifier)
+              ?.postFailureReason?.(response)
+          : undefined;
+        throw new BadBody(
+          identifier,
+          JSON.stringify({
+            outcome,
+            ...(refusal ? { mcpTimelineReason: refusal.reason } : {}),
+          }),
+          '{}',
+          reason
+        );
+      }
       if (settled === 'FAILED') throw new BadRequestException('FAILED: publication stopped before anything was sent to the provider.');
       throw new BadRequestException('OUTCOME_UNKNOWN: publication was admitted; reconcile before retrying.');
     }
