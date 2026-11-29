@@ -76,6 +76,7 @@ import {
   useMediaSettingsValues,
 } from '@gitroom/frontend/components/new-launch/media.settings.section';
 import { ChannelChecks } from '@gitroom/frontend/components/new-launch/channel.checks.component';
+import { PostStatusTimeline } from '@gitroom/frontend/components/new-launch/post.status.timeline';
 import { isUiV2Client } from '@gitroom/frontend/components/new-layout/v2/ui.flag.client';
 import { ChannelPickerV2 } from '@gitroom/frontend/components/new-launch/v2/channel.picker.v2';
 import { NextBestTimeButton } from '@gitroom/frontend/components/features/best-times/use.best.times';
@@ -198,6 +199,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   // the channel in view, or the one that was opened
   const channel =
     existingPosts.find((p) => p.integration === current) || existingData;
+  const channelPostId = channel.posts?.[0]?.id;
   const channelPublished =
     channel.posts?.[0]?.state === 'PUBLISHED' ||
     (channel.posts?.[0]?.state === 'QUEUE' &&
@@ -1394,6 +1396,15 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     >
                       {!hide && <EditorWrapper totalPosts={1} value="" />}
                     </div>
+                    {!dummy &&
+                      !addEditSets &&
+                      channelPostId &&
+                      mobileTab !== 'preview' && (
+                        <PostStatusTimeline
+                          key={channelPostId}
+                          postId={channelPostId}
+                        />
+                      )}
                     {/* a set is saved without these checks */}
                     {!dummy && !addEditSets && (
                       <div

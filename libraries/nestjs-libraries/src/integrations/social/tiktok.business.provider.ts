@@ -18,6 +18,7 @@ import {
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { TikTokDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/tiktok.dto';
+import { tikTokPostFailureReason } from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.failure';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { Integration } from '@prisma/client';
@@ -66,6 +67,13 @@ export class TiktokBusinessProvider
   publishedLabel(settings: Partial<TikTokDto>) {
     return settings?.content_posting_method === 'UPLOAD'
       ? 'Sent to TikTok inbox'
+      : undefined;
+  }
+
+  postFailureReason(response: unknown) {
+    const reason = tikTokPostFailureReason(response, true);
+    return reason
+      ? { reason, message: this.handleErrors(reason)?.value }
       : undefined;
   }
 

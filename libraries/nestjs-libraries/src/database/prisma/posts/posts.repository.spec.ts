@@ -483,6 +483,28 @@ describe('PostsRepository state writes', () => {
     ]);
   });
 
+  it('scopes the customer timeline to the active organization and excludes raw bodies', async () => {
+    const { repo, post } = makeStateRepo();
+    await repo.getPostStatusTimeline('org-1', 'p-1');
+    expect(post.findFirst).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', id: 'p-1', deletedAt: null },
+      select: {
+        state: true,
+        publishDate: true,
+        createdAt: true,
+        error: true,
+        settings: true,
+        integration: { select: { providerIdentifier: true } },
+        errors: {
+          where: { organizationId: 'org-1' },
+          select: { message: true, createdAt: true },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 20,
+        },
+      },
+    });
+  });
+
   it('allowlists the stored bodies the debug timeline reads', async () => {
     const { repo, post } = makeStateRepo();
     post.findFirst.mockResolvedValue({

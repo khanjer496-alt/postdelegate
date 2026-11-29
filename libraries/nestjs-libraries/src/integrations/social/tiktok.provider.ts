@@ -23,6 +23,7 @@ import {
   TikTokDto,
   TIKTOK_CONSENT_MESSAGE,
 } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/tiktok.dto';
+import { tikTokPostFailureReason } from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.failure';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { setHeartbeatDetails } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
 import { createReadStream } from 'fs';
@@ -126,6 +127,13 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
   publishedLabel(settings: Partial<TikTokDto>) {
     return settings?.content_posting_method === 'UPLOAD'
       ? 'Sent to TikTok inbox'
+      : undefined;
+  }
+
+  postFailureReason(response: unknown) {
+    const reason = tikTokPostFailureReason(response);
+    return reason
+      ? { reason, message: this.handleErrors(reason)?.value }
       : undefined;
   }
 

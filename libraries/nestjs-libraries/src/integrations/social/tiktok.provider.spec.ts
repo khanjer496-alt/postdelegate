@@ -673,3 +673,46 @@ describe('TiktokProvider.generateAuthUrl', () => {
     expect(parsed.searchParams.get('scope')!.split(',')).toEqual(instance.scopes);
   });
 });
+
+describe('TiktokProvider post timeline refusal', () => {
+  const instance = new TiktokProvider();
+
+  it('returns the exact provider fail_reason for a failed TikTok publish', () => {
+    expect(
+      instance.postFailureReason({
+        data: { status: 'FAILED', fail_reason: 'frame_rate_check_failed' },
+        error: { code: 'ok' },
+      })
+    ).toEqual({
+      reason: 'frame_rate_check_failed',
+      message: 'Frame rate is invalid, please check video specifications',
+    });
+  });
+
+  it('returns documented HTTP refusal codes without the provider message or log data', () => {
+    expect(
+      instance.postFailureReason({
+        error: {
+          code: 'invalid_param',
+          message: 'Do not show this signed URL https://example.com/?token=secret',
+          log_id: 'private-log-id',
+        },
+      })
+    ).toEqual({ reason: 'invalid_param' });
+  });
+
+  it('ignores unrecognized reasons and cannot read an error from a request body', () => {
+    expect(
+      instance.postFailureReason({
+        data: { status: 'FAILED', fail_reason: 'private_reason' },
+        body: { error: { code: 'spam_risk_text' } },
+      })
+    ).toBeUndefined();
+    expect(
+      instance.postFailureReason({
+        data: { status: 'PUBLISH_COMPLETE', fail_reason: 'spam_risk_text' },
+        error: { code: 'ok' },
+      })
+    ).toBeUndefined();
+  });
+});

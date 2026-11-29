@@ -1,3 +1,18 @@
+// Only the structured response stored by an application failure may supply a
+// provider reason. Its request body and all other diagnostic fields are private.
+export const storedPostFailureResponse = (error: string): unknown => {
+  try {
+    const { cause } = JSON.parse(error);
+    if (!['bad_body', 'refresh_token', 'disconnect'].includes(cause?.type)) {
+      return undefined;
+    }
+    const response = cause.details?.[0]?.json;
+    return typeof response === 'string' ? JSON.parse(response) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 // Post.error persists the raw serialized workflow failure; only curated
 // provider messages are surfaced to a customer (the calendar, the public API
 // and the weekly summary email). bad_body failures whose message came from a

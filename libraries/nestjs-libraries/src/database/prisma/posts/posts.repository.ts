@@ -1563,6 +1563,26 @@ export class PostsRepository {
     return post ? decryptIntegrationOf(post) : post;
   }
 
+  getPostStatusTimeline(orgId: string, postId: string) {
+    return this._post.model.post.findFirst({
+      where: { organizationId: orgId, id: postId, deletedAt: null },
+      select: {
+        state: true,
+        publishDate: true,
+        createdAt: true,
+        error: true,
+        settings: true,
+        integration: { select: { providerIdentifier: true } },
+        errors: {
+          where: { organizationId: orgId },
+          select: { message: true, createdAt: true },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 20,
+        },
+      },
+    });
+  }
+
   private get postTimelineSelect() {
     return {
       id: true,

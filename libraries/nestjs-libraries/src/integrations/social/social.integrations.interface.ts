@@ -398,6 +398,12 @@ export interface SocialProvider
   // the calendar label of a published post when these settings did not make it
   // public, e.g. media sent to an inbox to finish in the app
   publishedLabel?(settings: any): string | undefined;
+  // The exact documented refusal code, plus optional provider-authored help.
+  // The implementation must never return diagnostic payloads or customer data.
+  postFailureReason?(response: unknown): {
+    reason: string;
+    message?: string;
+  } | undefined;
   // the label of the link to such a post, e.g. in the digest email
   publishedLinkLabel?(settings: any): string | undefined;
   // Whether the release URL stored for one published post is a permalink any
