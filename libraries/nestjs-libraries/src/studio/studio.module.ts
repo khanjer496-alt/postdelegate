@@ -10,6 +10,9 @@ import { AiUgcTemplate } from '@gitroom/nestjs-libraries/studio/templates/ai.ugc
 import { CarouselTemplate } from '@gitroom/nestjs-libraries/studio/templates/carousel.template';
 import { StudioAiManager } from '@gitroom/nestjs-libraries/studio/ai/studio.ai.manager';
 import { OpenAiStudioProvider } from '@gitroom/nestjs-libraries/studio/ai/providers/openai.studio.provider';
+import { StockPhotoManager } from '@gitroom/nestjs-libraries/studio/stock/stock.photo.manager';
+import { UnsplashStockProvider } from '@gitroom/nestjs-libraries/studio/stock/providers/unsplash.stock.provider';
+import { PexelsStockProvider } from '@gitroom/nestjs-libraries/studio/stock/providers/pexels.stock.provider';
 
 @Global()
 @Module({
@@ -25,6 +28,9 @@ import { OpenAiStudioProvider } from '@gitroom/nestjs-libraries/studio/ai/provid
     StudioTemplateManager,
     OpenAiStudioProvider,
     StudioAiManager,
+    UnsplashStockProvider,
+    PexelsStockProvider,
+    StockPhotoManager,
   ],
   get exports() {
     return this.providers;

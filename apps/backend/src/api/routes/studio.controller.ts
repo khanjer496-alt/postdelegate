@@ -22,6 +22,11 @@ import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.req
 import { StudioService } from '@gitroom/nestjs-libraries/database/prisma/studio/studio.service';
 import { StudioScheduleService } from '@gitroom/nestjs-libraries/database/prisma/studio/studio.schedule.service';
 import { StudioAiService } from '@gitroom/nestjs-libraries/database/prisma/studio/studio.ai.service';
+import { StudioStockService } from '@gitroom/nestjs-libraries/database/prisma/studio/studio.stock.service';
+import {
+  StudioStockImportDto,
+  StudioStockSearchDto,
+} from '@gitroom/nestjs-libraries/dtos/studio/studio.stock.dto';
 import {
   CreateStudioProjectDto,
   GetStudioProjectsDto,
@@ -51,7 +56,8 @@ export class StudioController {
     private _studioService: StudioService,
     private _studioScheduleService: StudioScheduleService,
     private _permissionsService: PermissionsService,
-    private _studioAiService: StudioAiService
+    private _studioAiService: StudioAiService,
+    private _studioStockService: StudioStockService
   ) {}
 
   @Get('/templates')
@@ -63,6 +69,33 @@ export class StudioController {
   @Get('/ai')
   getAi(@GetOrgFromRequest() org: Organization) {
     return this._studioAiService.getCapabilities(org.id);
+  }
+
+  // The stock photo libraries this server has a key for, none hides them
+  @Get('/stock')
+  getStockProviders() {
+    return this._studioStockService.getProviders();
+  }
+
+  @UseGuards(ThrottlerRealIpGuard)
+  @Throttle({ default: { limit: 300, ttl: HOUR } })
+  @Get('/stock/search')
+  searchStock(
+    @GetOrgFromRequest() org: Organization,
+    @Query() query: StudioStockSearchDto
+  ) {
+    return this._studioStockService.search(org.id, query);
+  }
+
+  // A stock photo saved to the media library with its credit
+  @UseGuards(ThrottlerRealIpGuard)
+  @Throttle({ default: { limit: 120, ttl: HOUR } })
+  @Post('/stock/import')
+  importStock(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: StudioStockImportDto
+  ) {
+    return this._studioStockService.import(org.id, body);
   }
 
   @Get('/usage')

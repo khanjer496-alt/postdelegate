@@ -85,6 +85,7 @@ import { StudioRepository } from '@gitroom/nestjs-libraries/database/prisma/stud
 import { StudioService } from '@gitroom/nestjs-libraries/database/prisma/studio/studio.service';
 import { StudioScheduleService } from '@gitroom/nestjs-libraries/database/prisma/studio/studio.schedule.service';
 import { StudioAiService } from '@gitroom/nestjs-libraries/database/prisma/studio/studio.ai.service';
+import { StudioStockService } from '@gitroom/nestjs-libraries/database/prisma/studio/studio.stock.service';
 import { SmartLinksRepository } from '@gitroom/nestjs-libraries/database/prisma/smartlinks/smartlinks.repository';
 import { SmartLinksService } from '@gitroom/nestjs-libraries/database/prisma/smartlinks/smartlinks.service';
 import { CommentsRepository } from '@gitroom/nestjs-libraries/database/prisma/comments/comments.repository';
@@ -204,6 +205,7 @@ import { ApprovalsService } from '@gitroom/nestjs-libraries/database/prisma/appr
     StudioService,
     StudioScheduleService,
     StudioAiService,
+    StudioStockService,
     SmartLinksRepository,
     SmartLinksService,
     CommentsRepository,
