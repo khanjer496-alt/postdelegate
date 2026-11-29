@@ -2,6 +2,7 @@
 
 import React, { FC, useCallback, useMemo, useState } from 'react';
 import clsx from 'clsx';
+import { usePathname } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { Button } from '@gitroom/react/form/button';
@@ -22,6 +23,7 @@ export const FeedbackQuestion: FC<{ inline?: boolean }> = ({ inline }) => {
   const user = useUser();
   const toaster = useToaster();
   const { data, mutate } = useFeedbackQuestion();
+  const pathname = usePathname();
   const [hidden, setHidden] = useState(false);
   const [choice, setChoice] = useState('');
   const [text, setText] = useState('');
@@ -146,6 +148,13 @@ export const FeedbackQuestion: FC<{ inline?: boolean }> = ({ inline }) => {
     return null;
   }
 
+  // the floating card covered the plans and their prices on phones: the
+  // billing page gets no floating card (the first billing screen has its own
+  // inline one below the plans)
+  if (!inline && pathname?.startsWith('/billing')) {
+    return null;
+  }
+
   return (
     <div
       role="complementary"
@@ -154,7 +163,7 @@ export const FeedbackQuestion: FC<{ inline?: boolean }> = ({ inline }) => {
         'rounded-[12px] border border-newTableBorder bg-newBgColorInner p-[16px] flex flex-col gap-[12px] text-newTextColor',
         inline
           ? 'w-full max-w-[560px] mx-auto mt-[24px] mb-[24px]'
-          : 'fixed bottom-[20px] start-[108px] mobile:start-[12px] mobile:end-[12px] mobile:bottom-[84px] z-[400] w-[360px] mobile:w-auto shadow-previewShadow'
+          : 'fixed bottom-[20px] start-[108px] mobile:start-[12px] mobile:end-[12px] mobile:bottom-[84px] z-[400] w-[360px] mobile:w-auto mobile:max-h-[45vh] mobile:overflow-y-auto shadow-previewShadow'
       )}
     >
       <div className="flex items-start gap-[8px]">
