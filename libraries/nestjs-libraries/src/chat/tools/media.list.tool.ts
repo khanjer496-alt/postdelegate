@@ -13,8 +13,10 @@ export class MediaListTool implements AgentToolInterface {
   run() {
     return createTool({
       id: 'mediaListTool',
-      description: `List the media (images and videos) already uploaded to the media library, newest first, 18 per page, optionally searched by original filename.
-Use the returned path as an attachment URL in integrationSchedulePostTool instead of uploading the file again.`,
+      description: `
+Lists the media (images and videos) already in the workspace's media library, newest first, 18 per page, optionally filtered by original filename.
+Returns each item's id, name, originalName, path and createdAt, and the number of pages. A returned path can be used as a post attachment as is.
+`,
       inputSchema: z.object({
         search: z
           .string()

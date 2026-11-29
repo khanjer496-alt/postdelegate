@@ -11,6 +11,29 @@ const readTools = new Set([
   'analyticsMetricsTool', 'analyticsTopPostsTool', 'bestTimeToPostTool',
   'channelAnalyticsTool',
 ]);
+// The Claude connector directory does not accept AI media generation tools,
+// nor tools that hand the model instructions, so its endpoint hides them
+// (see start.mcp). Direct connections and the ChatGPT app keep them.
+export const claudeHiddenTools = [
+  'generateImageTool',
+  'generateVideoTool',
+  'videoStatusTool',
+  'generateVideoOptions',
+  'videoFunctionTool',
+  // clipping renders new videos (AI picked cuts, burned-in captions)
+  'clippingTool',
+  'clippingStatusTool',
+  'clippingWidgetTicketTool',
+  // Studio renders can add an AI voice and AI stills (AI UGC template)
+  'studioTemplatesTool',
+  'studioRenderTool',
+  'studioRenderStatusTool',
+  'studioCancelTool',
+  // returns step-by-step instructions for the agent rather than data, which
+  // the directory rules do not allow a tool to hand the model
+  'resultsToReviewedDraftsTool',
+];
+
 export const requiredMcpScope = (name: string) =>
   readTools.has(name) ? 'mcp:read' : 'mcp:write';
 

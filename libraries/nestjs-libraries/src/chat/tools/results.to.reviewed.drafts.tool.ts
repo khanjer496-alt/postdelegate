@@ -22,8 +22,9 @@ export class ResultsToReviewedDraftsTool implements AgentToolInterface {
   run() {
     return createTool({
       id: this.name,
-      description:
-        'Get the evidence-to-reviewed-drafts workflow: bounded analytics, sparse/missing-data qualifications, channel-specific next-week experiments, no-write preflight, then human-review draft IDs and IN_REVIEW receipts. Guidance only; does not read metrics, save or publish.',
+      description: `
+Returns PostDelegate's documented checklist for turning recent analytics into next-week draft posts sent for human review, as a list of text steps. Reads no analytics and saves or publishes nothing.
+`,
       mcp: {
         annotations: {
           title: 'Results to Reviewed Drafts',

@@ -13,12 +13,12 @@ export class UploadFromUrlTool implements AgentToolInterface {
   run() {
     return createTool({
       id: 'uploadFromUrlTool',
-      description: `Upload a remote image or video into the media library from a public http(s) URL.
-Local or private files cannot be fetched by this tool: upload them with the public API (POST /public/v1/upload with an API key).
-Use this before scheduling a post when the user provides an external media URL (not already hosted on our domain),
-so the attachment passes the upload-domain validation. Returns the hosted media { id, path, status } to use as an attachment (or as the src of an <img> in the content, when the channel rules say pictures go inside the content), or { error } on failure.
-Set adjust to true (off by default) to adjust the media to the platforms' limits after the upload, for media a platform may reject as too large, too small or in an unsupported encoding: videos get their short side scaled to 1080 px (up or down, long side at most 1920 px) and are re-encoded to H.264 MP4 with AAC audio at up to 60 fps; images are only scaled down (short side at most 1080 px, long side at most 1920 px) and keep their format. GIF, AVIF, BMP and TIFF files are stored as uploaded.
-Without adjust the status is "ready" and the path can be used immediately. With adjust the status is "processing" until the adjusted file replaces the original at the same path, usually within seconds. Wait until it is "ready" before publishing a post with this path: a post published while it is processing uses the original, unadjusted file. To know when the adjusted file is in place, call mediaStatusTool with the returned id (not uploadWidgetStatusTool, which only covers the upload widget).`,
+      description: `
+Uploads an image or video from a public http(s) URL into the workspace's media library, where post attachments must be hosted. Local files and private hosts cannot be fetched; those are uploaded through the public API (POST /public/v1/upload with an API key) or the upload widget.
+Returns the hosted media { id, path, status }, or { error } on failure. The path can be a post attachment, or the src of an <img> in the content on platforms whose rules put pictures inside the content.
+adjust (default false) adjusts the media to the platforms' limits after the upload, for media a platform may reject as too large, too small or in an unsupported encoding: videos get their short side scaled to 1080 px (up or down, long side at most 1920 px) and are re-encoded to H.264 MP4 with AAC audio at up to 60 fps; images are only scaled down (short side at most 1080 px, long side at most 1920 px) and keep their format. GIF, AVIF, BMP and TIFF files are stored as uploaded.
+Without adjust the status is "ready" and the path can be used immediately. With adjust the status is "processing" until the adjusted file replaces the original at the same path, usually within seconds; mediaStatusTool reports that status by id. A post published while the media is processing uses the original, unadjusted file.
+`,
       mcp: {
         annotations: {
           title: 'Upload Media From URL',
@@ -33,7 +33,7 @@ Without adjust the status is "ready" and the path can be used immediately. With 
           .string()
           .url()
           .describe(
-            'The public http(s) URL of the image or video to upload. Local files and private hosts are not supported, use POST /public/v1/upload instead'
+            'The public http(s) URL of the image or video to upload. Local files and private hosts are not supported; those upload through POST /public/v1/upload'
           ),
         adjust: z
           .boolean()

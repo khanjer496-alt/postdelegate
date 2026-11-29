@@ -41,10 +41,9 @@ export class CreatePostForReviewTool implements AgentToolInterface {
         },
       },
       description: `
-Use this when the user wants a post created for approval instead of published: it is saved with its date and sent to PostDelegate's Review inbox, and it only publishes once a teammate approves it. Nothing is posted to the social network by this tool.
-Same input as the schedule post tool (get the channel rules and settings with the integrationSchema tool first). The "type" of each item is ignored: the post is checked like a scheduled post and kept as a draft until approved. If the date has passed when it is approved, it publishes right away.
-On success, each item has approvalStatus "IN_REVIEW" and a previewUrl the user (or their client) can open to see the post.
-If validation fails, or the workspace limits what agents can do (allowed channels, posts per day), the result contains output.errors; share that message with the user.
+Creates new posts that wait for approval: each post is saved as a draft with its date and sent to PostDelegate's Review inbox, and publishes only after a teammate approves it (right away if its date has passed by then). This tool itself publishes nothing to the social network.
+Input: the same shape as integrationSchedulePostTool. The type of each item is ignored: the posts are checked like scheduled posts (settings, media rules, maximum length) and kept as drafts until approved.
+Returns, per post, postId, integration, previewUrl and approvalStatus "IN_REVIEW". On a validation or agent limit failure (allowed channels, posts per day), returns output.errors with the reason and the ids of any posts the request already created.
 `,
       inputSchema: schedulePostInputSchema,
       outputSchema: schedulePostOutputSchema,
@@ -70,16 +69,15 @@ export class SendPostForReviewTool implements AgentToolInterface {
         annotations: {
           title: 'Send Post for Review',
           readOnlyHint: false,
-          destructiveHint: false,
+          destructiveHint: true,
           idempotentHint: true,
           openWorldHint: false,
         },
       },
       description: `
-Use this when the user wants an existing post that was not published yet (a draft or a scheduled post) to be approved by a teammate before it goes out.
-The post moves to PostDelegate's Review inbox: a scheduled post stops and is kept as a draft until it is approved, then publishes at its date (right away if the date has passed). The workspace approvers are notified.
-Find the post id with postsListTool first and pass the id of the main post (not a comment). AI agents can send posts for review but never approve them.
-Returns the post id and approvalStatus "IN_REVIEW"; "submitted" is false when it was already waiting for review. On failure, output.errors says why (already published, being published right now, not found, or a channel agents can't use).
+Sends an existing post that is not published yet (draft or scheduled) to PostDelegate's Review inbox for a teammate's approval. A scheduled post stops and is kept as a draft until it is approved, then publishes at its date (right away if the date has passed). The workspace's approvers are notified. Agents can send posts for review but cannot approve them.
+Input: postId, the id of the main post (not a comment) as returned by postsListTool.
+Returns postId, approvalStatus "IN_REVIEW", state and submitted (false when the post was already waiting for review), or output.errors when the post is already published, is being published, is not found, or is on a channel agents may not use.
 `,
       inputSchema: z.object({
         postId: z

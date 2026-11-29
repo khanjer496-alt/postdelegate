@@ -51,9 +51,9 @@ export class AnalyticsMetricsTool implements AgentToolInterface {
       id: 'analyticsMetricsTool',
       mcp: readOnly('Get Analytics Metrics'),
       description: `
-Use this to answer "how are my socials doing": the workspace's key metrics over the last 7, 30 or 90 days compared with the period before - followers, published posts, engagement (likes + comments + shares) and views - plus the daily follower count of every channel.
-Optionally narrow the follower trend to one channel with integrationId (from integrationList).
-"collecting" is false when the history is not kept for this workspace or network; values the networks don't report are null, never guessed.
+Returns the workspace's key metrics over the last 7, 30 or 90 days compared with the period before: followers, published posts, engagement (likes + comments + shares) and views, plus the daily follower count of every channel. Read from the stored history.
+Optional integrationId (a channel id from integrationList) limits the follower trend to one channel.
+"collecting" is false when the history is not kept for this workspace or network; values a network does not report are null.
 `,
       inputSchema: z.object({
         days,
@@ -98,8 +98,8 @@ export class AnalyticsTopPostsTool implements AgentToolInterface {
       id: 'analyticsTopPostsTool',
       mcp: readOnly('Get Top Posts'),
       description: `
-Use this to find the best (or worst) performing published posts of the last 7, 30 or 90 days, with their views, likes, comments, shares, clicks, engagement and engagement rate, as reported by each network.
-Sort by engagement (default), views, likes, comments, shares or date, and optionally limit it to some channels (ids from integrationList).
+Returns the workspace's published posts of the last 7, 30 or 90 days with their views, likes, comments, shares, clicks, engagement and engagement rate as reported by each network. Read from the stored history.
+Ordered by engagement (default), views, likes, comments, shares or date, in either order, optionally limited to some channels (ids from integrationList), 1 to 50 posts (default 10).
 `,
       inputSchema: z.object({
         days,
@@ -161,9 +161,9 @@ export class BestTimeToPostTool implements AgentToolInterface {
       id: 'bestTimeToPostTool',
       mcp: readOnly('Get Best Time to Post'),
       description: `
-Use this before scheduling when the user asks when to post: the best weekdays and hours to publish, worked out from the engagement of the workspace's own published posts (each post compared with the typical post of its channel).
-Narrow it to one network with "platform" (for example linkedin, x, instagram, facebook, tiktok, threads, bluesky) or to some channels with integrationIds, and pass the user's IANA timezone so the hours are local.
-weekday 0 is Sunday. "basis" is "engagement" once there are at least "required" posts with engagement data, otherwise the suggestion is based on how many posts went out at each time and is weaker; say so to the user. Empty lists mean there is not enough history yet.
+Returns the best weekdays and hours to publish, computed from the engagement of the workspace's own published posts (each post compared with the typical post of its channel).
+Optional filters: platform (a network such as linkedin, x, instagram, facebook, tiktok, threads or bluesky) and/or integrationIds. Optional timezone (an IANA name, default UTC) sets the time zone of the hours.
+weekday 0 is Sunday. "basis" is "engagement" once at least "required" posts have engagement data; otherwise the result is based on how many posts went out at each time, which is a weaker signal. Empty lists mean there is not enough history yet.
 `,
       inputSchema: z.object({
         days: z
@@ -267,8 +267,9 @@ export class ChannelAnalyticsTool implements AgentToolInterface {
       id: 'channelAnalyticsTool',
       mcp: readOnly('Get Channel or Post Analytics', true),
       description: `
-Use this for the metrics the network itself reports, read live: for a channel (integrationId from integrationList) such as followers, impressions, reach, views, likes or page views, depending on what that network offers; or for one published post (postId from postsListTool) such as its likes, comments, shares and views.
-Each metric comes back as { label, data: [{ total, date }], percentageChange }. An empty list means the network gives no analytics for this channel or post (or it is not connected); say so instead of guessing numbers.
+Reads metrics live from the social network, either for a channel (integrationId from integrationList), such as followers, impressions, reach, views, likes or page views depending on what the network offers, or for one published post (postId from postsListTool), such as its likes, comments, shares and views. Exactly one of integrationId or postId is required.
+Each metric is { label, data: [{ total, date }], percentageChange }. An empty list means the network reports no analytics for that channel or post, or the channel is not connected.
+Live reads are limited to ${CHANNEL_ANALYTICS_HOURLY_LIMIT} per workspace per hour; past that, output.errors says so.
 `,
       inputSchema: z.object({
         integrationId: z

@@ -17,7 +17,9 @@ export class UploadWidgetTicketTool implements AgentToolInterface {
   run() {
     return createTool({
       id: 'uploadWidgetTicketTool',
-      description: `Used by the upload widget to get a short-lived upload ticket for the sessionId returned by uploadWidgetTool.`,
+      description: `
+Returns a short-lived upload ticket for an upload widget session (the sessionId returned by uploadWidgetTool). Called by the upload widget itself; marked as visible to the widget app only (MCP Apps visibility).
+`,
       mcp: {
         annotations: {
           title: 'Upload Widget Ticket',

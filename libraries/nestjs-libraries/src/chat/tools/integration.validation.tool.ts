@@ -17,12 +17,10 @@ export class IntegrationValidationTool implements AgentToolInterface {
   run() {
     return createTool({
       id: 'integrationSchema',
-      description: `Everytime we want to schedule a social media post, we need to understand the schema of the integration.
-         This tool helps us get the schema of the integration.
-         Sometimes we might get a schema back the requires some id, for that, you can get information from 'tools'
-         And use the triggerTool function.
-         'tools' can also include a mention lookup, use it to tag people or pages in the post content.
-        `,
+      description: `
+Returns the posting requirements of one social platform: its rules, the maximum length of a post or comment, the schema of the settings a post on that platform takes (the socialPost[].settings of integrationSchedulePostTool), and the platform's helper functions ("tools"). Each helper has a description, a methodName and a dataSchema, and runs through triggerTool to look up values that some settings need, such as channel, board or category ids, or the mention format used to tag people or pages in the content.
+An unknown platform returns empty rules, settings and tools.
+`,
       mcp: {
         annotations: {
           title: 'Get Integration Schema',
@@ -35,11 +33,13 @@ export class IntegrationValidationTool implements AgentToolInterface {
       inputSchema: z.object({
         isPremium: z
           .boolean()
-          .describe('is this the user premium? if not, set to false'),
+          .describe(
+            'Whether the account has a premium subscription on the platform, which raises the maximum length on X; false when unknown'
+          ),
         platform: z
           .string()
           .describe(
-            `platform identifier (${socialIntegrationList
+            `Platform identifier, as in the platform field of integrationList (${socialIntegrationList
               .map((p) => p.identifier)
               .join(', ')})`
           ),
@@ -52,33 +52,33 @@ export class IntegrationValidationTool implements AgentToolInterface {
             .describe('The maximum length of a post / comment'),
           settings: z
             .any()
-            .describe('List of settings need to be passed to schedule a post'),
+            .describe('Schema of the settings a post on this platform takes'),
           tools: z
             .array(
               z.object({
                 description: z.string().describe('Description of the tool'),
                 methodName: z
                   .string()
-                  .describe('Method to call to get the information'),
+                  .describe('The helper name, the methodName input of triggerTool'),
                 dataSchema: z
                   .array(
                     z.object({
                       key: z
                         .string()
-                        .describe('Name of the settings key to pass'),
+                        .describe('Name of an input key of the helper'),
                       description: z
                         .string()
-                        .describe('Description of the setting key'),
+                        .describe('Description of the input key'),
                       type: z.string(),
                     })
                   )
                   .describe(
-                    'This will be passed to schedulePostTool [output:settings]'
+                    'The input keys of the helper, passed as the dataSchema input of triggerTool'
                   ),
               })
             )
             .describe(
-              "Sometimes settings require some id, tags and stuff, if you don't have, trigger the `triggerTool` function from the tools list [output:callable-tools]"
+              'Helper functions of the platform that look up values some settings need (ids, tags, mention formats); each runs through triggerTool'
             ),
         }),
       }),

@@ -52,6 +52,7 @@ jest.mock('@gitroom/nestjs-libraries/videos/video.manager', () => ({
 }));
 
 import { toolList } from '@gitroom/nestjs-libraries/chat/tools/tool.list';
+import { claudeHiddenTools } from '@gitroom/nestjs-libraries/chat/mcp.scopes';
 import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
 import { askAgentTool } from '@gitroom/nestjs-libraries/chat/tools/ask.agent.tool';
 import { GenerateVideoTool } from '@gitroom/nestjs-libraries/chat/tools/generate.video.tool';
@@ -125,6 +126,96 @@ describe('MCP tool metadata', () => {
     expect(byName.deletePostTool.destructiveHint).toBe(true);
     expect(byName.ask_postdelegate.destructiveHint).toBe(true);
   });
+
+  // publishing, cancelling a publication or changing an existing post is not
+  // an additive change, so a client asks before it runs
+  it.each([
+    'integrationSchedulePostTool',
+    'postUnscheduleTool',
+    'postResumeTool',
+    'postUpdateTool',
+    'postSettingsTool',
+    'sendPostForReviewTool',
+    'triggerTool',
+  ])('marks %s as destructive', (name) => {
+    const tool = tools.find((entry) => entry.name === name)!.tool;
+
+    expect(tool.mcp.annotations.destructiveHint).toBe(true);
+  });
+
+  it.each([
+    'postPreflightTool',
+    'integrationList',
+    'groupList',
+    'integrationSchema',
+    'postsListTool',
+    'analyticsMetricsTool',
+    'analyticsTopPostsTool',
+    'bestTimeToPostTool',
+    'channelAnalyticsTool',
+    'mediaListTool',
+    'mediaStatusTool',
+    'uploadWidgetStatusTool',
+  ])('marks %s as read-only', (name) => {
+    const tool = tools.find((entry) => entry.name === name)!.tool;
+
+    expect(tool.mcp.annotations.readOnlyHint).toBe(true);
+  });
+});
+
+// The Claude connector directory rejects descriptions that tell the model how
+// to behave or which tools to call: they say what a tool does
+describe('MCP tool descriptions', () => {
+  // every .describe() of a zod schema, nested ones included
+  const texts = (schema: any, seen = new Set<unknown>()): string[] => {
+    if (!schema?._def || seen.has(schema)) return [];
+    seen.add(schema);
+    const def = schema._def;
+    const children = Object.entries(def).flatMap(([key, value]) =>
+      key === 'shape' && typeof value === 'function'
+        ? Object.values((value as () => object)())
+        : Array.isArray(value)
+        ? value
+        : [value]
+    );
+    return [
+      ...(def.description ? [def.description] : []),
+      ...children.flatMap((child) => texts(child, seen)),
+    ];
+  };
+
+  // the agent tool is only offered by the API key server
+  const notInDirectory = ['ask_postdelegate', ...claudeHiddenTools];
+
+  it.each(
+    tools
+      .filter(({ name }) => !notInDirectory.includes(name))
+      .map(({ name, tool }) => [name, tool])
+  )(
+    '%s describes the tool without instructions to the model',
+    (_, tool) => {
+      const descriptions = [
+        tool.description,
+        ...texts(tool.inputSchema),
+        ...texts(tool.outputSchema),
+      ].join('\n');
+
+      for (const phrase of [
+        /\buse this\b/i,
+        /\btell the user\b/i,
+        /\bshare (it|that|this)\b/i,
+        /\bconfirmation first\b/i,
+        /\bdo not try\b/i,
+        /\binstead\b.*\buse\b/i,
+        /\buse \w+Tool instead\b/i,
+        /\[(input|output):/,
+        /\balways\b/i,
+        /\bdo not\b|\bdon't\b|\bmake sure\b|\bask the user\b|\bcall again\b|\bwait about\b/i,
+      ]) {
+        expect(descriptions).not.toMatch(phrase);
+      }
+    }
+  );
 });
 
 describe('MCP tools of features that are not configured', () => {

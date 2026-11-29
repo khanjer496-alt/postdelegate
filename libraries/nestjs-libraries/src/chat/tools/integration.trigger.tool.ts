@@ -24,9 +24,11 @@ export class IntegrationTriggerTool implements AgentToolInterface {
   run() {
     return createTool({
       id: 'triggerTool',
-      description: `Use this to call a provider helper function (a methodName from the integrationSchema callable tools) that fetches provider-specific data needed for settings, like ids or search results.
-      Some helper functions require values provided by the user, like a word to search for. methodName is required [input:callable-tools].
-      If provider auth is expired, this tool may refresh the stored integration token; if refresh fails, it marks the channel as needing reconnect and notifies the organization.`,
+      description: `
+Runs one of a platform's helper functions on a connected channel and returns the provider's answer, for example a list of ids, pages or search results used for post settings or mentions.
+Input: integrationId (a channel id from integrationList), methodName (a helper methodName from the tools that integrationSchema returns for the channel's platform) and dataSchema (the helper's input as key/value pairs, [] when it takes none).
+Calls the social network's API. When the channel's access token has expired, the stored token is refreshed; when that refresh fails, the channel is marked as needing to be reconnected and the workspace is notified. Returns an error when the channel, its platform or the method is not found, or when the provider call fails.
+`,
       mcp: {
         annotations: {
           title: 'Trigger Integration Tool',
@@ -37,15 +39,15 @@ export class IntegrationTriggerTool implements AgentToolInterface {
         },
       },
       inputSchema: z.object({
-        integrationId: z.string().describe('The id of the integration'),
+        integrationId: z.string().describe('The channel id, as returned by integrationList'),
         methodName: z
           .string()
           .describe(
-            'The methodName from the `integrationSchema` functions in the tools array, required'
+            "A helper methodName from the tools that integrationSchema returns for the channel's platform"
           ),
         dataSchema: z.array(
           z.object({
-            key: z.string().describe('Name of the settings key to pass'),
+            key: z.string().describe('Name of an input key of the helper'),
             value: z.string().describe('Value of the key'),
           })
         ),

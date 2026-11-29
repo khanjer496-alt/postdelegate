@@ -15,7 +15,10 @@ export class IntegrationListTool implements AgentToolInterface {
   run() {
     return createTool({
       id: 'integrationList',
-      description: `This tool list available integrations to schedule posts to. Optionally pass a group id (from the groupList tool) to only list integrations belonging to that group`,
+      description: `
+Lists the channels (integrations) connected to the workspace that posts can be created on. Optional input group, a group (customer) id as returned by groupList, limits the list to that group's channels.
+Returns, per channel, its id, name, picture and platform identifier.
+`,
       inputSchema: z.object({
         group: z
           .string()

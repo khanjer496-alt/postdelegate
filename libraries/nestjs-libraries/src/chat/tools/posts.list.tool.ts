@@ -35,10 +35,9 @@ export class PostsListTool implements AgentToolInterface {
         },
       },
       description: `
-List the organization's posts scheduled to be published between two dates (the same data as the "List Posts" API endpoint).
-Returns every post in the window whatever its state (scheduled, draft, published, errored).
-"startDate" and "endDate" are required (UTC) - to list all upcoming posts, pass a wide window (for example from now to a year ahead).
-Each item has an "id", its publish date, state, error (for errored posts), content, channel and current provider settings.
+Lists the workspace's posts whose publish date is between two dates (the same data as the "List Posts" API endpoint), whatever their state (scheduled, draft, published or errored).
+startDate and endDate are required, in UTC; a window from now to a year ahead covers all upcoming posts. Optional customer limits the list to one group's channels.
+Each item has the post id, its publish date, state, error (for errored posts), content, channel and current platform settings, plus a follow-up warning and the publishing dispatch status when they exist.
 `,
       inputSchema: z.object({
         startDate: z

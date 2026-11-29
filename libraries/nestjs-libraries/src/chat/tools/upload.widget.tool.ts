@@ -15,10 +15,10 @@ export class UploadWidgetTool implements AgentToolInterface {
   run() {
     return createTool({
       id: 'uploadWidgetTool',
-      description: `Show the user an upload widget to add images or videos from their own device to the media library.
-Use this when the user wants to attach a local file to a post. When the media is already available on a public URL, use uploadFromUrlTool instead.
-The widget is only displayed by apps that support MCP Apps (interactive UI); in any other app no widget appears, and local files go through the public API (POST /public/v1/upload with an API key). uploadFromUrlTool is only for public URLs.
-Returns a sessionId: the files the user uploads are reported in the conversation, and can also be read with uploadWidgetStatusTool.`,
+      description: `
+Opens an upload widget in which the user adds images or videos from their own device to the media library. The widget is displayed only by apps that support MCP Apps (interactive UI); other apps show nothing, and local files then go through the public API (POST /public/v1/upload with an API key). It does not take URLs; uploadFromUrlTool takes public URLs.
+Returns a sessionId. The widget reports the uploaded files in the conversation, and uploadWidgetStatusTool lists them by sessionId.
+`,
       mcp: {
         annotations: {
           title: 'Upload Media From Device',

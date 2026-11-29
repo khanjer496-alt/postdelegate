@@ -10,7 +10,7 @@ import {
   OAuthService,
   selfHostedRelayEnabled,
 } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
-import { scopeMcpTools } from './mcp.scopes';
+import { claudeHiddenTools, scopeMcpTools } from './mcp.scopes';
 import { runWithContext } from './async.storage';
 import { createOAuthMiddleware } from './oauth-middleware';
 import {
@@ -139,25 +139,9 @@ export const startMcp = async (app: INestApplication) => {
     [ASK_AGENT_TOOL_NAME]: agentCredentials.wrapTool(ASK_AGENT_TOOL_NAME, askAgentTool(agent)),
   });
 
-  // The Claude connector directory does not accept AI media generation tools,
-  // so the directory-facing endpoint hides them. Direct connections
-  // (/mcp, /mcp/:id, /sse/:id) and the ChatGPT app keep the full toolset.
-  const claudeHiddenTools = [
-    'generateImageTool',
-    'generateVideoTool',
-    'videoStatusTool',
-    'generateVideoOptions',
-    'videoFunctionTool',
-    // clipping renders new videos (AI picked cuts, burned-in captions)
-    'clippingTool',
-    'clippingStatusTool',
-    'clippingWidgetTicketTool',
-    // Studio renders can add an AI voice and AI stills (AI UGC template)
-    'studioTemplatesTool',
-    'studioRenderTool',
-    'studioRenderStatusTool',
-    'studioCancelTool',
-  ];
+  // tools the Claude directory endpoint hides (AI media generation, the
+  // instruction tool). Direct connections (/mcp, /mcp/:id, /sse/:id) and the
+  // ChatGPT app keep the full toolset.
   const withoutClaudeHidden = <T extends Record<string, unknown>>(source: T) =>
     Object.fromEntries(
       Object.entries(source).filter(([name]) => !claudeHiddenTools.includes(name))
@@ -383,7 +367,7 @@ export const startMcp = async (app: INestApplication) => {
   // /.well-known/mcp.json) that MCP directories read to list the server
   // without connecting: endpoints, how to authenticate and the tools. The
   // tools are the directory-safe ones (the Claude list: no agent, no AI media
-  // generation, no clipping), which every endpoint offers
+  // generation, no clipping, no instruction tool), which every endpoint offers
   const dynamicIssuer = authorizationServers['/mcp-oauth-dynamic'].issuer;
   const oauthMcpUrl = new URL('/mcp-oauth-dynamic', process.env.NEXT_PUBLIC_BACKEND_URL!).toString();
   // MCP lists a tool under its key in claudeTools, which is not always its id
