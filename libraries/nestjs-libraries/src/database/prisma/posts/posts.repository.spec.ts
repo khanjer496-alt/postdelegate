@@ -974,6 +974,22 @@ describe('PostsRepository.failMcpSegment error', () => {
     expect(stored()).toBe('Publication outcome needs reconciliation before retry. TikTok detected potential spam in the post text');
   });
 
+  it('keeps only generic guidance and the code for a failure without a curated message', async () => {
+    const { repo, raw, stored } = make();
+    const outcome = 'OUTCOME_UNKNOWN';
+    const mcpTimelineReason = 'invalid_param';
+    await repo.failMcpSegment('org', 'root', 'child', 1, 'hash', {
+      cause: {
+        type: 'bad_body',
+        failure: { message: 'Unknown Error' },
+        details: [{ json: JSON.stringify({ outcome, mcpTimelineReason }) }],
+      },
+    });
+
+    expect(storedPostFailureResponse(raw())).toEqual({ outcome, mcpTimelineReason });
+    expect(stored()).toBe('Publication outcome needs reconciliation before retry.');
+  });
+
   it('shows only the note for one of our own failures', async () => {
     const { repo, stored } = make();
     await repo.failMcpSegment('org', 'root', 'child', 1, 'hash', failure('BadRequestException', 'Invalid `prisma.post.update()` invocation: https://db.internal/?password=x'));

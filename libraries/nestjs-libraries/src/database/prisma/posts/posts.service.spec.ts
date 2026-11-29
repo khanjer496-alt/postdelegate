@@ -3033,6 +3033,38 @@ describe('an MCP attempt that stopped before anything was sent', () => {
     });
   });
 
+  it('keeps a verified refusal when the tracked failure has no curated message', async () => {
+    const { BadBody } = jest.requireActual(
+      '@gitroom/nestjs-libraries/integrations/social.abstract'
+    );
+    const provider = {
+      postFailureReason: (response: unknown) => {
+        const reason = tikTokPostFailureReason(response);
+        return reason ? { reason } : undefined;
+      },
+    };
+    const failure = new BadBody(
+      'tiktok',
+      JSON.stringify({
+        error: { code: 'invalid_param', message: 'private provider diagnostics' },
+      }),
+      'private request',
+      'Unknown Error'
+    );
+
+    await expect(failing(failure, 'UNKNOWN', provider)).rejects.toMatchObject({
+      type: 'bad_body',
+      message: 'Unknown Error',
+      details: [{
+        json: JSON.stringify({
+          outcome: 'OUTCOME_UNKNOWN',
+          mcpTimelineReason: 'invalid_param',
+        }),
+        body: '{}',
+      }],
+    });
+  });
+
   it('never carries our own failures or the unmapped placeholder', async () => {
     const { BadBody } = jest.requireActual('@gitroom/nestjs-libraries/integrations/social.abstract');
     await expect(failing(new BadBody('test', '{}', '{}', 'Unknown Error'))).rejects.toThrow('OUTCOME_UNKNOWN');

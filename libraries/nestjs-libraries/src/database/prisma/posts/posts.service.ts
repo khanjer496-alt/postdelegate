@@ -1560,18 +1560,21 @@ export class PostsService {
     } catch (err) {
       const settled = await this._postRepository.markMcpUnfinished(orgId, admission.id).catch(() => undefined);
       const outcome = settled === 'FAILED' ? 'FAILED' : 'OUTCOME_UNKNOWN';
-      // a BadBody's message (what the platform said, or a refusal we wrote
-      // for the customer) is carried to the failed segment, which curates it
-      // like any post error; other failures keep the generic outcome
-      const reason = (err as any)?.type === 'bad_body' ? providerCause((err as any)?.message) : undefined;
-      if (reason) {
-        const identifier = root.integration.providerIdentifier;
-        const response = applicationPostFailureResponse(err);
-        const refusal = response
-          ? this._integrationManager
-              .getSocialIntegration(identifier)
-              ?.postFailureReason?.(response)
-          : undefined;
+      // A provider can report a documented refusal without a curated message.
+      // Preserve its code while keeping the same generic reconciliation note.
+      const failure = err as BadBody | null;
+      const isProviderFailure = failure?.type === 'bad_body';
+      const reason = isProviderFailure ? providerCause(failure.message) : undefined;
+      const response = isProviderFailure
+        ? applicationPostFailureResponse(failure)
+        : undefined;
+      const identifier = root.integration.providerIdentifier;
+      const refusal = response
+        ? this._integrationManager
+            .getSocialIntegration(identifier)
+            ?.postFailureReason?.(response)
+        : undefined;
+      if (reason || refusal) {
         throw new BadBody(
           identifier,
           JSON.stringify({
@@ -1579,7 +1582,7 @@ export class PostsService {
             ...(refusal ? { mcpTimelineReason: refusal.reason } : {}),
           }),
           '{}',
-          reason
+          reason || 'Unknown Error'
         );
       }
       if (settled === 'FAILED') throw new BadRequestException('FAILED: publication stopped before anything was sent to the provider.');
