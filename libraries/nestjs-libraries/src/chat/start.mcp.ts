@@ -84,6 +84,16 @@ const oauthScopes = [
   'mcp:write',
 ];
 
+// Guidance every MCP client receives at initialize, kept human-readable and in
+// one place (the directories want factual tool descriptions)
+export const MCP_SERVER_INSTRUCTIONS = [
+  'PostDelegate schedules social media posts on the channels the user connected.',
+  'Save new posts as drafts unless the user asks to schedule or publish them.',
+  'Before publishing, scheduling, editing or deleting a post, show the user the post and the change, and wait for their explicit confirmation in the conversation.',
+  "Posts in the Review inbox are approved only by a person in PostDelegate. Do not change a post's date, content or settings to get around approval; tell the user the post is waiting for approval.",
+  'Use only the channels integrationList returns. If the user asks for a network that is not connected, say so instead of posting elsewhere.',
+].join('\n');
+
 export const startMcp = async (app: INestApplication) => {
   const agentCredentials = app.get(AgentCredentialService, { strict: false });
   const mastraService = app.get(MastraService, { strict: false });
@@ -194,6 +204,7 @@ export const startMcp = async (app: INestApplication) => {
   const serverConfig = {
     name: 'PostDelegate MCP',
     version: '1.0.0',
+    instructions: MCP_SERVER_INSTRUCTIONS,
     tools: apiKeyTools,
     appResources,
   };
@@ -205,6 +216,7 @@ export const startMcp = async (app: INestApplication) => {
   const oauthServer = new MCPServer({
     name: 'PostDelegate MCP',
     version: '1.0.0',
+    instructions: MCP_SERVER_INSTRUCTIONS,
     protocolVersion: mcpProtocolVersion,
     tools,
     appResources,
@@ -216,6 +228,7 @@ export const startMcp = async (app: INestApplication) => {
   const claudeOauthServer = new MCPServer({
     name: 'PostDelegate MCP',
     version: '1.0.0',
+    instructions: MCP_SERVER_INSTRUCTIONS,
     protocolVersion: mcpProtocolVersion,
     tools: claudeTools,
     appResources: claudeAppResources,
