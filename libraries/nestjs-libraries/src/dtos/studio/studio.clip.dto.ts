@@ -31,6 +31,9 @@ export const studioTextStyles = [
   'clean',
   'classic',
   'tiktok',
+  'condensed',
+  'handwriting',
+  'serif',
 ] as const;
 export type StudioTextStyle = (typeof studioTextStyles)[number];
 
@@ -50,6 +53,18 @@ export const studioFonts: Record<
   classic: { family: 'Noto Sans', bold: true, file: 'NotoSans-Bold.ttf' },
   // TikTok's own open-source font (OFL), the text of its in-app editor
   tiktok: { family: 'TikTok Sans', bold: true, file: 'TikTokSans-Bold.ttf' },
+  // a narrow sans (an Arial Narrow look), a marker hand and a display serif
+  condensed: {
+    family: 'Fjalla One',
+    bold: false,
+    file: 'FjallaOne-Regular.ttf',
+  },
+  handwriting: { family: 'Kalam', bold: true, file: 'Kalam-Bold.ttf' },
+  serif: {
+    family: 'DM Serif Display',
+    bold: false,
+    file: 'DMSerifDisplay-Regular.ttf',
+  },
 };
 
 export const studioSpeeds = [0.5, 1, 1.5, 2] as const;
