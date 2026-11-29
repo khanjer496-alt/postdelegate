@@ -20,6 +20,7 @@ const safeReasons = new Set([
   'rate_limit_exceeded',
   'reached_active_user_cap',
   'scope_not_authorized',
+  'scope_permission_missed',
   'spam_risk',
   'spam_risk_text',
   'spam_risk_too_many_pending_share',

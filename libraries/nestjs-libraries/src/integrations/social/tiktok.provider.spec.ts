@@ -719,6 +719,15 @@ describe('TiktokProvider post timeline refusal', () => {
     ).toBeUndefined();
   });
 
+  it('keeps the scope permission code recognized by the provider', () => {
+    expect(
+      instance.postFailureReason({ error: { code: 'scope_permission_missed' } })
+    ).toEqual({
+      reason: 'scope_permission_missed',
+      message: 'Additional permissions required, please re-authenticate',
+    });
+  });
+
   it('ignores unrecognized reasons and cannot read an error from a request body', () => {
     expect(
       instance.postFailureReason({
