@@ -62,7 +62,9 @@ describe('TikTokFormatService', () => {
     'https://www.tiktok.com/@scout2015',
     'http://www.tiktok.com/@scout2015/video/' + postId,
   ])('rejects unsupported URLs before making a request', async (url) => {
-    const fetch = jest.spyOn(globalThis, 'fetch');
+    const fetch = jest
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('Unexpected request'));
     await expect(service.preview(url)).rejects.toThrow(
       'Enter a public TikTok post link'
     );
