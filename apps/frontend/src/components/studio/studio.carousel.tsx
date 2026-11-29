@@ -28,11 +28,19 @@ import {
   CAROUSEL_DEFAULT_COUNT,
   CAROUSEL_MAX_AI_PICTURES,
   CAROUSEL_SUBTEXT_CHARS,
+  CAROUSEL_BLOCK_CHARS,
+  CAROUSEL_DIM,
+  CAROUSEL_MAX_FONT_SIZE,
+  CAROUSEL_MAX_TEXT_BLOCKS,
+  CAROUSEL_MIN_FONT_SIZE,
+  carouselBlockCentre,
+  carouselFontSize,
   carouselFooterMargin,
   carouselLookStyle,
+  carouselPlacement,
+  carouselReadable,
   carouselSubtextSize,
   carouselTextMargin,
-  carouselTextSize,
   CAROUSEL_FOOTER_CHARS,
   CAROUSEL_MAX_SLIDES,
   CAROUSEL_MIN_SLIDES,
@@ -45,8 +53,10 @@ import {
   carouselBlueprints,
 } from '@gitroom/nestjs-libraries/dtos/studio/carousel.limits';
 import {
+  CarouselPlace,
   CarouselSlide,
   CarouselSpec,
+  CarouselTextBlock,
   StudioPosition,
   StudioProject,
   StudioTemplate,
@@ -110,6 +120,7 @@ const Field: FC<{
 // libass draws it around them
 const lookCss = (
   spec: CarouselSpec,
+  style: CarouselSpec['style'],
   size: number,
   scale: number,
   color: string
@@ -117,7 +128,7 @@ const lookCss = (
   const drawn = carouselLookStyle(spec.look || 'outline', size);
   const boxColor = spec.boxColor;
   return {
-    ...studioFontStyle(spec.style, size, scale),
+    ...studioFontStyle(style, size, scale),
     color,
     whiteSpace: 'pre-line',
     ...(drawn.box
@@ -144,38 +155,162 @@ const lookCss = (
   };
 };
 
+// How bright a picture is in bands from top to bottom, as the render
+// measures it, for auto-readability in the preview; nothing while it loads
+// or when the browser may not read the picture (another site's photo)
+const IMAGE_BANDS = 10;
+const useImageBands = (path: string | undefined, wanted: boolean) => {
+  const [bands, setBands] = useState<number[] | undefined>(undefined);
+  useEffect(() => {
+    setBands(undefined);
+    if (!path || !wanted) {
+      return;
+    }
+    let live = true;
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 16;
+        canvas.height = IMAGE_BANDS * 8;
+        const context = canvas.getContext('2d');
+        if (!context) {
+          return;
+        }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const { data } = context.getImageData(
+          0,
+          0,
+          canvas.width,
+          canvas.height
+        );
+        const rows = canvas.width * 8;
+        const found = Array.from({ length: IMAGE_BANDS }, (_, band) => {
+          let sum = 0;
+          for (let at = band * rows; at < (band + 1) * rows; at++) {
+            sum +=
+              0.2126 * data[at * 4] +
+              0.7152 * data[at * 4 + 1] +
+              0.0722 * data[at * 4 + 2];
+          }
+          return sum / rows / 255;
+        });
+        if (live) {
+          setBands(found);
+        }
+      } catch (err) {
+        // a picture the browser may not read keeps the usual darkening
+      }
+    };
+    image.src = path;
+    return () => {
+      live = false;
+    };
+  }, [path, wanted]);
+  return bands;
+};
+
+// The blocks of text of a slide as the render lays them out: the slide's
+// own text (and its small line) first, then its other blocks
+const slideBlocks = (spec: CarouselSpec, slide: CarouselSlide) => {
+  const fallback = slide.position || spec.position || 'center';
+  const look = spec.look || 'outline';
+  return [
+    {
+      text: slide.text,
+      subtext: slide.subtext,
+      style: spec.style,
+      size: carouselFontSize(spec.style, slide.size || spec.size, slide.fontSize),
+      placement: carouselPlacement(slide, fallback),
+      textColor: slide.textColor,
+    },
+    ...(slide.blocks || [])
+      .slice(0, CAROUSEL_MAX_TEXT_BLOCKS - 1)
+      .map((block) => ({
+        text: block.text,
+        subtext: undefined as string | undefined,
+        style: block.style || spec.style,
+        size: carouselFontSize(
+          block.style || spec.style,
+          block.size || spec.size,
+          block.fontSize
+        ),
+        placement: carouselPlacement(block, fallback),
+        textColor: block.textColor,
+      })),
+  ].map((block) => ({
+    ...block,
+    textColor:
+      block.textColor ||
+      spec.textColor ||
+      carouselLookStyle(look, block.size).textColor,
+  }));
+};
+
 // One slide as the render draws it, scaled to the width it is shown at;
-// what the slide sets wins over the carousel, as in the render
+// what the slide sets wins over the carousel, as in the render. With
+// onPlace, a block of text is dragged to a free place (x, y in %)
 const SlideFrame: FC<{
   spec: CarouselSpec;
   slide: CarouselSlide;
   width: number;
-}> = ({ spec, slide, width }) => {
+  onPlace?: (block: number, x: number, y: number) => void;
+}> = ({ spec, slide, width, onPlace }) => {
   const t = useT();
+  const frame = useRef<HTMLDivElement>(null);
+  const dragging = useRef<number | null>(null);
   const size = CAROUSEL_SIZES[spec.shape || 'portrait'];
   const scale = width / size.width;
   const look = spec.look || 'outline';
-  const position: StudioPosition =
-    slide.position || spec.position || 'center';
-  const margin = carouselTextMargin(spec.shape, position) * scale;
-  const textSize = carouselTextSize(spec.style, slide.size || spec.size);
-  const color =
-    slide.textColor ||
-    spec.textColor ||
-    carouselLookStyle(look, textSize).textColor;
-  const text = lookCss(spec, textSize, scale, color);
-  const subtext = lookCss(spec, carouselSubtextSize(textSize), scale, color);
+  const picture = !!slide.background.path;
+  const blocks = slideBlocks(spec, slide);
+  const bands = useImageBands(slide.background.path, !!spec.readable);
+  const readable = !spec.readable
+    ? {
+        dim: picture && spec.dim !== false ? CAROUSEL_DIM : 0,
+        colors: blocks.map((block) => block.textColor),
+      }
+    : carouselReadable({
+        look: spec.look,
+        ...(picture
+          ? { bands }
+          : { color: slide.background.color || DEFAULT_COLOR }),
+        blocks: blocks.map((block) => ({
+          at: carouselBlockCentre(block.placement, spec.shape, block.size),
+          textColor: block.textColor,
+        })),
+        dim: picture && spec.dim !== false ? CAROUSEL_DIM : 0,
+      });
+
+  const place = (event: React.PointerEvent) => {
+    const box = frame.current?.getBoundingClientRect();
+    if (dragging.current === null || !box || !onPlace) {
+      return;
+    }
+    const percent = (value: number) =>
+      Math.round(Math.min(100, Math.max(0, value)) * 10) / 10;
+    onPlace(
+      dragging.current,
+      percent(((event.clientX - box.left) / box.width) * 100),
+      percent(((event.clientY - box.top) / box.height) * 100)
+    );
+  };
 
   return (
     <div
+      ref={frame}
       className="relative overflow-hidden rounded-[8px] shrink-0"
       style={{
         width,
         aspectRatio: `${size.width} / ${size.height}`,
         background: slide.background.color || DEFAULT_COLOR,
       }}
+      onPointerMove={place}
+      onPointerUp={() => (dragging.current = null)}
+      onPointerCancel={() => (dragging.current = null)}
     >
-      {!!slide.background.path && (
+      {picture && (
         <img
           src={slide.background.path}
           alt=""
@@ -194,32 +329,84 @@ const SlideFrame: FC<{
           </span>
         </div>
       )}
-      {(!!slide.background.path || !!slide.background.ai) &&
-        spec.dim !== false && <div className="absolute inset-0 bg-black/35" />}
-      {(!!slide.text?.trim() || !!slide.subtext?.trim()) && (
+      {readable.dim > 0 && (
         <div
-          className="absolute inset-x-0 flex text-center pointer-events-none"
-          style={{
-            paddingLeft: 80 * scale,
-            paddingRight: 80 * scale,
-            ...(position === 'top'
-              ? { top: margin }
-              : position === 'bottom'
-              ? { bottom: margin }
-              : { top: '50%', transform: 'translateY(-50%)' }),
-          }}
-        >
-          <span className="w-full">
-            {!!slide.text?.trim() && (
-              <span style={text}>{slide.text.trim()}</span>
-            )}
-            {!!slide.text?.trim() && !!slide.subtext?.trim() && <br />}
-            {!!slide.subtext?.trim() && (
-              <span style={subtext}>{slide.subtext.trim()}</span>
-            )}
-          </span>
-        </div>
+          className="absolute inset-0 bg-black"
+          style={{ opacity: readable.dim }}
+        />
       )}
+      {!picture && !!slide.background.ai && spec.dim !== false && (
+        <div className="absolute inset-0 bg-black/35" />
+      )}
+      {blocks.map((block, index) => {
+        if (!block.text?.trim() && !block.subtext?.trim()) {
+          return null;
+        }
+        const color = readable.colors[index] || block.textColor;
+        const text = lookCss(spec, block.style, block.size, scale, color);
+        const subtext = lookCss(
+          spec,
+          block.style,
+          carouselSubtextSize(block.size),
+          scale,
+          color
+        );
+        const { placement } = block;
+        const margin = placement.free
+          ? 0
+          : carouselTextMargin(spec.shape, placement.position) * scale;
+        return (
+          <div
+            key={index}
+            className={clsx(
+              'absolute flex text-center',
+              onPlace
+                ? 'cursor-move touch-none select-none'
+                : 'pointer-events-none'
+            )}
+            onPointerDown={(event) => {
+              if (!onPlace) {
+                return;
+              }
+              event.preventDefault();
+              frame.current?.setPointerCapture?.(event.pointerId);
+              dragging.current = index;
+            }}
+            style={
+              placement.free
+                ? {
+                    // the wrap width of the render, centred on the point
+                    width: (size.width - 160) * scale,
+                    left: `${placement.x}%`,
+                    top: `${placement.y}%`,
+                    transform: 'translate(-50%, -50%)',
+                    justifyContent: 'center',
+                  }
+                : {
+                    left: 0,
+                    right: 0,
+                    paddingLeft: 80 * scale,
+                    paddingRight: 80 * scale,
+                    ...(placement.position === 'top'
+                      ? { top: margin }
+                      : placement.position === 'bottom'
+                      ? { bottom: margin }
+                      : { top: '50%', transform: 'translateY(-50%)' }),
+                  }
+            }
+          >
+            <span className="w-full">
+              {!!block.text?.trim() && (
+                <span style={text}>{block.text.trim()}</span>
+              )}
+              {!!block.text?.trim() && !!block.subtext?.trim() && <br />}
+              {!!block.subtext?.trim() && (
+                <span style={subtext}>{block.subtext.trim()}</span>
+              )}
+            </span>
+          </div>
+        );
+      })}
       {!!spec.footer?.trim() && (
         <div
           className="absolute inset-x-0 text-center pointer-events-none"
@@ -239,6 +426,111 @@ const SlideFrame: FC<{
           {spec.footer.trim()}
         </div>
       )}
+    </div>
+  );
+};
+
+// Where a block of text sits and how big it is: one of the rows or a free
+// place (across and down in %, or dragged on the slide), and the preset
+// size or one picked freely
+const BlockPlace: FC<{
+  value: CarouselPlace & { position?: StudioPosition };
+  // the size the block has without one of its own, where the slider starts
+  size: number;
+  // "Same" keeps the carousel's row, for the slide's own text
+  same?: boolean;
+  onChange: (patch: CarouselPlace & { position?: StudioPosition }) => void;
+}> = ({ value, size, same, onChange }) => {
+  const t = useT();
+  const acrossId = useId();
+  const downId = useId();
+  const sizeId = useId();
+  const free = typeof value.y === 'number';
+  return (
+    <div className="flex flex-wrap gap-[20px] items-end">
+      <Segmented
+        label={t('studio_position', 'Position')}
+        value={free ? 'free' : value.position || ''}
+        options={[
+          ...(same ? [{ value: '', label: t('studio_carousel_same', 'Same') }] : []),
+          { value: 'top', label: t('studio_top', 'Top') },
+          { value: 'center', label: t('studio_center', 'Center') },
+          { value: 'bottom', label: t('studio_bottom', 'Bottom') },
+          { value: 'free', label: t('studio_carousel_free', 'Free') },
+        ]}
+        onChange={(picked) =>
+          picked === 'free'
+            ? onChange({ x: value.x ?? 50, y: value.y ?? 50 })
+            : onChange({
+                x: undefined,
+                y: undefined,
+                position: (picked || undefined) as StudioPosition | undefined,
+              })
+        }
+      />
+      {free && (
+        <>
+          <div className="flex flex-col gap-[6px]">
+            <label htmlFor={acrossId} className="text-[14px]">
+              {t('studio_carousel_across', 'Across')}
+            </label>
+            <input
+              id={acrossId}
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={value.x ?? 50}
+              onChange={(e) => onChange({ x: Number(e.target.value) })}
+              className="accent-btnPrimary"
+            />
+          </div>
+          <div className="flex flex-col gap-[6px]">
+            <label htmlFor={downId} className="text-[14px]">
+              {t('studio_carousel_down', 'Down')}
+            </label>
+            <input
+              id={downId}
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={value.y ?? 50}
+              onChange={(e) => onChange({ y: Number(e.target.value) })}
+              className="accent-btnPrimary"
+            />
+          </div>
+        </>
+      )}
+      <div className="flex flex-col gap-[6px]">
+        <label htmlFor={sizeId} className="text-[14px]">
+          {t('studio_carousel_exact_size', 'Exact size')}{' '}
+          <span className="text-textItemBlur tabular-nums">
+            {value.fontSize || size}
+          </span>
+        </label>
+        <div className="flex items-center gap-[8px]">
+          <input
+            id={sizeId}
+            type="range"
+            min={CAROUSEL_MIN_FONT_SIZE}
+            max={CAROUSEL_MAX_FONT_SIZE}
+            step={1}
+            value={value.fontSize || size}
+            onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
+            className="accent-btnPrimary"
+          />
+          {!!value.fontSize && (
+            <button
+              type="button"
+              onClick={() => onChange({ fontSize: undefined })}
+              className="text-[12px] text-textItemBlur underline"
+            >
+              {t('studio_carousel_reset', 'Reset')}
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
@@ -278,6 +570,8 @@ export const StudioCarouselEditor: FC<{
       size: 'medium',
       style: fresh ? 'tiktok' : 'bold',
       position: 'center',
+      // a new carousel keeps its text readable on any photo
+      ...(fresh ? { readable: true } : {}),
       blueprint: 'tips',
       count: CAROUSEL_DEFAULT_COUNT,
       ...saved,
@@ -288,6 +582,8 @@ export const StudioCarouselEditor: FC<{
   const [current, setCurrent] = useState(0);
   const [writing, setWriting] = useState(false);
   const [filling, setFilling] = useState(false);
+  // the stock photos of the slides come from one shoot
+  const [oneShoot, setOneShoot] = useState(true);
   const saved = useRef(JSON.stringify(forSave(spec)));
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef(spec);
@@ -338,6 +634,19 @@ export const StudioCarouselEditor: FC<{
         at === index ? { ...item, ...patch } : item
       ),
     });
+
+  // the other blocks of text of the slide being edited
+  const setBlocks = (blocks: CarouselTextBlock[]) =>
+    setSlide(current, { blocks: blocks.length ? blocks : undefined });
+  const setBlock = (index: number, patch: Partial<CarouselTextBlock>) =>
+    setBlocks(
+      (latest.current.slides[current]?.blocks || []).map((item, at) =>
+        at === index ? { ...item, ...patch } : item
+      )
+    );
+  // a block dragged on the slide: 0 is the slide's own text
+  const placeBlock = (block: number, x: number, y: number) =>
+    block ? setBlock(block - 1, { x, y }) : setSlide(current, { x, y });
 
   const setBackground = (
     index: number,
@@ -445,8 +754,37 @@ export const StudioCarouselEditor: FC<{
     [modals, change, stockProviders]
   );
 
+  // One page of a stock search, or nothing after telling why it failed
+  const searchStock = useCallback(
+    async (provider: string, query: string, page = 1) => {
+      const params = new URLSearchParams({
+        provider,
+        query,
+        page: String(page),
+        orientation: 'portrait',
+      });
+      const response = await fetch(`/studio/stock/search?${params}`);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toaster.show(
+          messageOf(
+            data,
+            t('studio_stock_search_failed', 'The search did not work')
+          ),
+          'warning'
+        );
+        return null;
+      }
+      return (data.photos || []) as { id: string; author: string }[];
+    },
+    [fetch, toaster, t]
+  );
+
   // A stock photo on every slide the AI gave a photo search and that has no
-  // picture yet: the first photo of each search not used on another slide
+  // picture yet. As one shoot: a single search of the first slide's words,
+  // its first photo then the others of the same photographer first, so the
+  // slides look taken together (and one search is spent, not one a slide);
+  // otherwise the first photo of each slide's own search not used elsewhere
   const fillPhotos = useCallback(async () => {
     const provider = stockProviders[0]?.identifier;
     if (!provider) {
@@ -464,28 +802,30 @@ export const StudioCarouselEditor: FC<{
             !item.background.mediaId &&
             !item.background.ai
         );
-      for (const { item, index } of wanted) {
-        const params = new URLSearchParams({
+      let shoot: { id: string; author: string }[] | null = null;
+      if (oneShoot && wanted.length) {
+        const found = await searchStock(
           provider,
-          query: item.photoQuery || '',
-          page: '1',
-          orientation: 'portrait',
-        });
-        const response = await fetch(`/studio/stock/search?${params}`);
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          toaster.show(
-            messageOf(
-              data,
-              t('studio_stock_search_failed', 'The search did not work')
-            ),
-            'warning'
-          );
+          wanted[0].item.photoQuery || ''
+        );
+        if (!found) {
+          return;
+        }
+        const [vibe, ...rest] = found;
+        shoot = vibe
+          ? [
+              vibe,
+              ...rest.filter((p) => p.author === vibe.author),
+              ...rest.filter((p) => p.author !== vibe.author),
+            ]
+          : [];
+      }
+      for (const { item, index } of wanted) {
+        const found = shoot || (await searchStock(provider, item.photoQuery || ''));
+        if (!found) {
           break;
         }
-        const photo = (data.photos || []).find(
-          (p: { id: string }) => !used.has(p.id)
-        );
+        const photo = found.find((p) => !used.has(p.id));
         if (!photo) {
           continue;
         }
@@ -515,7 +855,7 @@ export const StudioCarouselEditor: FC<{
     } finally {
       setFilling(false);
     }
-  }, [stockProviders, importPhoto, change]);
+  }, [stockProviders, importPhoto, change, oneShoot, searchStock]);
 
   const writeSlides = useCallback(async () => {
     if ((spec.brief || '').trim().length < 3) {
@@ -679,7 +1019,18 @@ export const StudioCarouselEditor: FC<{
     <div className="flex flex-1 gap-[20px] tablet:flex-col min-w-0">
       {/* the slide being edited, and every slide below it */}
       <div className="w-[300px] tablet:w-full tablet:max-w-[340px] tablet:self-center shrink-0 flex flex-col gap-[10px]">
-        <SlideFrame spec={spec} slide={slide} width={300} />
+        <SlideFrame
+          spec={spec}
+          slide={slide}
+          width={300}
+          onPlace={placeBlock}
+        />
+        <div className="text-[12px] text-textItemBlur">
+          {t(
+            'studio_carousel_drag_hint',
+            'Drag a text to place it anywhere on the slide.'
+          )}
+        </div>
         <div className="flex items-center justify-between text-[14px]">
           <span className="font-[600]">
             {t('studio_carousel_slides', 'Slides')}
@@ -908,6 +1259,17 @@ export const StudioCarouselEditor: FC<{
                           { n: photoSlides }
                         )}
                   </button>
+                  <label className="flex items-center gap-[8px] text-[13px] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={oneShoot}
+                      onChange={(e) => setOneShoot(e.target.checked)}
+                    />
+                    {t(
+                      'studio_stock_one_shoot',
+                      'Photos that look like one shoot'
+                    )}
+                  </label>
                   <div className="text-[12px] text-textItemBlur">
                     {t(
                       'studio_stock_fill_hint',
@@ -1004,6 +1366,91 @@ export const StudioCarouselEditor: FC<{
               className={`${inputClass} h-[42px]`}
             />
           </Field>
+          {(slide.blocks || []).map((block, index) => (
+            <div
+              key={index}
+              className="flex flex-col gap-[10px] rounded-[10px] border border-newTableBorder p-[12px]"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[14px]">
+                  {t('studio_carousel_block_n', 'Text {{n}}', { n: index + 2 })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBlocks(
+                      (slide.blocks || []).filter((_, at) => at !== index)
+                    )
+                  }
+                  className="text-[12px] text-textItemBlur underline"
+                >
+                  {t('studio_carousel_block_remove', 'Remove this text')}
+                </button>
+              </div>
+              <textarea
+                aria-label={t('studio_carousel_block_n', 'Text {{n}}', {
+                  n: index + 2,
+                })}
+                value={block.text}
+                maxLength={CAROUSEL_BLOCK_CHARS}
+                rows={2}
+                onChange={(e) => setBlock(index, { text: e.target.value })}
+                className={`${inputClass} py-[10px] resize-y`}
+              />
+              <div className="flex flex-wrap gap-[20px] items-end">
+                <StyleSelect
+                  label={t('studio_carousel_font', 'Font')}
+                  value={block.style || spec.style || 'bold'}
+                  onChange={(style) => setBlock(index, { style })}
+                />
+                <label className="flex items-center gap-[10px] text-[14px] h-[42px]">
+                  <input
+                    type="color"
+                    aria-label={t(
+                      'studio_carousel_block_colour',
+                      'Colour of this text'
+                    )}
+                    value={
+                      block.textColor ||
+                      spec.textColor ||
+                      carouselLookStyle(spec.look, 80).textColor
+                    }
+                    onChange={(e) =>
+                      setBlock(index, {
+                        textColor: e.target.value.toUpperCase(),
+                      })
+                    }
+                    className="w-[36px] h-[28px] rounded-[6px] bg-transparent"
+                  />
+                  {t('studio_text_color', 'Text colour')}
+                </label>
+              </div>
+              <BlockPlace
+                value={block}
+                size={carouselFontSize(
+                  block.style || spec.style,
+                  block.size || spec.size,
+                  undefined
+                )}
+                onChange={(patch) => setBlock(index, patch)}
+              />
+            </div>
+          ))}
+          {(slide.blocks || []).length < CAROUSEL_MAX_TEXT_BLOCKS - 1 && (
+            <button
+              type="button"
+              onClick={() =>
+                setBlocks([
+                  ...(slide.blocks || []),
+                  // a new text lands under the middle, free to be dragged
+                  { text: '', x: 50, y: (slide.blocks || []).length ? 85 : 72 },
+                ])
+              }
+              className="h-[36px] px-[12px] rounded-[8px] bg-btnSimple text-btnText text-[13px] font-[600] self-start"
+            >
+              {t('studio_carousel_block_add', 'Add another text')}
+            </button>
+          )}
           <Segmented
             label={t('studio_carousel_background', 'Background')}
             value={backgroundKind}
@@ -1121,22 +1568,11 @@ export const StudioCarouselEditor: FC<{
                   })
                 }
               />
-              <Segmented
-                label={t('studio_position', 'Position')}
-                value={slide.position || ''}
-                options={[
-                  { value: '', label: t('studio_carousel_same', 'Same') },
-                  { value: 'top', label: t('studio_top', 'Top') },
-                  { value: 'center', label: t('studio_center', 'Center') },
-                  { value: 'bottom', label: t('studio_bottom', 'Bottom') },
-                ]}
-                onChange={(value) =>
-                  setSlide(current, {
-                    position: (value || undefined) as
-                      | StudioPosition
-                      | undefined,
-                  })
-                }
+              <BlockPlace
+                value={slide}
+                same
+                size={carouselFontSize(spec.style, slide.size || spec.size, undefined)}
+                onChange={(patch) => setSlide(current, patch)}
               />
               <label className="flex items-center gap-[10px] text-[14px] h-[42px]">
                 <input
@@ -1301,6 +1737,14 @@ export const StudioCarouselEditor: FC<{
                 onChange={(e) => change({ dim: e.target.checked })}
               />
               {t('studio_carousel_dim', 'Darken pictures')}
+            </label>
+            <label className="flex items-center gap-[10px] text-[14px] h-[42px]">
+              <input
+                type="checkbox"
+                checked={!!spec.readable}
+                onChange={(e) => change({ readable: e.target.checked })}
+              />
+              {t('studio_carousel_readable', 'Keep the text readable')}
             </label>
           </div>
           <Field

@@ -175,7 +175,22 @@ export type StudioSpec = {
 
 // The spec of a carousel: text slides over a colour or a picture, each
 // saved as a picture
-export type CarouselSlide = {
+// Where a block of text sits and how big it is when picked freely: x and y
+// the centre in % of the slide (y set means free), fontSize in pixels of a
+// 1080 wide slide
+export type CarouselPlace = {
+  x?: number;
+  y?: number;
+  fontSize?: number;
+};
+export type CarouselTextBlock = CarouselPlace & {
+  text: string;
+  textColor?: string;
+  position?: StudioPosition;
+  size?: CarouselTextSize;
+  style?: StudioTextStyle;
+};
+export type CarouselSlide = CarouselPlace & {
   text?: string;
   // a smaller line under the text
   subtext?: string;
@@ -192,6 +207,8 @@ export type CarouselSlide = {
   textColor?: string;
   position?: StudioPosition;
   size?: CarouselTextSize;
+  // the texts after its own one, 2 at most
+  blocks?: CarouselTextBlock[];
   // the words its stock photo is searched with
   photoQuery?: string;
 };
@@ -205,6 +222,8 @@ export type CarouselSpec = {
   textColor?: string;
   boxColor?: string;
   dim?: boolean;
+  // auto-readability
+  readable?: boolean;
   footer?: string;
   brief?: string;
   blueprint?: CarouselBlueprint;

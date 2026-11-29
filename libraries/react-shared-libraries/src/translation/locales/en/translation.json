@@ -2607,5 +2607,22 @@
   "studio_stock_previous": "Previous",
   "studio_stock_provided": "Photos provided by {{name}}",
   "studio_stock_next": "Next",
-  "studio_style_tiktok": "TikTok Sans"
+  "studio_style_tiktok": "TikTok Sans",
+  "studio_style_condensed": "Condensed",
+  "studio_style_handwriting": "Handwriting",
+  "studio_style_serif": "Serif",
+  "studio_stock_one_shoot": "Photos that look like one shoot",
+  "studio_carousel_free": "Free",
+  "studio_carousel_across": "Across",
+  "studio_carousel_down": "Down",
+  "studio_carousel_exact_size": "Exact size",
+  "studio_carousel_reset": "Reset",
+  "studio_carousel_drag_hint": "Drag a text to place it anywhere on the slide.",
+  "studio_carousel_block_n": "Text {{n}}",
+  "studio_carousel_block_remove": "Remove this text",
+  "studio_carousel_font": "Font",
+  "studio_carousel_block_colour": "Colour of this text",
+  "studio_text_color": "Text colour",
+  "studio_carousel_block_add": "Add another text",
+  "studio_carousel_readable": "Keep the text readable"
 }
