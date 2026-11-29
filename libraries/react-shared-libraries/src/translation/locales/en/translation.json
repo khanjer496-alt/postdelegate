@@ -2504,6 +2504,7 @@
   "studio_carousel_blueprint_how_to": "How-to",
   "studio_carousel_need_slides": "Add at least {{n}} slides",
   "studio_carousel_need_text": "Write the text of the slides",
+  "studio_carousel_empty_slide": "Slide {{n}} is empty: write its text or give it a picture",
   "studio_carousel_need_key": "Connect your OpenAI key for the AI pictures, or pick a colour or a picture instead",
   "studio_carousel_slides": "Slides",
   "studio_carousel_slide_n": "Slide {{n}}",

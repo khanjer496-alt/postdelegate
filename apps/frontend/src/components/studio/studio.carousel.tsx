@@ -428,6 +428,12 @@ export const StudioCarouselEditor: FC<{
   const canAddAi =
     backgroundKind === 'ai' || aiPictures < CAROUSEL_MAX_AI_PICTURES;
 
+  // a slide with no text over a plain colour renders as a blank picture
+  const emptySlide = slides.findIndex(
+    (item) =>
+      !item.text?.trim() && !item.background.mediaId && !item.background.ai
+  );
+
   // what is still needed before a render, in the words the panel shows
   const missing =
     slides.length < CAROUSEL_MIN_SLIDES
@@ -436,6 +442,12 @@ export const StudioCarouselEditor: FC<{
         })
       : slides.every((item) => !item.text?.trim())
       ? t('studio_carousel_need_text', 'Write the text of the slides')
+      : emptySlide >= 0
+      ? t(
+          'studio_carousel_empty_slide',
+          'Slide {{n}} is empty: write its text or give it a picture',
+          { n: emptySlide + 1 }
+        )
       : aiPictures > CAROUSEL_MAX_AI_PICTURES
       ? t(
           'studio_carousel_too_many_ai',
