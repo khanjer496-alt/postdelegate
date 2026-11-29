@@ -57,6 +57,9 @@ export interface StudioPlanInput {
   image?: boolean;
   // seconds, for a video
   duration?: number;
+  // how bright a picture is in bands from top to bottom (0 dark, 1 light),
+  // for a template that keeps its text readable over it
+  bands?: number[];
 }
 
 export interface StudioPlanContext {
@@ -66,7 +69,13 @@ export interface StudioPlanContext {
   music?: { file: string };
   // what the AI made for the template's aiAssets(), in the same order: a
   // file in the render's folder, and for a voice its length and word times
-  ai?: { file: string; seconds?: number; words?: StudioWord[] }[];
+  ai?: {
+    file: string;
+    seconds?: number;
+    words?: StudioWord[];
+    // as for an input picture
+    bands?: number[];
+  }[];
 }
 
 // The ffmpeg command of a render, without the encoder settings every template

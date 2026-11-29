@@ -7,6 +7,7 @@ import {
   CAROUSEL_BLUEPRINTS,
   carouselBlueprints,
   carouselLooks,
+  carouselReadable,
 } from '@gitroom/nestjs-libraries/dtos/studio/carousel.dto';
 import { studioTextStyles } from '@gitroom/nestjs-libraries/dtos/studio/studio.clip.dto';
 
@@ -412,6 +413,162 @@ describe('Carousel template', () => {
         expect(carouselLooks).toContain(guide.look.look);
         expect(studioTextStyles).toContain(guide.look.style);
       }
+    });
+  });
+
+  describe('free text', () => {
+    const free = {
+      shape: 'story',
+      style: 'tiktok',
+      look: 'classic',
+      slides: [
+        {
+          text: 'Hook',
+          x: 30,
+          y: 25,
+          fontSize: 130,
+          blocks: [
+            { text: 'step 1', y: 70, style: 'handwriting', textColor: '#FFD400' },
+            { text: 'note', position: 'bottom', fontSize: 40 },
+          ],
+          background: { color: '#111111' },
+        },
+        { text: 'two', background: { color: '#111111' } },
+      ],
+    } as any;
+
+    it('validates free places, free sizes, 3 blocks at most and the new fonts', async () => {
+      await expect(
+        manager().validateSpec('carousel', { ...free, readable: true }, false)
+      ).resolves.toBeTruthy();
+      const error = await manager()
+        .validateSpec(
+          'carousel',
+          {
+            slides: [
+              { text: 'one', y: 120, fontSize: 500, background: {} },
+              {
+                text: 'two',
+                blocks: [{ text: 'a' }, { text: 'b' }, { text: 'c' }],
+                background: {},
+              },
+            ],
+          },
+          false
+        )
+        .catch((err) => err);
+      expect(error.getResponse().message).toEqual(
+        expect.arrayContaining([
+          'Slide 1: Drag the text back onto the slide',
+          'Slide 1: Pick a text size from 24 to 200',
+          'Slide 2: A slide has 3 text blocks at most',
+        ])
+      );
+    });
+
+    it('places a free block on its point, each block in its own style', () => {
+      const ass = template.slideAss(free, free.slides[0]);
+      expect(ass).toMatch(/Style: Slide,TikTok Sans,130,/);
+      // 30% of 1080, 25% of 1920
+      expect(ass).toContain('Slide,,0,0,0,,{\\an5\\pos(324,480)}Hook');
+      expect(ass).toMatch(/Style: Block2,Kalam,72,&H0000D4FF&/);
+      expect(ass).toContain('Block2,,0,0,0,,{\\an5\\pos(540,1344)}step 1');
+      // a block left in a row keeps the row and the margin of the shape
+      expect(ass).toMatch(/Style: Block3,TikTok Sans,40,[^\n]*,2,80,80,420,1/);
+      expect(ass).toContain('Block3,,0,0,0,,note');
+    });
+
+    it('keeps a slide of one text as it was', () => {
+      const ass = template.slideAss(free, free.slides[1]);
+      expect(ass).not.toContain('Block');
+      expect(ass).not.toContain('\\pos');
+    });
+  });
+
+  describe('auto-readability', () => {
+    it('darkens a bright picture just enough and turns the text white', () => {
+      const result = carouselReadable({
+        look: 'plain',
+        bands: Array(10).fill(0.95),
+        blocks: [{ at: 0.5, textColor: '#FFFFFF' }],
+        dim: 0.35,
+      });
+      expect(result.colors).toEqual(['#FFFFFF']);
+      expect(result.dim).toBeGreaterThan(0.35);
+      expect(result.dim).toBeLessThanOrEqual(0.7);
+    });
+
+    it('changes nothing where the text already stands out, or in a box', () => {
+      const dark = {
+        bands: Array(10).fill(0.1),
+        blocks: [{ at: 0.5, textColor: '#FFFFFF' }],
+        dim: 0.35,
+      };
+      expect(carouselReadable({ look: 'plain', ...dark })).toEqual({
+        dim: 0.35,
+        colors: ['#FFFFFF'],
+      });
+      expect(
+        carouselReadable({
+          look: 'background',
+          bands: Array(10).fill(1),
+          blocks: [{ at: 0.5, textColor: '#FFFFFF' }],
+          dim: 0,
+        })
+      ).toEqual({ dim: 0, colors: ['#FFFFFF'] });
+    });
+
+    it('reads the band under the block, and picks black or white on a colour', () => {
+      // light at the top, dark below: only the top block changes
+      const bands = [1, 1, 1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1];
+      const result = carouselReadable({
+        look: 'plain',
+        bands,
+        blocks: [
+          { at: 0.1, textColor: '#FFFFFF' },
+          { at: 0.8, textColor: '#FFFFFF' },
+        ],
+        dim: 0,
+      });
+      expect(result.dim).toBeGreaterThan(0);
+      expect(
+        carouselReadable({
+          look: 'plain',
+          color: '#FFFFFF',
+          blocks: [{ at: 0.5, textColor: '#FFFFFF' }],
+          dim: 0,
+        }).colors
+      ).toEqual(['#000000']);
+    });
+
+    it('is off unless the carousel turns it on, and darkens the render', () => {
+      const bright = {
+        ...context,
+        inputs: [{ ...context.inputs[0], bands: Array(10).fill(1) }],
+      };
+      const plain = { ...spec, look: 'plain' };
+      expect(template.plan(plain, bright).filterComplex).toContain(
+        'black@0.35'
+      );
+      const readable = template.plan({ ...plain, readable: true }, bright);
+      expect(readable.filterComplex).toMatch(/\[1:v\][^;]*black@0\.7:/);
+      // a picture whose brightness is unknown keeps the usual darkening
+      expect(readable.filterComplex).toMatch(/\[2:v\][^;]*black@0\.35:/);
+      // the black text on the white colour slide stays as picked
+      expect(
+        template.plan(
+          {
+            ...plain,
+            readable: true,
+            textColor: '#000000',
+            slides: [
+              { text: 'a', background: { color: '#FFFFFF' } },
+              { text: 'b', background: { color: '#FFFFFF' } },
+            ],
+          },
+          bright
+        ).files[0].content
+      ).toMatch(/Style: Slide,[^,]*,\d+,&H00000000&/);
     });
   });
 });
