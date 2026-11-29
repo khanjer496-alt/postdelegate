@@ -1,5 +1,63 @@
-import { Injectable } from '@nestjs/common';
-import { JSDOM } from 'jsdom';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { JSDOM, VirtualConsole } from 'jsdom';
+import {
+  readResponseText,
+  ssrfSafeFetch,
+} from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
+
+const MAX_PAGE_BYTES = 2 * 1024 * 1024;
+const MAX_BRIEF_LENGTH = 1200;
+
+function plainText(value: unknown) {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+}
+
+function readApplicationMetadata(document: Document) {
+  // App Store listings use their SEO descriptions for download and review
+  // boilerplate. The actual product description is in SoftwareApplication.
+  const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+  for (const script of Array.from(scripts)) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(script.textContent ?? '');
+    } catch {
+      continue;
+    }
+
+    if (!parsed || typeof parsed !== 'object') {
+      continue;
+    }
+    const graph = (parsed as { '@graph'?: unknown })['@graph'];
+    const entries: unknown[] = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(graph)
+      ? [parsed, ...graph]
+      : [parsed];
+
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object') {
+        continue;
+      }
+
+      const metadata = entry as {
+        '@type'?: unknown;
+        name?: unknown;
+        description?: unknown;
+      };
+      const types = [metadata['@type']].flat();
+      const description = plainText(metadata.description);
+      if (
+        description.length >= 10 &&
+        (types.includes('SoftwareApplication') ||
+          types.includes('MobileApplication'))
+      ) {
+        return { title: plainText(metadata.name), description };
+      }
+    }
+  }
+
+  return undefined;
+}
 
 function findDepth(element: Element) {
   let depth = 0;
@@ -14,6 +72,97 @@ function findDepth(element: Element) {
 
 @Injectable()
 export class ExtractContentService {
+  async extractProductBrief(url: string): Promise<string> {
+    let page: string;
+    try {
+      const response = await ssrfSafeFetch(
+        url,
+        { headers: { Accept: 'text/html,application/xhtml+xml' } },
+        { allowHttp: true, requirePublic: true, timeoutMs: 10_000 }
+      );
+      const contentType = response.headers
+        .get('content-type')
+        ?.split(';')[0]
+        .trim()
+        .toLowerCase();
+      if (
+        !response.ok ||
+        (contentType !== 'text/html' && contentType !== 'application/xhtml+xml')
+      ) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new Error('Page is not available as HTML');
+      }
+      page = await readResponseText(response, MAX_PAGE_BYTES);
+    } catch {
+      throw new BadRequestException(
+        'Could not read that page. Use a public website or App Store link.'
+      );
+    }
+
+    // Scripts and subresources are disabled by default. Keep messages from
+    // third-party markup out of the application logs.
+    const dom = new JSDOM(page, { virtualConsole: new VirtualConsole() });
+    try {
+      const { document } = dom.window;
+      const application = readApplicationMetadata(document);
+      const heading =
+        document.querySelector('main h1, [role="main"] h1, article h1') ||
+        document.querySelector('h1');
+      const title = (
+        application?.title ||
+        plainText(
+          document
+            .querySelector('meta[property="og:title"]')
+            ?.getAttribute('content')
+        ) ||
+        plainText(heading?.textContent) ||
+        plainText(document.title)
+      ).slice(0, 200);
+      const descriptions = [
+        application?.description,
+        ...Array.from(
+          document.querySelectorAll(
+            'meta[name="description"], meta[property="og:description"]'
+          ),
+          (tag) => plainText(tag.getAttribute('content'))
+        ),
+      ];
+      let description = descriptions.find((text) => (text?.length ?? 0) >= 10);
+
+      if (!description) {
+        document
+          .querySelectorAll(
+            'script, style, noscript, template, nav, footer, h1, [hidden], [aria-hidden="true"]'
+          )
+          .forEach((element) => element.remove());
+        const content =
+          document.querySelector('main, [role="main"], article') || document.body;
+        description = Array.from(content.querySelectorAll('p'))
+          .slice(0, 8)
+          .map((element) => plainText(element.textContent))
+          .filter(Boolean)
+          .join(' ');
+        if (description.length < 10 && content !== document.body) {
+          description = plainText(content.textContent);
+        }
+      }
+
+      if (description.length < 10) {
+        throw new BadRequestException(
+          'This page has no readable product description. Try another page.'
+        );
+      }
+
+      const brief =
+        title && !description.startsWith(title)
+          ? [title, description].join('\n\n')
+          : description;
+      return brief.slice(0, MAX_BRIEF_LENGTH).trimEnd();
+    } finally {
+      dom.window.close();
+    }
+  }
+
   async extractContent(url: string) {
     const load = await (await fetch(url)).text();
     const dom = new JSDOM(load);

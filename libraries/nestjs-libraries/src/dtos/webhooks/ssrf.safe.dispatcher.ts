@@ -78,6 +78,9 @@ export function getSsrfSafeAxios(): AxiosInstance {
 export type SsrfSafeFetchOptions = {
   // http: is only accepted when the caller really has to read plain-http pages
   allowHttp?: boolean;
+  // Features that accept arbitrary public content should stay public-only
+  // even when a self-hosted deployment allows private provider URLs.
+  requirePublic?: boolean;
   maxRedirects?: number;
   timeoutMs?: number;
 };
@@ -91,6 +94,7 @@ export async function ssrfSafeFetch(
   init: RequestInit = {},
   {
     allowHttp = false,
+    requirePublic = false,
     maxRedirects = 5,
     timeoutMs = 15_000,
   }: SsrfSafeFetchOptions = {}
@@ -112,7 +116,7 @@ export async function ssrfSafeFetch(
     });
     const safe = await Promise.race([
       Promise.resolve().then(() =>
-        process.env.DISABLE_SSRF_PROTECTION === 'true'
+        !requirePublic && process.env.DISABLE_SSRF_PROTECTION === 'true'
           ? protocols.includes(new URL(currentUrl).protocol)
           : isSafePublicUrl(currentUrl, protocols)
       ),
@@ -129,7 +133,7 @@ export async function ssrfSafeFetch(
       signal,
       redirect: 'manual',
       // @ts-ignore — undici option, not in lib.dom fetch types
-      dispatcher: getSsrfSafeDispatcher(),
+      dispatcher: requirePublic ? ssrfSafeDispatcher : getSsrfSafeDispatcher(),
     });
 
     if (response.status < 300 || response.status >= 400) {

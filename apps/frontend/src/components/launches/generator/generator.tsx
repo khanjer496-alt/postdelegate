@@ -11,7 +11,9 @@ import { GeneratorDto } from '@gitroom/nestjs-libraries/dtos/generator/generator
 import { Button } from '@gitroom/react/form/button';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
+import { Input } from '@gitroom/react/form/input';
 import { Textarea } from '@gitroom/react/form/textarea';
+import useSWRMutation from 'swr/mutation';
 import { Checkbox } from '@gitroom/react/form/checkbox';
 import clsx from 'clsx';
 import {
@@ -24,6 +26,23 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 
+function useImportProductBrief() {
+  const fetch = useFetch();
+  return useSWRMutation(
+    '/posts/generator/product-brief',
+    async (path: string, { arg }: { arg: string }) => {
+      const response = await fetch(path, {
+        method: 'POST',
+        body: JSON.stringify({ url: arg }),
+      });
+      if (!response.ok) {
+        throw new Error('Unable to import product brief');
+      }
+      return response.json() as Promise<{ description: string }>;
+    }
+  );
+}
+
 const FirstStep: FC = (props) => {
   const { integrations, reloadCalendarView } = useCalendar();
   const modal = useModals();
@@ -31,6 +50,9 @@ const FirstStep: FC = (props) => {
   const toaster = useToaster();
   const [loading, setLoading] = useState(false);
   const [showStep, setShowStep] = useState('');
+  const [productLink, setProductLink] = useState('');
+  const { trigger: importBrief, isMutating: isImportingBrief } =
+    useImportProductBrief();
   const t = useT();
   const resolver = useMemo(() => {
     return classValidatorResolver(GeneratorDto);
@@ -46,6 +68,45 @@ const FirstStep: FC = (props) => {
     },
   });
   const [research] = form.watch(['research']);
+
+  const importProductBrief = useCallback(async () => {
+    const url = productLink.trim();
+    if (!url || loading || isImportingBrief) {
+      return;
+    }
+
+    try {
+      const { description } = await importBrief(url);
+      const current = form.getValues('research');
+      if (!current.includes(description)) {
+        form.setValue(
+          'research',
+          current.trim() ? [current, description].join('\n\n') : description,
+          { shouldDirty: true, shouldValidate: true }
+        );
+      }
+      setProductLink('');
+      form.setFocus('research');
+      toaster.show(
+        t(
+          'product_brief_added',
+          'Product brief added. You can edit it before generating.'
+        ),
+        'success'
+      );
+    } catch (error) {
+      if (!(error instanceof HandledResponseError)) {
+        toaster.show(
+          t(
+            'product_brief_import_failed',
+            'Could not import a description. Try another public website or App Store link.'
+          ),
+          'warning'
+        );
+      }
+    }
+  }, [form, importBrief, isImportingBrief, loading, productLink, t, toaster]);
+
   const generateStep = useCallback(
     async (reader: ReadableStreamDefaultReader) => {
       const decoder = new TextDecoder('utf-8');
@@ -241,12 +302,45 @@ const FirstStep: FC = (props) => {
                     {showStep}
                   </div>
                 )}
+                <div className="mb-[12px] flex flex-col gap-[8px] sm:flex-row sm:items-end">
+                  <div className="min-w-0 flex-1">
+                    <Input
+                      name="productBriefLink"
+                      label={t('product_brief_link', 'Website or App Store link')}
+                      placeholder="https://"
+                      inputMode="url"
+                      autoComplete="url"
+                      disableForm
+                      removeError
+                      maxLength={2048}
+                      value={productLink}
+                      disabled={loading || isImportingBrief}
+                      onChange={(event) => setProductLink(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          void importProductBrief();
+                        }
+                      }}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    secondary
+                    loading={isImportingBrief}
+                    disabled={!productLink.trim() || loading || isImportingBrief}
+                    onClick={importProductBrief}
+                    className="shrink-0 rounded-[8px]"
+                  >
+                    {t('product_brief_import', 'Import brief')}
+                  </Button>
+                </div>
                 <Textarea
-                  label={t('write_anything', 'Write anything')}
+                  label={t('writing_brief', 'Writing brief')}
                   disabled={loading}
                   placeholder={t(
-                    'you_can_write_anything_you_want_and_also_add_links_we_will_do_the_research_for_you',
-                    'You can write anything you want, and also add links, we will do the research for you...'
+                    'describe_what_to_write_about',
+                    'Describe what you want to write about'
                   )}
                   {...form.register('research')}
                 />
@@ -303,7 +397,7 @@ const FirstStep: FC = (props) => {
         <div className="mt-[20px] flex justify-end">
           <Button
             type="submit"
-            disabled={research.length < 10}
+            disabled={research.length < 10 || isImportingBrief}
             loading={loading}
           >
             {t('generate', 'Generate')}
