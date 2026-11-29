@@ -26,6 +26,25 @@ export interface StudioAiScript {
   postText: string;
 }
 
+// What the slides of a carousel are written from: the product or topic, the
+// shape of the story (a blueprint), how many slides, and optionally a post
+// the customer liked whose structure is reused, never its words
+export interface StudioAiSlidesRequest {
+  brief: string;
+  blueprint: string;
+  slides: number;
+  reference?: string;
+}
+
+// The text of every slide: the hook first, the call to action last, and the
+// caption to publish them with
+export interface StudioAiSlides {
+  hook: string;
+  body: string[];
+  cta: string;
+  caption: string;
+}
+
 export interface StudioAiVoiceRequest {
   text: string;
   // a voice of the provider, its default when empty or unknown
@@ -89,6 +108,13 @@ export abstract class StudioAiProviderAbstract {
     request: StudioAiScriptRequest,
     call?: StudioAiCall
   ): Promise<StudioAiScript>;
+
+  // the text of the slides of a carousel
+  abstract slides(
+    org: string,
+    request: StudioAiSlidesRequest,
+    call?: StudioAiCall
+  ): Promise<StudioAiSlides>;
 
   // an mp3 of the text
   abstract tts(

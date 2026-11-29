@@ -43,6 +43,7 @@ describe('Studio tools', () => {
           description: 'A clip with a hook',
           captions: false,
           ai: false,
+          output: 'video',
           schema: { type: 'object' },
         },
       ]),
@@ -278,6 +279,28 @@ describe('Studio tools', () => {
         'render-1',
         25
       );
+    });
+
+    it('returns every picture of a carousel in order', async () => {
+      const images = [
+        { id: 'media-1', path: 'https://media.example/1.jpg' },
+        { id: 'media-2', path: 'https://media.example/2.jpg' },
+      ];
+      studioService.waitForRender.mockResolvedValue({
+        id: 'render-1',
+        status: 'completed',
+        progress: 100,
+        seconds: 0,
+        mediaId: 'media-1',
+        path: 'https://media.example/1.jpg',
+        thumbnail: 'https://media.example/1.jpg',
+        images,
+        error: null,
+      });
+
+      await expect(
+        execute(tool(), { renderId: 'render-1' })
+      ).resolves.toMatchObject({ status: 'completed', images });
     });
 
     it('reports a render still going as pending', async () => {

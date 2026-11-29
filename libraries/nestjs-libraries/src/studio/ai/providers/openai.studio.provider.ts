@@ -10,6 +10,8 @@ import {
   StudioAiProviderAbstract,
   StudioAiScript,
   StudioAiScriptRequest,
+  StudioAiSlides,
+  StudioAiSlidesRequest,
   StudioAiVoiceRequest,
 } from '@gitroom/nestjs-libraries/studio/ai/studio.ai.interface';
 import { AiCredentialService } from '@gitroom/nestjs-libraries/database/prisma/ai-credentials/ai.credential.service';
@@ -93,6 +95,45 @@ const Script = z.object({
     .string()
     .describe('The caption to publish the video with, at most 3 hashtags'),
 });
+
+const Slides = z.object({
+  hook: z
+    .string()
+    .describe('The text of the first slide, under 12 words, stops the scroll'),
+  body: z
+    .array(z.string())
+    .describe('The text of each slide between the first and the last'),
+  cta: z
+    .string()
+    .describe('The text of the last slide, telling the reader what to do'),
+  caption: z
+    .string()
+    .describe('The caption to publish the slides with, at most 3 hashtags'),
+});
+
+// The shape of the story of each blueprint, as the AI is told it
+const BLUEPRINTS: Record<string, string> = {
+  tips: 'a list: each middle slide is one tip or idea, numbered',
+  'problem-solution':
+    'the problem the reader has, why it happens, then the solution step by step',
+  myths: 'a common belief on each middle slide, followed by what is true',
+  story: 'a short personal story with a turning point and a lesson',
+  'how-to': 'a how-to: each middle slide is one step, in order',
+};
+
+// words that make a slide read like a template, never written
+const FILLER = [
+  'unlock',
+  'unleash',
+  'elevate',
+  'game-changer',
+  'dive in',
+  'delve',
+  "in today's world",
+  'revolutionize',
+  'supercharge',
+  'seamless',
+];
 
 // OpenAI's own words in a refusal, short and without anything key-like
 const clean = (message: string) =>
@@ -234,6 +275,82 @@ No emojis, no stage directions, no speaker names, no quotes around sentences. To
       if (err?.constructor?.name === 'LengthFinishReasonError') {
         throw new StudioAiError(
           'OpenAI wrote a script that was too long. Try again or shorten the topic.',
+          502,
+          true
+        );
+      }
+      this.fail(err);
+    }
+  }
+
+  async slides(
+    org: string,
+    request: StudioAiSlidesRequest,
+    call?: StudioAiCall
+  ): Promise<StudioAiSlides> {
+    const client = await this._aiCredentialService.getOpenAiClient(org);
+    const body = Math.max(0, request.slides - 2);
+    try {
+      const completion = await client.chat.completions.parse(
+        {
+          model: OPENAI_STUDIO_MODELS.script,
+          reasoning_effort: 'low',
+          max_completion_tokens: 4000,
+          messages: [
+            {
+              role: 'system',
+              content: `You write the text of a carousel post (Instagram, LinkedIn, TikTok photos): ${
+                request.slides
+              } slides read one after the other, each a short text over a picture.
+"hook" is the first slide, under 12 words, and makes people stop scrolling.
+"body" is exactly ${body} slides, each under 30 words, one idea each. The story is ${
+                BLUEPRINTS[request.blueprint] || BLUEPRINTS.tips
+              }.
+"cta" is the last slide, under 15 words, telling the reader what to do next.
+"caption" is the text the post is published with: 1 to 3 sentences and at most 3 hashtags.
+Write like a person, plain and specific. Never use these words: ${FILLER.join(
+                ', '
+              )}. No emojis, no slide numbers, no quotes around the text. Write in the language the topic is written in.${
+                request.reference
+                  ? `
+The user likes the post below. Reuse its structure, rhythm and length, never its words, names or claims.`
+                  : ''
+              }`,
+            },
+            {
+              role: 'user',
+              content: `Topic or product: ${request.brief}${
+                request.reference
+                  ? `\n\nA post the user likes:\n${request.reference}`
+                  : ''
+              }`,
+            },
+          ],
+          response_format: zodResponseFormat(Slides, 'studioSlides'),
+        },
+        this.options(call)
+      );
+
+      const message = completion.choices[0]?.message;
+      if (message?.refusal) {
+        throw new StudioAiError(
+          `OpenAI refused to write these slides: ${clean(message.refusal)}`,
+          422
+        );
+      }
+      if (!message?.parsed) {
+        throw new StudioAiError(
+          'OpenAI did not return the slides. Try again.',
+          502,
+          true
+        );
+      }
+
+      return message.parsed as StudioAiSlides;
+    } catch (err: any) {
+      if (err?.constructor?.name === 'LengthFinishReasonError') {
+        throw new StudioAiError(
+          'OpenAI wrote slides that were too long. Try again or shorten the topic.',
           502,
           true
         );

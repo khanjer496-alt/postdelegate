@@ -43,6 +43,7 @@ import {
 import { StudioTemplateManager } from '@gitroom/nestjs-libraries/studio/studio.manager';
 import { HookOverClipTemplate } from '@gitroom/nestjs-libraries/studio/templates/hook.over.clip.template';
 import { ImageSlideshowTemplate } from '@gitroom/nestjs-libraries/studio/templates/image.slideshow.template';
+import { CarouselTemplate } from '@gitroom/nestjs-libraries/studio/templates/carousel.template';
 
 const mediaId = '3f1c2a9e-8b4d-4f6a-9c2e-1a2b3c4d5e6f';
 const assetId = '9b2f4c1d-3e5a-4b6c-8d7e-0f1a2b3c4d5e';
@@ -129,6 +130,7 @@ describe('StudioService music, pictures and cleanup', () => {
     const templates = new Map<any, any>([
       [HookOverClipTemplate, new HookOverClipTemplate()],
       [ImageSlideshowTemplate, new ImageSlideshowTemplate()],
+      [CarouselTemplate, new CarouselTemplate()],
     ]);
     service = new StudioService(
       repository as any,
@@ -522,6 +524,117 @@ describe('StudioService music, pictures and cleanup', () => {
         type: 'studio_stop',
       });
       expect(repository.getAsset).toHaveBeenCalledWith('org-1', assetId);
+    });
+  });
+
+  describe('picture output', () => {
+    let run: jest.SpyInstance;
+
+    beforeEach(() => {
+      jest.spyOn(service as any, 'checkFreeDisk').mockResolvedValue(undefined);
+      run = jest.spyOn(service, 'run').mockResolvedValue('');
+      repository.getRenderById.mockResolvedValue({
+        id: 'render-1',
+        organizationId: 'org-1',
+        projectId: 'project-1',
+        status: 'queued',
+        mediaId: null,
+        specSnapshot: JSON.stringify({
+          slides: [
+            { text: 'One', background: { color: '#112233' } },
+            { text: 'Two', background: { color: '#445566' } },
+          ],
+        }),
+        project: { name: 'Tips', template: 'carousel' },
+      });
+      repository.isRenderLive = jest.fn().mockResolvedValue(true);
+      repository.saveRenderImages = jest
+        .fn()
+        .mockResolvedValue([{ id: 'm1', path: 'p1' }]);
+      let n = 0;
+      storage.uploadStream.mockImplementation(async () => {
+        n++;
+        return { filename: `f${n}.jpg`, path: `https://cdn/f${n}.jpg` };
+      });
+      jest.spyOn(require('fs'), 'createReadStream').mockReturnValue({} as any);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('writes every slide in one ffmpeg run and saves them as media in order', async () => {
+      await service.render('render-1');
+
+      // one run, no video and no thumbnail of a video
+      expect(run).toHaveBeenCalledTimes(1);
+      const args: string[] = run.mock.calls[0][1];
+      expect(args).not.toContain('libx264');
+      expect(args.slice(-22)).toEqual([
+        '-map',
+        '[c0]',
+        '-frames:v',
+        '1',
+        '-update',
+        '1',
+        '-q:v',
+        '2',
+        '-threads',
+        '2',
+        'slide-1.jpg',
+        '-map',
+        '[c1]',
+        '-frames:v',
+        '1',
+        '-update',
+        '1',
+        '-q:v',
+        '2',
+        '-threads',
+        '2',
+        'slide-2.jpg',
+      ]);
+      expect(storage.uploadStream).toHaveBeenCalledWith(
+        expect.anything(),
+        'image/jpeg',
+        'jpg'
+      );
+      expect(repository.saveRenderImages).toHaveBeenCalledWith(
+        'render-1',
+        'org-1',
+        [
+          {
+            name: 'f1.jpg',
+            path: 'https://cdn/f1.jpg',
+            originalName: 'Tips 1.jpg',
+            alt: 'Tips 1',
+          },
+          {
+            name: 'f2.jpg',
+            path: 'https://cdn/f2.jpg',
+            originalName: 'Tips 2.jpg',
+            alt: 'Tips 2',
+          },
+        ]
+      );
+    });
+
+    it('removes the pictures when another attempt or a cancel got there first', async () => {
+      repository.saveRenderImages.mockResolvedValue(null);
+      await expect(service.render('render-1')).rejects.toMatchObject({
+        type: 'studio_stop',
+        message: 'The render was cancelled.',
+      });
+      expect(storage.removeFile).toHaveBeenCalledWith('https://cdn/f1.jpg');
+      expect(storage.removeFile).toHaveBeenCalledWith('https://cdn/f2.jpg');
+    });
+
+    it('uploads nothing for a render cancelled while ffmpeg ran', async () => {
+      repository.isRenderLive.mockResolvedValue(false);
+      await expect(service.render('render-1')).rejects.toMatchObject({
+        type: 'studio_stop',
+      });
+      expect(storage.uploadStream).not.toHaveBeenCalled();
     });
   });
 

@@ -42,6 +42,7 @@ import {
 } from '@gitroom/nestjs-libraries/dtos/studio/studio.clip.dto';
 import { STUDIO_MUSIC_MAX_BYTES } from '@gitroom/nestjs-libraries/dtos/studio/studio.music.dto';
 import {
+  StudioPlan,
   StudioPlanContext,
   StudioPlanInput,
   StudioTemplateAbstract,
@@ -268,6 +269,7 @@ export class StudioService {
       description: template.description,
       captions: template.captions,
       ai: !!template.ai,
+      output: template.output || 'video',
     }));
   }
 
@@ -297,7 +299,27 @@ export class StudioService {
       throw new HttpException('Project not found', 404);
     }
 
-    return { ...project, spec: this.parseSpec(project.spec) };
+    return {
+      ...project,
+      spec: this.parseSpec(project.spec),
+      renders: project.renders?.map((render) => this.withImages(render)),
+    };
+  }
+
+  // A render as the app, assistants and the public API read it: the
+  // pictures of a template whose output is pictures as a list of media, in
+  // order, and null for a video
+  private withImages<R extends { images?: string | null }>(render: R) {
+    let images: { id: string; path: string }[] | null = null;
+    try {
+      const parsed = render.images ? JSON.parse(render.images) : null;
+      images = Array.isArray(parsed)
+        ? parsed.map((p) => ({ id: String(p.id), path: String(p.path) }))
+        : null;
+    } catch (err) {
+      images = null;
+    }
+    return { ...render, images };
   }
 
   // "source" marks a project an assistant or the public API made
@@ -907,10 +929,12 @@ export class StudioService {
 
     if (this.isStale(render)) {
       await this.failRender(id, 'The render never finished', true);
-      return (await this._studioRepository.getRender(org, id))!;
+      return this.withImages(
+        (await this._studioRepository.getRender(org, id))!
+      );
     }
 
-    return render;
+    return this.withImages(render);
   }
 
   // The workflow is cancelled and closes the render itself once ffmpeg is
@@ -994,6 +1018,7 @@ export class StudioService {
           description: template.agentDescription || template.description,
           captions: template.captions,
           ai: !!template.ai,
+          output: template.output || 'video',
           schema,
         };
       });
@@ -1814,6 +1839,12 @@ export class StudioService {
         await writeFile(join(dir, file.name), file.content, 'utf8');
       }
 
+      // a template whose output is pictures: one JPEG for each
+      if (plan.images?.length) {
+        await this.renderImages(renderId, render, plan, dir, hooks);
+        return;
+      }
+
       const duration = Math.min(plan.duration, STUDIO_MAX_SECONDS);
       let saved = Date.now();
       await this.run(
@@ -1925,6 +1956,109 @@ export class StudioService {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+
+  // The pictures of a template whose output is pictures, all written by one
+  // ffmpeg run, uploaded and saved as media of the workspace in order, the
+  // same way as a video: only by a render still live
+  private async renderImages(
+    renderId: string,
+    render: NonNullable<Awaited<ReturnType<StudioRepository['getRenderById']>>>,
+    plan: StudioPlan,
+    dir: string,
+    hooks: StudioRenderHooks
+  ) {
+    const images = plan.images || [];
+    const files = images.map((_, index) => `slide-${index + 1}.jpg`);
+    hooks.heartbeat?.('rendering pictures');
+    await this.run('ffmpeg', this.ffmpegImageArgs(plan, files), {
+      cwd: dir,
+      signal: hooks.signal,
+      timeout: 5 * 60 * 1000,
+    });
+
+    if (
+      hooks.signal?.aborted ||
+      !(await this._studioRepository.isRenderLive(renderId))
+    ) {
+      throw new StudioStop('The render was cancelled.');
+    }
+
+    await this._studioRepository.updateRender(renderId, {
+      status: 'uploading',
+      progress: 99,
+    });
+    hooks.heartbeat?.('uploading');
+
+    const uploaded: { filename: string; path: string }[] = [];
+    try {
+      for (const file of files) {
+        uploaded.push(
+          await this.storage.uploadStream(
+            createReadStream(join(dir, file)),
+            'image/jpeg',
+            'jpg'
+          )
+        );
+      }
+
+      const name = render.project.name.slice(0, 80);
+      const saved = hooks.signal?.aborted
+        ? null
+        : await this._studioRepository.saveRenderImages(
+            renderId,
+            render.organizationId,
+            uploaded.map((file, index) => ({
+              name: file.filename,
+              path: file.path,
+              originalName: `${name} ${index + 1}.jpg`,
+              alt: `${name} ${index + 1}`,
+            }))
+          );
+      if (!saved) {
+        throw new StudioStop('The render was cancelled.');
+      }
+    } catch (err) {
+      // nothing saved: the pictures already uploaded are removed
+      for (const file of uploaded) {
+        await this.storage
+          .removeFile(file.path)
+          .catch((err) =>
+            console.error(`Could not remove studio file ${file.path}:`, err)
+          );
+      }
+      throw err;
+    }
+  }
+
+  // The settings of a template whose output is pictures: each label of the
+  // graph to one JPEG of the highest quality, one frame each
+  ffmpegImageArgs(plan: StudioPlan, files: string[]) {
+    return [
+      '-hide_banner',
+      '-nostdin',
+      '-loglevel',
+      'error',
+      '-y',
+      '-filter_complex_threads',
+      '2',
+      ...plan.inputs.flat(),
+      '-filter_complex',
+      plan.filterComplex,
+      ...(plan.images || []).flatMap((label, index) => [
+        '-map',
+        label,
+        '-frames:v',
+        '1',
+        '-update',
+        '1',
+        '-q:v',
+        '2',
+        '-threads',
+        '2',
+        files[index],
+      ]),
+    ];
   }
 
   // What the workspace's AI made in the step before the render (a voice,

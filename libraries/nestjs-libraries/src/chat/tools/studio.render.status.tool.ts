@@ -27,7 +27,8 @@ export class StudioRenderStatusTool implements AgentToolInterface {
                     While the render waits or runs, this call waits up to 25 seconds for it to finish before it answers, so there is no need to wait between two calls:
                     when the status is still "pending" call it again, and after a few calls tell the user it is still rendering and check again when they ask.
                     When the status is "completed" the video is in the media library: the result has its mediaId and path.
-                    To post it, use the path as an attachment of 'integrationSchedulePostTool', following the usual rules: draft by default, and the user's OK before scheduling. Approvals of the workspace still apply.
+                    A template whose output is pictures (a carousel) has "images" instead: every picture in order, each in the media library with its id and path; mediaId and path are then the first one.
+                    To post it, use the path (or every path of "images", in order, in one post) as attachments of 'integrationSchedulePostTool', following the usual rules: draft by default, and the user's OK before scheduling. Approvals of the workspace still apply.
                     When the status is "failed" the result contains the reason and the video was not counted. "cancelled" means it was stopped.
       `,
       inputSchema: z.object({
@@ -45,6 +46,9 @@ export class StudioRenderStatusTool implements AgentToolInterface {
         mediaId: z.string().optional(),
         path: z.string().optional(),
         thumbnail: z.string().optional(),
+        images: z
+          .array(z.object({ id: z.string(), path: z.string() }))
+          .optional(),
         error: z.string().optional(),
       }),
       execute: async (inputData, context) => {
@@ -71,6 +75,7 @@ export class StudioRenderStatusTool implements AgentToolInterface {
             mediaId: render.mediaId || undefined,
             path: render.path || undefined,
             thumbnail: render.thumbnail || undefined,
+            images: render.images || undefined,
             error: render.error || undefined,
           };
         } catch (err) {

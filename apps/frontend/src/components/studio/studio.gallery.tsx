@@ -85,6 +85,25 @@ const ART: Record<string, FC> = {
       <Bar className="left-[24px] right-[10px] top-[76px] bg-textItemBlur" />
     </>
   ),
+  carousel: () => (
+    <>
+      <Tile className="top-[24px] bottom-[24px] left-[6px] right-[18px]" />
+      <Tile className="top-[30px] bottom-[30px] left-[58px] right-[-14px] opacity-60" />
+      <Bar className="left-[12px] right-[26px] top-[52px] bg-btnCta" />
+      <Bar className="left-[16px] right-[30px] top-[62px] bg-textItemBlur" />
+      <div className="absolute bottom-[12px] inset-x-0 flex justify-center gap-[3px]">
+        {[0, 1, 2, 3].map((dot) => (
+          <span
+            key={dot}
+            className={clsx(
+              'w-[4px] h-[4px] rounded-full',
+              dot === 0 ? 'bg-btnCta' : 'bg-textItemBlur'
+            )}
+          />
+        ))}
+      </div>
+    </>
+  ),
 };
 
 // what each template is made from and takes, shown on its card
@@ -95,6 +114,7 @@ const TAGS: Record<string, ('video' | 'pictures' | 'music' | 'captions')[]> = {
   'before-after': ['pictures', 'video', 'music'],
   'top-n-list': ['pictures', 'video', 'music'],
   'quote-card': ['pictures', 'video', 'music'],
+  carousel: ['pictures'],
 };
 
 const Art: FC<{ identifier: string }> = ({ identifier }) => {

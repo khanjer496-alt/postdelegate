@@ -49,6 +49,7 @@ import { StudioStop } from '@gitroom/nestjs-libraries/database/prisma/studio/stu
 import { StudioTemplateManager } from '@gitroom/nestjs-libraries/studio/studio.manager';
 import { AiUgcTemplate } from '@gitroom/nestjs-libraries/studio/templates/ai.ugc.template';
 import { HookOverClipTemplate } from '@gitroom/nestjs-libraries/studio/templates/hook.over.clip.template';
+import { CarouselTemplate } from '@gitroom/nestjs-libraries/studio/templates/carousel.template';
 import {
   StudioAiError,
   studioAiAssetKey,
@@ -200,6 +201,7 @@ describe('StudioAiService', () => {
     const templates = new Map<any, any>([
       [AiUgcTemplate, template],
       [HookOverClipTemplate, new HookOverClipTemplate()],
+      [CarouselTemplate, new CarouselTemplate()],
     ]);
     service = new StudioAiService(
       studioService as any,
@@ -310,6 +312,81 @@ describe('StudioAiService', () => {
         message: 'OpenAI refused to write this script: no',
       });
       expect(await status(service.writeScript('org-1', 'project-1'))).toBe(422);
+    });
+  });
+
+  describe('carousel slides', () => {
+    const carousel = {
+      brief: 'Five mistakes new runners make',
+      blueprint: 'myths',
+      count: 4,
+      reference: 'A post I liked',
+      slides: [
+        { text: 'Old', background: { color: '#123456' } },
+        { text: 'Old too', background: { color: '#654321' } },
+      ],
+    };
+
+    beforeEach(() => {
+      studioService.getProject.mockResolvedValue({
+        id: 'project-1',
+        template: 'carousel',
+        spec: carousel,
+      });
+      provider.slides = jest.fn().mockResolvedValue({
+        hook: 'Hook',
+        body: ['One', 'Two'],
+        cta: 'Follow',
+        caption: 'Run better',
+      });
+    });
+
+    it('writes the slides with the workspace AI, keeping the backgrounds', async () => {
+      const result = await service.writeSlides('org-1', 'project-1');
+      expect(provider.slides).toHaveBeenCalledWith(
+        'org-1',
+        {
+          brief: 'Five mistakes new runners make',
+          blueprint: 'myths',
+          slides: 4,
+          reference: 'A post I liked',
+        },
+        { signal: expect.any(AbortSignal) }
+      );
+      expect(result.slides.map((p: any) => p.text)).toEqual([
+        'Hook',
+        'One',
+        'Two',
+        'Follow',
+      ]);
+      expect(result.slides[1].background).toEqual({ color: '#654321' });
+      expect(result.slides[3].background).toEqual({ color: '#654321' });
+      expect(result.caption).toBe('Run better');
+      expect(redisDel).toHaveBeenCalledWith('studioAi:project-1');
+    });
+
+    it('needs a brief and an active plan', async () => {
+      studioService.getProject.mockResolvedValue({
+        id: 'project-1',
+        template: 'carousel',
+        spec: { ...carousel, brief: '' },
+      });
+      expect(await status(service.writeSlides('org-1', 'project-1'))).toBe(400);
+      studioService.getProject.mockResolvedValue({
+        id: 'project-1',
+        template: 'carousel',
+        spec: carousel,
+      });
+      studioService.billing.mockResolvedValue({ subscribed: false });
+      expect(await status(service.writeSlides('org-1', 'project-1'))).toBe(406);
+      expect(provider.slides).not.toHaveBeenCalled();
+    });
+
+    it('answers with the message of the AI failure', async () => {
+      provider.slides.mockRejectedValue(
+        new StudioAiError('OpenAI refused this: no', 422)
+      );
+      expect(await status(service.writeSlides('org-1', 'project-1'))).toBe(422);
     });
   });
 

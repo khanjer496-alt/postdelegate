@@ -106,6 +106,41 @@ describe('OpenAiStudioProvider', () => {
     });
   });
 
+  it('writes the slides of a carousel, the reference as structure only', async () => {
+    const slides = { hook: 'Stop', body: ['One'], cta: 'Follow', caption: 'C' };
+    client.chat.completions.parse.mockResolvedValue({
+      choices: [{ message: { parsed: slides, refusal: null } }],
+    });
+    await expect(
+      provider.slides('org-1', {
+        brief: 'Running',
+        blueprint: 'myths',
+        slides: 5,
+        reference: 'A post I liked',
+      })
+    ).resolves.toEqual(slides);
+
+    const [body, options] = client.chat.completions.parse.mock.calls[0];
+    expect(body.model).toBe(OPENAI_STUDIO_MODELS.script);
+    expect(options.maxRetries).toBe(0);
+    expect(body.messages[0].content).toContain('exactly 3 slides');
+    expect(body.messages[0].content).toContain('never its words');
+    expect(body.messages[0].content).toContain('unlock');
+    expect(body.messages[1].content).toContain('A post I liked');
+  });
+
+  it('shows the refusal of the model on slides', async () => {
+    client.chat.completions.parse.mockResolvedValue({
+      choices: [{ message: { parsed: null, refusal: 'No.' } }],
+    });
+    await expect(
+      provider.slides('org-1', { brief: 'x', blueprint: 'tips', slides: 4 })
+    ).rejects.toMatchObject({
+      status: 422,
+      message: 'OpenAI refused to write these slides: No.',
+    });
+  });
+
   it('voices the script with the picked voice, its default when unknown', async () => {
     const audio = await provider.tts('org-1', {
       text: 'Hello there',

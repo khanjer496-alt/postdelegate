@@ -45,7 +45,7 @@ export class StudioRenderTool implements AgentToolInterface {
       description: `Render a vertical 1080x1920 video with a Studio template, from videos already in the media library.
                     Call 'studioTemplatesTool' first and build the spec from the schema of the chosen template.
                     Media are only the "mediaId" of media in this workspace's media library (from 'mediaListTool', or 'uploadFromUrlTool' for a public file). Urls are never accepted.
-                    Rendering only saves a new video to the media library: it never creates, schedules or publishes a post.
+                    Rendering only saves a new video to the media library (or, for a template whose output is "images" like the carousel, one picture per slide): it never creates, schedules or publishes a post.
                     Before calling this tool, tell the user which video, template, trim and text you will use, and get their OK.
                     Studio has fair use limits: one video renders at a time per workspace and up to 3 more can wait, 30 videos a day, 90 seconds per video, and 10 videos in total during the trial. It needs an active plan.
                     This only starts the render and returns a renderId: tell the user it is rendering, then call 'studioRenderStatusTool' with the renderId to wait for the video.

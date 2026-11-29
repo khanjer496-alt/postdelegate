@@ -145,6 +145,13 @@ export class StudioController {
 
   @UseGuards(ThrottlerRealIpGuard)
   @Throttle({ default: { limit: 30, ttl: HOUR } })
+  @Post('/projects/:id/ai-slides')
+  writeSlides(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
+    return this._studioAiService.writeSlides(org.id, id);
+  }
+
+  @UseGuards(ThrottlerRealIpGuard)
+  @Throttle({ default: { limit: 30, ttl: HOUR } })
   @Post('/projects/:id/voiceover')
   voiceover(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
     return this._studioAiService.voiceover(org.id, id);

@@ -18,6 +18,7 @@ const renderSelect = {
   mediaId: true,
   path: true,
   thumbnail: true,
+  images: true,
   createdAt: true,
   updatedAt: true,
 };
@@ -291,6 +292,66 @@ export class StudioRepository {
     }
   }
 
+  // The same for a render whose output is pictures: a media row for each,
+  // in order, claimed by the render together. The first one is its
+  // mediaId, path and thumbnail, so everything that reads one media keeps
+  // working. Returns null when it lost
+  async saveRenderImages(
+    id: string,
+    org: string,
+    images: {
+      name: string;
+      path: string;
+      originalName: string;
+      alt: string;
+    }[]
+  ) {
+    try {
+      return await this._transaction.model.$transaction(async (tx) => {
+        const saved: { id: string; path: string }[] = [];
+        for (const image of images) {
+          saved.push(
+            await tx.media.create({
+              data: {
+                organization: { connect: { id: org } },
+                name: image.name,
+                path: image.path,
+                originalName: image.originalName,
+                alt: image.alt,
+              },
+              select: { id: true, path: true },
+            })
+          );
+        }
+
+        const claimed = await tx.studioRender.updateMany({
+          where: {
+            id,
+            mediaId: null,
+            status: { notIn: STUDIO_FINAL_STATUSES },
+            project: { deletedAt: null },
+          },
+          data: {
+            mediaId: saved[0].id,
+            path: saved[0].path,
+            thumbnail: saved[0].path,
+            images: JSON.stringify(saved),
+          },
+        });
+        if (!claimed.count) {
+          throw new StudioRenderLost();
+        }
+
+        return saved;
+      });
+    } catch (err) {
+      if (err instanceof StudioRenderLost) {
+        return null;
+      }
+      throw err;
+    }
+  }
+
   // Renders of a workspace that are queued or running, oldest first: the
   // oldest is the one whose turn it is
   getActiveRenders(org: string) {
@@ -349,6 +410,8 @@ export class StudioRepository {
         organizationId: org,
         status: 'completed',
         mediaId: { not: null },
+        // pictures (a carousel) are posted from the editor, not in bulk
+        images: null,
         project: { deletedAt: null },
       },
       orderBy: {
@@ -375,6 +438,7 @@ export class StudioRepository {
         organizationId: org,
         status: 'completed',
         mediaId: { not: null },
+        images: null,
       },
       select: {
         id: true,
