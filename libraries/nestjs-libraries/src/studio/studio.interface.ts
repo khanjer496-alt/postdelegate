@@ -18,6 +18,8 @@ import type {
   StudioAiAssetRequest,
   StudioAiScript,
   StudioAiScriptRequest,
+  StudioAiSlides,
+  StudioAiSlidesRequest,
 } from '@gitroom/nestjs-libraries/studio/ai/studio.ai.interface';
 
 // Every template renders the same frame: vertical 1080x1920 at 30 fps
@@ -39,6 +41,8 @@ export interface StudioTemplateParams {
   captions: boolean;
   // the template runs on the workspace's own AI key (a script, a voice)
   ai?: boolean;
+  // what a render makes: one video (the default), or pictures, one a slide
+  output?: 'video' | 'images';
 }
 
 // What the render knows about an input once it is downloaded and probed.
@@ -71,6 +75,9 @@ export interface StudioPlan {
   maps: string[];
   files: { name: string; content: string }[];
   duration: number;
+  // a template whose output is pictures: the label of each picture in the
+  // filter graph, in order, each saved as one JPEG instead of a video
+  images?: string[];
 }
 
 // A number as ffmpeg reads it, never in exponent form
@@ -94,13 +101,17 @@ const POSITION_MARGIN: Record<StudioPosition, number> = {
   bottom: 420,
 };
 
-// "#RRGGBB" as an ASS colour, which is blue-green-red
-export const assColor = (hex: string) => {
+// "#RRGGBB" as an ASS colour, which is alpha-blue-green-red; "alpha" is
+// the transparency, 0 opaque to 255 invisible
+export const assColor = (hex: string, alpha = 0) => {
   const value = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.slice(1) : 'FFFFFF';
-  return `&H00${value.slice(4, 6)}${value.slice(2, 4)}${value.slice(
-    0,
-    2
-  )}&`.toUpperCase();
+  const transparency = Math.min(255, Math.max(0, Math.round(alpha)))
+    .toString(16)
+    .padStart(2, '0');
+  return `&H${transparency}${value.slice(4, 6)}${value.slice(
+    2,
+    4
+  )}${value.slice(0, 2)}&`.toUpperCase();
 };
 
 // H:MM:SS.cc, the only time format ASS reads
@@ -136,15 +147,35 @@ export interface AssStyle {
   size: number;
   color: string;
   position: StudioPosition;
+  // the look of the text, a 6 pixel black outline when left out: "box"
+  // draws an opaque box behind each line (ASS BorderStyle 3) in the outline
+  // colour, the outline then being its padding
+  box?: boolean;
+  outline?: number;
+  shadow?: number;
+  outlineColor?: string;
+  // the colour of the shadow, and how transparent it is (0 to 255)
+  shadowColor?: string;
+  shadowAlpha?: number;
+  // the distance from the top or the bottom, the margin of a vertical video
+  // when left out
+  margin?: number;
 }
 
-// The header of an ASS file on the 1080x1920 canvas with the given styles
-export const assHeader = (styles: AssStyle[]) =>
+// The header of an ASS file with the given styles, on the 1080x1920 canvas
+// unless another one is given
+export const assHeader = (
+  styles: AssStyle[],
+  canvas: { width: number; height: number } = {
+    width: STUDIO_WIDTH,
+    height: STUDIO_HEIGHT,
+  }
+) =>
   [
     '[Script Info]',
     'ScriptType: v4.00+',
-    `PlayResX: ${STUDIO_WIDTH}`,
-    `PlayResY: ${STUDIO_HEIGHT}`,
+    `PlayResX: ${canvas.width}`,
+    `PlayResY: ${canvas.height}`,
     'WrapStyle: 0',
     'ScaledBorderAndShadow: yes',
     'YCbCr Matrix: TV.709',
@@ -155,10 +186,13 @@ export const assHeader = (styles: AssStyle[]) =>
       const font = studioFonts[style.font] || studioFonts.bold;
       return `Style: ${style.name},${font.family},${style.size},${assColor(
         style.color
-      )},&H000000FF&,&H00000000&,&H80000000&,${
-        font.bold ? -1 : 0
-      },0,0,0,100,100,0,0,1,6,0,${POSITION_ALIGNMENT[style.position]},80,80,${
-        POSITION_MARGIN[style.position]
+      )},&H000000FF&,${assColor(style.outlineColor || '#000000')},${assColor(
+        style.shadowColor || '#000000',
+        style.shadowAlpha ?? 128
+      )},${font.bold ? -1 : 0},0,0,0,100,100,0,0,${style.box ? 3 : 1},${
+        style.outline ?? 6
+      },${style.shadow ?? 0},${POSITION_ALIGNMENT[style.position]},80,80,${
+        style.margin ?? POSITION_MARGIN[style.position]
       },1`;
     }),
     '',
@@ -296,6 +330,17 @@ export abstract class StudioTemplateAbstract<
 
   // The spec with a script the AI wrote, for the customer to edit
   applyAiScript(spec: T, script: StudioAiScript): T {
+    return spec;
+  }
+
+  // What the workspace's AI is asked to write for a template made of text
+  // slides, null when it has none or misses what they are written from
+  aiSlides(spec: T): StudioAiSlidesRequest | null {
+    return null;
+  }
+
+  // The spec with the slides the AI wrote, for the customer to edit
+  applyAiSlides(spec: T, slides: StudioAiSlides): T {
     return spec;
   }
 

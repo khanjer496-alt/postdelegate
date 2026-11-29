@@ -5,6 +5,12 @@ import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import type { StudioWord } from '@gitroom/helpers/utils/studio.captions';
 import type { StudioTextStyle } from '@gitroom/nestjs-libraries/dtos/studio/studio.clip.dto';
+import type {
+  CarouselBlueprint,
+  CarouselLook,
+  CarouselShape,
+  CarouselTextSize,
+} from '@gitroom/nestjs-libraries/dtos/studio/carousel.limits';
 import type { ChannelState } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 
 export type StudioPosition = 'top' | 'center' | 'bottom';
@@ -16,6 +22,8 @@ export type StudioTemplate = {
   captions: boolean;
   // runs on the workspace's own AI key
   ai?: boolean;
+  // what a render makes: a video, or pictures (a carousel)
+  output?: 'video' | 'images';
 };
 
 // What the workspace's own AI can do in Studio
@@ -62,6 +70,9 @@ export type StudioRender = {
   mediaId: string | null;
   path: string | null;
   thumbnail: string | null;
+  // a render whose output is pictures: each one in order, in the media
+  // library; mediaId and path are then the first
+  images?: { id: string; path: string }[] | null;
   createdAt: string;
 };
 
@@ -160,6 +171,36 @@ export type StudioSpec = {
     position?: StudioPosition;
     highlight?: string;
   };
+};
+
+// The spec of a carousel: text slides over a colour or a picture, each
+// saved as a picture
+export type CarouselSlide = {
+  text?: string;
+  background: {
+    color?: string;
+    mediaId?: string;
+    path?: string;
+    focus?: StudioFocus;
+    ai?: boolean;
+  };
+};
+export type CarouselSpec = {
+  slides: CarouselSlide[];
+  shape?: CarouselShape;
+  look?: CarouselLook;
+  size?: CarouselTextSize;
+  style?: StudioTextStyle;
+  position?: StudioPosition;
+  textColor?: string;
+  boxColor?: string;
+  dim?: boolean;
+  footer?: string;
+  brief?: string;
+  blueprint?: CarouselBlueprint;
+  count?: number;
+  reference?: string;
+  caption?: string;
 };
 
 export type StudioProjectSummary = {

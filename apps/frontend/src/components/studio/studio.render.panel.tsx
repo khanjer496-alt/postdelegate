@@ -60,15 +60,24 @@ const useOpenComposer = () => {
             onlyValues={[
               {
                 content,
-                image: [
-                  {
-                    id: render.mediaId!,
-                    path: render.path!,
-                    ...(render.thumbnail
-                      ? { thumbnail: render.thumbnail, thumbnailTimestamp: 0 }
-                      : {}),
-                  },
-                ],
+                // the pictures of a carousel all go in the one post, in order
+                image: render.images?.length
+                  ? render.images.map((image) => ({
+                      id: image.id,
+                      path: image.path,
+                    }))
+                  : [
+                      {
+                        id: render.mediaId!,
+                        path: render.path!,
+                        ...(render.thumbnail
+                          ? {
+                              thumbnail: render.thumbnail,
+                              thumbnailTimestamp: 0,
+                            }
+                          : {}),
+                      },
+                    ],
               },
             ]}
           />
@@ -149,7 +158,18 @@ export const StudioRenderPanel: FC<{
   onRendered: () => void;
   // the text the composer opens with (the post text of an AI script)
   content?: string;
-}> = ({ projectId, latest, missing, tooLong, save, onRendered, content }) => {
+  // what the template makes, a video unless it is pictures
+  output?: 'video' | 'images';
+}> = ({
+  projectId,
+  latest,
+  missing,
+  tooLong,
+  save,
+  onRendered,
+  content,
+  output = 'video',
+}) => {
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
@@ -223,6 +243,8 @@ export const StudioRenderPanel: FC<{
       >
         {starting
           ? t('studio_starting', 'Starting…')
+          : output === 'images'
+          ? t('studio_render_images', 'Make the pictures')
           : t('studio_render', 'Render video')}
       </button>
       {!!missing && !active && (
@@ -285,13 +307,37 @@ export const StudioRenderPanel: FC<{
           )}
           {render.status === 'completed' && !!render.path && (
             <>
-              <video
-                src={render.path}
-                poster={render.thumbnail || undefined}
-                controls
-                playsInline
-                className="w-full max-w-[180px] aspect-[9/16] rounded-[8px] bg-black self-center"
-              />
+              {render.images?.length ? (
+                <ul className="grid grid-cols-3 gap-[6px]">
+                  {render.images.map((image, index) => (
+                    <li key={image.id} className="list-none">
+                      <a
+                        href={image.path}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block rounded-[6px] overflow-hidden bg-newBgLineColor focus-visible:ring-2 focus-visible:ring-btnPrimary outline-none"
+                      >
+                        <img
+                          src={image.path}
+                          alt={t('studio_picture_n', 'Picture {{n}}', {
+                            n: index + 1,
+                          })}
+                          loading="lazy"
+                          className="w-full h-auto block"
+                        />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <video
+                  src={render.path}
+                  poster={render.thumbnail || undefined}
+                  controls
+                  playsInline
+                  className="w-full max-w-[180px] aspect-[9/16] rounded-[8px] bg-black self-center"
+                />
+              )}
               <button
                 type="button"
                 onClick={() => openComposer(render, content)}
@@ -303,7 +349,12 @@ export const StudioRenderPanel: FC<{
                 href="/media"
                 className="text-[13px] text-textItemBlur underline text-center"
               >
-                {t('studio_in_media', 'It is also in your media library')}
+                {render.images?.length
+                  ? t(
+                      'studio_in_media_images',
+                      'They are also in your media library'
+                    )
+                  : t('studio_in_media', 'It is also in your media library')}
               </Link>
             </>
           )}

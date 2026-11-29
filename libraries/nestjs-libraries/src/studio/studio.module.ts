@@ -7,6 +7,7 @@ import { BeforeAfterTemplate } from '@gitroom/nestjs-libraries/studio/templates/
 import { TopNListTemplate } from '@gitroom/nestjs-libraries/studio/templates/top.n.list.template';
 import { QuoteCardTemplate } from '@gitroom/nestjs-libraries/studio/templates/quote.card.template';
 import { AiUgcTemplate } from '@gitroom/nestjs-libraries/studio/templates/ai.ugc.template';
+import { CarouselTemplate } from '@gitroom/nestjs-libraries/studio/templates/carousel.template';
 import { StudioAiManager } from '@gitroom/nestjs-libraries/studio/ai/studio.ai.manager';
 import { OpenAiStudioProvider } from '@gitroom/nestjs-libraries/studio/ai/providers/openai.studio.provider';
 
@@ -20,6 +21,7 @@ import { OpenAiStudioProvider } from '@gitroom/nestjs-libraries/studio/ai/provid
     TopNListTemplate,
     QuoteCardTemplate,
     AiUgcTemplate,
+    CarouselTemplate,
     StudioTemplateManager,
     OpenAiStudioProvider,
     StudioAiManager,

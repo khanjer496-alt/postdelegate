@@ -106,6 +106,30 @@ export class StudioAiService {
     return { script: updated.spec.script };
   }
 
+  // Writes the slides of a project made of text slides (a carousel) with the
+  // workspace's own AI and saves them for the customer to edit
+  async writeSlides(org: string, id: string) {
+    const { project, template } = await this.aiProject(org, id);
+    const request = template.instance.aiSlides(project.spec);
+    if (!request) {
+      throw new BadRequestException('Describe the topic or product first');
+    }
+
+    const provider = await this.provider(org);
+    const slides = await this.locked(id, () =>
+      provider.instance
+        .slides(org, request, { signal: AbortSignal.timeout(REQUEST_BUDGET) })
+        .catch((err) => this.httpError(err))
+    );
+
+    // read again: the customer kept editing while the AI wrote
+    const fresh = await this._studioService.getProject(org, id);
+    const updated = await this._studioService.updateProject(org, id, {
+      spec: template.instance.applyAiSlides(fresh.spec, slides),
+    });
+    return { slides: updated.spec.slides, caption: updated.spec.caption };
+  }
+
   // Makes the voice of the script now, so the customer hears it before
   // rendering; the render reuses it as long as the script and voice stay
   async voiceover(org: string, id: string) {

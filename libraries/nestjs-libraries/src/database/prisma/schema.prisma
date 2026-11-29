@@ -421,6 +421,10 @@ model StudioRender {
   mediaId        String?
   path           String?
   thumbnail      String?
+  // a template whose output is pictures (a carousel): every picture in
+  // order as JSON [{ id, path }] of its Media rows. mediaId, path and
+  // thumbnail are then the first picture
+  images         String?
   specSnapshot   String
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt

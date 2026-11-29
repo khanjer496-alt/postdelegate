@@ -17,6 +17,7 @@ import {
 } from '@gitroom/frontend/components/studio/use.studio';
 import { StudioEditor } from '@gitroom/frontend/components/studio/studio.editor';
 import { StudioAiUgcEditor } from '@gitroom/frontend/components/studio/studio.ai.ugc';
+import { StudioCarouselEditor } from '@gitroom/frontend/components/studio/studio.carousel';
 import { StudioFonts } from '@gitroom/frontend/components/studio/studio.preview';
 import { StudioUsageNote } from '@gitroom/frontend/components/studio/studio.render.panel';
 import { StudioTemplateGallery } from '@gitroom/frontend/components/studio/studio.gallery';
@@ -29,6 +30,7 @@ import { StudioFinishedVideos } from '@gitroom/frontend/components/studio/studio
 // Templates that bring an editor of their own
 const studioTemplateEditors: Record<string, typeof StudioEditor> = {
   'ai-ugc': StudioAiUgcEditor,
+  carousel: StudioCarouselEditor,
 };
 
 // Studio: vertical videos made from the media library, rendered on our

@@ -34,6 +34,7 @@ import { ImageSlideshowTemplate } from '@gitroom/nestjs-libraries/studio/templat
 import { BeforeAfterTemplate } from '@gitroom/nestjs-libraries/studio/templates/before.after.template';
 import { TopNListTemplate } from '@gitroom/nestjs-libraries/studio/templates/top.n.list.template';
 import { QuoteCardTemplate } from '@gitroom/nestjs-libraries/studio/templates/quote.card.template';
+import { CarouselTemplate } from '@gitroom/nestjs-libraries/studio/templates/carousel.template';
 import {
   StudioPlan,
   StudioPlanContext,
@@ -249,6 +250,67 @@ maybe('Studio pictures, clips and music with ffmpeg', () => {
     );
     // 5 seconds less two half second transitions
     expectVertical(probe, 4);
+  }, 120000);
+
+  it('renders a carousel as one JPEG a slide in one run', async () => {
+    const plan = new CarouselTemplate().plan(
+      {
+        shape: 'portrait',
+        look: 'box',
+        footer: '@runclub',
+        slides: [
+          {
+            text: 'One {\\fs200}\nTwo lines',
+            background: { color: '#123456' },
+          },
+          { text: 'Picture', background: { mediaId: id } },
+          { text: 'AI', background: { ai: true } },
+        ],
+      } as any,
+      {
+        inputs: [picture('wide.png')],
+        ai: [{ file: 'tall.jpg' }],
+        fontsDir,
+      }
+    );
+    for (const file of plan.files) {
+      writeFileSync(join(dir, file.name), file.content);
+    }
+    const filterComplex = libass
+      ? plan.filterComplex
+      : plan.filterComplex.replace(/ass=filename=[^,;[]+,?/g, '');
+    const files = plan.images!.map((_, index) => `slide-${index + 1}.jpg`);
+    await service.run(
+      'ffmpeg',
+      service.ffmpegImageArgs({ ...plan, filterComplex }, files),
+      { cwd: dir, timeout: 120000 }
+    );
+
+    for (const file of files) {
+      const probe = JSON.parse(
+        spawnSync(
+          ffprobe,
+          [
+            '-v',
+            'error',
+            '-count_frames',
+            '-show_entries',
+            'stream=codec_name,width,height,nb_read_frames',
+            '-of',
+            'json',
+            file,
+          ],
+          { cwd: dir }
+        ).stdout.toString()
+      );
+      expect(probe.streams[0]).toMatchObject({
+        codec_name: 'mjpeg',
+        width: 1080,
+        height: 1350,
+        nb_read_frames: '1',
+      });
+      rmSync(join(dir, file), { force: true });
+    }
   }, 120000);
 
   it('renders a slideshow cut without a pan or music', async () => {
