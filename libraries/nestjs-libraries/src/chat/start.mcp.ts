@@ -152,6 +152,11 @@ export const startMcp = async (app: INestApplication) => {
     'clippingTool',
     'clippingStatusTool',
     'clippingWidgetTicketTool',
+    // Studio renders can add an AI voice and AI stills (AI UGC template)
+    'studioTemplatesTool',
+    'studioRenderTool',
+    'studioRenderStatusTool',
+    'studioCancelTool',
   ];
   const withoutClaudeHidden = <T extends Record<string, unknown>>(source: T) =>
     Object.fromEntries(

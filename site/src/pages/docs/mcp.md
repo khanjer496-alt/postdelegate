@@ -39,7 +39,7 @@ Settings > Agents / Dev in the app shows these with your own values filled in, r
 
 MCP directories and clients that discover servers on their own read the server card at `https://app.postdelegate.com/.well-known/mcp/server-card.json` (also served as `/.well-known/mcp.json`) and the OAuth metadata at `https://app.postdelegate.com/.well-known/oauth-protected-resource`.
 
-Other addresses exist for directory listings of specific assistants (`/mcp-oauth-claude`, `/mcp-oauth-chatgpt`, `/mcp-oauth`) and a legacy server-sent-events address (`/sse/YOUR_API_KEY`). You should not need them.
+Other addresses exist for directory listings of specific assistants (`/mcp-oauth-claude`, which leaves out AI image, video and Studio tools; `/mcp-oauth-chatgpt`; `/mcp-oauth`) and a legacy server-sent-events address (`/sse/YOUR_API_KEY`). You should not need them.
 
 ## Three ways to sign in
 
