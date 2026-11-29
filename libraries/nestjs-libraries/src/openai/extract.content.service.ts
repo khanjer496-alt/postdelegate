@@ -142,7 +142,7 @@ export class ExtractContentService {
           .map((element) => plainText(element.textContent))
           .filter(Boolean)
           .join(' ');
-        if (description.length < 10 && content !== document.body) {
+        if (description.length < 10) {
           description = plainText(content.textContent);
         }
       }

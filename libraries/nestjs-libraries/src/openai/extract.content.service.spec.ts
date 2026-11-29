@@ -67,6 +67,16 @@ describe('ExtractContentService product briefs', () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
   });
 
+  it('imports readable product copy on a body-only landing page', async () => {
+    fetchPage.mockResolvedValueOnce(
+      html('<h1>Habit Board</h1><nav>Menu links</nav><div>Track habits with shared reminders.</div>')
+    );
+
+    await expect(service.extractProductBrief(PUBLIC_PAGE)).resolves.toBe(
+      'Habit Board\n\nTrack habits with shared reminders.'
+    );
+  });
+
   it('does not open a private link, even if self-hosted SSRF protection is disabled', async () => {
     process.env.DISABLE_SSRF_PROTECTION = 'true';
 
