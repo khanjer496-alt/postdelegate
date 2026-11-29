@@ -42,7 +42,7 @@ export class StudioRenderTool implements AgentToolInterface {
           openWorldHint: false,
         },
       },
-      description: `Render a vertical 1080x1920 video with a Studio template, from videos already in the media library.
+      description: `Render a vertical 1080x1920 video (or the pictures of a carousel) with a Studio template, from media already in the media library.
                     Call 'studioTemplatesTool' first and build the spec from the schema of the chosen template.
                     Media are only the "mediaId" of media in this workspace's media library (from 'mediaListTool', or 'uploadFromUrlTool' for a public file). Urls are never accepted.
                     Rendering only saves a new video to the media library (or, for a template whose output is "images" like the carousel, one picture per slide): it never creates, schedules or publishes a post.

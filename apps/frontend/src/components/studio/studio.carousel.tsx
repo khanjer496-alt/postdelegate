@@ -21,8 +21,15 @@ import {
 } from '@gitroom/frontend/components/media/media.component';
 import { ConnectAiKey } from '@gitroom/frontend/components/settings/connect.ai.key';
 import {
+  CAROUSEL_BOX_PADDING,
   CAROUSEL_BRIEF_CHARS,
   CAROUSEL_CAPTION_CHARS,
+  CAROUSEL_COLOR,
+  CAROUSEL_DEFAULT_COUNT,
+  CAROUSEL_MAX_AI_PICTURES,
+  CAROUSEL_TEXT_SIZES,
+  carouselFooterMargin,
+  carouselTextMargin,
   CAROUSEL_FOOTER_CHARS,
   CAROUSEL_MAX_SLIDES,
   CAROUSEL_MIN_SLIDES,
@@ -47,9 +54,7 @@ import {
 import { studioFontStyle } from '@gitroom/frontend/components/studio/studio.preview';
 import { StudioRenderPanel } from '@gitroom/frontend/components/studio/studio.render.panel';
 
-const DEFAULT_COLOR = '#111111';
-// the size of the text on a 1080 wide slide, as the render draws it
-const TEXT_SIZES = { small: 56, medium: 72, large: 92 };
+const DEFAULT_COLOR = CAROUSEL_COLOR;
 
 const inputClass =
   'bg-newBgColorInner border border-newTableBorder rounded-[8px] px-[12px] text-[14px] text-textColor outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary';
@@ -100,11 +105,11 @@ const SlideFrame: FC<{
   const scale = width / size.width;
   const look = spec.look || 'outline';
   const position: StudioPosition = spec.position || 'center';
-  const story = spec.shape === 'story';
-  const margin = (story ? (position === 'top' ? 260 : 420) : 120) * scale;
+  const margin = carouselTextMargin(spec.shape, position) * scale;
   const font = studioFontStyle(
     spec.style,
-    TEXT_SIZES[spec.size || 'medium'] + (spec.style === 'impact' ? 12 : 0),
+    CAROUSEL_TEXT_SIZES[spec.size || 'medium'] +
+      (spec.style === 'impact' ? 12 : 0),
     scale
   );
   const text: React.CSSProperties = {
@@ -121,7 +126,7 @@ const SlideFrame: FC<{
       : {
           WebkitTextStroke: '0',
           background: spec.boxColor || '#000000',
-          padding: `${4 * scale}px ${22 * scale}px`,
+          padding: `${CAROUSEL_BOX_PADDING * scale}px`,
           boxDecorationBreak: 'clone',
           WebkitBoxDecorationBreak: 'clone',
         }),
@@ -179,11 +184,16 @@ const SlideFrame: FC<{
         <div
           className="absolute inset-x-0 text-center pointer-events-none"
           style={{
-            bottom: (story ? 300 : 56) * scale,
+            bottom: carouselFooterMargin(spec.shape) * scale,
             ...studioFontStyle('clean', 34, scale),
             color: spec.textColor || '#FFFFFF',
-            WebkitTextStroke: '0',
-            textShadow: `${2 * scale}px ${2 * scale}px 0 rgba(0,0,0,0.7)`,
+            // an outline in the outline look, a shadow otherwise, as rendered
+            ...(look === 'outline'
+              ? { WebkitTextStroke: `${3 * scale * 2}px #000` }
+              : {
+                  WebkitTextStroke: '0',
+                  textShadow: `${3 * scale}px ${3 * scale}px 0 rgba(0,0,0,0.5)`,
+                }),
           }}
         >
           {spec.footer.trim()}
@@ -222,7 +232,7 @@ export const StudioCarouselEditor: FC<{
       style: 'bold',
       position: 'center',
       blueprint: 'tips',
-      count: 6,
+      count: CAROUSEL_DEFAULT_COUNT,
       ...saved,
       slides: saved.slides?.length ? saved.slides : [newSlide(), newSlide()],
     };
@@ -387,19 +397,12 @@ export const StudioCarouselEditor: FC<{
         );
         return;
       }
-      // the server saved them: this is what it has now
-      const next = {
-        ...latest.current,
-        slides: data.slides,
-        caption: data.caption,
-      };
-      saved.current = JSON.stringify(forSave(next));
-      setSpec(next);
+      change({ slides: data.slides, caption: data.caption });
       setCurrent(0);
     } finally {
       setWriting(false);
     }
-  }, [spec.brief, project.id, save]);
+  }, [spec.brief, project.id, save, change]);
 
   const blueprintLabels: Record<CarouselBlueprint, string> = {
     tips: t('studio_carousel_blueprint_tips', 'Tips'),
@@ -418,14 +421,28 @@ export const StudioCarouselEditor: FC<{
     ? 'ai'
     : 'color';
 
+  // the AI makes a few pictures at most, all on the customer's own key
+  const aiPictures = slides.filter(
+    (item) => !item.background.mediaId && item.background.ai
+  ).length;
+  const canAddAi =
+    backgroundKind === 'ai' || aiPictures < CAROUSEL_MAX_AI_PICTURES;
+
   // what is still needed before a render, in the words the panel shows
   const missing =
     slides.length < CAROUSEL_MIN_SLIDES
-      ? t('studio_carousel_need_slides', 'Add at least 2 slides')
+      ? t('studio_carousel_need_slides', 'Add at least {{n}} slides', {
+          n: CAROUSEL_MIN_SLIDES,
+        })
       : slides.every((item) => !item.text?.trim())
       ? t('studio_carousel_need_text', 'Write the text of the slides')
-      : slides.some((item) => !item.background.mediaId && item.background.ai) &&
-        !connected
+      : aiPictures > CAROUSEL_MAX_AI_PICTURES
+      ? t(
+          'studio_carousel_too_many_ai',
+          'Use {{n}} AI pictures at most, pick a colour or a picture for the others',
+          { n: CAROUSEL_MAX_AI_PICTURES }
+        )
+      : aiPictures > 0 && !connected
       ? t(
           'studio_carousel_need_key',
           'Connect your OpenAI key for the AI pictures, or pick a colour or a picture instead'
@@ -547,11 +564,22 @@ export const StudioCarouselEditor: FC<{
                 />
                 <Segmented
                   label={t('studio_carousel_count', 'Slides')}
-                  value={String(spec.count || 6)}
-                  options={['4', '6', '8', '10'].map((value) => ({
-                    value,
-                    label: value,
-                  }))}
+                  value={String(spec.count || CAROUSEL_DEFAULT_COUNT)}
+                  options={[
+                    ...new Set([
+                      4,
+                      6,
+                      8,
+                      10,
+                      spec.count || CAROUSEL_DEFAULT_COUNT,
+                    ]),
+                  ]
+                    .sort((a, b) => a - b)
+                    .map(String)
+                    .map((value) => ({
+                      value,
+                      label: value,
+                    }))}
                   onChange={(value) => change({ count: Number(value) })}
                 />
               </div>
@@ -678,10 +706,14 @@ export const StudioCarouselEditor: FC<{
                 value: 'picture',
                 label: t('studio_carousel_picture', 'Picture'),
               },
-              {
-                value: 'ai',
-                label: t('studio_carousel_ai_picture', 'AI picture'),
-              },
+              ...(canAddAi
+                ? [
+                    {
+                      value: 'ai',
+                      label: t('studio_carousel_ai_picture', 'AI picture'),
+                    },
+                  ]
+                : []),
             ]}
             onChange={(value) =>
               value === 'picture'
@@ -721,7 +753,8 @@ export const StudioCarouselEditor: FC<{
             <div className="text-[12px] text-textItemBlur">
               {t(
                 'studio_carousel_ai_picture_hint',
-                'Your AI makes a picture from the text of this slide when you make the pictures. Uses your OpenAI key; OpenAI bills you.'
+                'Your AI makes a picture from the text of this slide when you make the pictures, and again when the text changes. {{n}} AI pictures at most. Uses your OpenAI key; OpenAI bills you.',
+                { n: CAROUSEL_MAX_AI_PICTURES }
               )}
             </div>
           )}
@@ -896,7 +929,7 @@ export const StudioCarouselEditor: FC<{
           save={save}
           onRendered={onChanged}
           content={spec.caption}
-          output="images"
+          output={template?.output}
         />
       </div>
     </div>

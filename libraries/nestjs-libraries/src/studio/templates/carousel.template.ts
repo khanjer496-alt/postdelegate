@@ -15,25 +15,21 @@ import type {
   StudioAiSlidesRequest,
 } from '@gitroom/nestjs-libraries/studio/ai/studio.ai.interface';
 import {
+  CAROUSEL_BOX_PADDING,
   CAROUSEL_CAPTION_CHARS,
   CAROUSEL_COLOR,
+  CAROUSEL_DEFAULT_COUNT,
+  CAROUSEL_MAX_AI_PICTURES,
+  CAROUSEL_TEXT_SIZES,
+  carouselFooterMargin,
+  carouselTextMargin,
   CAROUSEL_MAX_SLIDES,
   CAROUSEL_MIN_SLIDES,
   CAROUSEL_SIZES,
   CAROUSEL_TEXT_CHARS,
   CarouselDto,
   CarouselSlideDto,
-  CarouselTextSize,
 } from '@gitroom/nestjs-libraries/dtos/studio/carousel.dto';
-
-// the size of the text on a 1080 wide slide
-const TEXT_SIZES: Record<CarouselTextSize, number> = {
-  small: 56,
-  medium: 72,
-  large: 92,
-};
-// the slides the AI writes when none was picked
-const DEFAULT_COUNT = 6;
 
 // A validated "#RRGGBB" as ffmpeg's colour syntax; anything else is the
 // default, so nothing but six hex digits ever reaches the filter graph
@@ -56,7 +52,7 @@ const clip = (text: string | undefined, length: number) =>
   description:
     'Two to ten text slides over colours or pictures, saved as pictures to post together. Your AI can write the slides and make the pictures on your own OpenAI key.',
   agentDescription:
-    'Two to ten text slides saved as pictures (JPEG), not a video: an Instagram, Facebook or LinkedIn carousel, or a TikTok photo post. Write the text of each slide yourself; the first one is the hook, the last one the call to action. Each slide has a background colour or a picture of the media library (background.mediaId). An AI picture (background.ai: true) needs the workspace\'s own OpenAI key. Shape "portrait" is 1080x1350 (4:5), "story" 1080x1920 (9:16). When the render is completed, its "images" are the pictures in order, to attach to one post.',
+    'Two to ten text slides saved as pictures (JPEG), not a video: an Instagram, Facebook or LinkedIn carousel, or a TikTok photo post. Write the text of each slide yourself; the first one is the hook, the last one the call to action. Each slide has a background colour or a picture of the media library (background.mediaId). An AI picture (background.ai: true), 4 at most, needs the workspace\'s own OpenAI key. Shape "portrait" is 1080x1350 (4:5), "story" 1080x1920 (9:16). When the render is completed, its "images" are the pictures in order, to attach to one post.',
   agentDefaults: { shape: 'portrait' },
   dto: CarouselDto,
   captions: false,
@@ -79,8 +75,12 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
   }
 
   check(spec: CarouselDto) {
-    return spec.slides.length < CAROUSEL_MIN_SLIDES
-      ? `Add at least ${CAROUSEL_MIN_SLIDES} slides`
+    if (spec.slides.length < CAROUSEL_MIN_SLIDES) {
+      return `Add at least ${CAROUSEL_MIN_SLIDES} slides`;
+    }
+    return spec.slides.filter((slide) => this.aiSlide(slide)).length >
+      CAROUSEL_MAX_AI_PICTURES
+      ? `A carousel has ${CAROUSEL_MAX_AI_PICTURES} AI pictures at most, pick a colour or a picture for the others`
       : undefined;
   }
 
@@ -110,7 +110,7 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
     return {
       brief,
       blueprint: spec.blueprint || 'tips',
-      slides: spec.count || DEFAULT_COUNT,
+      slides: spec.count || CAROUSEL_DEFAULT_COUNT,
       ...(reference ? { reference } : {}),
     };
   }
@@ -148,7 +148,11 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
       .filter((slide) => this.aiSlide(slide))
       .map((slide) => ({
         kind: 'image' as const,
-        prompt: `A photo used as the background of a slide of a social media carousel${
+        // the slide's number keeps two slides of the same text apart, so
+        // each gets its own picture and is paid for once
+        prompt: `A photo used as the background of slide ${
+          spec.slides.indexOf(slide) + 1
+        } of a social media carousel${
           brief ? ` about "${brief}"` : ''
         }. The slide says: ${clip(
           slide.text,
@@ -160,11 +164,11 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
   // the text of one slide, and the footer, on the slide's own canvas
   slideAss(spec: CarouselDto, slide: CarouselSlideDto) {
     const canvas = CAROUSEL_SIZES[spec.shape || 'portrait'];
-    const story = spec.shape === 'story';
     const style = spec.style || 'bold';
     const look = spec.look || 'outline';
     const size =
-      TEXT_SIZES[spec.size || 'medium'] + (style === 'impact' ? 12 : 0);
+      CAROUSEL_TEXT_SIZES[spec.size || 'medium'] +
+      (style === 'impact' ? 12 : 0);
     const position = spec.position || 'center';
     const text = clip(slide.text, CAROUSEL_TEXT_CHARS)
       .split('\n')
@@ -179,13 +183,11 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
         size,
         color: spec.textColor || '#FFFFFF',
         position,
-        // the UI of a vertical feed covers the top and the bottom of a 9:16
-        // picture, a 4:5 one keeps a small margin
-        margin: story ? (position === 'top' ? 260 : 420) : 120,
+        margin: carouselTextMargin(spec.shape, position),
         ...(look === 'box'
           ? {
               box: true,
-              outline: 22,
+              outline: CAROUSEL_BOX_PADDING,
               outlineColor: spec.boxColor || '#000000',
             }
           : look === 'shadow'
@@ -198,7 +200,7 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
         size: 34,
         color: spec.textColor || '#FFFFFF',
         position: 'bottom',
-        margin: story ? 300 : 56,
+        margin: carouselFooterMargin(spec.shape),
         outline: look === 'outline' ? 3 : 0,
         shadow: look === 'outline' ? 0 : 3,
       },

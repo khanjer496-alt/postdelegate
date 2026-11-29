@@ -89,6 +89,7 @@ describe('Carousel template', () => {
     expect(assets[0]).toMatchObject({ kind: 'image' });
     expect((assets[0] as any).prompt).toContain('Rest days matter');
     expect((assets[0] as any).prompt).toContain('No text');
+    expect((assets[0] as any).prompt).toContain('slide 3 of');
     // a picked picture wins over the AI switch
     expect(
       template.aiAssets({
@@ -96,6 +97,20 @@ describe('Carousel template', () => {
         slides: [{ text: 'a', background: { mediaId: PICTURE, ai: true } }],
       })
     ).toEqual([]);
+  });
+
+  it('makes 4 AI pictures at most', () => {
+    const ai = (count: number) => ({
+      slides: Array.from({ length: count }, () => ({
+        text: 'Same',
+        background: { ai: true },
+      })),
+    });
+    expect(template.check(ai(4) as any)).toBeUndefined();
+    expect(template.check(ai(5) as any)).toContain('4 AI pictures at most');
+    // two slides of the same text get pictures of their own
+    const prompts = template.aiAssets(ai(2) as any).map((p: any) => p.prompt);
+    expect(new Set(prompts).size).toBe(2);
   });
 
   it('plans one JPEG per slide in a single run', () => {

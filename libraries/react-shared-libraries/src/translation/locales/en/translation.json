@@ -2493,7 +2493,7 @@
   "studio_carousel_blueprint_myths": "Myths",
   "studio_carousel_blueprint_story": "Story",
   "studio_carousel_blueprint_how_to": "How-to",
-  "studio_carousel_need_slides": "Add at least 2 slides",
+  "studio_carousel_need_slides": "Add at least {{n}} slides",
   "studio_carousel_need_text": "Write the text of the slides",
   "studio_carousel_need_key": "Connect your OpenAI key for the AI pictures, or pick a colour or a picture instead",
   "studio_carousel_slides": "Slides",
@@ -2519,7 +2519,7 @@
   "studio_carousel_picture": "Picture",
   "studio_carousel_ai_picture": "AI picture",
   "studio_carousel_change_picture": "Change the picture",
-  "studio_carousel_ai_picture_hint": "Your AI makes a picture from the text of this slide when you make the pictures. Uses your OpenAI key; OpenAI bills you.",
+  "studio_carousel_ai_picture_hint": "Your AI makes a picture from the text of this slide when you make the pictures, and again when the text changes. {{n}} AI pictures at most. Uses your OpenAI key; OpenAI bills you.",
   "studio_carousel_step_look": "2. Look",
   "studio_carousel_shape": "Shape",
   "studio_carousel_shape_portrait": "4:5 feed",
@@ -2541,5 +2541,6 @@
   "studio_carousel_copy_caption": "Copy the caption",
   "studio_render_images": "Make the pictures",
   "studio_picture_n": "Picture {{n}}",
-  "studio_in_media_images": "They are also in your media library"
+  "studio_in_media_images": "They are also in your media library",
+  "studio_carousel_too_many_ai": "Use {{n}} AI pictures at most, pick a colour or a picture for the others"
 }

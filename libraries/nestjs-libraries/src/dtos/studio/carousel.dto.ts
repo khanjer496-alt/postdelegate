@@ -45,8 +45,6 @@ import {
 
 export * from '@gitroom/nestjs-libraries/dtos/studio/carousel.limits';
 
-export const CAROUSEL_COLOR = '#111111';
-
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 const SLIDES = say(
