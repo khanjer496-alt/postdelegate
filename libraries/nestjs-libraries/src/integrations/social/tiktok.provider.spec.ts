@@ -685,7 +685,7 @@ describe('TiktokProvider post timeline refusal', () => {
       })
     ).toEqual({
       reason: 'frame_rate_check_failed',
-      message: 'Frame rate is invalid, please check video specifications',
+      message: 'Video frame rate is invalid, please check video specifications',
     });
   });
 
@@ -709,7 +709,7 @@ describe('TiktokProvider post timeline refusal', () => {
       })
     ).toEqual({
       reason: 'frame_rate_check_failed',
-      message: 'Frame rate is invalid, please check video specifications',
+      message: 'Video frame rate is invalid, please check video specifications',
     });
     expect(
       instance.postFailureReason({
