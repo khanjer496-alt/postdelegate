@@ -177,13 +177,23 @@ export type StudioSpec = {
 // saved as a picture
 export type CarouselSlide = {
   text?: string;
+  // a smaller line under the text
+  subtext?: string;
   background: {
     color?: string;
     mediaId?: string;
     path?: string;
     focus?: StudioFocus;
     ai?: boolean;
+    // "Photo by X on Unsplash" of a stock photo
+    credit?: string;
   };
+  // what this slide changes of the look of the carousel
+  textColor?: string;
+  position?: StudioPosition;
+  size?: CarouselTextSize;
+  // the words its stock photo is searched with
+  photoQuery?: string;
 };
 export type CarouselSpec = {
   slides: CarouselSlide[];
@@ -274,6 +284,67 @@ export const useStudioUsage = () => {
   return useSWR<StudioUsage>('studio-usage', load, {
     revalidateOnFocus: false,
   });
+};
+
+// A stock photo library this server has a key for
+export type StudioStockProvider = { identifier: string; name: string };
+
+export type StudioStockPhoto = {
+  id: string;
+  thumbnail: string;
+  width: number;
+  height: number;
+  description: string;
+  author: string;
+  authorUrl: string;
+  url: string;
+  credit: string;
+};
+
+// The stock photo libraries, none when the server has no key
+export const useStudioStock = () => {
+  const fetch = useFetch();
+  const load = useCallback(async () => {
+    return json(await fetch('/studio/stock'));
+  }, []);
+  return useSWR<{ providers: StudioStockProvider[] }>('studio-stock', load, {
+    revalidateOnFocus: false,
+  });
+};
+
+// A page of photos of one library, nothing searched without words
+export const useStudioStockSearch = (
+  provider: string | undefined,
+  query: string,
+  page: number,
+  orientation: 'portrait' | 'landscape' | 'square'
+) => {
+  const fetch = useFetch();
+  const words = query.trim();
+  const load = useCallback(async () => {
+    const params = new URLSearchParams({
+      provider: provider || '',
+      query: words,
+      page: String(page),
+      orientation,
+    });
+    // the library's own reason (a rate limit) is the error to show
+    const response = await fetch(`/studio/stock/search?${params}`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(
+        typeof data?.message === 'string' ? data.message : 'Search failed'
+      );
+    }
+    return data;
+  }, [provider, words, page, orientation]);
+  return useSWR<{ photos: StudioStockPhoto[]; more: boolean }>(
+    provider && words.length >= 2
+      ? `studio-stock-${provider}-${orientation}-${page}-${words}`
+      : null,
+    load,
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  );
 };
 
 export const useStudioAi = () => {

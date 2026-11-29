@@ -34,6 +34,7 @@ const useStyleLabel = () => {
         impact: t('studio_style_impact', 'Impact'),
         clean: t('studio_style_clean', 'Clean'),
         classic: t('studio_style_classic', 'Classic'),
+        tiktok: t('studio_style_tiktok', 'TikTok Sans'),
       }[style]),
     [t]
   );
