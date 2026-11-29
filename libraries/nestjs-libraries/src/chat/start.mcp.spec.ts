@@ -103,6 +103,19 @@ const agent = {
         },
       },
     },
+    resultsToReviewedDraftsTool: {
+      id: 'resultsToReviewedDraftsTool',
+      description: 'Returns the results to reviewed drafts checklist',
+      mcp: {
+        annotations: {
+          title: 'Results to Reviewed Drafts',
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      },
+    },
     integrationList: {
       id: 'integrationList',
       description: 'List the channels',
@@ -420,7 +433,8 @@ describe('startMcp', () => {
       const card = await (await fetch(`${base}/.well-known/mcp.json`)).json();
       const names = card.tools.map((tool: { name: string }) => tool.name);
 
-      // the Claude list: no agent, no AI media generation, no clipping
+      // the Claude list: no agent, no AI media generation, no clipping, no
+      // tool that returns instructions
       expect(names).toEqual(['deletePostTool', 'integrationList']);
       for (const tool of card.tools) {
         expect(tool.title).toEqual(expect.any(String));

@@ -14,8 +14,11 @@ export class PostPreflightTool implements AgentToolInterface {
   run() {
     return createTool({
       id: this.name,
-      description:
-        'Check proposed channel posts without saving, minting short links, refreshing credentials, importing media or publishing. Same input as integrationSchedulePostTool. Each check is VALID, INVALID or UNKNOWN and bound to input/config hashes and checkedAt. UNKNOWN is not ready; this snapshot is not authorization. Pending short links have no invented length bound. Saving validates materialized text again.',
+      description: `
+Checks proposed posts without saving anything: no post is created, no short link is generated, no credentials are refreshed, no media is imported and nothing is published.
+Input: the same shape as integrationSchedulePostTool, with 1 to 100 socialPost items.
+Returns one result per channel post with index (its socialPost item), channel, checkedAt, status, the individual checks (each with field, status VALID, INVALID or UNKNOWN, message and an optional fix) and, once the media is confirmed in the library, inputHash and configHash. A result's status is INVALID when any check is INVALID and UNKNOWN otherwise, because some checks cannot be settled before saving: live provider authorization (never checked here), media readiness, and the final length of text whose links would be shortened. Results describe the input at checkedAt only; saving and publishing run the checks again on the final text.
+`,
       mcp: {
         annotations: {
           title: 'Check Proposed Posts',

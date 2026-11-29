@@ -27,14 +27,13 @@ export class PostUpdateTool implements AgentToolInterface {
         },
       },
       description: `
-Use this to edit a post that was not published yet (a scheduled post or a draft): its text, its media, its publish date and its settings, in place (it keeps its id, it is not duplicated).
-First find the post with postsListTool, and pass the id of the main post. Only pass what changes:
-- "postsAndComments": the new text and media, one item per entry the post has now (the main post first, then each comment, in order). Leave out "content" or "attachments" of an item to keep it as it is. Same content format as the schedule post tool.
-- "date": the new publish date in UTC (must be in the future for a scheduled post).
-- "settings": provider settings keys to change (get them with the integrationSchema tool), merged into the current ones.
-A post waiting for review, or approved, goes back to review when the workspace requires approval for AI agents. Published posts can't be edited here.
-Show the user which post and what will change, and get their confirmation first.
-On failure, output.errors says what to fix.
+Edits a post that is not published yet (scheduled or draft) in place: its text, media, publish date and platform settings. The post keeps its id and is not duplicated. Published posts cannot be edited.
+Input: id, the id of the main post as returned by postsListTool, and only the fields that change:
+- postsAndComments: the new text and media, one item per entry the post has now (the main post first, then each comment, in order). An item without content or attachments keeps that part as it is. Same content format as integrationSchedulePostTool.
+- date: the new publish date in UTC; it must be in the future for a scheduled post.
+- settings: platform settings keys to change (schema from integrationSchema), merged into the current ones.
+When the workspace requires approval for agent posts, an edited scheduled post goes to review and publishes only after approval; a post already waiting for review stays there.
+Returns postId, publishDate and previewUrl, or output.errors with the reason.
 `,
       inputSchema: z.object({
         id: z.string().describe('The id of the main post, from postsListTool'),
@@ -72,7 +71,7 @@ On failure, output.errors says what to fix.
           )
           .optional()
           .describe(
-            'Settings keys to change, merged into the existing settings [input:settings]'
+            'Settings keys to change, merged into the existing settings; the keys follow the settings schema that integrationSchema returns for the platform'
           ),
       }),
       outputSchema: z.object({

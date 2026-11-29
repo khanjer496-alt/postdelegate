@@ -19,22 +19,20 @@ export class PostSettingsTool implements AgentToolInterface {
           title: 'Update Post Settings',
           readOnlyHint: false,
           destructiveHint: true,
-          idempotentHint: false,
+          idempotentHint: true,
           openWorldHint: false,
         },
       },
       description: `
-Update the provider settings of an existing post (scheduled or draft) that was NOT published yet.
-Only the settings change - the content and the publish date stay exactly as they are.
-Find the post first (list your posts) and pass its "id" here.
-The settings are merged into the existing ones, so only pass the keys you want to change; anything you don't pass stays as it is.
-This relies on the integrationSchema tool [input:settings] to know which keys exist for the platform.
-If validation fails, the result contains output.errors describing what to fix; the call can be retried with corrected parameters.
+Updates the platform settings of an existing post that is not published yet (scheduled or draft); its content and publish date stay unchanged. The given keys are merged into the current settings, and keys not given keep their values.
+Input: id (a post id as returned by postsListTool) and settings (key/value pairs following the settings schema that integrationSchema returns for the post's platform).
+When the workspace requires approval for agent posts, an edited scheduled post goes to review and publishes only after approval; a post already waiting for review stays there.
+Returns the postId and publishDate, or output.errors with the reason when validation fails or the post cannot be changed.
 `,
       inputSchema: z.object({
         id: z
           .string()
-          .describe('The "id" of the post to update its settings'),
+          .describe('The id of the post, as returned by postsListTool'),
         settings: z
           .array(
             z.object({
@@ -42,12 +40,12 @@ If validation fails, the result contains output.errors describing what to fix; t
               value: z
                 .any()
                 .describe(
-                  'New value of the key, always prefer the id then label if possible. When the settings schema says a field is an id, pass the id returned by the channel tools, never the display label'
+                  'New value of the key. A field the settings schema marks as an id takes the id returned by the platform helper (triggerTool), not the display label'
                 ),
             })
           )
           .describe(
-            'Settings keys to change, merged into the existing settings. This relies on the integrationSchema tool [input:settings]'
+            'Settings keys to change, merged into the existing settings; the keys follow the settings schema that integrationSchema returns for the platform'
           ),
       }),
       outputSchema: z.object({

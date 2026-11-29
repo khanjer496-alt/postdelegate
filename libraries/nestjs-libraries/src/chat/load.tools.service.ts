@@ -121,7 +121,16 @@ export class LoadToolsService {
       - To change the provider settings of an existing post that was not published yet (scheduled or draft), first find it with postsListTool, then use postSettingsTool with the post's id. It only updates the settings - the content and the publish date stay as they are - and only the keys you pass are changed (get them with the integrationSchema tool). Show the user which post and which settings will change and get their confirmation first.
       - Never open the "modal with populated content" to edit an existing post - that modal only CREATES a new post, so using it to edit would duplicate the post. It is only for brand new posts.
       - To delete a post, first find it with postsListTool, then use deletePostTool with the post's id. It deletes the post on that one channel (with its comments) - when the same post was created for several channels, ask the user which channels to delete it from and call deletePostTool once per post id. A repeating post is listed once per repetition with the same id - deleting it deletes all the repetitions. Deleting a published post only removes it from PostDelegate, it stays live on the social network. Deletion cannot be undone, so show the user which post will be deleted (channel, date and text), mention the two cases above when they apply, and get their confirmation first.
-      - Between tools, we will reference things like: [output:name] and [input:name] to set the information right.
+      - When integrationSchema settings need an id (a channel, a board, a category), get it with triggerTool and one of the helper methodNames integrationSchema returned, and pass the id, never the display label.
+      - When a created post comes back with approvalStatus "IN_REVIEW", tell the user it is waiting in PostDelegate's Review inbox and publishes once a teammate approves it. Do not create or schedule it again.
+      - When the user wants a teammate to approve a post before it publishes, use createPostForReviewTool (or sendPostForReviewTool for an existing post) instead of integrationSchedulePostTool.
+      - When a tool returns output.errors, fix what it names and try again, or share the message with the user. Never create again the posts the error lists as already created.
+      - Share each created post's previewUrl with the user.
+      - If the post content has a link, ask the user whether to shorten it (shortLink).
+      - Never use integrationSchedulePostTool to edit or delete an existing post: it always creates a new one.
+      - To edit an existing post that was not published yet, find it with postsListTool, then use postUpdateTool. Show the user which post and what will change, and get their confirmation first.
+      - When the user gives a media URL that is not hosted by PostDelegate, upload it with uploadFromUrlTool before scheduling and attach the returned path. With adjust on, check mediaStatusTool and only publish once it is "ready".
+      - When bestTimeToPostTool answers with a basis other than "engagement", tell the user the suggestion is weaker. When channelAnalyticsTool or the analytics tools return no data, say so instead of guessing numbers.
       - When outputting a date for the user, make sure it's human readable with time
       - The content of the post, HTML, Each line must be wrapped in <p> here is the possible tags: h1, h2, h3, u, strong, li, ul, p (you can\'t have u and strong together), don't use a "code" box
       ${renderArray(

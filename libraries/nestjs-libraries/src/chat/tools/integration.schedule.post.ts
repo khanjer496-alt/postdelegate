@@ -72,20 +72,20 @@ export const schedulePostInputSchema = z.object({
       z.object({
         integrationId: z
           .string()
-          .describe('The id of the integration (not internal id)'),
+          .describe('The channel id, as returned by integrationList (not its internal id)'),
         isPremium: z
           .boolean()
-          .describe("If the integration is X, return if it's premium or not"),
-        date: z.string().describe('The date of the post in UTC time'),
+          .describe('Whether the X account has Premium; false for other platforms'),
+        date: z.string().describe('The publish date in UTC; for type "now", the current date'),
         shortLink: z
           .boolean()
           .describe(
-            'If the post has a link inside, we can ask the user if they want to add a short link'
+            'Whether links in the content are replaced with short links when the post is saved'
           ),
         type: z
           .enum(['draft', 'schedule', 'now'])
           .describe(
-            'The type of the post, if we pass now, we should pass the current date also'
+            '"draft" saves without publishing, "schedule" publishes at date, "now" publishes right away'
           ),
         postsAndComments: z
           .array(
@@ -93,7 +93,7 @@ export const schedulePostInputSchema = z.object({
               content: z
                 .string()
                 .describe(
-                  'The content of the post, HTML, Each line must be wrapped in <p> here is the possible tags: h1, h2, h3, u, strong, li, ul, p (you can\'t have u and strong together), img (<img src="...">) only when the integration rules say pictures go inside the content, and span only for a mention in the exact format given by a mention tool from the integrationSchema tools'
+                  'The content as HTML, each line wrapped in <p>. Supported tags: h1, h2, h3, u, strong, li, ul, p (u and strong cannot be combined); img (<img src="...">) only on platforms whose integrationSchema rules put pictures inside the content; span only for a mention, in the format returned by the platform\'s mention helper'
                 ),
               attachments: z
                 .array(postAttachment)
@@ -102,7 +102,7 @@ export const schedulePostInputSchema = z.object({
                 ),
             })
           )
-          .describe('first item is the post, every other item is the comments'),
+          .describe('The first item is the post; each following item is a comment, or a thread reply on platforms with threads'),
         settings: z
           .array(
             z.object({
@@ -110,16 +110,16 @@ export const schedulePostInputSchema = z.object({
               value: z
                 .any()
                 .describe(
-                  'Value of the key, always prefer the id then label if possible. When the settings schema says a field is an id, pass the id returned by the channel tools, never the display label'
+                  'Value of the key. A field the settings schema marks as an id takes the id returned by the platform helper (triggerTool), not the display label'
                 ),
             })
           )
           .describe(
-            'This relies on the integrationSchema tool to get the settings [input:settings]'
+            'Platform settings as key/value pairs, following the settings schema that integrationSchema returns for the platform; [] when it has none'
           ),
       })
     )
-    .describe('Individual post'),
+    .describe('One item per channel and date'),
 });
 
 export const schedulePostOutputSchema = z.object({
@@ -131,7 +131,7 @@ export const schedulePostOutputSchema = z.object({
         previewUrl: z
           .string()
           .describe(
-            'Public preview page of the created post, share it with the user'
+            'Public preview page of the created post'
           ),
         approvalStatus: z
           .string()
@@ -167,21 +167,13 @@ export class IntegrationSchedulePostTool implements AgentToolInterface {
         },
       },
       description: `
-Use this when the user wants to create a draft, scheduled, or immediate social media post on their connected channels, based on the integrationSchema tool.
-Examples of the input shape:
-
-A single LinkedIn post with one comment
-- socialPost array length will be one
-- postsAndComments array length will be two (one for the post, one for the comment)
-
-20 Facebook posts each on individual days without comments
-- socialPost array length will be 20
-- postsAndComments array length will be one
-
-Do not use this to update or delete existing posts (use postUpdateTool or deletePostTool). When the user wants a teammate to approve the post before it publishes, use createPostForReviewTool instead.
-On success, each item in output contains a previewUrl the user can open to see the post.
-When an item has approvalStatus "IN_REVIEW", the workspace requires approval for posts made by AI agents: tell the user the post is waiting in PostDelegate's Review inbox and will publish once a teammate approves it. Do not try to schedule it again.
-If validation fails, or the workspace limits what agents can do (allowed channels, posts per day), the result contains output.errors describing what to fix; share that message with the user.
+Creates new posts on one or more connected channels, as drafts, scheduled posts or immediate posts depending on each item's type. "schedule" publishes to the social network at the item's date and "now" publishes right away; "draft" saves the post without publishing it. Existing posts are not modified.
+Input: socialPost has one item per channel and date. Each item's postsAndComments holds the post first, then its comments or thread replies, and its settings follow the settings schema that integrationSchema returns for the channel's platform. Examples:
+- one LinkedIn post with one comment: 1 socialPost item with 2 postsAndComments entries
+- 20 Facebook posts on separate days without comments: 20 socialPost items with 1 postsAndComments entry each
+Drafts are checked for empty content only; scheduled and immediate posts are also checked against the platform's settings, media rules and maximum length. The workspace's limits for agents (allowed channels, posts per day) apply to the whole request.
+Returns, per created post, its postId, integration and previewUrl (a public preview page). When the workspace requires approval for agent posts, approvalStatus is "IN_REVIEW": the post waits in PostDelegate's Review inbox and publishes only after a teammate approves it.
+On a validation or limit failure, returns output.errors with the reason and the ids of any posts the request already created; the rest are not created. When posts were saved but their publishing could not be confirmed as started, output.code is DISPATCH_UNCONFIRMED and output.savedPostIds lists them.
 `,
       inputSchema: schedulePostInputSchema,
       outputSchema: schedulePostOutputSchema,

@@ -13,7 +13,9 @@ export class GroupListTool implements AgentToolInterface {
   run() {
     return createTool({
       id: 'groupList',
-      description: `This tool lists the available groups (customers). Use a group id with the integrationList tool to filter the integrations belonging to that group`,
+      description: `
+Lists the workspace's groups (customers), which agencies use to organize channels. Returns each group's id and name; a group id is the group input of integrationList.
+`,
       inputSchema: z.object({}),
       mcp: {
         annotations: {

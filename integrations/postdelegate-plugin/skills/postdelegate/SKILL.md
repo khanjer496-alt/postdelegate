@@ -148,6 +148,7 @@ Only these networks can be connected today. Others in PostDelegate's directory a
 
 - **Find first.** Call `postsListTool` with a UTC window. For "all upcoming", use now to a year ahead. `state` is `QUEUE` (scheduled), `DRAFT`, `PUBLISHED` or `ERROR`. Errored posts carry a readable `error`.
 - **Settings only.** `postSettingsTool` changes network settings of a scheduled or draft post that has not published. Only the keys you pass change. You cannot change content or date with it, so for those send the user to the app. Follow the "Confirm settings changes" safety rule first.
+- **Edit.** `postUpdateTool` changes the text, media, date or settings of a scheduled or draft post in place (same id). Show the user which post and what changes, and get a yes first. Published posts cannot be edited.
 - **Delete.** `deletePostTool` removes the post on that one channel. A post made for several channels has a separate id on each, so ask which channels. A repeating post is listed once per repetition with the same id, and deleting it deletes every repetition.
 - Never use `integrationSchedulePostTool` to edit an existing post. It always creates a new one.
 
@@ -206,7 +207,7 @@ In REST `POST /posts`, `type` and `date` apply to the whole request, `posts[]` h
 
 ## Results to reviewed drafts
 
-Use resultsToReviewedDraftsTool for the workflow. Choose a bounded recent period (at most 90 days), explicit timezone and UTC dates. Cite actual permitted post IDs, metric names/values, periods and observation times. Qualify stale/weak samples. With no usable history, say so and propose labeled experiments; do not invent winners, causal growth or revenue.
+Follow these steps (direct connections also return them from `resultsToReviewedDraftsTool`; the Claude directory connector does not offer that tool). Choose a bounded recent period (at most 90 days), explicit timezone and UTC dates. Cite actual permitted post IDs, metric names/values, periods and observation times. Qualify stale/weak samples. With no usable history, say so and propose labeled experiments; do not invent winners, causal growth or revenue.
 
 Read integrationSchema, propose next week's channel-specific text/media/thread/schedule, then use postPreflightTool on that input. INVALID needs correction; UNKNOWN remains unresolved, including live credential readiness, media and unmaterialized short links. Preflight saves nothing and is not publication authority.
 
