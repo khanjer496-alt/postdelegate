@@ -13,7 +13,7 @@ Prefer **sign in with PostDelegate** where the client supports OAuth. The client
 Sign in with PostDelegate:
 
 ```bash
-claude mcp add postdelegate --transport http "https://app.postdelegate.com/mcp-oauth-dynamic"
+claude mcp add postdelegate --transport http "https://app.postdelegate.com/api/mcp"
 ```
 
 Then run `/mcp` inside Claude Code and authenticate the `postdelegate` server. With an API key instead:
@@ -24,13 +24,13 @@ claude mcp add --transport http postdelegate https://app.postdelegate.com/api/mc
 
 ## Cursor
 
-If Cursor is installed, [add PostDelegate to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=postdelegate&config=eyJ1cmwiOiJodHRwczovL2FwcC5wb3N0ZGVsZWdhdGUuY29tL21jcC1vYXV0aC1keW5hbWljIn0=) in one step: the link opens Cursor's install prompt for the sign-in address. Or add it to `.cursor/mcp.json` in your project yourself.
+If Cursor is installed, [add PostDelegate to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=postdelegate&config=eyJ1cmwiOiJodHRwczovL2FwcC5wb3N0ZGVsZWdhdGUuY29tL2FwaS9tY3AifQ%3D%3D) in one step: the link opens Cursor's install prompt for `https://app.postdelegate.com/api/mcp`, and Cursor asks you to sign in with PostDelegate. Or add it to `.cursor/mcp.json` in your project yourself.
 
 ```json
 {
   "mcpServers": {
     "postdelegate": {
-      "url": "https://app.postdelegate.com/mcp-oauth-dynamic"
+      "url": "https://app.postdelegate.com/api/mcp"
     }
   }
 }
@@ -51,7 +51,7 @@ With an API key:
 
 ## Claude Desktop
 
-The simplest route is the one in [Connect Claude](/docs/mcp/claude): **Settings**, then **Connectors**, then **Add custom connector**, with `https://app.postdelegate.com/mcp-oauth-dynamic` as the server URL.
+The simplest route is the one in [Connect Claude](/docs/mcp/claude): **Settings**, then **Connectors**, then **Add custom connector**, with `https://app.postdelegate.com/api/mcp` as the server URL.
 
 If you prefer `claude_desktop_config.json`, bridge the remote server with the open-source `mcp-remote` package. It needs Node.js, opens your browser to sign in with PostDelegate, and listens on a `localhost` callback.
 
@@ -60,7 +60,7 @@ If you prefer `claude_desktop_config.json`, bridge the remote server with the op
   "mcpServers": {
     "postdelegate": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "https://app.postdelegate.com/mcp-oauth-dynamic"]
+      "args": ["-y", "mcp-remote", "https://app.postdelegate.com/api/mcp"]
     }
   }
 }
@@ -70,14 +70,14 @@ Restart Claude Desktop after saving the file.
 
 ## VS Code and GitHub Copilot
 
-Add to `.vscode/mcp.json`.
+[Install in VS Code](vscode:mcp/install?%7B%22name%22%3A%22postdelegate%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fapp.postdelegate.com%2Fapi%2Fmcp%22%7D) or [VS Code Insiders](vscode-insiders:mcp/install?%7B%22name%22%3A%22postdelegate%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fapp.postdelegate.com%2Fapi%2Fmcp%22%7D) in one step, or add to `.vscode/mcp.json`.
 
 ```json
 {
   "servers": {
     "postdelegate": {
       "type": "http",
-      "url": "https://app.postdelegate.com/mcp-oauth-dynamic"
+      "url": "https://app.postdelegate.com/api/mcp"
     }
   }
 }
@@ -91,7 +91,7 @@ Add to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.postdelegate]
-url = "https://app.postdelegate.com/mcp-oauth-dynamic"
+url = "https://app.postdelegate.com/api/mcp"
 ```
 
 Then run `codex mcp login postdelegate`. With an API key:
@@ -110,7 +110,7 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
 {
   "mcpServers": {
     "postdelegate": {
-      "serverUrl": "https://app.postdelegate.com/mcp-oauth-dynamic"
+      "serverUrl": "https://app.postdelegate.com/api/mcp"
     }
   }
 }
@@ -118,22 +118,24 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
 
 ## Gemini CLI
 
-Add to `~/.gemini/settings.json`:
+Add to `~/.gemini/settings.json`. Gemini CLI reads `httpUrl` as a streamable HTTP server; `url` would mean the older server-sent-events transport.
 
 ```json
 {
   "mcpServers": {
     "postdelegate": {
-      "url": "https://app.postdelegate.com/mcp-oauth-dynamic"
+      "httpUrl": "https://app.postdelegate.com/api/mcp"
     }
   }
 }
 ```
 
+Then start Gemini CLI and run `/mcp auth postdelegate` to sign in with PostDelegate.
+
 ## Amp
 
 ```bash
-amp mcp add postdelegate https://app.postdelegate.com/mcp-oauth-dynamic
+amp mcp add postdelegate https://app.postdelegate.com/api/mcp
 ```
 
 ## Warp, Hermes, OpenClaw and NanoClaw
@@ -146,7 +148,7 @@ If your client supports remote MCP servers over streamable HTTP, give it one of 
 
 | Sign-in | Address | Header |
 | --- | --- | --- |
-| OAuth | `https://app.postdelegate.com/mcp-oauth-dynamic` | None. The client handles sign-in. |
+| OAuth | `https://app.postdelegate.com/api/mcp` | None. The client handles sign-in. |
 | API key | `https://app.postdelegate.com/api/mcp` | `Authorization: Bearer YOUR_API_KEY` |
 | API key in the address | `https://app.postdelegate.com/api/mcp/YOUR_API_KEY` | None |
 

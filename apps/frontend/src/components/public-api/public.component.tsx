@@ -15,9 +15,9 @@ import clsx from 'clsx';
 // Remote clients use OAuth; credentials must never be embedded in a URL.
 export const remoteMcpClients = {
   Claude:
-    'In Claude go to Settings > Connectors > Add custom connector and paste this URL.',
+    'In Claude go to Customize > Connectors > Add custom connector and paste this URL.',
   ChatGPT:
-    'In ChatGPT turn on Developer mode (Settings > Apps & Connectors > Advanced), then click Create and paste this URL.',
+    'In ChatGPT open Plugins, click + > Add custom MCP server and paste this URL.',
 } as const;
 
 export const mcpClients = [
@@ -31,6 +31,7 @@ export const mcpClients = [
   'Windsurf',
   'Amp',
   'Gemini CLI',
+  'Goose',
   'Warp',
 ] as const;
 
@@ -48,7 +49,10 @@ export const getMcpOauthUrl = (mcpBase: string) =>
   `${mcpBase.replace(/\/+$/, '')}/mcp`;
 
 // Clients without a documented custom-header setting must use OAuth.
-export const apiKeyMcpClients = mcpClients.filter(client => client !== 'NanoClaw');
+const oauthOnlyMcpClients: McpClient[] = ['NanoClaw', 'Goose'];
+export const apiKeyMcpClients = mcpClients.filter(
+  (client) => !oauthOnlyMcpClients.includes(client)
+);
 
 export const isRemoteMcpClient = (client: string): client is RemoteMcpClient =>
   client in remoteMcpClients;
@@ -109,9 +113,15 @@ export const getMcpConfig = (
           hint: 'Add to ~/.codex/config.toml, then run: codex mcp login postdelegate',
         };
       case 'Gemini CLI':
+        // httpUrl is streamable HTTP, url would be SSE
         return {
-          config: json({ mcpServers: { postdelegate: { url: oauthUrl } } }),
+          config: json({ mcpServers: { postdelegate: { httpUrl: oauthUrl } } }),
           hint: 'Add to ~/.gemini/settings.json',
+        };
+      case 'Goose':
+        return {
+          config: `# ~/.config/goose/config.yaml\n\nextensions:\n  postdelegate:\n    name: PostDelegate\n    type: streamable_http\n    uri: ${oauthUrl}\n    enabled: true\n    timeout: 300`,
+          hint: 'Add to ~/.config/goose/config.yaml, or use goose configure > Add Extension > Remote Extension (Streamable HTTP).',
         };
       case 'Warp':
         return {
@@ -194,7 +204,10 @@ export const getMcpConfig = (
       return {
         config: json({
           mcpServers: {
-            postdelegate: { url: urlBase, headers: { Authorization: bearer } },
+            postdelegate: {
+              httpUrl: urlBase,
+              headers: { Authorization: bearer },
+            },
           },
         }),
         hint: 'Add to ~/.gemini/settings.json',
@@ -226,6 +239,9 @@ export const getMcpConfig = (
         }),
         hint: 'Add to ~/.openclaw/openclaw.json',
       };
+    case 'Goose':
+      // No documented header setting: use the OAuth setup instead.
+      return getMcpConfig(client, 'oauth', mcpBase, apiKey);
     case 'NanoClaw':
       // No documented header setting: use the existing OAuth setup instead.
       return {
@@ -272,169 +288,268 @@ export const CopyButton = ({
 
 export const mcpDocsUrl = 'https://postdelegate.com/docs/mcp';
 
-// The tabs of "Connect your AI", every one of them signs in with OAuth, the
-// assistant registers itself and the user approves access in PostDelegate
-const connectAiTabs = ['Claude', 'ChatGPT', 'Claude Code', 'other'] as const;
-type ConnectAiTab = (typeof connectAiTabs)[number];
+// The name a one-click install gives the server inside the client
+const mcpServerName = 'postdelegate';
 
-// Claude Code has its own tab, the rest share the "other" tab with a picker
-const connectAiOtherClients = mcpClients.filter(
-  (client) => client !== 'Claude Code'
-);
+// One-click install links, each in the format its client documents:
+// https://cursor.com/docs/context/mcp/install-links
+// https://code.visualstudio.com/api/extension-guides/mcp
+// https://goose-docs.ai/docs/getting-started/using-extensions
+// They only carry the server URL, the client signs in with OAuth afterwards.
+export const getCursorInstallLink = (url: string) =>
+  `cursor://anysphere.cursor-deeplink/mcp/install?name=${mcpServerName}&config=${encodeURIComponent(
+    btoa(JSON.stringify({ url }))
+  )}`;
+
+export const getVsCodeInstallLink = (url: string, insiders = false) =>
+  `${insiders ? 'vscode-insiders' : 'vscode'}:mcp/install?${encodeURIComponent(
+    JSON.stringify({ name: mcpServerName, type: 'http', url })
+  )}`;
+
+export const getGooseInstallLink = (url: string) =>
+  `goose://extension?${Object.entries({
+    url,
+    type: 'streamable_http',
+    id: mcpServerName,
+    name: 'PostDelegate',
+    description: 'Create and schedule social media posts',
+  })
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+    .join('&')}`;
+
+// A translated text: the translation key and its English default
+type TranslatedText = readonly [key: string, text: string];
+
+export interface AiClientSetup {
+  client: AnyMcpClient;
+  // the subscriptions that can use it, from the client's own docs
+  plan?: TranslatedText;
+  // the steps before signing in, the generic config steps when missing
+  steps?: TranslatedText[];
+  install?: (url: string) => { label: string; href: string }[];
+}
+
+// Every client of "Use your AI subscription", in the order of the picker.
+// All of them sign in with OAuth, so nobody copies an API key.
+export const aiClientSetups: AiClientSetup[] = [
+  {
+    client: 'Claude',
+    plan: [
+      'ai_client_claude_plan',
+      'Claude Free (one custom connector), Pro, Max, Team and Enterprise. On Team and Enterprise an owner adds it first under Organization settings > Connectors.',
+    ],
+    steps: [
+      [
+        'ai_client_claude_step_1',
+        'In Claude on the web or desktop open Customize > Connectors (Settings > Connectors in older versions) and choose Add custom connector.',
+      ],
+      [
+        'ai_client_claude_step_2',
+        'Name it PostDelegate, paste the URL above, click Add, then Connect.',
+      ],
+    ],
+  },
+  {
+    client: 'ChatGPT',
+    plan: [
+      'ai_client_chatgpt_plan',
+      'Full access on ChatGPT Business, Enterprise and Edu, where an admin or owner adds it. Pro can connect with read-only access. OpenAI does not list Plus or Free.',
+    ],
+    steps: [
+      [
+        'ai_client_chatgpt_step_1',
+        'In ChatGPT on the web open Plugins, click + and choose to add a custom MCP server (older versions: Settings > Apps & Connectors with Developer mode on).',
+      ],
+      [
+        'ai_client_chatgpt_step_2',
+        'Name it PostDelegate, paste the URL above, choose OAuth, accept the warning and click Create.',
+      ],
+    ],
+  },
+  {
+    client: 'Claude Code',
+    plan: [
+      'ai_client_claude_code_plan',
+      'Your Claude Pro, Max, Team or Enterprise subscription.',
+    ],
+    steps: [
+      ['connect_code_step_1', 'Run the command above in your terminal.'],
+      [
+        'connect_code_step_2',
+        'Start Claude Code, type /mcp, choose postdelegate and select "Authenticate".',
+      ],
+    ],
+  },
+  {
+    client: 'Codex',
+    plan: ['ai_client_codex_plan', 'Codex signed in with your ChatGPT plan.'],
+  },
+  {
+    client: 'Cursor',
+    plan: ['ai_client_cursor_plan', 'Your Cursor plan.'],
+    steps: [
+      [
+        'ai_client_install_step',
+        'Click the install button above and confirm in the app, or add the configuration below by hand.',
+      ],
+    ],
+    install: (url) => [{ label: 'Cursor', href: getCursorInstallLink(url) }],
+  },
+  {
+    client: 'VS Code / Copilot',
+    plan: [
+      'ai_client_vscode_plan',
+      'Every GitHub Copilot plan, Free included. On Copilot Business and Enterprise an admin turns on the "MCP servers in Copilot" policy first.',
+    ],
+    steps: [
+      [
+        'ai_client_install_step',
+        'Click the install button above and confirm in the app, or add the configuration below by hand.',
+      ],
+    ],
+    install: (url) => [
+      { label: 'VS Code', href: getVsCodeInstallLink(url) },
+      { label: 'VS Code Insiders', href: getVsCodeInstallLink(url, true) },
+    ],
+  },
+  {
+    client: 'Gemini CLI',
+    plan: [
+      'ai_client_gemini_cli_plan',
+      'Gemini CLI signed in with your Google account. Google moved unpaid and Google One accounts to Antigravity CLI in June 2026.',
+    ],
+    steps: [
+      [
+        'ai_client_gemini_cli_step_1',
+        'Add the configuration above to ~/.gemini/settings.json.',
+      ],
+      [
+        'ai_client_gemini_cli_step_2',
+        'Start Gemini CLI and run /mcp auth postdelegate.',
+      ],
+    ],
+  },
+  {
+    client: 'Windsurf',
+    plan: [
+      'ai_client_windsurf_plan',
+      'Your Windsurf plan. On Teams and Enterprise an admin may need to allow MCP.',
+    ],
+  },
+  {
+    client: 'Goose',
+    plan: [
+      'ai_client_goose_plan',
+      'Any model provider you set up in Goose, which is free and open source.',
+    ],
+    steps: [
+      [
+        'ai_client_install_step',
+        'Click the install button above and confirm in the app, or add the configuration below by hand.',
+      ],
+    ],
+    install: (url) => [{ label: 'Goose', href: getGooseInstallLink(url) }],
+  },
+  { client: 'Amp' },
+  { client: 'Warp' },
+  { client: 'OpenClaw' },
+  { client: 'Hermes' },
+  { client: 'NanoClaw' },
+];
 
 export const ConnectAiSection: FC = () => {
   const t = useT();
   const { backendUrl, mcpUrl } = useVariables();
-  const [tab, setTab] = useState<ConnectAiTab>('Claude');
-  const [otherClient, setOtherClient] = useState<McpClient>(
-    connectAiOtherClients[0]
+  const [client, setClient] = useState<AnyMcpClient>(
+    aiClientSetups[0].client
   );
 
-  const oauthUrl = getMcpOauthUrl(mcpUrl || backendUrl);
+  const mcpBase = mcpUrl || backendUrl;
+  const oauthUrl = getMcpOauthUrl(mcpBase);
+  const setup =
+    aiClientSetups.find((item) => item.client === client) || aiClientSetups[0];
+  const installLinks = setup.install?.(oauthUrl) || [];
 
-  // Claude Code and the other tools take a config, Claude and ChatGPT a URL
-  const snippet =
-    tab === 'Claude Code'
-      ? getMcpConfig('Claude Code', 'oauth', mcpUrl || backendUrl, '')
-      : tab === 'other'
-      ? getMcpConfig(otherClient, 'oauth', mcpUrl || backendUrl, '')
-      : undefined;
+  // Claude and ChatGPT only take the URL, the other clients a config
+  const snippet = isRemoteMcpClient(client)
+    ? undefined
+    : getMcpConfig(client, 'oauth', mcpBase, '');
 
-  const steps: Record<ConnectAiTab, string[]> = {
-    Claude: [
-      t(
-        'connect_claude_step_1',
-        'Open Claude (claude.ai or the desktop app) and go to Settings > Connectors.'
-      ),
-      t('connect_claude_step_2', 'Click "Add custom connector".'),
-      t(
-        'connect_claude_step_3',
-        'Enter "PostDelegate" as the name and paste the MCP server URL from above.'
-      ),
-      t(
-        'connect_claude_step_4',
-        'Click "Add", then click "Connect" next to PostDelegate.'
-      ),
-      t(
-        'connect_sign_in_step',
-        'Sign in to PostDelegate when asked and approve access.'
-      ),
-    ],
-    ChatGPT: [
-      t(
-        'connect_chatgpt_step_1',
-        'In ChatGPT open Settings > Apps & Connectors > Advanced settings and turn on Developer mode.'
-      ),
-      t(
-        'connect_chatgpt_step_2',
-        'Go back to Apps & Connectors and click "Create".'
-      ),
-      t(
-        'connect_chatgpt_step_3',
-        'Enter "PostDelegate" as the name and paste the MCP server URL from above.'
-      ),
-      t(
-        'connect_chatgpt_step_4',
-        'Set the authentication to OAuth and click "Create".'
-      ),
-      t(
-        'connect_sign_in_step',
-        'Sign in to PostDelegate when asked and approve access.'
-      ),
-    ],
-    'Claude Code': [
-      t(
-        'connect_code_step_1',
-        'Run the command above in your terminal.'
-      ),
-      t(
-        'connect_code_step_2',
-        'Start Claude Code, type /mcp, choose postdelegate and select "Authenticate".'
-      ),
-      t(
-        'connect_sign_in_step',
-        'Sign in to PostDelegate when asked and approve access.'
-      ),
-    ],
-    other: [
-      t(
+  const steps = [
+    ...(setup.steps || [
+      [
         'connect_other_step_1',
-        'Add the configuration above to your tool, the line above it says where it goes.'
-      ),
-      t(
+        'Add the configuration above to your tool, the line above it says where it goes.',
+      ],
+      [
         'connect_other_step_2',
-        'Restart or reload the tool so it picks up the new MCP server.'
-      ),
-      t(
-        'connect_sign_in_step',
-        'Sign in to PostDelegate when asked and approve access.'
-      ),
+        'Restart or reload the tool so it picks up the new MCP server.',
+      ],
+    ]),
+    [
+      'connect_sign_in_step',
+      'Sign in to PostDelegate when asked and approve access.',
     ],
-  };
-
-  const notes: Partial<Record<ConnectAiTab, string>> = {
-    Claude: t(
-      'connect_claude_note',
-      'On Team and Enterprise plans an owner first adds the connector under Organization settings > Connectors.'
-    ),
-    ChatGPT: t(
-      'connect_chatgpt_note',
-      'Developer mode is not available on every ChatGPT plan.'
-    ),
-  };
+  ].map(([key, text]) => t(key, text));
 
   return (
     <div className="bg-newBgColorInnerInner rounded-[12px] border border-newBorder overflow-hidden">
       <div className="bg-newBgColorInner px-[20px] mobile:px-[14px] py-[14px] border-b border-newBorder">
         <div className="text-[15px] font-[600]">
-          {t('connect_your_ai', 'Connect your AI')}
+          {t('ai_subscription_title', 'Use your AI subscription, no API key')}
         </div>
         <div className="text-[13px] text-textItemBlur mt-[2px]">
           {t(
-            'connect_your_ai_description',
-            'Use your own Claude, ChatGPT or coding assistant to create and schedule posts. Add PostDelegate as a custom connector, sign in and approve access, no API key needed.'
+            'ai_subscription_description',
+            'Create and schedule posts from the Claude, ChatGPT, Copilot, Gemini or coding assistant you already use. Pick it below, add PostDelegate, sign in and approve access.'
           )}
         </div>
       </div>
       <div className="p-[20px] mobile:p-[14px] flex flex-col gap-[16px]">
         <div className="flex flex-wrap gap-[6px]">
-          {connectAiTabs.map((item) => (
+          {aiClientSetups.map((item) => (
             <button
-              key={item}
+              key={item.client}
               type="button"
+              aria-pressed={client === item.client}
               className={clsx(
-                'cursor-pointer px-[14px] h-[36px] text-[13px] font-[500] rounded-[8px] transition-colors flex items-center gap-[8px]',
-                tab === item
+                'cursor-pointer px-[12px] h-[34px] text-[13px] font-[500] rounded-[8px] transition-colors flex items-center gap-[6px]',
+                client === item.client
                   ? 'bg-btnPrimary text-white'
                   : 'bg-btnSimple text-textItemBlur hover:bg-boxHover hover:text-textColor'
               )}
-              onClick={() => setTab(item)}
+              onClick={() => setClient(item.client)}
             >
-              <McpClientIcon client={item === 'other' ? 'Cursor' : item} />
-              {item === 'other'
-                ? t('connect_tab_other', 'Cursor / VS Code / other')
-                : item}
+              <McpClientIcon client={item.client} size={14} />
+              {item.client}
             </button>
           ))}
         </div>
-        {tab === 'other' && (
-          <div className="flex flex-wrap gap-[6px]">
-            {connectAiOtherClients.map((client) => (
-              <button
-                key={client}
-                type="button"
-                className={clsx(
-                  'cursor-pointer px-[12px] h-[32px] text-[12px] font-[500] rounded-[8px] transition-colors flex items-center gap-[6px]',
-                  otherClient === client
-                    ? 'bg-btnPrimary text-white'
-                    : 'bg-btnSimple text-textItemBlur hover:bg-boxHover hover:text-textColor'
-                )}
-                onClick={() => setOtherClient(client)}
-              >
-                <McpClientIcon client={client} size={14} />
-                {client}
-              </button>
-            ))}
+        {!!setup.plan && (
+          <div className="text-[13px] text-textItemBlur">
+            <span className="font-[600] text-textColor">
+              {t('ai_subscription_plans', 'Works with:')}
+            </span>{' '}
+            {t(setup.plan[0], setup.plan[1])}
+          </div>
+        )}
+        {!!installLinks.length && (
+          <div className="flex flex-col gap-[6px]">
+            <div className="text-[13px] font-[600] text-textItemBlur">
+              {t('one_click_install', 'One-click install')}
+            </div>
+            <div className="flex flex-wrap gap-[8px]">
+              {installLinks.map((link) => (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  className="px-[16px] h-[36px] bg-btnPrimary text-white hover:opacity-90 transition-opacity rounded-[8px] text-[13px] font-[600] flex items-center gap-[6px]"
+                >
+                  <McpClientIcon client={setup.client} size={14} />
+                  {link.label}
+                </a>
+              ))}
+            </div>
           </div>
         )}
         <div className="flex flex-col gap-[6px]">
@@ -451,21 +566,20 @@ export const ConnectAiSection: FC = () => {
         {!!snippet && (
           <div className="flex flex-col gap-[6px]">
             <div className="text-[12px] text-textItemBlur font-[500]">
+              {!!installLinks.length &&
+                `${t('manual_setup', 'Manual setup')}: `}
               {snippet.hint}
             </div>
             <pre className="bg-newBgColorInner border border-newBorder rounded-[8px] p-[16px] text-[13px] whitespace-pre-wrap break-all overflow-x-auto leading-[1.6]">
               {snippet.config}
             </pre>
             <div className="flex flex-wrap gap-[8px]">
-              <CopyButton
-                text={snippet.config}
-                label={t('copy', 'Copy')}
-              />
+              <CopyButton text={snippet.config} label={t('copy', 'Copy')} />
             </div>
           </div>
         )}
         <ol className="flex flex-col gap-[10px]">
-          {steps[tab].map((step, index) => (
+          {steps.map((step, index) => (
             <li key={index} className="flex items-start gap-[10px]">
               <span className="shrink-0 w-[22px] h-[22px] rounded-full bg-btnSimple text-[12px] font-[600] flex items-center justify-center">
                 {index + 1}
@@ -474,9 +588,6 @@ export const ConnectAiSection: FC = () => {
             </li>
           ))}
         </ol>
-        {!!notes[tab] && (
-          <div className="text-[13px] text-textItemBlur">{notes[tab]}</div>
-        )}
         <div>
           <a
             href={mcpDocsUrl}

@@ -18,15 +18,16 @@ export interface Agent {
   docs: string;
 }
 
-const OAUTH_URL = 'https://app.postdelegate.com/mcp-oauth-dynamic';
+// /api/mcp takes both sign in with PostDelegate and an API key; /mcp-oauth-dynamic keeps working too.
+const OAUTH_URL = 'https://app.postdelegate.com/api/mcp';
 
 export const AGENTS: Agent[] = [
   {
     slug: 'claude', name: 'Claude', kind: 'chat', where: 'in the Claude app on the web, desktop or phone',
     setup: {
-      steps: ['In Claude open Settings, then Connectors, then Add custom connector.', 'Name it PostDelegate and paste the server URL below.', 'Choose Add, then Connect, sign in to PostDelegate and click Authorize.'],
+      steps: ['In Claude open Customize, then Connectors (Settings, then Connectors in older versions), then Add custom connector.', 'Name it PostDelegate and paste the server URL below.', 'Choose Add, then Connect, sign in to PostDelegate and click Authorize.'],
       code: OAUTH_URL, codeLabel: 'Server URL',
-      after: 'Custom connectors depend on your Claude plan and, on team plans, on what your organisation allows.',
+      after: 'Works on Claude Free (one custom connector), Pro, Max, Team and Enterprise. On Team and Enterprise an owner adds the connector first under Organization settings, then Connectors.',
     },
     teach: { text: 'Add the PostDelegate skill to Claude so it knows the posting rules before it writes: download the skill zip and upload it under Customize, then Skills, with code execution turned on.', href: '/docs/mcp/agent-files#claude-ai' },
     docs: '/docs/mcp/claude',
@@ -34,9 +35,9 @@ export const AGENTS: Agent[] = [
   {
     slug: 'chatgpt', name: 'ChatGPT', kind: 'chat', where: 'in a ChatGPT chat',
     setup: {
-      steps: ['In ChatGPT open Settings, then Connectors, then Create. If you cannot create one, look for a developer mode switch under advanced settings, or ask your workspace admin.', 'Name it PostDelegate, paste the server URL below and choose OAuth.', 'Choose Create, then Connect, sign in to PostDelegate and click Authorize.'],
+      steps: ['In ChatGPT on the web open Plugins, choose + and add a custom MCP server. On older versions this is Settings, then Apps & Connectors, with developer mode on.', 'Name it PostDelegate, paste the server URL below, choose OAuth and accept the warning.', 'Choose Create, sign in to PostDelegate and click Authorize.'],
       code: OAUTH_URL, codeLabel: 'Server URL',
-      after: 'Custom connectors depend on your ChatGPT plan and workspace settings, which OpenAI controls.',
+      after: 'OpenAI gives full access, including scheduling, on ChatGPT Business, Enterprise and Edu, where an admin or owner adds it. Pro can connect with read access only, and OpenAI does not list Plus or Free.',
     },
     teach: { text: 'Paste the PostDelegate instructions into a custom GPT or a Project, with the connector enabled there, so ChatGPT follows the posting rules in every chat.', href: '/docs/mcp/agent-files#chatgpt' },
     docs: '/docs/mcp/chatgpt',
@@ -45,7 +46,7 @@ export const AGENTS: Agent[] = [
     slug: 'claude-code', name: 'Claude Code', kind: 'code', where: 'from your terminal, next to your code',
     setup: {
       steps: ['Add the PostDelegate MCP server with the command below.', 'Run /mcp inside Claude Code and authenticate the postdelegate server. Your browser opens to sign in.'],
-      code: `claude mcp add postdelegate --transport http "${OAUTH_URL}"`, codeLabel: 'Terminal',
+      code: `claude mcp add --transport http postdelegate ${OAUTH_URL}`, codeLabel: 'Terminal',
     },
     teach: { text: 'Save the PostDelegate skill to ~/.claude/skills/postdelegate/SKILL.md. Call it with /postdelegate, or just ask for a post and Claude Code loads it.', href: '/docs/mcp/agent-files#claude-code' },
     docs: '/docs/mcp/clients#claude-code',
@@ -62,7 +63,7 @@ export const AGENTS: Agent[] = [
   {
     slug: 'cursor', name: 'Cursor', kind: 'code', where: 'from Cursor’s agent, inside your editor',
     setup: {
-      steps: ['Add the server to .cursor/mcp.json in your project, as below.', 'Sign in with PostDelegate when Cursor prompts you.'],
+      steps: ['Use the one-click Cursor install link in the MCP docs, or add the server to .cursor/mcp.json in your project, as below.', 'Sign in with PostDelegate when Cursor prompts you.'],
       code: `{\n  "mcpServers": {\n    "postdelegate": {\n      "url": "${OAUTH_URL}"\n    }\n  }\n}`, codeLabel: '.cursor/mcp.json',
     },
     teach: { text: 'Save the PostDelegate rule to .cursor/rules/postdelegate.mdc. Cursor applies it whenever a request is about PostDelegate.', href: '/docs/mcp/agent-files#cursor' },
@@ -71,8 +72,8 @@ export const AGENTS: Agent[] = [
   {
     slug: 'gemini-cli', name: 'Gemini CLI', kind: 'code', where: 'from Google’s Gemini CLI in your terminal',
     setup: {
-      steps: ['Add the server to ~/.gemini/settings.json as below.', 'Sign in with PostDelegate when Gemini CLI prompts you.'],
-      code: `{\n  "mcpServers": {\n    "postdelegate": {\n      "url": "${OAUTH_URL}"\n    }\n  }\n}`, codeLabel: '~/.gemini/settings.json',
+      steps: ['Add the server to ~/.gemini/settings.json as below. httpUrl is the streamable HTTP transport.', 'Start Gemini CLI, run /mcp auth postdelegate and sign in with PostDelegate.'],
+      code: `{\n  "mcpServers": {\n    "postdelegate": {\n      "httpUrl": "${OAUTH_URL}"\n    }\n  }\n}`, codeLabel: '~/.gemini/settings.json',
     },
     teach: { text: 'Save PostDelegate’s AGENTS.md in your repository and point to it from your GEMINI.md, so Gemini CLI follows the posting rules there.', href: '/docs/mcp/agent-files#agents-md' },
     docs: '/docs/mcp/clients#gemini-cli',
