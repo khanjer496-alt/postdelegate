@@ -29,7 +29,7 @@ import {
 } from '@prisma/client';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { GetPostsListDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.list.dto';
-import { groupBy, shuffle, uniqBy } from 'lodash';
+import { groupBy, isEqual, shuffle, uniqBy } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import { CreateGeneratedPostsDto } from '@gitroom/nestjs-libraries/dtos/generator/create.generated.posts.dto';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -3227,6 +3227,92 @@ export class PostsService {
     return this._postRepository.createComment(orgId, userId, postId, content, {
       displayName: userId ? undefined : displayName,
     });
+  }
+
+  async scheduleWeeklyDraft(
+    orgId: string,
+    id: string,
+    date: Date,
+    actor: Extract<ApprovalActor, { type: 'user' }>,
+    remaining: number | null
+  ): Promise<{ status: 'scheduled' | 'in_review'; used: number }> {
+    const draft = await this.getStoredRootPost(orgId, id);
+    if (
+      draft.state !== 'DRAFT' || !['NONE', 'APPROVED'].includes(draft.approvalStatus)
+    ) {
+      throw new BadRequestException('This draft is no longer available for calendar scheduling.');
+    }
+    if (draft.mcpWorkflowVersion === 114 || draft.intervalInDays !== null) {
+      throw new BadRequestException('Open this draft in the composer to change its schedule.');
+    }
+    if (!isChannelReady(draft.integration)) {
+      throw new BadRequestException('This channel needs attention. Reconnect or enable it and try again.');
+    }
+
+    const thread = await this.getPostsRecursively(id, false, orgId, true);
+    if (!thread.length || thread.some((post) => post.state !== 'DRAFT')) {
+      throw new BadRequestException('Finish editing this draft and its thread in the composer.');
+    }
+    const decision = await this._approvalPolicyService.decide(orgId, actor, 'schedule', draft);
+    if (!decision.hold && remaining !== null && thread.length > remaining) {
+      throw new BadRequestException('This draft would exceed your plan’s monthly post limit.');
+    }
+
+    const settings = {
+      ...JSON.parse(draft.settings || '{}'),
+      __type: draft.integration.providerIdentifier,
+    };
+    const payload = {
+      integration: { id: draft.integrationId },
+      date: date.toISOString(),
+      settings,
+      value: thread.map((post) => ({
+        id: post.id,
+        content: post.content,
+        image: JSON.parse(post.image || '[]'),
+      })),
+    };
+    const [outsideComposer] = await this.applyOutsideComposerRules(orgId, [payload]);
+    if (!isEqual(outsideComposer.settings, settings)) {
+      throw new BadRequestException('Open this draft in the composer to confirm its publishing settings.');
+    }
+    const [validation] = await this.validatePosts(orgId, [payload]);
+    this.assertFinalPayload(validation, 'schedule');
+    await this.checkStoredPostLimit(orgId, id, date);
+    await this.checkStoredPostingLimits(orgId, draft, date);
+    if (date.getTime() <= Date.now()) {
+      throw new BadRequestException('This time has passed. Try spreading the remaining drafts again.');
+    }
+
+    const state = decision.hold ? 'DRAFT' : 'QUEUE';
+    await this._postRepository.assignWeeklyDraftSlot(
+      orgId,
+      draft,
+      thread.slice(1),
+      date,
+      state,
+      decision.approvalStatus
+    );
+    await this.startWorkflow(
+      draft.integration.providerIdentifier.split('-')[0].toLowerCase(),
+      id,
+      orgId,
+      state
+    );
+    await this._approvalPolicyService.afterSave(
+      orgId,
+      {
+        id,
+        content: draft.content,
+        integrationName: draft.integration.name,
+        provider: draft.integration.providerIdentifier,
+      },
+      actor,
+      { created: false, decision }
+    );
+    return decision.hold
+      ? { status: 'in_review', used: 0 }
+      : { status: 'scheduled', used: thread.length };
   }
 
   async changeDate(

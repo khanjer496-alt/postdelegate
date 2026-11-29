@@ -21,6 +21,11 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { ChannelAvatarV2, IconButton, Pill, PdStatus, statusPill } from './ui.v2';
 import {
+  DraftSpreadCheckbox,
+  DraftSpreadToolbar,
+  useDraftSpread,
+} from '@gitroom/frontend/components/launches/draft.spread';
+import {
   BestTimeBadge,
   useBestTimes,
 } from '@gitroom/frontend/components/features/best-times/use.best.times';
@@ -289,6 +294,7 @@ const approvalText = (post: any, t: ReturnType<typeof useT>) => {
 
 export const ListViewV2: FC = () => {
   const t = useT();
+  const spread = useDraftSpread();
   const {
     integrations,
     loading,
@@ -343,6 +349,10 @@ export const ListViewV2: FC = () => {
           </button>
         ))}
       </div>
+      <DraftSpreadToolbar
+        spread={spread}
+        className="mx-[20px] mt-[8px] mobile:mx-[12px]"
+      />
       <div className="flex-1 relative min-h-0">
         <div className="absolute inset-0 overflow-auto scrollbar scrollbar-thumb-pdLine2 scrollbar-track-transparent">
           <div className="min-w-[960px] mobile:min-w-0 pb-[20px] mobile:pb-[84px]">
@@ -402,7 +412,8 @@ export const ListViewV2: FC = () => {
                           mobileRow
                         )}
                       >
-                        <span className="text-[13px] font-[600] tabular-nums">
+                        <span className="flex items-center gap-2 whitespace-nowrap text-[13px] font-[600] tabular-nums">
+                          <DraftSpreadCheckbox spread={spread} post={post} />
                           {fromUtc(post.publishDate).format(isUSCitizen() ? 'h:mm A' : 'HH:mm')}
                         </span>
                         <span className="flex items-center gap-[8px] min-w-0">

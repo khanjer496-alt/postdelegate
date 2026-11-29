@@ -615,6 +615,60 @@ describe('PostsService status and date changes', () => {
 
   const member = { type: 'user' as const, userId: 'u-1', role: 'USER', name: 'Sam' };
 
+  describe('scheduleWeeklyDraft', () => {
+    const makeWeeklyService = (decision?: { hold: boolean; approvalStatus?: string }) => {
+      const { service, postRepository, policy } = makeStateService(decision);
+      const draft = stored({ intervalInDays: null, updatedAt: future() });
+      const reply = { id: 'reply', state: 'DRAFT', updatedAt: draft.updatedAt };
+      postRepository.getPostById.mockResolvedValue(draft);
+      const assignWeeklyDraftSlot = jest.fn().mockResolvedValue(undefined);
+      Object.assign(postRepository, { assignWeeklyDraftSlot });
+      jest.spyOn(service, 'getPostsRecursively').mockResolvedValue([draft, reply] as any);
+      return { service, policy, draft, reply, assignWeeklyDraftSlot };
+    };
+
+    it('puts the complete draft thread into review when workspace policy holds it', async () => {
+      const decision = { hold: true, approvalStatus: 'IN_REVIEW' };
+      const { service, policy, draft, reply, assignWeeklyDraftSlot } =
+        makeWeeklyService(decision);
+      const date = future();
+
+      expect(await service.scheduleWeeklyDraft('org-1', 'p-1', date, member, 5))
+        .toEqual({ status: 'in_review', used: 0 });
+      expect(policy.decide).toHaveBeenCalledWith('org-1', member, 'schedule', draft);
+      expect(assignWeeklyDraftSlot).toHaveBeenCalledWith(
+        'org-1', draft, [reply], date, 'DRAFT', 'IN_REVIEW'
+      );
+      expect(service.startWorkflow).toHaveBeenCalledWith('linkedin', 'p-1', 'org-1', 'DRAFT');
+    });
+
+    it('selects the validated date and counts every entry of a scheduled thread', async () => {
+      const { service, draft, reply, assignWeeklyDraftSlot } = makeWeeklyService();
+      const date = future();
+
+      expect(await service.scheduleWeeklyDraft('org-1', 'p-1', date, member, 2))
+        .toEqual({ status: 'scheduled', used: 2 });
+      expect(assignWeeklyDraftSlot).toHaveBeenCalledWith(
+        'org-1', draft, [reply], date, 'QUEUE', undefined
+      );
+      expect(service.startWorkflow).toHaveBeenCalledWith('linkedin', 'p-1', 'org-1', 'QUEUE');
+    });
+
+    it('refuses drafts that need the interactive composer or exceed the remaining posts', async () => {
+      const { service, assignWeeklyDraftSlot } = makeWeeklyService();
+      const date = future();
+      jest.spyOn(service, 'applyOutsideComposerRules').mockResolvedValue([
+        { integration: { id: 'i-1' }, settings: { method: 'something else' } },
+      ]);
+
+      await expect(service.scheduleWeeklyDraft('org-1', 'p-1', date, member, 1))
+        .rejects.toThrow('monthly post limit');
+      await expect(service.scheduleWeeklyDraft('org-1', 'p-1', date, member, 2))
+        .rejects.toThrow('composer');
+      expect(assignWeeklyDraftSlot).not.toHaveBeenCalled();
+    });
+  });
+
   describe('changePostStatus', () => {
     it('schedules the post and its comments together and starts the workflow', async () => {
       const { service, postRepository } = makeStateService();

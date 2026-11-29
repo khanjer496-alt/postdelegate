@@ -71,6 +71,7 @@ import { IdeasController } from '@gitroom/backend/api/routes/ideas.controller';
 import { EvergreenController } from '@gitroom/backend/api/routes/evergreen.controller';
 import { PostsImportController } from '@gitroom/backend/api/routes/posts.import.controller';
 import { PostsBulkVideosController } from '@gitroom/backend/api/routes/posts.bulk.videos.controller';
+import { PostsDraftSpreadController } from '@gitroom/backend/api/routes/posts.draft.spread.controller';
 import { WeeklySummaryController } from '@gitroom/backend/api/routes/weekly.summary.controller';
 import { StudioController } from '@gitroom/backend/api/routes/studio.controller';
 import { SmartLinksController } from '@gitroom/backend/api/routes/smartlinks.controller';
@@ -110,6 +111,7 @@ const authenticatedController = [
   EvergreenController,
   PostsImportController,
   PostsBulkVideosController,
+  PostsDraftSpreadController,
   WeeklySummaryController,
   StudioController,
   SmartLinksController,
