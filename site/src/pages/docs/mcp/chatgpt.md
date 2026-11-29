@@ -10,18 +10,19 @@ PostDelegate is not an official ChatGPT app listing. Custom connectors in ChatGP
 
 ## Add the connector
 
-1. In ChatGPT open **Settings**, then **Connectors**. If you do not see a way to create a connector, look under advanced settings for a developer mode switch, or ask your workspace admin.
-2. Choose **Create**.
-3. Enter a name such as `PostDelegate` and paste this address as the server URL:
+1. In ChatGPT on the web open **Plugins**, choose **+** and add a custom MCP server. On older versions this is **Settings > Apps & Connectors** with **Developer mode** turned on under advanced settings.
+2. Enter a name such as `PostDelegate` and paste this address as the server URL:
 
 ```text
-https://app.postdelegate.com/mcp-oauth-dynamic
+https://app.postdelegate.com/api/mcp
 ```
 
-4. Choose OAuth for authentication. ChatGPT registers itself with PostDelegate automatically.
-5. Choose **Create**, then **Connect**. A PostDelegate page opens. Sign in if asked and click **Authorize**.
+3. Choose OAuth for authentication. ChatGPT registers itself with PostDelegate automatically.
+4. Accept the risk warning and choose **Create**. A PostDelegate page opens. Sign in if asked and click **Authorize**.
 
-This is the address and menu path the app shows for ChatGPT under **Settings > Agents / Dev**: Settings > Connectors > Create, then paste the URL.
+This is the address and menu path the app shows for ChatGPT under **Settings > Agents / Dev**.
+
+OpenAI's [help article](https://help.openai.com/en/articles/12584461) gives full MCP access, including actions that schedule posts, on ChatGPT Business, Enterprise and Edu, where an admin or owner adds the server. Pro can connect with read and fetch access only, and the article does not list Plus or Free. Custom MCP servers work in ChatGPT on the web, not in the mobile apps.
 
 ## Use it
 

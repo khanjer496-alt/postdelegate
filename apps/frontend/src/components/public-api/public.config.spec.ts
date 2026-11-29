@@ -18,8 +18,12 @@ jest.mock('@gitroom/frontend/components/public-api/mcp.client.icons', () => ({
   McpClientIcon: () => null,
 }));
 import {
+  aiClientSetups,
+  getCursorInstallLink,
+  getGooseInstallLink,
   getMcpConfig,
   getMcpOauthUrl,
+  getVsCodeInstallLink,
   mcpClients,
   remoteMcpClients,
 } from './public.component';
@@ -61,8 +65,54 @@ it.each(clients)(
       expect(url).not.toContain(key);
       expect(url).toBe(endpoint);
     }
-    if (['Claude', 'ChatGPT', 'NanoClaw'].includes(client))
+    if (['Claude', 'ChatGPT', 'NanoClaw', 'Goose'].includes(client))
       expect(config).not.toContain(key);
     else expect(config).toContain(`Bearer ${key}`);
+  }
+);
+it('offers every client exactly once in "Use your AI subscription"', () => {
+  expect(aiClientSetups.map((setup) => setup.client).sort()).toEqual(
+    [...clients].sort()
+  );
+});
+it('builds the Cursor install link with the base64 server config', () => {
+  const link = new URL(getCursorInstallLink(endpoint));
+  expect(link.protocol).toBe('cursor:');
+  expect(link.host).toBe('anysphere.cursor-deeplink');
+  expect(link.pathname).toBe('/mcp/install');
+  expect(link.searchParams.get('name')).toBe('postdelegate');
+  expect(
+    JSON.parse(Buffer.from(link.searchParams.get('config')!, 'base64').toString())
+  ).toEqual({ url: endpoint });
+});
+it.each([
+  [false, 'vscode:mcp/install?'],
+  [true, 'vscode-insiders:mcp/install?'],
+])('builds the VS Code install link (insiders: %s)', (insiders, prefix) => {
+  const link = getVsCodeInstallLink(endpoint, insiders);
+  expect(link.startsWith(prefix)).toBe(true);
+  expect(JSON.parse(decodeURIComponent(link.slice(prefix.length)))).toEqual({
+    name: 'postdelegate',
+    type: 'http',
+    url: endpoint,
+  });
+});
+it('builds the Goose install link with every parameter encoded', () => {
+  const link = getGooseInstallLink(endpoint);
+  expect(link.startsWith('goose://extension?')).toBe(true);
+  expect(link).not.toContain(' ');
+  const params = new URLSearchParams(link.slice('goose://extension?'.length));
+  expect(params.get('url')).toBe(endpoint);
+  expect(params.get('type')).toBe('streamable_http');
+  expect(params.get('id')).toBe('postdelegate');
+  expect(params.get('name')).toBe('PostDelegate');
+});
+it.each(aiClientSetups.filter((setup) => setup.install))(
+  '$client install links carry only the credential-free URL',
+  (setup) => {
+    for (const { href } of setup.install!(endpoint)) {
+      expect(href).not.toContain(key);
+      expect(href).not.toContain('mcp-oauth-dynamic');
+    }
   }
 );

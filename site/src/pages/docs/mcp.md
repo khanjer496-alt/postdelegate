@@ -12,6 +12,115 @@ MCP, the Model Context Protocol, is a standard way for an AI assistant to use to
 
 </div>
 
+## Connect any AI
+
+Use the AI subscription you already pay for. You add one address, sign in to PostDelegate in your browser and approve access. There is no API key to copy, and PostDelegate never sees your AI account.
+
+The address is the same for every assistant:
+
+```text
+https://app.postdelegate.com/api/mcp
+```
+
+**Settings > Agents / Dev** in the app has a client picker with these steps, a Copy URL button and the one-click install buttons.
+
+### Which subscriptions work
+
+| Assistant | Plans that can add PostDelegate | Fastest way in |
+| --- | --- | --- |
+| Claude (web and desktop) | Free (one custom connector), Pro, Max, Team, Enterprise | Custom connector |
+| ChatGPT (web) | Business, Enterprise and Edu with full access; Pro read-only | Custom MCP server |
+| Claude Code | Claude Pro, Max, Team, Enterprise | One command |
+| Codex | Your ChatGPT plan | Config file |
+| GitHub Copilot in VS Code | Every Copilot plan, Free included | One-click install |
+| Cursor | Your Cursor plan | One-click install |
+| Gemini CLI | Google account sign-in (see the note below) | Config file |
+| Windsurf | Your Windsurf plan | Config file |
+| Goose | Free and open source, with any model provider | One-click install |
+
+Plans are set by each AI company and change often. The notes below link to their own pages.
+
+### Claude
+
+1. In Claude open **Customize > Connectors** (**Settings > Connectors** in older versions) and choose **Add custom connector**.
+2. Name it PostDelegate, paste `https://app.postdelegate.com/api/mcp`, choose **Add**, then **Connect**.
+3. Sign in to PostDelegate and approve access.
+
+On the Free plan you can add one custom connector. On Team and Enterprise an owner adds it first under **Organization settings > Connectors**, and members then choose **Connect**. See [Anthropic's guide](https://support.claude.com/en/articles/11175166). More detail: [Connect Claude](/docs/mcp/claude).
+
+### ChatGPT
+
+1. In ChatGPT on the web open **Plugins**, choose **+** and add a custom MCP server. On older versions this is **Settings > Apps & Connectors** with **Developer mode** on.
+2. Name it PostDelegate, paste `https://app.postdelegate.com/api/mcp`, choose **OAuth**, accept the warning and choose **Create**.
+3. Sign in to PostDelegate and approve access.
+
+OpenAI gives full MCP access, including actions that schedule posts, on Business, Enterprise and Edu, where an admin or owner adds it. Pro can connect with read and fetch access only. OpenAI does not list Plus or Free. See [OpenAI's guide](https://help.openai.com/en/articles/12584461). More detail: [Connect ChatGPT](/docs/mcp/chatgpt).
+
+### Claude Code
+
+```bash
+claude mcp add --transport http postdelegate https://app.postdelegate.com/api/mcp
+```
+
+Then type `/mcp` in Claude Code, choose `postdelegate` and **Authenticate**. See [Claude Code's MCP docs](https://code.claude.com/docs/en/mcp).
+
+### Codex
+
+Add to `~/.codex/config.toml`, then run `codex mcp login postdelegate`:
+
+```toml
+[mcp_servers.postdelegate]
+url = "https://app.postdelegate.com/api/mcp"
+```
+
+### GitHub Copilot in VS Code
+
+[Install in VS Code](vscode:mcp/install?%7B%22name%22%3A%22postdelegate%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fapp.postdelegate.com%2Fapi%2Fmcp%22%7D) or [VS Code Insiders](vscode-insiders:mcp/install?%7B%22name%22%3A%22postdelegate%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fapp.postdelegate.com%2Fapi%2Fmcp%22%7D), then start the server and sign in when VS Code asks. Every Copilot plan can use MCP servers. On Copilot Business and Enterprise an admin first turns on the **MCP servers in Copilot** policy. See [GitHub's guide](https://docs.github.com/en/copilot/how-tos/provide-context/use-mcp/extend-copilot-chat-with-mcp). The [clients page](/docs/mcp/clients#vs-code-and-github-copilot) has the `.vscode/mcp.json` version.
+
+### Cursor
+
+[Add PostDelegate to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=postdelegate&config=eyJ1cmwiOiJodHRwczovL2FwcC5wb3N0ZGVsZWdhdGUuY29tL2FwaS9tY3AifQ%3D%3D), confirm the install, then sign in when Cursor asks. The [clients page](/docs/mcp/clients#cursor) has the `.cursor/mcp.json` version. See [Cursor's install links](https://cursor.com/docs/context/mcp/install-links).
+
+### Gemini CLI
+
+Add to `~/.gemini/settings.json`, then start Gemini CLI and run `/mcp auth postdelegate`:
+
+```json
+{
+  "mcpServers": {
+    "postdelegate": {
+      "httpUrl": "https://app.postdelegate.com/api/mcp"
+    }
+  }
+}
+```
+
+Google's [sign-in page](https://geminicli.com/docs/get-started/authentication/) says unpaid and Google One accounts moved from Gemini CLI to Antigravity CLI in June 2026. See [Gemini CLI's MCP docs](https://geminicli.com/docs/tools/mcp-server/).
+
+### Windsurf
+
+Add to Windsurf's `mcp_config.json` (Settings > Tools > Windsurf Settings > Add Server):
+
+```json
+{
+  "mcpServers": {
+    "postdelegate": {
+      "serverUrl": "https://app.postdelegate.com/api/mcp"
+    }
+  }
+}
+```
+
+On Teams and Enterprise an admin may need to allow MCP. See [Windsurf's MCP docs](https://docs.devin.ai/windsurf/plugins/cascade/mcp).
+
+### Goose
+
+[Add PostDelegate to Goose](goose://extension?url=https%3A%2F%2Fapp.postdelegate.com%2Fapi%2Fmcp&type=streamable_http&id=postdelegate&name=PostDelegate&description=Create%20and%20schedule%20social%20media%20posts), then sign in when Goose asks. Or run `goose configure`, choose **Add Extension** and **Remote Extension (Streamable HTTP)**, and paste the address. See [Goose's extension docs](https://goose-docs.ai/docs/getting-started/using-extensions).
+
+### Other assistants
+
+Amp, Warp, OpenClaw, Hermes and NanoClaw are on the [clients page](/docs/mcp/clients). Any client that supports remote MCP servers over streamable HTTP with OAuth can use the same address. The Gemini app, Mistral Le Chat, Perplexity and Grok also take custom connectors, but they are not set up to sign in to PostDelegate yet.
+
 ## Pick your assistant
 
 <div class="card-grid">
@@ -31,8 +140,8 @@ The MCP server lives under the API origin, `https://app.postdelegate.com/api`. I
 
 | Address | Sign-in | Use it for |
 | --- | --- | --- |
-| `https://app.postdelegate.com/mcp-oauth-dynamic` | Sign in with PostDelegate (OAuth) | **Recommended.** Claude, ChatGPT, Claude Code, Cursor and any client that can register itself. |
-| `https://app.postdelegate.com/api/mcp` | API key as `Authorization: Bearer YOUR_API_KEY` (the bare key works too), or OAuth | Clients and scripts that can set a header. |
+| `https://app.postdelegate.com/api/mcp` | Sign in with PostDelegate (OAuth), or an API key as `Authorization: Bearer YOUR_API_KEY` (the bare key works too) | **Recommended.** Every assistant in [Connect any AI](#connect-any-ai), plus clients and scripts that set a header. |
+| `https://app.postdelegate.com/mcp-oauth-dynamic` | Sign in with PostDelegate (OAuth) | The older sign-in address. It keeps working for connections set up with it. |
 | `https://app.postdelegate.com/api/mcp/YOUR_API_KEY` | API key inside the address | Clients that can only take a URL. |
 
 Settings > Agents / Dev in the app shows these with your own values filled in, ready to copy. If it shows a different base address than this page, use the one from the app.

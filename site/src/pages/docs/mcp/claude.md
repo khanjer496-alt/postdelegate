@@ -6,16 +6,16 @@ description: Add PostDelegate to Claude as a custom connector so Claude can draf
 
 Claude connects to PostDelegate as a **custom connector**. You sign in with your PostDelegate account, so there is no API key to copy.
 
-PostDelegate is not in Claude's connector directory, so you add it by address. Whether custom connectors are available depends on your Claude plan and, on team plans, on what your organisation allows. That is decided by Anthropic and your admin, not by PostDelegate.
+PostDelegate is not in Claude's connector directory, so you add it by address. Custom connectors work on Claude Free (one custom connector), Pro, Max, Team and Enterprise, per [Anthropic's guide](https://support.claude.com/en/articles/11175166). On Team and Enterprise an owner adds the connector first under **Organization settings > Connectors**, and members then choose **Connect**.
 
 ## Add the connector
 
-1. In Claude open **Settings**, then **Connectors**, then **Add custom connector**.
+1. In Claude open **Customize**, then **Connectors** (**Settings**, then **Connectors** in older versions), then **Add custom connector**.
 2. Enter a name such as `PostDelegate`.
 3. Paste this address as the server URL:
 
 ```text
-https://app.postdelegate.com/mcp-oauth-dynamic
+https://app.postdelegate.com/api/mcp
 ```
 
 4. Choose **Add**, then **Connect**. A PostDelegate page opens in your browser.
