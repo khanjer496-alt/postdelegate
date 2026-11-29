@@ -115,6 +115,8 @@ describe('OpenAiStudioProvider', () => {
       provider.slides('org-1', {
         brief: 'Running',
         blueprint: 'myths',
+        plan: '"Myth vs fact". The hook follows the formula "<N> myths".',
+        photos: 'Clean close-ups of the topic',
         slides: 5,
         reference: 'A post I liked',
       })
@@ -126,6 +128,13 @@ describe('OpenAiStudioProvider', () => {
     expect(body.messages[0].content).toContain('exactly 3 slides');
     expect(body.messages[0].content).toContain('never its words');
     expect(body.messages[0].content).toContain('unlock');
+    // the blueprint's plan, and a photo search for each of the 5 slides
+    expect(body.messages[0].content).toContain('"Myth vs fact"');
+    expect(body.messages[0].content).toContain('one entry per slide, 5 in all');
+    expect(body.messages[0].content).toContain('Clean close-ups of the topic');
+    expect(
+      body.response_format.json_schema.schema.properties.photos
+    ).toBeTruthy();
     expect(body.messages[1].content).toContain('A post I liked');
   });
 
@@ -134,7 +143,13 @@ describe('OpenAiStudioProvider', () => {
       choices: [{ message: { parsed: null, refusal: 'No.' } }],
     });
     await expect(
-      provider.slides('org-1', { brief: 'x', blueprint: 'tips', slides: 4 })
+      provider.slides('org-1', {
+        brief: 'x',
+        blueprint: 'tips',
+        plan: '',
+        photos: '',
+        slides: 4,
+      })
     ).rejects.toMatchObject({
       status: 422,
       message: 'OpenAI refused to write these slides: No.',

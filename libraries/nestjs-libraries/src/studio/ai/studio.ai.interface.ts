@@ -27,22 +27,27 @@ export interface StudioAiScript {
 }
 
 // What the slides of a carousel are written from: the product or topic, the
-// shape of the story (a blueprint), how many slides, and optionally a post
-// the customer liked whose structure is reused, never its words
+// shape of the story (a blueprint, and its plan in words), what its photos
+// show, how many slides, and optionally a post the customer liked whose
+// structure is reused, never its words
 export interface StudioAiSlidesRequest {
   brief: string;
   blueprint: string;
+  plan: string;
+  photos: string;
   slides: number;
   reference?: string;
 }
 
 // The text of every slide: the hook first, the call to action last, and the
-// caption to publish them with
+// caption to publish them with. "photos" are the words to search a stock
+// photo with for each slide, in the same order
 export interface StudioAiSlides {
   hook: string;
   body: string[];
   cta: string;
   caption: string;
+  photos?: string[];
 }
 
 export interface StudioAiVoiceRequest {

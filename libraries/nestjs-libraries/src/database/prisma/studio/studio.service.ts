@@ -206,6 +206,7 @@ export class StudioService {
     captions: boolean;
     ai: boolean;
     schema: any;
+    guide?: Record<string, unknown>;
   }[];
 
   constructor(
@@ -1020,6 +1021,7 @@ export class StudioService {
           ai: !!template.ai,
           output: template.output || 'video',
           schema,
+          ...(template.agentGuide ? { guide: template.agentGuide } : {}),
         };
       });
 

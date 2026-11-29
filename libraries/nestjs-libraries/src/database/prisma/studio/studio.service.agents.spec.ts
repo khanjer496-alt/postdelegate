@@ -64,6 +64,11 @@ import { BeforeAfterTemplate } from '@gitroom/nestjs-libraries/studio/templates/
 import { TopNListTemplate } from '@gitroom/nestjs-libraries/studio/templates/top.n.list.template';
 import { QuoteCardTemplate } from '@gitroom/nestjs-libraries/studio/templates/quote.card.template';
 import { AiUgcTemplate } from '@gitroom/nestjs-libraries/studio/templates/ai.ugc.template';
+import { CarouselTemplate } from '@gitroom/nestjs-libraries/studio/templates/carousel.template';
+import {
+  CAROUSEL_BLUEPRINTS,
+  carouselBlueprints,
+} from '@gitroom/nestjs-libraries/dtos/studio/carousel.dto';
 
 // A template registered only here: the schemas must pick it up by
 // themselves, the way phase 2 templates will. Its second media is not a
@@ -237,6 +242,7 @@ describe('StudioService for assistants and the public API', () => {
       [TopNListTemplate, new TopNListTemplate()],
       [QuoteCardTemplate, new QuoteCardTemplate()],
       [AiUgcTemplate, new AiUgcTemplate()],
+      [CarouselTemplate, new CarouselTemplate()],
       [SideBySideTemplate, new SideBySideTemplate()],
     ]);
     service = new StudioService(
@@ -271,6 +277,7 @@ describe('StudioService for assistants and the public API', () => {
       expect(templates.map((p) => p.identifier).sort()).toEqual([
         'ai-ugc',
         'before-after',
+        'carousel',
         'hook-over-clip',
         'image-slideshow',
         'quote-card',
@@ -318,6 +325,21 @@ describe('StudioService for assistants and the public API', () => {
       expect(frame.properties.mediaId.description).toContain(
         'Urls are not accepted'
       );
+    });
+
+    it('gives assistants the blueprints of a carousel next to its schema', () => {
+      const templates = service.getTemplateSchemas();
+      const carousel = templates.find((p) => p.identifier === 'carousel')!;
+      expect(carousel.guide).toEqual({ blueprints: CAROUSEL_BLUEPRINTS });
+      expect(carousel.description).toContain('guide.blueprints');
+      expect(carousel.schema.properties.blueprint.enum).toEqual([
+        ...carouselBlueprints,
+      ]);
+      expect(carousel.schema.properties.style.enum).toContain('tiktok');
+      // the others have none
+      expect(
+        templates.find((p) => p.identifier === 'hook-over-clip')!.guide
+      ).toBeUndefined();
     });
 
     it('gives assistants the agent description when a template has one', () => {

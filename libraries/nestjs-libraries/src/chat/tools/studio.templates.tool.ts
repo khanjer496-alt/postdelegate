@@ -29,6 +29,7 @@ export class StudioTemplatesTool implements AgentToolInterface {
                     Media are only ever the "mediaId" of a media already in the media library: find it with 'mediaListTool', or add a public file first with 'uploadFromUrlTool'. Urls are never accepted.
                     When "captions" is true, pass what is said in captions.script and leave captions.words out: Studio times the words over the clip.
                     "output" is "video" for most templates; a template whose output is "images" (a carousel) saves pictures instead of a video, one per slide, and has no length.
+                    A template with a "guide" has ready-made ideas to fill its schema with (the blueprints of a carousel): follow the one that fits what the user asks.
                     When "ai" is true, write the script yourself and keep the defaults of the schema: they render without an AI key. An AI voice or AI stills need the workspace's own OpenAI key, only turn them on when the user asks and has one.
       `,
       inputSchema: z.object({}),
@@ -42,6 +43,7 @@ export class StudioTemplatesTool implements AgentToolInterface {
             ai: z.boolean(),
             output: z.enum(['video', 'images']),
             schema: z.any(),
+            guide: z.any().optional(),
           })
         ),
       }),

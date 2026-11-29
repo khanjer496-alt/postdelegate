@@ -36,6 +36,9 @@ export interface StudioTemplateParams {
   agentDescription?: string;
   // what assistants and the public API get when their spec leaves it out
   agentDefaults?: Record<string, unknown>;
+  // what assistants and the public API read next to the schema to fill it
+  // in well (the blueprints of a carousel), plain data
+  agentGuide?: Record<string, unknown>;
   dto: Type<any>;
   // the template burns captions in, so the editor offers to transcribe
   captions: boolean;
