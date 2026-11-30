@@ -9,6 +9,8 @@ export const SITE = {
  dataDeletion:'https://app.postdelegate.com/legal/data-deletion',licenses:'/licenses',
  dpa:'https://app.postdelegate.com/legal/dpa/',subprocessors:'https://app.postdelegate.com/legal/subprocessors/',
  security:'/about#security'},operator:'Nasida Apps LLC',address:'30 N Gould St, Ste R, Sheridan, WY 82801, USA',
+ foundingDate:'2026-09-09',
+ postal:{streetAddress:'30 N Gould St, Ste R',addressLocality:'Sheridan',addressRegion:'WY',postalCode:'82801',addressCountry:'US'},
 } as const;
 // Sign-up calls to action. Every plan starts with a 7-day free trial that needs no card.
 export const CTA_LABEL='Start your 7-day free trial';

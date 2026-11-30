@@ -87,9 +87,25 @@ ${DOC_SECTIONS.flatMap((section) => section.items).map((item) => `- [${item.titl
 - [Cursor rule](${SITE.url}/agents/postdelegate.mdc)
 - [How to install them](${SITE.url}/docs/mcp/agent-files)
 
+## Key facts
+- Name: PostDelegate
+- Alternate name: Post Delegate
+- Operator: ${SITE.operator}
+- Founded: 9 September 2026
+- Address: ${SITE.address}
+- Website: ${SITE.url}
+- Workspace: ${SITE.app}
+
+## Contact
+- Support: ${SITE.email}
+- Operator: ${SITE.operator}
+- Address: ${SITE.address}
+
 ## Pages
+- [About PostDelegate](${SITE.url}/about)
 - [Product facts](${SITE.url}/llms-full.txt)
 - [Plans and pricing](${SITE.url}/pricing)
+- [Guides](${SITE.url}/guides)
 - [Platform rollout](${SITE.url}/platforms)
 - [Agents and automation](${SITE.url}/agents)
 - [REST API](${SITE.url}/api)

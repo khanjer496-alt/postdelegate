@@ -12,7 +12,10 @@ export const GET: APIRoute = () => {
   const body = `# PostDelegate: product facts
 
 PostDelegate is an independently operated social media scheduler.
+Alternate name: Post Delegate
 Operator: ${SITE.operator}
+Founded: 9 September 2026
+Address: ${SITE.address}
 Website: ${SITE.url}
 Workspace: ${SITE.app}
 Support: ${SITE.email}
