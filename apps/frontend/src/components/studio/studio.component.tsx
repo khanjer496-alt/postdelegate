@@ -18,6 +18,7 @@ import {
 import { StudioEditor } from '@gitroom/frontend/components/studio/studio.editor';
 import { StudioAiUgcEditor } from '@gitroom/frontend/components/studio/studio.ai.ugc';
 import { StudioCarouselEditor } from '@gitroom/frontend/components/studio/studio.carousel';
+import { StudioCarouselBatch } from '@gitroom/frontend/components/studio/studio.carousel.batch';
 import { StudioFonts } from '@gitroom/frontend/components/studio/studio.preview';
 import { StudioUsageNote } from '@gitroom/frontend/components/studio/studio.render.panel';
 import { StudioTemplateGallery } from '@gitroom/frontend/components/studio/studio.gallery';
@@ -86,6 +87,25 @@ export const StudioComponent = () => {
     });
   }, [templates, create]);
 
+  const batchCarousels = () => {
+    modals.openModal({
+      id: 'studio-carousel-batch',
+      title: t('studio_batch_title', 'Batch create carousels'),
+      closeOnClickOutside: false,
+      size: '580px',
+      children: (close) => (
+        <StudioCarouselBatch
+          onChanged={() => void mutateProjects()}
+          onOpenDraft={(id) => {
+            setSelected(id);
+            close();
+          }}
+          onClose={close}
+        />
+      ),
+    });
+  };
+
   const remove = useCallback(
     async (id: string, name: string) => {
       if (
@@ -137,6 +157,15 @@ export const StudioComponent = () => {
           </svg>
           {t('studio_new_video', 'New video')}
         </button>
+        {templates?.some((item) => item.identifier === 'carousel') && (
+          <button
+            type="button"
+            onClick={batchCarousels}
+            className="h-[42px] rounded-[10px] bg-btnSimple px-[16px] text-[14px] font-[600] text-btnText hover:bg-boxHover"
+          >
+            {t('studio_batch_title', 'Batch create carousels')}
+          </button>
+        )}
         <ul className="flex flex-col gap-[4px] mobile:max-h-[200px] overflow-y-auto">
           {(projects || []).map((item) => (
             <li key={item.id} className="group relative list-none">

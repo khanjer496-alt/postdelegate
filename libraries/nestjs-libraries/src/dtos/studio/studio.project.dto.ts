@@ -27,6 +27,12 @@ export class CreateStudioProjectDto {
   @IsString({ message: 'Pick a template' })
   @MaxLength(100, { message: 'Pick a template' })
   template: string;
+
+  // A batch can outlive a workspace switch in another tab.
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  expectedWorkspaceId?: string;
 }
 
 export class UpdateStudioProjectDto {

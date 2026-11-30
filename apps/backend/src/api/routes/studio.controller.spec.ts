@@ -25,7 +25,7 @@ jest.mock('@gitroom/nestjs-libraries/upload/multer.stream.engine', () => ({
   streamUploadOptions: () => ({}),
 }));
 
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { SubscriptionException } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 import { StudioController } from './studio.controller';
@@ -46,6 +46,7 @@ describe('StudioController', () => {
   ) => {
     const studio = {
       saveAsset: jest.fn().mockResolvedValue({ id: 'asset-1' }),
+      createProject: jest.fn().mockResolvedValue({ id: 'project-1' }),
     };
     const schedule = {
       status: jest.fn().mockResolvedValue({ key: 'k', status }),
@@ -68,6 +69,22 @@ describe('StudioController', () => {
       permissions,
     };
   };
+
+  it('creates a project in its expected workspace or rejects before writing', () => {
+    const { controller, studio } = make(true);
+    const project = { name: 'Draft', template: 'carousel' };
+    expect(() =>
+      controller.createProject(org, { ...project, expectedWorkspaceId: 'org-2' })
+    ).toThrow(ConflictException);
+    expect(studio.createProject).not.toHaveBeenCalled();
+
+    controller.createProject(org, { ...project, expectedWorkspaceId: 'org-1' });
+    controller.createProject(org, project);
+    expect(studio.createProject.mock.calls).toEqual([
+      ['org-1', { ...project, expectedWorkspaceId: 'org-1' }],
+      ['org-1', project],
+    ]);
+  });
 
   it('checks the monthly posts of the plan before scheduling renders', async () => {
     const { controller, schedule } = make(false);
