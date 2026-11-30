@@ -328,8 +328,16 @@ export type CarouselBlueprint =
   | OriginalCarouselBlueprint
   | LibraryCarouselBlueprint;
 
+type LibraryFormat =
+  (typeof carouselFormatLibrary)[keyof typeof carouselFormatLibrary]['formats'][number];
+
+const libraryGroups: [
+  string,
+  { name: string; photos: string; formats: readonly LibraryFormat[] },
+][] = Object.entries(carouselFormatLibrary);
+
 const libraryBlueprints = Object.fromEntries(
-  Object.values(carouselFormatLibrary).flatMap(({ formats, photos }) =>
+  libraryGroups.flatMap(([, { formats, photos }]) =>
     formats.map(([id, name, hook, body, cta]) => [
       id,
       {
@@ -369,7 +377,7 @@ export const carouselBlueprintGroups: {
       originalCarouselBlueprints
     ) as OriginalCarouselBlueprint[],
   },
-  ...Object.entries(carouselFormatLibrary).map(([id, { name, formats }]) => ({
+  ...libraryGroups.map(([id, { name, formats }]) => ({
     id,
     name,
     blueprints: formats.map(([blueprint]) => blueprint),
