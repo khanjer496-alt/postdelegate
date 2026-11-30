@@ -11,11 +11,13 @@ import {
 } from '@gitroom/frontend/components/studio/use.studio';
 import {
   CAROUSEL_BLUEPRINTS,
-  CAROUSEL_BRIEF_CHARS,
-  CAROUSEL_MIN_SLIDES,
   carouselBlueprints,
   type CarouselBlueprint,
-} from '@gitroom/nestjs-libraries/dtos/studio/carousel.dto';
+} from '@gitroom/nestjs-libraries/dtos/studio/carousel.blueprints';
+import {
+  CAROUSEL_BRIEF_CHARS,
+  CAROUSEL_MIN_SLIDES,
+} from '@gitroom/nestjs-libraries/dtos/studio/carousel.limits';
 
 const MAX_DRAFTS = 10;
 const CONCURRENT_DRAFTS = 2;
