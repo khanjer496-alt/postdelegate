@@ -493,8 +493,10 @@ describe('PostsRepository state writes', () => {
       where: { organizationId: 'org-1', id: 'p-1', deletedAt: null },
       select: {
         state: true,
+        integrationId: true,
         publishDate: true,
         createdAt: true,
+        updatedAt: true,
         error: true,
         settings: true,
         integration: { select: { providerIdentifier: true } },

@@ -22,6 +22,7 @@ import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/po
 import { YoutubeSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/youtube.settings.dto';
 import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
 import { tikTokPostFailureReason } from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.failure';
+import * as publicationProgress from '@gitroom/nestjs-libraries/integrations/publication.progress';
 
 // MeasurementService never throws; these flows only need it to answer
 const measurement = {
@@ -280,6 +281,69 @@ describe('PostsService.getPostStatusTimeline', () => {
       { kind: 'created', at: createdAt.toISOString() },
       { kind: 'failed', at: null, message: null },
     ]);
+  });
+
+  it('exposes current worker observations only after checking post and workspace ownership', async () => {
+    const publishDate = new Date('2026-12-01T12:00:00Z');
+    const observationAt = new Date('2026-12-01T12:00:12Z').toISOString();
+    const read = jest.fn().mockResolvedValue([{ stage: 'downloading', at: observationAt }]);
+    const spy = jest.spyOn(publicationProgress, 'publicationProgress')
+      .mockReturnValue({ read } as unknown as publicationProgress.PublicationProgressStore);
+    const { service, postRepository } = makeService({
+      getSocialIntegration: () => ({ ...provider, observesPublicationProgress: true }),
+    });
+    try {
+      await expect(service.getPostStatusTimeline('org-A', 'missing')).rejects.toBeInstanceOf(NotFoundException);
+      expect(read).not.toHaveBeenCalled();
+
+      const storedPost = {
+        state: 'QUEUE',
+        integrationId: 'channel',
+        publishDate,
+        updatedAt: createdAt,
+        createdAt,
+        integration: { providerIdentifier: 'tiktok' },
+        errors: [],
+      };
+      postRepository.getPostStatusTimeline.mockResolvedValue(storedPost);
+
+      expect(await service.getPostStatusTimeline('org-A', 'p-1')).toEqual(expect.objectContaining({
+        liveProgressAvailable: true,
+        events: [
+          { kind: 'created', at: createdAt.toISOString() },
+          { kind: 'progress', stage: 'downloading', at: observationAt },
+        ],
+      }));
+      expect(read).toHaveBeenCalledWith({
+        organizationId: 'org-A',
+        id: 'channel',
+        postId: 'p-1',
+        publishDate,
+        updatedAt: createdAt,
+      });
+
+      read.mockResolvedValue([{ stage: 'refused', at: observationAt }]);
+      postRepository.getPostStatusTimeline.mockResolvedValue({
+        ...storedPost,
+        errors: [{ message: raw, createdAt: failedAt }],
+      });
+      expect((await service.getPostStatusTimeline('org-A', 'p-1')).events).toEqual([
+        { kind: 'created', at: createdAt.toISOString() },
+        { kind: 'failed', at: failedAt.toISOString(), message: 'TikTok detected potential spam.', providerReason: 'spam_risk_text' },
+        { kind: 'progress', stage: 'refused', at: observationAt },
+      ]);
+
+      read.mockClear();
+      postRepository.getPostStatusTimeline.mockResolvedValue({ ...storedPost, state: 'DRAFT' });
+      await service.getPostStatusTimeline('org-A', 'p-1');
+      expect(read).not.toHaveBeenCalled();
+
+      postRepository.getPostStatusTimeline.mockResolvedValue({ ...storedPost, state: 'ERROR' });
+      await service.getPostStatusTimeline('org-A', 'p-1');
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('labels the completion as inbox delivery and uses its recorded timestamp', async () => {

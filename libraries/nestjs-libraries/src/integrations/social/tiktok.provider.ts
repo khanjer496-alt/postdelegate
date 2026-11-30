@@ -24,6 +24,10 @@ import {
   TIKTOK_CONSENT_MESSAGE,
 } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/tiktok.dto';
 import { tikTokPostFailureReason } from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.failure';
+import {
+  recordTikTokPublicationSubmission,
+  recordTikTokPublishStatus,
+} from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.progress';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { setHeartbeatDetails } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
 import { createReadStream } from 'fs';
@@ -94,6 +98,7 @@ export const TIKTOK_DAILY_APP_LIMIT_MESSAGE =
 
 export class TiktokProvider extends SocialAbstract implements SocialProvider {
   identifier = 'tiktok';
+  observesPublicationProgress = true;
   name = 'TikTok';
   isBetweenSteps = false;
   convertToJPEG = true;
@@ -833,6 +838,12 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     }
 
     const { status } = post?.data || {};
+    recordTikTokPublishStatus(
+      integration,
+      pendingData.publishId,
+      status,
+      publicPostId
+    );
 
     if (status === 'SEND_TO_USER_INBOX') {
       // the id stays 'missing' until the user publishes the draft - the
@@ -1252,6 +1263,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         ? undefined
         : await this.mediaSize(videoPath, 'tiktok-error-upload');
 
+    const startedAt = Date.now();
     const {
       data: { publish_id, upload_url },
     } = await (
@@ -1273,6 +1285,13 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         }
       )
     ).json();
+
+    recordTikTokPublicationSubmission(
+      integration,
+      firstPost.id,
+      publish_id,
+      startedAt
+    );
 
     // Videos: stream the bytes to the upload_url returned by the init call.
     if (!isPhoto && upload_url && videoSize) {

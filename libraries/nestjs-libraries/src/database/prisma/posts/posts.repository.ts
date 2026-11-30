@@ -1578,8 +1578,10 @@ export class PostsRepository {
       where: { organizationId: orgId, id: postId, deletedAt: null },
       select: {
         state: true,
+        integrationId: true,
         publishDate: true,
         createdAt: true,
+        updatedAt: true,
         error: true,
         settings: true,
         integration: { select: { providerIdentifier: true } },

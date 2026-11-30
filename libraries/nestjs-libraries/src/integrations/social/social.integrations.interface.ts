@@ -364,6 +364,7 @@ export interface SocialProvider
     { terminal: false; outcome: 'UNKNOWN' }
   >;
   identifier: string;
+  observesPublicationProgress?: boolean;
   authorizationPolicy?: ProviderAuthorizationPolicy;
   checkAuthorization?(
     credentials: ProviderAuthorizationCredentials

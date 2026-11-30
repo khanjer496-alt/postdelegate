@@ -97,6 +97,7 @@ import type {
   PostStatusEvent,
   PostStatusTimelineDto,
 } from '@gitroom/nestjs-libraries/dtos/posts/post.status.timeline.dto';
+import { publicationProgress } from '@gitroom/nestjs-libraries/integrations/publication.progress';
 import {
   isChannelConnected,
   isChannelReady,
@@ -285,8 +286,25 @@ export class PostsService {
       }
     }
 
+    const progressAvailable = provider?.observesPublicationProgress;
+    // Publish state and activity rows are authoritative once the attempt
+    // settles. Transient observations apply only to the current queued row.
+    if (progressAvailable && post.state === State.QUEUE) {
+      const observations = await publicationProgress().read({
+        organizationId: orgId,
+        id: post.integrationId,
+        postId,
+        publishDate: post.publishDate,
+        updatedAt: post.updatedAt,
+      });
+      for (const observation of observations) {
+        events.push({ kind: 'progress', ...observation });
+      }
+    }
+
     return {
       state: post.state,
+      ...(progressAvailable ? { liveProgressAvailable: true as const } : {}),
       scheduledFor:
         post.state === State.QUEUE ? post.publishDate.toISOString() : null,
       completionLabel: this.publishedLabel(post, post.settings) || null,

@@ -25,6 +25,7 @@ import {
 import { TokenEncryptionError } from '@gitroom/nestjs-libraries/database/prisma/integrations/token.encryption';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { countLength } from '@gitroom/helpers/utils/count.length';
+import { publicationScheduledFor } from '@gitroom/nestjs-libraries/integrations/publication.progress';
 
 describe('PostActivity posting limits backstop', () => {
   const integration = {
@@ -93,6 +94,31 @@ describe('PostActivity posting limits backstop', () => {
     expect(error.message).toBe(message);
     expect(provider.postPending).not.toHaveBeenCalled();
     expect(provider.post).not.toHaveBeenCalled();
+  });
+
+  it('only observes the exact loaded revision when a legacy workflow omits updatedAt', async () => {
+    const { activity, provider, postsService } = make(null, null);
+    const publishDate = new Date('2026-11-30T10:00:00Z');
+    const updatedAt = new Date('2026-11-30T09:30:00Z');
+    const source = { ...posts[0], publishDate: publishDate.toISOString() };
+    const current = { ...posts[0], publishDate, updatedAt, integration };
+    postsService.getPostById.mockResolvedValue(current);
+    const observations: unknown[] = [];
+    provider.postPending.mockImplementation(async () => {
+      observations.push(publicationScheduledFor(source.id));
+      return [{ id: source.id, status: 'pending' }];
+    });
+    Object.assign(provider, { observesPublicationProgress: true });
+
+    await activity.postSocialPending(integration, [source]);
+    postsService.getPostById.mockResolvedValue({ ...current, content: 'New edit' });
+    await activity.postSocialPending(integration, [source]);
+
+    expect(observations).toEqual([
+      { scheduledFor: publishDate.getTime(), updatedAt: updatedAt.getTime() },
+      undefined,
+    ]);
+    expect(provider.postPending).toHaveBeenCalledTimes(2);
   });
 
   it('publishes within the limits, and skips the check for networks without them', async () => {
