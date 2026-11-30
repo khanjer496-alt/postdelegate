@@ -25,6 +25,7 @@ import {
   FAQSection,
 } from '@gitroom/frontend/components/billing/faq.component';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useAndroidTwa, AndroidTwaManagePlanNotice } from '@gitroom/frontend/components/layout/android.twa';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDubClickId } from '@gitroom/frontend/components/layout/dubAnalytics';
 import useCookie from 'react-use-cookie';
@@ -157,7 +158,7 @@ const StartTrial: FC<{ tier: string; period: string }> = ({ tier, period }) => {
   );
 };
 
-export const FirstBillingComponent = () => {
+const FirstBillingInner = () => {
   const { stripeClient } = useVariables();
   const user = useUser();
   const dub = useDubClickId();
@@ -552,4 +553,12 @@ export const BillingFeatures: FC<{ tier: string; yearly?: boolean }> = ({
       ))}
     </div>
   );
+};
+
+export const FirstBillingComponent = () => {
+  const androidTwa = useAndroidTwa();
+  if (androidTwa) {
+    return <AndroidTwaManagePlanNotice />;
+  }
+  return <FirstBillingInner />;
 };

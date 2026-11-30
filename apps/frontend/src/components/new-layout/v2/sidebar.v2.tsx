@@ -26,6 +26,7 @@ import { Icon } from './icons.v2';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useModals, useHasOpenModal } from '@gitroom/frontend/components/layout/new-modal';
 import { BillingHistory } from '@gitroom/frontend/components/billing/billing.history.component';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
 
 // line icons for the menu items, by path (the labels and links stay the
 // classic menu's)
@@ -227,6 +228,7 @@ const NewPostButton: FC<{ collapsed: boolean; integrations: any[] }> = ({
 
 const TrialCard: FC = () => {
   const t = useT();
+  const androidTwa = useAndroidTwa();
   const { billingEnabled } = useVariables();
   const { data: renewal } = useRenewal();
   if (!billingEnabled || !renewal?.trialing || !renewal.renewsAt) {
@@ -246,9 +248,11 @@ const TrialCard: FC = () => {
       <div className="h-[6px] rounded-full bg-black/30 mt-[8px] overflow-hidden">
         <div className="h-full rounded-full bg-[#b39aff]" style={{ width: `${used * 100}%` }} />
       </div>
-      <Link href="/billing" className="block text-[11.5px] font-[600] text-pdBrand2 mt-[8px] hover:underline">
-        {t('choose_a_plan', 'Choose a plan')} →
-      </Link>
+      {!androidTwa && (
+        <Link href="/billing" className="block text-[11.5px] font-[600] text-pdBrand2 mt-[8px] hover:underline">
+          {t('choose_a_plan', 'Choose a plan')} →
+        </Link>
+      )}
     </div>
   );
 };

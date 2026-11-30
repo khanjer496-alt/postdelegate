@@ -59,6 +59,7 @@ import { OrganizationSelector } from '@gitroom/frontend/components/layout/organi
 import { PreConditionComponent } from '@gitroom/frontend/components/layout/pre-condition.component';
 import { AttachToFeedbackIcon } from '@gitroom/frontend/components/new-layout/sentry.feedback.component';
 import { FirstBillingComponent } from '@gitroom/frontend/components/billing/first.billing.component';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
 import { TrialTracker } from '@gitroom/frontend/components/layout/gtm.component';
 import { setSentryUser } from '@gitroom/react/sentry/initialize.sentry.client';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
@@ -129,7 +130,14 @@ const TopBarMore: FC<{ children: ReactNode }> = ({ children }) => {
   );
 };
 
-export const LayoutComponentV2 = ({ children }: { children: ReactNode }) => {
+export const LayoutComponentV2 = ({
+  children,
+  androidTwa: androidTwaHint = false,
+}: {
+  children: ReactNode;
+  androidTwa?: boolean;
+}) => {
+  const androidTwa = useAndroidTwa(androidTwaHint);
   // the v2 colors (colors.scss) and the v2 composer layout hang off this class
   useLayoutEffect(() => {
     document.body.classList.add(UI_V2_BODY_CLASS);
@@ -250,7 +258,8 @@ export const LayoutComponentV2 = ({ children }: { children: ReactNode }) => {
               {user.tier === 'FREE' &&
               !user.freePlan &&
               isGeneral &&
-              billingEnabled ? (
+              billingEnabled &&
+              !androidTwa ? (
                 <>
                   <FirstBillingComponent />
                   {/* a trial that ended lands here: asked below the plans,

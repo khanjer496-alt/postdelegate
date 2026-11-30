@@ -7,12 +7,17 @@ import {
 } from '@gitroom/frontend/components/new-layout/v2/ui.flag';
 import { readFeatureFlags } from '@gitroom/frontend/components/features/feature.flags.server';
 import { FeatureFlagsProvider } from '@gitroom/frontend/components/features/feature.flags.client';
+import { cookies } from 'next/headers';
+import { ANDROID_TWA_COOKIE } from '@gitroom/helpers/utils/android.twa';
 
 export default async function Layout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const androidTwa =
+    (await cookies()).get(ANDROID_TWA_COOKIE)?.value === '1';
+
   // the classic layout stays the default; see v2/ui.flag.ts for the modes.
   // A ?pd_ui=v1/v2 link already set the cookie in proxy.ts.
   if (await isUiV2Request()) {
@@ -20,7 +25,7 @@ export default async function Layout({
     const flags = await readFeatureFlags();
     return (
       <FeatureFlagsProvider flags={flags}>
-        <LayoutComponentV2>{children}</LayoutComponentV2>
+        <LayoutComponentV2 androidTwa={androidTwa}>{children}</LayoutComponentV2>
       </FeatureFlagsProvider>
     );
   }
@@ -33,7 +38,7 @@ export default async function Layout({
   // the parity features are v2-only: the classic layout gets no flags
   // (useFeature reads false without a provider)
   return (
-    <LayoutComponent canTryNewLayout={canTryNewLayout}>
+    <LayoutComponent canTryNewLayout={canTryNewLayout} androidTwa={androidTwa}>
       {children}
     </LayoutComponent>
   );

@@ -21,6 +21,7 @@ import clsx from 'clsx';
 import { VariableContextComponent } from '@gitroom/react/helpers/variable.context';
 import { Fragment } from 'react';
 import UtmSaver from '@gitroom/helpers/utils/utm.saver';
+import { AndroidTwaSaver } from '@gitroom/frontend/components/layout/android.twa';
 import { AffiliateSaver } from '@gitroom/frontend/components/layout/affiliate.saver';
 import { DEFAULT_AFFILIATE_COOKIE_DAYS } from '@gitroom/helpers/affiliate/affiliate.cookie';
 import { DubAnalytics } from '@gitroom/frontend/components/layout/dubAnalytics';
@@ -150,6 +151,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             <GoogleTagManagerComponent gtmId={process.env.NEXT_PUBLIC_GTM_ID} />
             <Plausible domain={analyticsDomain}>
               <LayoutContext>
+                <AndroidTwaSaver />
                 <UtmSaver />
                 <AffiliateSaver />
                 <CookieConsent />

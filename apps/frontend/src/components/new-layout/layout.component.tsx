@@ -53,6 +53,7 @@ import { StreakComponent } from '@gitroom/frontend/components/layout/streak.comp
 import { PreConditionComponent } from '@gitroom/frontend/components/layout/pre-condition.component';
 import { AttachToFeedbackIcon } from '@gitroom/frontend/components/new-layout/sentry.feedback.component';
 import { FirstBillingComponent } from '@gitroom/frontend/components/billing/first.billing.component';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
 import { TrialCountdown } from '@gitroom/frontend/components/billing/trial.banner';
 import { TrialTracker } from '@gitroom/frontend/components/layout/gtm.component';
 import { setSentryUser } from '@gitroom/react/sentry/initialize.sentry.client';
@@ -123,11 +124,14 @@ const TopBarMore: FC<{ children: ReactNode }> = ({ children }) => {
 export const LayoutComponent = ({
   children,
   canTryNewLayout = false,
+  androidTwa: androidTwaHint = false,
 }: {
   children: ReactNode;
   // PD_UI_V2 is optin or on: offer the way back to the new layout
   canTryNewLayout?: boolean;
+  androidTwa?: boolean;
 }) => {
+  const androidTwa = useAndroidTwa(androidTwaHint);
   const fetch = useFetch();
   const t = useT();
 
@@ -225,7 +229,8 @@ export const LayoutComponent = ({
               {user.tier === 'FREE' &&
               !user.freePlan &&
               isGeneral &&
-              billingEnabled ? (
+              billingEnabled &&
+              !androidTwa ? (
                 <>
                   <FirstBillingComponent />
                   {/* a trial that ended lands here: asked below the plans,
