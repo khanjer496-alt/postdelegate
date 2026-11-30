@@ -1,3 +1,5 @@
+import { thinAgentGuidePaths } from './agent-guides';
+
 export const SITE = {
  name:'PostDelegate',url:'https://postdelegate.com',app:'https://app.postdelegate.com',
  signup:'https://app.postdelegate.com/auth',login:'https://app.postdelegate.com/auth/login',
@@ -28,8 +30,9 @@ export const SOCIAL_PROFILES = [
   { name: 'GitHub', href: 'https://github.com/khanjer496-alt/postdelegate-app' },
 ] as const;
 // Pages kept out of search and the sitemap. A scheduler page for a network that is not switched on
-// yet goes here, and comes out when its network goes live. Empty while every page is indexable.
-export const NOINDEX_PATHS: string[] = [];
+// yet goes here, and comes out when its network goes live. Thin agent×network templates (see
+// thinAgentGuidePaths) stay published but are noindexed and omitted from the sitemap.
+export const NOINDEX_PATHS: string[] = thinAgentGuidePaths();
 
 // The page's own path, from Astro.url.pathname, as the site writes URLs:
 // no .html, no trailing slash, "/" for the home page.
