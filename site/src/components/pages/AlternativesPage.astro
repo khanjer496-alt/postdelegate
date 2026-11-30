@@ -3,7 +3,7 @@ import Doc from '../../layouts/Doc.astro';
 import Faq from '../Faq.astro';
 import { SITE } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
+import { AVAILABLE_NETWORKS, connectName } from '../../data/networks';
 import { tool } from '../../data/tools';
 import { localeHref, localizeLinks, strings, type Lang } from '../../i18n';
 interface Props { lang: Lang }
@@ -12,7 +12,7 @@ const t = strings(lang);
 const p = t.alternativesPage;
 const href = (path: string) => localeHref(lang, path);
 const [starter, team, pro, ultimate] = PLANS;
-const available = AVAILABLE_NETWORKS.map((n) => n.name).join(', ');
+const available = AVAILABLE_NETWORKS.map(connectName).join(', ');
 // Monthly-billing rates for Buffer Essentials and Team, from src/data/tools/buffer.json.
 const bufferTiers = tool('buffer').perChannel!.tiers;
 const bufferRates = [bufferTiers.essentials[0][1], bufferTiers.team[0][1]];

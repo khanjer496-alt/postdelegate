@@ -12,7 +12,7 @@ import OrbitAccent from '../OrbitAccent.astro';
 import NetworkGrid from '../NetworkGrid.astro';
 import Testimonials from '../Testimonials.astro';
 import Pricing from '../Pricing.astro';
-import { NETWORKS, AVAILABLE_NETWORKS, WAITING_NETWORKS, type Network } from '../../data/networks';
+import { NETWORKS, AVAILABLE_NETWORKS, WAITING_NETWORKS, connectName, type Network } from '../../data/networks';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
 import { SITE, PAY_HREF } from '../../data/site';
 import { localeHref, localizeLinks, strings, type Lang } from '../../i18n';
@@ -24,7 +24,7 @@ const h = t.home;
 const href = (path: string) => localeHref(lang, path);
 const liveCount = AVAILABLE_NETWORKS.length;
 const lowestPrice = Math.min(...PLANS.map((p) => p.monthly));
-const faq = h.faq({ count: liveCount, live: AVAILABLE_NETWORKS.map((n) => n.name).join(', '), days: TRIAL_DAYS, price: lowestPrice });
+const faq = h.faq({ count: liveCount, live: AVAILABLE_NETWORKS.map(connectName).join(', '), days: TRIAL_DAYS, price: lowestPrice });
 const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.replace(/<[^>]+>/g, '') } })) };
 const appLd = { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'PostDelegate', applicationCategory: 'BusinessApplication', operatingSystem: 'Web', url: SITE.url, description: h.appDescription(TRIAL_DAYS), featureList: h.appFeatures, inLanguage: lang, image: new URL('/og.png', SITE.url).href, screenshot: { '@type': 'ImageObject', url: new URL('/images/postdelegate-workspace.webp', SITE.url).href, width: 1600, height: 1000, caption: h.demoAlt }, offers: { '@type': 'AggregateOffer', priceCurrency: 'USD', lowPrice: lowestPrice, highPrice: Math.max(...PLANS.map((p) => p.monthly)), offerCount: PLANS.length } };
 // Hero orbit: live networks on the bright inner rings, networks waiting on approval greyed
@@ -35,7 +35,7 @@ const orbitMiddle = AVAILABLE_NETWORKS.filter((n) => !innerKeys.includes(n.key))
 const orbitOuter = WAITING_NETWORKS;
 // The comet sits in the gap halfway round the middle ring, whatever its size.
 const cometAngle = (Math.floor(orbitMiddle.length / 2) - 0.5) * 360 / orbitMiddle.length;
-const orbitLabel = h.orbitLabel(liveCount, AVAILABLE_NETWORKS.map((n) => n.name).join(', '));
+const orbitLabel = h.orbitLabel(liveCount, AVAILABLE_NETWORKS.map(connectName).join(', '));
 // Features: the calendar card carries the real workspace screenshot; the other three get a stroke icon.
 const featureMeta = [
   { href: '/docs/posts' },

@@ -81,6 +81,27 @@ export const WAITING_NETWORKS = WAITING_KEYS
 export type NetworkStatus = 'live' | 'own-app' | 'waiting' | 'unavailable';
 export const networkStatus = (network: Network): NetworkStatus =>
   network.available ? 'live' : OWN_APP_KEYS.includes(network.key) ? 'own-app' : WAITING_KEYS.includes(network.key) ? 'waiting' : 'unavailable';
+
+// Customer-facing labels and counts. Every "N networks connect today" claim must use these,
+// never a hardcoded number. Facebook is listed as Pages because personal profiles are not live.
+export const connectName = (network: Network) => network.key === 'facebook' ? 'Facebook Pages' : network.name;
+export const LIVE_NETWORK_COUNT = AVAILABLE_NETWORKS.length;
+const andJoin = (items: string[]) => items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+export const liveConnectList = andJoin(AVAILABLE_NETWORKS.map(connectName));
+export const waitingConnectList = andJoin(WAITING_NETWORKS.map((network) => network.name));
+export const liveIdentifierMarkdown = andJoin(AVAILABLE_NETWORKS.map((network) => {
+  const id = network.identifier ?? network.key;
+  const tick = '`' + id + '`';
+  return id === 'gmb' ? `${tick} (Google Business Profile)` : tick;
+}));
+const NETWORK_COPY: Record<string, string> = {
+  '{{LIVE_NETWORK_COUNT}}': String(LIVE_NETWORK_COUNT),
+  '{{LIVE_NETWORK_LIST}}': liveConnectList,
+  '{{WAITING_NETWORK_LIST}}': waitingConnectList,
+  '{{LIVE_IDENTIFIERS}}': liveIdentifierMarkdown,
+};
+export const expandNetworkCopy = (source: string) =>
+  source.replace(/\{\{(LIVE_NETWORK_COUNT|LIVE_NETWORK_LIST|WAITING_NETWORK_LIST|LIVE_IDENTIFIERS)\}\}/g, (token) => NETWORK_COPY[token] ?? token);
 // Scheduler pages for a menu, in the order given with the available networks first.
 // The header and footer menus show only available networks, so a network joins them once it is marked available above.
 export const menuNetworks = (keys: string[]) => keys

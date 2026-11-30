@@ -9,6 +9,10 @@ const LASTMOD: Record<string, string> = {
   '/support': '2026-11-30',
   '/press': '2026-11-30',
   '/pricing': '2026-11-30',
+  '/docs': '2026-11-30',
+  '/docs/getting-started': '2026-11-30',
+  '/docs/channels': '2026-11-30',
+  '/docs/api/channels': '2026-11-30',
 };
 
 const LANGS = new Set(['ar', 'de', 'es', 'fr', 'it', 'pt']);

@@ -4,7 +4,7 @@ import NetworkBadge from '../NetworkBadge.astro';
 import PageHero from '../PageHero.astro';
 import CtaBand from '../CtaBand.astro';
 import NetworkWaitlist from '../NetworkWaitlist.astro';
-import { AVAILABLE_NETWORKS, OWN_APP_NETWORKS, WAITING_NETWORKS, type Network } from '../../data/networks';
+import { AVAILABLE_NETWORKS, OWN_APP_NETWORKS, WAITING_NETWORKS, connectName, type Network } from '../../data/networks';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
 import { SITE, PAY_HREF } from '../../data/site';
 import { localeHref, localizeLinks, strings, type Lang } from '../../i18n';
@@ -40,7 +40,7 @@ const href = (network: Network, ownApp?: boolean) => localeHref(lang, ownApp ? `
           {section.networks.map((network) => (
             <li><a href={href(network, section.ownApp)} class="network-card">
               <NetworkBadge n={network} size="lg" />
-              <span class="network-copy"><strong>{network.name}</strong><span>{section.ownApp ? p.ownAppCard : section.live ? p.connectIt : p.notYet}</span></span>
+              <span class="network-copy"><strong>{connectName(network)}</strong><span>{section.ownApp ? p.ownAppCard : section.live ? p.connectIt : p.notYet}</span></span>
               <span class={section.live && !section.ownApp ? 'rollout-label is-available' : 'rollout-label'}>{section.ownApp ? p.ownAppLabel : section.live ? p.available : p.waiting}</span>
             </a></li>
           ))}

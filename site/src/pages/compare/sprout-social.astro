@@ -5,9 +5,9 @@ import AppShot from '../../components/AppShot.astro';
 import Faq from '../../components/Faq.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
+import { AVAILABLE_NETWORKS, connectName } from '../../data/networks';
 const [starter, team, pro, ultimate] = PLANS;
-const available = AVAILABLE_NETWORKS.map((n) => n.name).join(', ');
+const available = AVAILABLE_NETWORKS.map(connectName).join(', ');
 const rows = [
   { feature: 'Pricing model', us: 'A flat monthly price per plan, not per person', them: 'Priced per seat' },
   { feature: 'Monthly plans', us: PLANS.map((p) => `${p.name} $${p.monthly}`).join(', '), them: 'Essentials $79 ($99 billed monthly), Standard $199, Professional $299, Advanced $399 per seat a month; Enterprise on request' },

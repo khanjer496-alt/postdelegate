@@ -5,9 +5,9 @@ import AppShot from '../../components/AppShot.astro';
 import Faq from '../../components/Faq.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
+import { AVAILABLE_NETWORKS, connectName } from '../../data/networks';
 const [starter, team, pro] = PLANS;
-const available = AVAILABLE_NETWORKS.map((n) => n.name).join(', ');
+const available = AVAILABLE_NETWORKS.map(connectName).join(', ');
 const perMonth = (yearly: number) => (yearly / 12).toFixed(0);
 const rows = [
   { feature: 'Plans', us: PLANS.map((p) => `${p.name} $${p.monthly}`).join(', ') + ' a month', them: 'Starter $18.75, Growth $37.50, Scale $82.50 a month, billed yearly, as listed with a yearly promotion' },

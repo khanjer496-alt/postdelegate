@@ -3,7 +3,7 @@
 // then the networks waiting on approval, greyed out under one label. Never mix the two.
 // compact: logo and name only, for the home page.
 import NetworkBadge from './NetworkBadge.astro';
-import { AVAILABLE_NETWORKS, WAITING_NETWORKS, type Network } from '../data/networks';
+import { AVAILABLE_NETWORKS, WAITING_NETWORKS, connectName, type Network } from '../data/networks';
 import { localeHref, strings, type Lang } from '../i18n';
 interface Props { exclude?: string; headingLevel?: 'h3' | 'h4'; compact?: boolean; lang?: Lang }
 const { exclude, headingLevel = 'h3', compact = false, lang = 'en' } = Astro.props;
@@ -20,8 +20,8 @@ const pending = WAITING_NETWORKS.filter((n) => n.key !== exclude);
     <li><a class="ng-card" href={href(n)}>
       <NetworkBadge n={n} size="md" />
       {compact
-        ? <span class="ng-copy"><span class="ng-name">{n.name}<span class="sr-only">{g.scheduler}</span></span></span>
-        : <span class="ng-copy"><Heading class="ng-name">{n.name}<span class="sr-only">{g.scheduler}</span></Heading>{(t.networkBlurbs[n.key] ?? n.blurb) && <span class="ng-blurb">{t.networkBlurbs[n.key] ?? n.blurb}</span>}</span>}
+        ? <span class="ng-copy"><span class="ng-name">{connectName(n)}<span class="sr-only">{g.scheduler}</span></span></span>
+        : <span class="ng-copy"><Heading class="ng-name">{connectName(n)}<span class="sr-only">{g.scheduler}</span></Heading>{(t.networkBlurbs[n.key] ?? n.blurb) && <span class="ng-blurb">{t.networkBlurbs[n.key] ?? n.blurb}</span>}</span>}
       <span class="ng-arrow" aria-hidden="true">↗</span>
     </a></li>
   ))}
@@ -31,8 +31,8 @@ const pending = WAITING_NETWORKS.filter((n) => n.key !== exclude);
     <p class="ng-pending-title" set:html={g.pendingTitle} />
     <ul class="ng-pending-list" aria-label={g.pendingLabel}>
       {pending.map((n) => <li>{n.scheduler
-        ? <a class="ng-chip" href={`/${n.scheduler}`}><NetworkBadge n={n} size="xs" /><span>{n.name}</span></a>
-        : <span class="ng-chip"><NetworkBadge n={n} size="xs" /><span>{n.name}</span></span>}</li>)}
+        ? <a class="ng-chip" href={`/${n.scheduler}`}><NetworkBadge n={n} size="xs" /><span>{connectName(n)}</span></a>
+        : <span class="ng-chip"><NetworkBadge n={n} size="xs" /><span>{connectName(n)}</span></span>}</li>)}
     </ul>
     <a class="ng-pending-link" href={localeHref(lang, '/platforms')}>{g.status} <span aria-hidden="true">↗</span></a>
   </div>

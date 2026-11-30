@@ -6,7 +6,7 @@ description: "PostDelegate API reference for channels: list channels and custome
 
 All paths are relative to `https://app.postdelegate.com/api/public/v1`.
 
-Each channel has an `identifier` that names its network. For the networks you can connect today the identifiers are `youtube`, `bluesky`, `telegram`, `discord`, `slack`, `tumblr`, `lemmy`, `nostr`, `twitch`, `kick`, `dribbble`, `devto`, `medium`, `wordpress`, `hashnode`, `listmonk`, `mastodon` and `gmb` (Google Business Profile).
+Each channel has an `identifier` that names its network. For the networks you can connect today the identifiers are {{LIVE_IDENTIFIERS}}.
 
 ### `GET /integrations`
 

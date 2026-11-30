@@ -8,6 +8,8 @@ A channel is one connected account or destination, such as a Bluesky profile, a 
 
 ## Available now
 
+You can connect {{LIVE_NETWORK_COUNT}} networks today.
+
 | Network | How you connect | What you publish |
 | --- | --- | --- |
 | [LinkedIn personal profiles](/docs/channels/linkedin) | LinkedIn sign-in | Public profile posts |
