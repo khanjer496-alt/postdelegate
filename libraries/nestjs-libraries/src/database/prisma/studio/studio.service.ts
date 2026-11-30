@@ -13,6 +13,7 @@ import { extname, join, resolve, sep } from 'path';
 import { Readable, Transform } from 'stream';
 import { pipeline } from 'stream/promises';
 import dayjs from 'dayjs';
+import sharp from 'sharp';
 import {
   StudioRepository,
   STUDIO_FINAL_STATUSES,
@@ -100,6 +101,8 @@ const OTHER_IMAGE_EXTENSIONS = ['.gif', '.avif', '.bmp', '.tif', '.tiff', '.heic
 // what a picture is scaled to before the render: the panned frame
 const PRESCALE_WIDTH = 1242;
 const PRESCALE_HEIGHT = 2208;
+// the rows of a picture its brightness is measured in, for readable text
+const STUDIO_IMAGE_BANDS = 10;
 // the filters that turn a picture upright for each EXIF Orientation
 const ORIENTATION_FILTERS: Record<number, string> = {
   2: 'hflip,',
@@ -206,6 +209,7 @@ export class StudioService {
     captions: boolean;
     ai: boolean;
     schema: any;
+    guide?: Record<string, unknown>;
   }[];
 
   constructor(
@@ -1020,6 +1024,7 @@ export class StudioService {
           ai: !!template.ai,
           output: template.output || 'video',
           schema,
+          ...(template.agentGuide ? { guide: template.agentGuide } : {}),
         };
       });
 
@@ -1548,6 +1553,25 @@ export class StudioService {
     }
   }
 
+  // How bright a picture is in bands from top to bottom, each the mean of
+  // its row of the picture as stored (0 dark, 1 light); nothing when it
+  // cannot be read, the template then keeps its colours
+  async imageBands(dir: string, file: string) {
+    try {
+      const raw = await sharp(join(dir, file))
+        .greyscale()
+        .resize(1, STUDIO_IMAGE_BANDS, { fit: 'fill' })
+        .raw()
+        .toBuffer();
+      return Array.from(
+        new Uint8Array(raw),
+        (value: number) => Math.round((value / 255) * 1000) / 1000
+      );
+    } catch (err) {
+      return undefined;
+    }
+  }
+
   // Every picture is turned upright and scaled down on its own before the
   // render, one at a time: the render then holds small 8-bit frames instead
   // of every full size picture at once. The result just covers the panned
@@ -1794,10 +1818,18 @@ export class StudioService {
             message: 'This picture is larger than 20 MB.',
           });
           await this.probeImage(dir, file);
+          const scaled = await this.prescaleImage(
+            dir,
+            file,
+            index,
+            hooks.signal
+          );
+          const bands = await this.imageBands(dir, scaled);
           inputs.push({
-            file: await this.prescaleImage(dir, file, index, hooks.signal),
+            file: scaled,
             hasAudio: false,
             image: true,
+            ...(bands ? { bands } : {}),
           });
           continue;
         }
@@ -2088,7 +2120,14 @@ export class StudioService {
       hooks.heartbeat?.(`downloading ai file ${index}`);
       const file = `ai-${index}.${asset.kind === 'voice' ? 'mp3' : 'jpg'}`;
       await this.downloadStored(asset, join(dir, file), hooks.signal);
-      ai.push({ file, seconds: asset.seconds, words: asset.words });
+      const bands =
+        asset.kind === 'voice' ? undefined : await this.imageBands(dir, file);
+      ai.push({
+        file,
+        seconds: asset.seconds,
+        words: asset.words,
+        ...(bands ? { bands } : {}),
+      });
     }
     return ai;
   }

@@ -127,8 +127,14 @@ export class MediaService {
 
   // Streams the remote body straight into storage: only the sniffing prefix
   // and a few upload parts are ever in memory, so a 1 GB video does not cost
-  // 1 GB of heap
-  async uploadFromUrl(org: string, url: string, adjust?: boolean) {
+  // 1 GB of heap. "originalName" is the name the media library shows, the
+  // stored file's own name when left out
+  async uploadFromUrl(
+    org: string,
+    url: string,
+    adjust?: boolean,
+    originalName?: string
+  ) {
     let response: globalThis.Response;
     try {
       response = await ssrfSafeFetch(url, {}, { allowHttp: true, timeoutMs: 120_000 });
@@ -157,8 +163,13 @@ export class MediaService {
       declaredSize
     );
     return adjust
-      ? this.saveUploadedFile(org, uploaded.originalname, uploaded.path)
-      : this.saveFile(org, uploaded.originalname, uploaded.path);
+      ? this.saveUploadedFile(
+          org,
+          uploaded.originalname,
+          uploaded.path,
+          originalName
+        )
+      : this.saveFile(org, uploaded.originalname, uploaded.path, originalName);
   }
 
   saveFile(

@@ -31,6 +31,10 @@ ENV STUDIO_FONTS_DIR=/usr/share/fonts/truetype/postdelegate-studio
 RUN fc-cache -f \
     && fc-list | grep -q "Montserrat" \
     && fc-list | grep -q "Anton" \
+    && fc-list | grep -q "TikTok Sans" \
+    && fc-list | grep -q "Fjalla One" \
+    && fc-list | grep -q "Kalam" \
+    && fc-list | grep -q "DM Serif Display" \
     && ffmpeg -hide_banner -filters | grep -qE '\bass\b' \
     && ffmpeg -hide_banner -filters | grep -q drawtext \
     && ffmpeg -hide_banner -encoders | grep -q libx264 \

@@ -307,11 +307,15 @@ export const StudioAiUgcEditor: FC<{
     expert: t('studio_tone_expert', 'Expert'),
     funny: t('studio_tone_funny', 'Funny'),
   };
-  const styleLabels = {
+  const styleLabels: Record<(typeof studioTextStyles)[number], string> = {
     bold: t('studio_style_bold', 'Bold'),
     impact: t('studio_style_impact', 'Impact'),
     clean: t('studio_style_clean', 'Clean'),
     classic: t('studio_style_classic', 'Classic'),
+    tiktok: t('studio_style_tiktok', 'TikTok Sans'),
+    condensed: t('studio_style_condensed', 'Condensed'),
+    handwriting: t('studio_style_handwriting', 'Handwriting'),
+    serif: t('studio_style_serif', 'Serif'),
   };
   const captionStyle = spec.captionStyle || {};
   const setCaptionStyle = (

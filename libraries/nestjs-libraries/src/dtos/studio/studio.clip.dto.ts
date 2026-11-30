@@ -25,7 +25,16 @@ import { Type } from 'class-transformer';
 // source video; the template maps them to the output timeline (trim, speed)
 
 // Every style is a bundled OFL font, the same file the preview loads
-export const studioTextStyles = ['bold', 'impact', 'clean', 'classic'] as const;
+export const studioTextStyles = [
+  'bold',
+  'impact',
+  'clean',
+  'classic',
+  'tiktok',
+  'condensed',
+  'handwriting',
+  'serif',
+] as const;
 export type StudioTextStyle = (typeof studioTextStyles)[number];
 
 // The font of each style: "family" is the name libass and the browser match,
@@ -42,6 +51,20 @@ export const studioFonts: Record<
   impact: { family: 'Anton', bold: false, file: 'Anton-Regular.ttf' },
   clean: { family: 'Inter', bold: true, file: 'Inter-Bold.ttf' },
   classic: { family: 'Noto Sans', bold: true, file: 'NotoSans-Bold.ttf' },
+  // TikTok's own open-source font (OFL), the text of its in-app editor
+  tiktok: { family: 'TikTok Sans', bold: true, file: 'TikTokSans-Bold.ttf' },
+  // a narrow sans (an Arial Narrow look), a marker hand and a display serif
+  condensed: {
+    family: 'Fjalla One',
+    bold: false,
+    file: 'FjallaOne-Regular.ttf',
+  },
+  handwriting: { family: 'Kalam', bold: true, file: 'Kalam-Bold.ttf' },
+  serif: {
+    family: 'DM Serif Display',
+    bold: false,
+    file: 'DMSerifDisplay-Regular.ttf',
+  },
 };
 
 export const studioSpeeds = [0.5, 1, 1.5, 2] as const;

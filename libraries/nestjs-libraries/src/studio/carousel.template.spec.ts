@@ -3,6 +3,13 @@ import { BadRequestException } from '@nestjs/common';
 import { StudioTemplateManager } from '@gitroom/nestjs-libraries/studio/studio.manager';
 import { CarouselTemplate } from '@gitroom/nestjs-libraries/studio/templates/carousel.template';
 import { StudioPlanContext } from '@gitroom/nestjs-libraries/studio/studio.interface';
+import {
+  CAROUSEL_BLUEPRINTS,
+  carouselBlueprints,
+  carouselLooks,
+  carouselReadable,
+} from '@gitroom/nestjs-libraries/dtos/studio/carousel.dto';
+import { studioTextStyles } from '@gitroom/nestjs-libraries/dtos/studio/studio.clip.dto';
 
 const PICTURE = '3f1c2a9e-8b4d-4f6a-9c2e-1a2b3c4d5e6f';
 
@@ -180,9 +187,16 @@ describe('Carousel template', () => {
     ).toEqual({
       brief: 'Running',
       blueprint: 'myths',
+      plan: expect.stringContaining('"Myth vs fact"'),
+      photos: 'Clean close-ups of the topic',
       slides: 4,
       reference: 'A post',
     });
+    // an unknown blueprint of an old spec reads as tips
+    expect(
+      template.aiSlides({ slides: [], brief: 'Running', blueprint: 'gone' } as any)
+        ?.plan
+    ).toContain('"Tips"');
   });
 
   it('puts what the AI wrote on the slides, keeping their backgrounds', () => {
@@ -215,5 +229,356 @@ describe('Carousel template', () => {
     expect(long).toHaveLength(10);
     expect(long[0].text).toBe('h');
     expect(long[9].text).toBe('c');
+  });
+
+  describe('TikTok looks', () => {
+    const tiktok = {
+      shape: 'story',
+      style: 'tiktok',
+      look: 'classic',
+      size: 'medium',
+      slides: [
+        {
+          text: 'POV: you run\nbut hate mornings',
+          subtext: 'a 5am {trick}',
+          background: { color: '#123456' },
+        },
+        { text: 'Two', background: { color: '#123456' } },
+      ],
+    } as any;
+
+    it('validates the new looks, the TikTok font and what a slide changes', async () => {
+      expect(carouselLooks).toEqual(
+        expect.arrayContaining(['classic', 'background', 'plain'])
+      );
+      expect(studioTextStyles).toContain('tiktok');
+      await expect(
+        manager().validateSpec(
+          'carousel',
+          {
+            ...tiktok,
+            slides: [
+              {
+                ...tiktok.slides[0],
+                textColor: '#FFD400',
+                position: 'top',
+                size: 'large',
+                photoQuery: 'sunrise running track',
+                background: {
+                  mediaId: PICTURE,
+                  credit: 'Photo by Ana on Unsplash',
+                },
+              },
+              tiktok.slides[1],
+            ],
+          },
+          false
+        )
+      ).resolves.toBeTruthy();
+
+      const error = await manager()
+        .validateSpec(
+          'carousel',
+          {
+            slides: [
+              { text: 'one', subtext: 'x'.repeat(121), background: {} },
+              { text: 'two', position: 'left', background: {} },
+            ],
+          },
+          false
+        )
+        .catch((err) => err);
+      expect(error.getResponse().message).toEqual([
+        'Slide 1: The small line of a slide is 120 characters at most',
+        'Slide 2: Pick where the text sits',
+      ]);
+    });
+
+    it('draws TikTok Sans with a thick black stroke at the size of TikTok, the small line under it', () => {
+      const ass = template.slideAss(tiktok, tiktok.slides[0]);
+      expect(ass).toMatchSnapshot();
+      expect(ass).toContain('PlayResY: 1920');
+      // 80 px TikTok Sans, bold, an outline of a tenth of the size
+      expect(ass).toMatch(
+        /Style: Slide,TikTok Sans,80,&H00FFFFFF&,[^\n]*,-1,0,0,0,100,100,0,0,1,8,0,5,80,80,420,1/
+      );
+      expect(ass).toMatch(/Style: Subtext,TikTok Sans,40,[^\n]*,1,4,0,5,/);
+      // the small line in the same event, its braces escaped
+      expect(ass).toContain(
+        ',Slide,,0,0,0,,POV: you run\\Nbut hate mornings\\N{\\rSubtext}a 5am \\{trick\\}'
+      );
+      // the footer keeps the outline of the outline looks
+      expect(
+        template.slideAss({ ...tiktok, footer: '@me' }, tiktok.slides[1])
+      ).toMatch(/Style: Footer,Inter,34,[^\n]*,1,3,0,2,/);
+    });
+
+    it('draws the TikTok background: black text in a white box, or the colours picked', () => {
+      const ass = template.slideAss(
+        { ...tiktok, look: 'background' },
+        tiktok.slides[1]
+      );
+      expect(ass).toMatchSnapshot();
+      // BorderStyle 3, the box white (the outline colour), the text black
+      expect(ass).toMatch(
+        /Style: Slide,TikTok Sans,80,&H00000000&,&H000000FF&,&H00FFFFFF&,[^\n]*,0,0,3,18,0,5,/
+      );
+      expect(
+        template.slideAss(
+          { ...tiktok, look: 'background', boxColor: '#FF0050', textColor: '#FFFFFF' },
+          tiktok.slides[1]
+        )
+      ).toMatch(/Style: Slide,TikTok Sans,80,&H00FFFFFF&,&H000000FF&,&H005000FF&/);
+    });
+
+    it('chooses contrasting text for a dark TikTok box and keeps explicit colors', () => {
+      const dark = { ...tiktok, look: 'background' as const, boxColor: '#0C1722' };
+      expect(template.slideAss(dark, tiktok.slides[1])).toMatch(
+        /Style: Slide,TikTok Sans,80,&H00FFFFFF&,&H000000FF&,&H0022170C&/
+      );
+      expect(
+        template.slideAss(dark, { ...tiktok.slides[1], textColor: '#FFD400' })
+      ).toMatch(/Style: Slide,TikTok Sans,80,&H0000D4FF&/);
+    });
+
+    it('draws plain text with no outline and no shadow', () => {
+      expect(
+        template.slideAss({ ...tiktok, look: 'plain' }, tiktok.slides[1])
+      ).toMatch(/Style: Slide,[^\n]*,0,0,1,0,0,5,/);
+    });
+
+    it('lets a slide change its colour, position and size, the others keep the carousel', () => {
+      const own = template.slideAss(tiktok, {
+        ...tiktok.slides[1],
+        textColor: '#FFD400',
+        position: 'bottom',
+        size: 'large',
+      });
+      // 104 px, yellow (blue-green-red), at the bottom of a 9:16 slide
+      expect(own).toMatch(
+        /Style: Slide,TikTok Sans,104,&H0000D4FF&,[^\n]*,1,10,0,2,80,80,420,1/
+      );
+      expect(template.slideAss(tiktok, tiktok.slides[1])).toMatch(
+        /Style: Slide,TikTok Sans,80,&H00FFFFFF&,[^\n]*,1,8,0,5,/
+      );
+    });
+
+    it('keeps the AI photo search of each slide and what a slide changed', () => {
+      const updated = template.applyAiSlides(
+        {
+          ...tiktok,
+          slides: [{ ...tiktok.slides[0], position: 'top' }, tiktok.slides[1]],
+        },
+        {
+          hook: 'Hook',
+          body: ['One', ' ', 'Two'],
+          cta: 'Follow',
+          caption: 'c',
+          photos: ['sunrise run', 'shoes', 'empty', 'track', 'finish line'],
+        }
+      );
+      expect(updated.slides.map((p) => [p.text, p.photoQuery])).toEqual([
+        ['Hook', 'sunrise run'],
+        ['One', 'shoes'],
+        ['Two', 'track'],
+        ['Follow', 'finish line'],
+      ]);
+      // the small line and position of the first slide stay with it
+      expect(updated.slides[0]).toMatchObject({
+        position: 'top',
+        subtext: 'a 5am {trick}',
+      });
+      // without photo searches none is added
+      expect(
+        template
+          .applyAiSlides(tiktok, { hook: 'h', body: [], cta: 'c', caption: '' })
+          .slides.map((p) => p.photoQuery)
+      ).toEqual([undefined, undefined]);
+    });
+  });
+
+  describe('blueprints', () => {
+    it('has a guide for each of the 20 blueprints, the first five kept', () => {
+      expect(carouselBlueprints).toHaveLength(20);
+      expect(carouselBlueprints.slice(0, 5)).toEqual([
+        'tips',
+        'problem-solution',
+        'myths',
+        'story',
+        'how-to',
+      ]);
+      expect(Object.keys(CAROUSEL_BLUEPRINTS).sort()).toEqual(
+        [...carouselBlueprints].sort()
+      );
+      for (const id of carouselBlueprints) {
+        const guide = CAROUSEL_BLUEPRINTS[id];
+        expect(guide.name).toEqual(expect.any(String));
+        expect(guide.hook.length).toBeGreaterThan(5);
+        expect(guide.slides.length).toBeGreaterThanOrEqual(3);
+        expect(guide.slides[0]).toBe('The hook');
+        expect(guide.cta).toEqual(expect.any(String));
+        expect(guide.photos).toEqual(expect.any(String));
+        expect(guide.count).toBeGreaterThanOrEqual(2);
+        expect(guide.count).toBeLessThanOrEqual(10);
+        expect(carouselLooks).toContain(guide.look.look);
+        expect(studioTextStyles).toContain(guide.look.style);
+      }
+    });
+  });
+
+  describe('free text', () => {
+    const free = {
+      shape: 'story',
+      style: 'tiktok',
+      look: 'classic',
+      slides: [
+        {
+          text: 'Hook',
+          x: 30,
+          y: 25,
+          fontSize: 130,
+          blocks: [
+            { text: 'step 1', y: 70, style: 'handwriting', textColor: '#FFD400' },
+            { text: 'note', position: 'bottom', fontSize: 40 },
+          ],
+          background: { color: '#111111' },
+        },
+        { text: 'two', background: { color: '#111111' } },
+      ],
+    } as any;
+
+    it('validates free places, free sizes, 3 blocks at most and the new fonts', async () => {
+      await expect(
+        manager().validateSpec('carousel', { ...free, readable: true }, false)
+      ).resolves.toBeTruthy();
+      const error = await manager()
+        .validateSpec(
+          'carousel',
+          {
+            slides: [
+              { text: 'one', y: 120, fontSize: 500, background: {} },
+              {
+                text: 'two',
+                blocks: [{ text: 'a' }, { text: 'b' }, { text: 'c' }],
+                background: {},
+              },
+            ],
+          },
+          false
+        )
+        .catch((err) => err);
+      expect(error.getResponse().message).toEqual(
+        expect.arrayContaining([
+          'Slide 1: Drag the text back onto the slide',
+          'Slide 1: Pick a text size from 24 to 200',
+          'Slide 2: A slide has 3 text blocks at most',
+        ])
+      );
+    });
+
+    it('places a free block on its point, each block in its own style', () => {
+      const ass = template.slideAss(free, free.slides[0]);
+      expect(ass).toMatch(/Style: Slide,TikTok Sans,130,/);
+      // 30% of 1080, 25% of 1920
+      expect(ass).toContain('Slide,,0,0,0,,{\\an5\\pos(324,480)}Hook');
+      expect(ass).toMatch(/Style: Block2,Kalam,72,&H0000D4FF&/);
+      expect(ass).toContain('Block2,,0,0,0,,{\\an5\\pos(540,1344)}step 1');
+      // a block left in a row keeps the row and the margin of the shape
+      expect(ass).toMatch(/Style: Block3,TikTok Sans,40,[^\n]*,2,80,80,420,1/);
+      expect(ass).toContain('Block3,,0,0,0,,note');
+    });
+
+    it('keeps a slide of one text as it was', () => {
+      const ass = template.slideAss(free, free.slides[1]);
+      expect(ass).not.toContain('Block');
+      expect(ass).not.toContain('\\pos');
+    });
+  });
+
+  describe('auto-readability', () => {
+    it('darkens a bright picture just enough and turns the text white', () => {
+      const result = carouselReadable({
+        look: 'plain',
+        bands: Array(10).fill(0.95),
+        blocks: [{ at: 0.5, textColor: '#FFFFFF' }],
+        dim: 0.35,
+      });
+      expect(result.colors).toEqual(['#FFFFFF']);
+      expect(result.dim).toBeGreaterThan(0.35);
+      expect(result.dim).toBeLessThanOrEqual(0.7);
+    });
+
+    it('changes nothing where the text already stands out, or in a box', () => {
+      const dark = {
+        bands: Array(10).fill(0.1),
+        blocks: [{ at: 0.5, textColor: '#FFFFFF' }],
+        dim: 0.35,
+      };
+      expect(carouselReadable({ look: 'plain', ...dark })).toEqual({
+        dim: 0.35,
+        colors: ['#FFFFFF'],
+      });
+      expect(
+        carouselReadable({
+          look: 'background',
+          bands: Array(10).fill(1),
+          blocks: [{ at: 0.5, textColor: '#FFFFFF' }],
+          dim: 0,
+        })
+      ).toEqual({ dim: 0, colors: ['#FFFFFF'] });
+    });
+
+    it('reads the band under the block, and picks black or white on a colour', () => {
+      // light at the top, dark below: only the top block changes
+      const bands = [1, 1, 1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1];
+      const result = carouselReadable({
+        look: 'plain',
+        bands,
+        blocks: [
+          { at: 0.1, textColor: '#FFFFFF' },
+          { at: 0.8, textColor: '#FFFFFF' },
+        ],
+        dim: 0,
+      });
+      expect(result.dim).toBeGreaterThan(0);
+      expect(
+        carouselReadable({
+          look: 'plain',
+          color: '#FFFFFF',
+          blocks: [{ at: 0.5, textColor: '#FFFFFF' }],
+          dim: 0,
+        }).colors
+      ).toEqual(['#000000']);
+    });
+
+    it('is off unless the carousel turns it on, and darkens the render', () => {
+      const bright = {
+        ...context,
+        inputs: [{ ...context.inputs[0], bands: Array(10).fill(1) }],
+      };
+      const plain = { ...spec, look: 'plain' };
+      expect(template.plan(plain, bright).filterComplex).toContain(
+        'black@0.35'
+      );
+      const readable = template.plan({ ...plain, readable: true }, bright);
+      expect(readable.filterComplex).toMatch(/\[1:v\][^;]*black@0\.7:/);
+      // a picture whose brightness is unknown keeps the usual darkening
+      expect(readable.filterComplex).toMatch(/\[2:v\][^;]*black@0\.35:/);
+      // the black text on the white colour slide stays as picked
+      expect(
+        template.plan(
+          {
+            ...plain,
+            readable: true,
+            textColor: '#000000',
+            slides: [
+              { text: 'a', background: { color: '#FFFFFF' } },
+              { text: 'b', background: { color: '#FFFFFF' } },
+            ],
+          },
+          bright
+        ).files[0].content
+      ).toMatch(/Style: Slide,[^,]*,\d+,&H00000000&/);
+    });
   });
 });

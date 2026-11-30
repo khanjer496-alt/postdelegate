@@ -345,12 +345,13 @@ describe('StudioAiService', () => {
       const result = await service.writeSlides('org-1', 'project-1');
       expect(provider.slides).toHaveBeenCalledWith(
         'org-1',
-        {
+        expect.objectContaining({
           brief: 'Five mistakes new runners make',
           blueprint: 'myths',
+          plan: expect.stringContaining('Myth vs fact'),
           slides: 4,
           reference: 'A post I liked',
-        },
+        }),
         { signal: expect.any(AbortSignal) }
       );
       expect(result.slides.map((p: any) => p.text)).toEqual([

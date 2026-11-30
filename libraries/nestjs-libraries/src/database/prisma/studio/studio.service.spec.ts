@@ -688,3 +688,51 @@ describe('StudioService transcribe', () => {
     ).rejects.toMatchObject({ message: MISSING });
   });
 });
+
+describe('StudioService picture brightness', () => {
+  const sharp = require('sharp');
+  const { mkdtemp, rm } = require('fs/promises');
+  const { tmpdir } = require('os');
+  const { join } = require('path');
+
+  it('measures 10 bands from top to bottom, nothing for a file it cannot read', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-bands-'));
+    try {
+      // white on top, black below
+      await sharp({
+        create: { width: 40, height: 100, channels: 3, background: '#000000' },
+      })
+        .composite([
+          {
+            input: await sharp({
+              create: {
+                width: 40,
+                height: 50,
+                channels: 3,
+                background: '#FFFFFF',
+              },
+            })
+              .png()
+              .toBuffer(),
+            top: 0,
+            left: 0,
+          },
+        ])
+        .jpeg()
+        .toFile(join(dir, 'picture.jpg'));
+      const bands = await StudioService.prototype.imageBands.call(
+        {},
+        dir,
+        'picture.jpg'
+      );
+      expect(bands).toHaveLength(10);
+      expect(bands![0]).toBeGreaterThan(0.9);
+      expect(bands![9]).toBeLessThan(0.1);
+      await expect(
+        StudioService.prototype.imageBands.call({}, dir, 'missing.jpg')
+      ).resolves.toBeUndefined();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

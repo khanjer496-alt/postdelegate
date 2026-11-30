@@ -109,17 +109,12 @@ const Slides = z.object({
   caption: z
     .string()
     .describe('The caption to publish the slides with, at most 3 hashtags'),
+  photos: z
+    .array(z.string())
+    .describe(
+      'For every slide in order (hook, body, cta): 2 to 5 English words to search a stock photo for its background'
+    ),
 });
-
-// The shape of the story of each blueprint, as the AI is told it
-const BLUEPRINTS: Record<string, string> = {
-  tips: 'a list: each middle slide is one tip or idea, numbered',
-  'problem-solution':
-    'the problem the reader has, why it happens, then the solution step by step',
-  myths: 'a common belief on each middle slide, followed by what is true',
-  story: 'a short personal story with a turning point and a lesson',
-  'how-to': 'a how-to: each middle slide is one step, in order',
-};
 
 // words that make a slide read like a template, never written
 const FILLER = [
@@ -303,11 +298,16 @@ No emojis, no stage directions, no speaker names, no quotes around sentences. To
                 request.slides
               } slides read one after the other, each a short text over a picture.
 "hook" is the first slide, under 12 words, and makes people stop scrolling.
-"body" is exactly ${body} slides, each under 30 words, one idea each. The story is ${
-                BLUEPRINTS[request.blueprint] || BLUEPRINTS.tips
-              }.
+"body" is exactly ${body} slides, each under 30 words, one idea each. Follow the blueprint ${
+                request.plan
+              } Fill the <words in brackets> of the formula from the topic.
 "cta" is the last slide, under 15 words, telling the reader what to do next.
 "caption" is the text the post is published with: 1 to 3 sentences and at most 3 hashtags.
+"photos" has one entry per slide, ${
+                request.slides
+              } in all: plain English words a stock photo site finds a fitting vertical background with (a scene or an object, never text). The photos show: ${
+                request.photos || 'scenes that match the topic'
+              }.
 Write like a person, plain and specific. Never use these words: ${FILLER.join(
                 ', '
               )}. No emojis, no slide numbers, no quotes around the text. Write in the language the topic is written in.${

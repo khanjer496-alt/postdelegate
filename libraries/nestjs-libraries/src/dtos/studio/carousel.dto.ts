@@ -6,6 +6,7 @@ import {
   IsDefined,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -26,12 +27,19 @@ import {
 } from '@gitroom/nestjs-libraries/dtos/studio/studio.clip.dto';
 import { say } from '@gitroom/nestjs-libraries/dtos/studio/studio.media.dto';
 import {
+  CAROUSEL_BLOCK_CHARS,
   CAROUSEL_BRIEF_CHARS,
   CAROUSEL_CAPTION_CHARS,
+  CAROUSEL_CREDIT_CHARS,
   CAROUSEL_FOOTER_CHARS,
+  CAROUSEL_MAX_FONT_SIZE,
   CAROUSEL_MAX_SLIDES,
+  CAROUSEL_MAX_TEXT_BLOCKS,
+  CAROUSEL_MIN_FONT_SIZE,
   CAROUSEL_MIN_SLIDES,
+  CAROUSEL_PHOTO_QUERY_CHARS,
   CAROUSEL_REFERENCE_CHARS,
+  CAROUSEL_SUBTEXT_CHARS,
   CAROUSEL_TEXT_CHARS,
   CarouselBlueprint,
   CarouselLook,
@@ -60,6 +68,15 @@ const BACKGROUND_COLOR = say(
 );
 const BACKGROUND_MEDIA = say('Pick the background picture again');
 const BACKGROUND_AI = say('Turn the AI picture on or off');
+const CREDIT = say(
+  `The credit of a photo is ${CAROUSEL_CREDIT_CHARS} characters at most`
+);
+const SUBTEXT = say(
+  `The small line of a slide is ${CAROUSEL_SUBTEXT_CHARS} characters at most`
+);
+const PHOTO_QUERY = say(
+  `The photo search of a slide is ${CAROUSEL_PHOTO_QUERY_CHARS} characters at most`
+);
 const FOCUS = say('Drag the crop back onto the picture');
 const SHAPE = say('Pick the shape of the slides');
 const LOOK = say('Pick how the text stands out');
@@ -69,6 +86,17 @@ const POSITION = say('Pick where the text sits');
 const TEXT_COLOR = say('Pick the text colour with the colour picker');
 const BOX_COLOR = say('Pick the box colour with the colour picker');
 const DIM = say('Turn darkening the pictures on or off');
+const READABLE = say('Turn keeping the text readable on or off');
+const PLACE = say('Drag the text back onto the slide');
+const FONT_SIZE = say(
+  `Pick a text size from ${CAROUSEL_MIN_FONT_SIZE} to ${CAROUSEL_MAX_FONT_SIZE}`
+);
+const BLOCK = say(
+  `A text block is ${CAROUSEL_BLOCK_CHARS} characters at most`
+);
+const BLOCKS = say(
+  `A slide has ${CAROUSEL_MAX_TEXT_BLOCKS} text blocks at most`
+);
 const FOOTER = say(`The footer is ${CAROUSEL_FOOTER_CHARS} characters at most`);
 const BRIEF = say(
   `Describe the topic or product in 3 to ${CAROUSEL_BRIEF_CHARS} characters`
@@ -109,9 +137,64 @@ export class CarouselBackgroundDto {
   @IsOptional()
   @IsBoolean(BACKGROUND_AI)
   ai?: boolean;
+
+  // who took a stock photo ("Photo by X on Unsplash"), offered for the
+  // caption; never drawn on the slide
+  @IsOptional()
+  @IsString(CREDIT)
+  @MaxLength(CAROUSEL_CREDIT_CHARS, CREDIT)
+  credit?: string;
 }
 
-export class CarouselSlideDto {
+// Where a block of text sits and how big it is, picked freely: x and y are
+// the centre of the block in % of the slide (y set means free), fontSize
+// is in pixels of a 1080 wide slide and wins over the preset size
+class CarouselPlacementDto {
+  @IsOptional()
+  @IsNumber({ allowNaN: false, allowInfinity: false }, PLACE)
+  @Min(0, PLACE)
+  @Max(100, PLACE)
+  x?: number;
+
+  @IsOptional()
+  @IsNumber({ allowNaN: false, allowInfinity: false }, PLACE)
+  @Min(0, PLACE)
+  @Max(100, PLACE)
+  y?: number;
+
+  @IsOptional()
+  @IsInt(FONT_SIZE)
+  @Min(CAROUSEL_MIN_FONT_SIZE, FONT_SIZE)
+  @Max(CAROUSEL_MAX_FONT_SIZE, FONT_SIZE)
+  fontSize?: number;
+}
+
+// One more text on a slide (a label, a step, a note), with its own place,
+// size, colour and font; the slide's own text is always the first block
+export class CarouselTextBlockDto extends CarouselPlacementDto {
+  // a new line is kept as one
+  @IsString(BLOCK)
+  @MaxLength(CAROUSEL_BLOCK_CHARS, BLOCK)
+  text: string;
+
+  @IsOptional()
+  @Matches(HEX_COLOR, TEXT_COLOR)
+  textColor?: string;
+
+  @IsOptional()
+  @IsIn(studioPositions, POSITION)
+  position?: StudioPosition;
+
+  @IsOptional()
+  @IsIn(carouselTextSizes, SIZE)
+  size?: CarouselTextSize;
+
+  @IsOptional()
+  @IsIn(studioTextStyles, STYLE)
+  style?: StudioTextStyle;
+}
+
+export class CarouselSlideDto extends CarouselPlacementDto {
   static studioLabel = 'Slide';
 
   // a new line is kept as one
@@ -120,10 +203,44 @@ export class CarouselSlideDto {
   @MaxLength(CAROUSEL_TEXT_CHARS, TEXT)
   text?: string;
 
+  // a smaller line under the text, a new line kept as one
+  @IsOptional()
+  @IsString(SUBTEXT)
+  @MaxLength(CAROUSEL_SUBTEXT_CHARS, SUBTEXT)
+  subtext?: string;
+
   @IsDefined(BACKGROUND)
   @Type(() => CarouselBackgroundDto)
   @ValidateNested(BACKGROUND)
   background: CarouselBackgroundDto;
+
+  // what this slide changes of the look of the carousel
+  @IsOptional()
+  @Matches(HEX_COLOR, TEXT_COLOR)
+  textColor?: string;
+
+  @IsOptional()
+  @IsIn(studioPositions, POSITION)
+  position?: StudioPosition;
+
+  @IsOptional()
+  @IsIn(carouselTextSizes, SIZE)
+  size?: CarouselTextSize;
+
+  // the texts after the slide's own one, each placed on its own
+  @IsOptional()
+  @IsArray(BLOCKS)
+  @ArrayMaxSize(CAROUSEL_MAX_TEXT_BLOCKS - 1, BLOCKS)
+  @Type(() => CarouselTextBlockDto)
+  @ValidateNested({ each: true, ...BLOCK })
+  blocks?: CarouselTextBlockDto[];
+
+  // the words a stock photo is searched with for this slide, which the
+  // editor offers; the render never reads it
+  @IsOptional()
+  @IsString(PHOTO_QUERY)
+  @MaxLength(CAROUSEL_PHOTO_QUERY_CHARS, PHOTO_QUERY)
+  photoQuery?: string;
 }
 
 // "Carousel": 2 to 10 text slides over colours or pictures, each saved as a
@@ -170,6 +287,12 @@ export class CarouselDto {
   @IsOptional()
   @IsBoolean(DIM)
   dim?: boolean;
+
+  // darkens a bright picture further and turns text white (or black on a
+  // colour) where it would not stand out, off when left out
+  @IsOptional()
+  @IsBoolean(READABLE)
+  readable?: boolean;
 
   // a line on every slide, a handle or a website
   @IsOptional()
