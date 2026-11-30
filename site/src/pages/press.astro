@@ -1,0 +1,35 @@
+---
+import Doc from '../layouts/Doc.astro';
+import { SITE } from '../data/site';
+import { FEATURED_ON } from '../data/featured';
+const withBadge = FEATURED_ON.filter((item) => item.badgeHtml);
+const textOnly = FEATURED_ON.filter((item) => !item.badgeHtml);
+---
+<Doc title="Press — PostDelegate" description="Official listings and badges for PostDelegate (Post Delegate), plus a contact for press and partnership enquiries." h1="Press." eyebrow="Featured on" lead="Official directory listings and badges for PostDelegate (Post Delegate). Logo files and brand colours are on the brand page.">
+  <h2>Featured on</h2>
+  <p>PostDelegate is listed on the directories below. Official badges are shown where the directory provides them.</p>
+  <ul class="press-badges">
+    {withBadge.map((item) => <li class="press-badge" set:html={item.badgeHtml} />)}
+  </ul>
+  {textOnly.length > 0 && (
+    <p class="press-also">Also listed on {textOnly.map((item, i) => (
+      <>
+        {i > 0 && (i === textOnly.length - 1 ? ' and ' : ', ')}
+        <a href={item.href} target="_blank" rel={item.linkRel}>{item.name}</a>
+      </>
+    ))}.</p>
+  )}
+  <h2>Enquiries</h2>
+  <p>For press or partnership questions, email <a href={`mailto:${SITE.email}`}>{SITE.email}</a>.</p>
+  <p><a href="/brand">Brand and logo files</a></p>
+</Doc>
+<style>
+  .press-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; list-style: none; padding: 0 !important; margin: 24px 0 28px; }
+  .press-badge { display: flex; align-items: center; justify-content: center; min-height: 96px; padding: 18px 20px; border-radius: 14px; background: #f4f4f6; border: 1px solid #2f2f2f; margin: 0 !important; }
+  .press-badge :global(a) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
+  .press-badge :global(img) { display: block; max-width: 100%; width: auto; height: auto; max-height: 64px; }
+  .press-also { font-size: 15px; line-height: 1.6; color: #c4c4c4; }
+  @media (max-width: 600px) {
+    .press-badges { grid-template-columns: 1fr; }
+  }
+</style>

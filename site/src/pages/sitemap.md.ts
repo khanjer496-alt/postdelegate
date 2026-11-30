@@ -13,7 +13,7 @@ const titles = new Map<string, string>([
   ...GUIDES.map((guide) => [`/guides/${guide.slug}`, guide.title] as [string, string]),
   ...SCHEDULERS.map((scheduler) => [`/${scheduler.slug}`, `${scheduler.name} scheduler`] as [string, string]),
   ['/api', 'REST API'], ['/mcp', 'MCP server'], ['/agents', 'AI agents'], ['/claude-cowork', 'Claude'], ['/codex', 'Codex and coding agents'],
-  ['/platforms', 'Platform status'], ['/docs', 'Documentation'], ['/guides', 'Guides'], ['/tools', 'Free tools'], ['/compare', 'Compare schedulers'],
+  ['/platforms', 'Platform status'], ['/press', 'Press'], ['/docs', 'Documentation'], ['/guides', 'Guides'], ['/tools', 'Free tools'], ['/compare', 'Compare schedulers'],
   ['/alternatives', 'Scheduler alternatives'], ['/best', 'Best-of lists'],
   ...BEST_LISTS.map((list) => [bestHref(list), list.h1] as [string, string]),
 ]);

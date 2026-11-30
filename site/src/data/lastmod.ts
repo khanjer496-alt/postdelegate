@@ -6,6 +6,7 @@ const DEFAULT_LASTMOD = '2026-11-26';
 const LASTMOD: Record<string, string> = {
   '/about': '2026-11-30',
   '/support': '2026-11-30',
+  '/press': '2026-11-30',
 };
 
 const LANGS = new Set(['ar', 'de', 'es', 'fr', 'it', 'pt']);
