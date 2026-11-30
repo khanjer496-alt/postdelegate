@@ -2,9 +2,13 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
-import { useStudioAi } from '@gitroom/frontend/components/studio/use.studio';
+import {
+  useStudioAi,
+  useStudioUsage,
+} from '@gitroom/frontend/components/studio/use.studio';
 import {
   CAROUSEL_BLUEPRINTS,
   CAROUSEL_BRIEF_CHARS,
@@ -24,9 +28,11 @@ type Draft = {
   failedStep?: 'create' | 'save' | 'write';
 };
 
+type StopReason = 'requested' | 'limited' | 'workspace' | 'plan';
+
 type BatchRun = {
   controller: AbortController;
-  stopped: boolean;
+  stopReason?: StopReason;
 };
 
 export function StudioCarouselBatch({
@@ -43,6 +49,13 @@ export function StudioCarouselBatch({
   const user = useUser();
   const workspaceId = user?.orgId;
   const { data: ai } = useStudioAi();
+  const {
+    data: usage,
+    error: usageError,
+    isValidating: checkingPlan,
+    mutate: revalidateUsage,
+  } = useStudioUsage();
+  const eligible = usage?.subscribed === true && !usageError && !checkingPlan;
   const connected = !!ai?.connected || !!user?.aiAvailable;
   const briefId = useId();
   const countId = useId();
@@ -50,9 +63,7 @@ export function StudioCarouselBatch({
   const [count, setCount] = useState(3);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [running, setRunning] = useState(false);
-  const [stopReason, setStopReason] = useState<
-    'requested' | 'limited' | 'workspace'
-  >();
+  const [stopReason, setStopReason] = useState<StopReason>();
   const active = useRef<BatchRun | null>(null);
 
   // A request can finish on the server after the browser leaves this dialog.
@@ -65,6 +76,7 @@ export function StudioCarouselBatch({
     if (
       active.current ||
       !connected ||
+      !eligible ||
       !workspaceId ||
       topic.length < 3 ||
       topic.length > CAROUSEL_BRIEF_CHARS ||
@@ -75,7 +87,7 @@ export function StudioCarouselBatch({
       return;
     }
 
-    const run = { controller: new AbortController(), stopped: false };
+    const run: BatchRun = { controller: new AbortController() };
     const { signal } = run.controller;
     const planned: Draft[] = carouselBlueprints
       .slice(0, count)
@@ -103,18 +115,31 @@ export function StudioCarouselBatch({
       }
     };
 
+    const stopPending = (reason: Exclude<StopReason, 'requested'>) => {
+      if (
+        signal.aborted ||
+        run.stopReason === 'plan' ||
+        (run.stopReason && reason !== 'plan')
+      ) {
+        return;
+      }
+      run.stopReason = reason;
+      setStopReason(reason);
+      if (reason === 'plan') {
+        void revalidateUsage().catch(() => undefined);
+      }
+    };
+
     const request = async (path: string, options: RequestInit) => {
       signal.throwIfAborted();
       const response = await fetch(path, { ...options, signal });
       if (!response.ok) {
-        if (!run.stopped && !signal.aborted) {
-          if (response.status === 429) {
-            run.stopped = true;
-            setStopReason('limited');
-          } else if (path === '/studio/projects' && response.status === 409) {
-            run.stopped = true;
-            setStopReason('workspace');
-          }
+        if (response.status === 402 || response.status === 406) {
+          stopPending('plan');
+        } else if (response.status === 429) {
+          stopPending('limited');
+        } else if (path === '/studio/projects' && response.status === 409) {
+          stopPending('workspace');
         }
         throw new Error('Studio request failed');
       }
@@ -156,6 +181,12 @@ export function StudioCarouselBatch({
         });
 
         step = 'write';
+        // Keep the saved draft when another item hit the Studio plan gate
+        // during this save. Sending its AI call would open the same dialog.
+        if (run.stopReason === 'plan') {
+          update(blueprint, { status: 'failed', failedStep: step });
+          return;
+        }
         update(blueprint, { status: 'writing' });
         const written = await request(path + '/ai-slides', { method: 'POST' });
         const { slides } = await written.json();
@@ -163,7 +194,10 @@ export function StudioCarouselBatch({
           throw new Error('Missing generated slides');
         }
         update(blueprint, { status: 'ready' });
-      } catch {
+      } catch (error) {
+        if (error instanceof HandledResponseError) {
+          stopPending('plan');
+        }
         update(blueprint, { status: 'failed', failedStep: step });
       }
     };
@@ -171,7 +205,7 @@ export function StudioCarouselBatch({
     try {
       for (
         let start = 0;
-        start < planned.length && !run.stopped && !signal.aborted;
+        start < planned.length && !run.stopReason && !signal.aborted;
         start += CONCURRENT_DRAFTS
       ) {
         await Promise.all(
@@ -193,8 +227,8 @@ export function StudioCarouselBatch({
   };
 
   const stop = () => {
-    if (active.current) {
-      active.current.stopped = true;
+    if (active.current && !active.current.stopReason) {
+      active.current.stopReason = 'requested';
       setStopReason('requested');
     }
   };
@@ -277,7 +311,22 @@ export function StudioCarouselBatch({
             </select>
           </div>
         </fieldset>
-        {!connected && (
+        {!eligible && (
+          <p className="text-[13px] text-textItemBlur">
+            {usageError
+              ? t(
+                  'studio_batch_plan_check_failed',
+                  'Could not check the Studio plan.'
+                )
+              : usage?.subscribed === false
+              ? t(
+                  'studio_batch_needs_plan',
+                  'Batch creation needs an active Studio plan.'
+                )
+              : t('studio_batch_checking_plan', 'Checking the Studio plan…')}
+          </p>
+        )}
+        {!connected && eligible && (
           <p className="text-[13px] text-textItemBlur">
             {ai
               ? t(
@@ -294,7 +343,11 @@ export function StudioCarouselBatch({
           <button
             type="submit"
             disabled={
-              running || !connected || !workspaceId || brief.trim().length < 3
+              running ||
+              !connected ||
+              !eligible ||
+              !workspaceId ||
+              brief.trim().length < 3
             }
             className="h-[40px] rounded-[8px] bg-btnCta px-[14px] text-[14px] font-[600] text-btnCtaText hover:bg-btnCtaHover disabled:opacity-50"
           >
@@ -340,6 +393,14 @@ export function StudioCarouselBatch({
               {t(
                 'studio_batch_limited',
                 'The request limit was reached. Remaining drafts were skipped.'
+              )}
+            </p>
+          )}
+          {stopReason === 'plan' && (
+            <p className="text-[13px] text-textItemBlur">
+              {t(
+                'studio_batch_plan_stopped',
+                'Studio stopped the batch because of a plan or AI access issue. Saved drafts are still available.'
               )}
             </p>
           )}

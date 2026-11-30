@@ -9,11 +9,14 @@ import {
   within,
 } from '@testing-library/react';
 import { createElement } from 'react';
+import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import { carouselBlueprints } from '@gitroom/nestjs-libraries/dtos/studio/carousel.blueprints';
 import { StudioCarouselBatch } from './studio.carousel.batch';
 
 const mockFetch = jest.fn();
 const mockStudioAi = jest.fn();
+const mockStudioUsage = jest.fn();
+const mockRevalidateUsage = jest.fn();
 
 jest.mock('@gitroom/helpers/utils/custom.fetch', () => ({
   useFetch: () => mockFetch,
@@ -23,6 +26,10 @@ jest.mock('@gitroom/frontend/components/layout/user.context', () => ({
 }));
 jest.mock('@gitroom/frontend/components/studio/use.studio', () => ({
   useStudioAi: () => ({ data: mockStudioAi() }),
+  useStudioUsage: () => ({
+    data: mockStudioUsage(),
+    mutate: mockRevalidateUsage,
+  }),
 }));
 jest.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT:
@@ -75,6 +82,8 @@ function holdResponse() {
 
 beforeEach(() => {
   mockStudioAi.mockReturnValue({ connected: true });
+  mockStudioUsage.mockReturnValue({ subscribed: true });
+  mockRevalidateUsage.mockReset().mockResolvedValue(undefined);
   mockFetch.mockReset();
 });
 
@@ -202,6 +211,95 @@ it('skips further drafts when the existing API returns a rate limit', async () =
     )
   ).toBeTruthy();
   expect(created).toBe(2);
+});
+
+it.each(['handled 406', 'returned 406', 'returned 402'])(
+  'stops queued drafts after a %s plan denial and keeps the drafts created so far',
+  async (denial) => {
+    let created = 0;
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path === '/studio/projects') return projectResponse(++created);
+      if (path === '/studio/projects/draft-1/ai-slides') {
+        const response = Response.json(
+          {},
+          {
+            status: denial === 'returned 402' ? 402 : 406,
+          }
+        );
+        if (denial === 'handled 406') throw new HandledResponseError(response);
+        return response;
+      }
+      if (path.endsWith('/ai-slides')) return Response.json({ slides });
+      return Response.json({});
+    });
+    const { onOpenDraft } = openBatch();
+    fillBatch(4);
+    generate();
+
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe('1 of 4 drafts ready')
+    );
+    expect(screen.getAllByText('Not started')).toHaveLength(2);
+    expect(created).toBe(2);
+    expect(mockRevalidateUsage).toHaveBeenCalledTimes(1);
+    const first = screen.getAllByRole('listitem')[0];
+    fireEvent.click(within(first).getByRole('button', { name: 'Open draft' }));
+    expect(onOpenDraft).toHaveBeenCalledWith('draft-1');
+  }
+);
+
+it('keeps a concurrent draft still saving after a denial without sending its AI write', async () => {
+  const save = holdResponse();
+  let created = 0;
+  mockFetch.mockImplementation(async (path: string) => {
+    if (path === '/studio/projects') return projectResponse(++created);
+    if (path === '/studio/projects/draft-2') return save.wait;
+    if (path.endsWith('/ai-slides')) return Response.json({}, { status: 406 });
+    return Response.json({});
+  });
+  openBatch();
+  fillBatch(3);
+  generate();
+
+  await waitFor(() => expect(mockRevalidateUsage).toHaveBeenCalledTimes(1));
+  await act(async () => save.resolve(Response.json({})));
+
+  expect(screen.getByRole('status').textContent).toBe('0 of 3 drafts ready');
+  expect(screen.getByText('Not started')).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: 'Open draft' })).toHaveLength(2);
+  expect(
+    mockFetch.mock.calls
+      .filter(([path]) => path.endsWith('/ai-slides'))
+      .map(([path]) => path)
+  ).toEqual(['/studio/projects/draft-1/ai-slides']);
+});
+
+it('waits for plan eligibility and creates no drafts on a confirmed ineligible plan', () => {
+  mockStudioUsage.mockReturnValue(undefined);
+  const view = openBatch();
+  fillBatch(2);
+
+  const button = screen.getByRole('button', {
+    name: 'Generate with workspace AI',
+  }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  generate();
+  expect(mockFetch).not.toHaveBeenCalled();
+
+  mockStudioUsage.mockReturnValue({ subscribed: false });
+  view.rerender(
+    createElement(StudioCarouselBatch, {
+      onChanged: view.onChanged,
+      onOpenDraft: view.onOpenDraft,
+      onClose: view.onClose,
+    })
+  );
+  expect(button.disabled).toBe(true);
+  expect(
+    screen.getByText('Batch creation needs an active Studio plan.')
+  ).toBeTruthy();
+  generate();
+  expect(mockFetch).not.toHaveBeenCalled();
 });
 
 it('skips further drafts if the authenticated workspace changed', async () => {
