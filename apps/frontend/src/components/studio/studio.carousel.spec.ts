@@ -1,21 +1,15 @@
-/** @jest-environment node */
+import '../../../../../test/dom';
 import React from 'react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { CarouselSlide, StudioProject } from './use.studio';
 import type { StudioStockPicked } from './studio.stock';
-
-jest.mock('canvas', () => null);
-const { JSDOM } = require('jsdom');
-const dom = new JSDOM('<html><body></body></html>', {
-  url: 'https://example.test',
-});
-Object.defineProperties(globalThis, {
-  window: { configurable: true, value: dom.window },
-  document: { configurable: true, value: dom.window.document },
-  navigator: { configurable: true, value: dom.window.navigator },
-  HTMLElement: { configurable: true, value: dom.window.HTMLElement },
-});
-const { act, cleanup, fireEvent, render, waitFor, within } =
-  require('@testing-library/react') as typeof import('@testing-library/react');
 
 const mockFetch = jest.fn();
 const mockImport = jest.fn();
@@ -125,7 +119,6 @@ beforeEach(() => {
   }));
 });
 afterEach(cleanup);
-afterAll(() => dom.window.close());
 
 it('fills the original slide after reordering and skips newer edits and replacements', async () => {
   const first = pendingPhoto();
@@ -194,6 +187,26 @@ it('keeps a manually changed background even after its stock import has finished
       path.startsWith('/studio/stock/search?')
     )
   ).toHaveLength(1);
+
+  view.unmount();
+  const request = mockFetch.mock.calls
+    .filter(
+      ([path, options]) =>
+        path === '/studio/projects/project' && options?.method === 'PUT'
+    )
+    .at(-1)?.[1];
+  expect(request).toBeDefined();
+  expect(JSON.parse(request.body).spec.slides).toEqual([
+    { ...slide('First'), background: { ai: true } },
+    {
+      ...slide('Second'),
+      background: {
+        mediaId: 'two',
+        path: photo('two').path,
+        credit: 'Credit two',
+      },
+    },
+  ]);
 });
 
 it('allows slides made of extra text blocks while rejecting whitespace-only blocks', () => {
