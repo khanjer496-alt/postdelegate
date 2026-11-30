@@ -140,6 +140,7 @@ export const OG_CARDS = {
   '/best': { kicker: 'Best of', title: 'Best-of lists with a source for every fact' },
   '/tools': { kicker: 'Free tools', title: 'Free tools for social media posts' },
   '/docs': { kicker: 'Documentation', title: 'PostDelegate documentation' },
+  '/press': { kicker: 'Press', title: 'Press and featured listings' },
 
   // The most visited network pages from src/pages/[scheduler].astro, each with its h1 from
   // schedulers.ts. The other network pages keep the brand card.
