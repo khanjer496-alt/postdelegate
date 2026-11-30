@@ -1,27 +1,23 @@
-// Directory listings shown in the site-wide footer (muted text, plus tiny official
-// Launchpadly and Dang.ai badges) and as official badge artwork on /press.
+// Directory listings shown in the site-wide footer as a muted text row, and as
+// official badge artwork on /press.
 //
 // Each `href` is the listing URL we already published — do not change them.
-// Do not add rel="nofollow". Large official image badges live on /press. Two stay
-// on the homepage footer as well, rendered small, until those listings are approved:
-// Launchpadly (official embed with `?ref=badge` and the official image URL; they
-// have already verified the badge on the homepage) and Dang.ai (their automatic
-// check looks for dang-verified-light.png on the homepage, so the official
-// assets.dang.ai image and dang.ai link stay in the footer). Other directory
-// badges are on /press only. Neither directory requires the badge on the homepage
-// exclusively once approved.
+// Do not add rel="nofollow". The footer is text only (no images). Official
+// Launchpadly and Dang.ai badge embeds live on /press, a permanent crawlable
+// credits page linked from every footer. Launchpadly's free-tier rules allow a
+// footer or a permanent credits block and do not require the homepage; keep the
+// Launchpadly href exactly as `...?ref=badge`. Dang.ai's crawlable backlink to
+// dang.ai is the text link in the footer plus the official badge on /press.
 //
 // PitchWall, Peerlist, Future Tools, Tech in Asia, Wellfound and G2 stay omitted
 // until a public product listing is confirmed.
 export interface FeaturedListing {
   name: string;
   href: string;
-  /** target/rel (and Launchpadly data attrs) on text links. Official badgeHtml is used as given. */
+  /** target/rel on footer text links. Official badgeHtml is used as given on /press. */
   linkRel?: string;
-  /** Official directory badge snippet for /press. Launchpadly and Dang.ai also render this (small) in the footer. */
+  /** Official directory badge snippet for /press only. */
   badgeHtml?: string;
-  /** When true, the footer renders badgeHtml instead of a text label. */
-  footerBadge?: boolean;
 }
 
 export const FEATURED_ON: FeaturedListing[] = [
@@ -33,14 +29,13 @@ export const FEATURED_ON: FeaturedListing[] = [
   {
     name: 'Launchpadly',
     href: 'https://launchpadly.co/startup/postdelegate?ref=badge',
-    footerBadge: true,
+    linkRel: 'noopener noreferrer',
     badgeHtml: '<a href="https://launchpadly.co/startup/postdelegate?ref=badge" target="_blank" rel="noopener noreferrer" data-launchpadly-badge="postdelegate" data-launchpadly-badge-variant="listed-on"><img src="https://launchpadly.co/embed/badges/startup/postdelegate.svg?variant=listed-on" alt="Launchpadly Startup Directory" width="260" height="48" /></a>',
   },
   {
     name: 'Dang.ai',
     href: 'https://dang.ai',
     linkRel: 'noopener',
-    footerBadge: true,
     badgeHtml: '<a href="https://dang.ai" target="_blank" rel="noopener"><img src="https://assets.dang.ai/badges/dang-verified-light.png" alt="Verified on DANG!" width="260" height="94" /></a>',
   },
   {
