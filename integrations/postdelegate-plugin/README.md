@@ -46,7 +46,9 @@ Then run `/mcp` in Claude Code and sign in to the `postdelegate` server.
 
 To try it from a checkout without installing: `claude --plugin-dir ./integrations/postdelegate-plugin`.
 
-Cursor: the repository contains a Cursor manifest, but this README does not establish that a marketplace listing is approved. To request listing, submit the public repository at [cursor.com/marketplace/publish](https://cursor.com/marketplace/publish). Until it is listed, add the server from [the Cursor setup](https://postdelegate.com/docs/mcp/clients#cursor).
+**Cursor** uses the root [`mcp.json`](mcp.json) to sign in to `https://app.postdelegate.com/mcp-oauth-dynamic`. If you already installed the server, update its URL and reconnect it in Cursor.
+
+You can [add the server to Cursor directly](https://postdelegate.com/docs/mcp/clients#cursor). A Marketplace listing requires submitting the public plugin repository for [Cursor's review](https://cursor.com/marketplace/publish).
 
 Grok Build: the repository contains a compatible manifest, but this README does not establish that a marketplace entry is merged. To request listing, open a pull request to [xai-org/plugin-marketplace](https://github.com/xai-org/plugin-marketplace) that adds this entry to `.grok-plugin/marketplace.json`, with the full commit SHA of the public repository, then regenerate the index as its CONTRIBUTING guide describes:
 
