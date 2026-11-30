@@ -133,7 +133,11 @@ const lookCss = (
   scale: number,
   color: string
 ): React.CSSProperties => {
-  const drawn = carouselLookStyle(spec.look || 'outline', size);
+  const drawn = carouselLookStyle(
+    spec.look || 'outline',
+    size,
+    spec.boxColor
+  );
   const boxColor = spec.boxColor;
   return {
     ...studioFontStyle(style, size, scale),
@@ -252,7 +256,7 @@ const slideBlocks = (spec: CarouselSpec, slide: CarouselSlide) => {
     textColor:
       block.textColor ||
       spec.textColor ||
-      carouselLookStyle(look, block.size).textColor,
+      carouselLookStyle(look, block.size, spec.boxColor).textColor,
   }));
 };
 
@@ -1428,7 +1432,7 @@ export const StudioCarouselEditor: FC<{
                     value={
                       block.textColor ||
                       spec.textColor ||
-                      carouselLookStyle(spec.look, 80).textColor
+                      carouselLookStyle(spec.look, 80, spec.boxColor).textColor
                     }
                     onChange={(e) =>
                       setBlock(index, {
@@ -1597,7 +1601,7 @@ export const StudioCarouselEditor: FC<{
                     setSlide(current, {
                       textColor: e.target.checked
                         ? spec.textColor ||
-                          carouselLookStyle(spec.look, 80).textColor
+                          carouselLookStyle(spec.look, 80, spec.boxColor).textColor
                         : undefined,
                     })
                   }
@@ -1721,7 +1725,8 @@ export const StudioCarouselEditor: FC<{
               <input
                 type="color"
                 value={
-                  spec.textColor || carouselLookStyle(spec.look, 80).textColor
+                  spec.textColor ||
+                  carouselLookStyle(spec.look, 80, spec.boxColor).textColor
                 }
                 onChange={(e) =>
                   change({ textColor: e.target.value.toUpperCase() })

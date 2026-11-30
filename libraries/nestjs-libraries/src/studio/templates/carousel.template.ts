@@ -229,7 +229,7 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
       textColor:
         block.textColor ||
         spec.textColor ||
-        carouselLookStyle(look, block.size).textColor,
+        carouselLookStyle(look, block.size, spec.boxColor).textColor,
     }));
   }
 
@@ -253,7 +253,7 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
       fontSize: number,
       color: string
     ): AssStyle => {
-      const drawn = carouselLookStyle(look, fontSize);
+      const drawn = carouselLookStyle(look, fontSize, spec.boxColor);
       const position = block.placement.free
         ? 'center'
         : block.placement.position;

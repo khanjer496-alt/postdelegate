@@ -113,7 +113,8 @@ export const CAROUSEL_BOX_PADDING = 22;
 // about a tenth of the text size, its box tight around the line
 export const carouselLookStyle = (
   look: CarouselLook | undefined,
-  size: number
+  size: number,
+  boxColor?: string
 ): {
   box: boolean;
   outline: number;
@@ -131,14 +132,18 @@ export const carouselLookStyle = (
   switch (look) {
     case 'box':
       return { ...base, box: true, outline: CAROUSEL_BOX_PADDING };
-    case 'background':
+    case 'background': {
+      const fill = boxColor || '#FFFFFF';
+      const behind = carouselColorLuminance(fill);
       return {
         ...base,
         box: true,
         outline: Math.round(size * 0.22),
-        textColor: '#000000',
-        boxColor: '#FFFFFF',
+        textColor:
+          contrast(0, behind) >= contrast(1, behind) ? '#000000' : '#FFFFFF',
+        boxColor: fill,
       };
+    }
     case 'shadow':
       return { ...base, shadow: 5 };
     case 'classic':

@@ -331,6 +331,16 @@ describe('Carousel template', () => {
       ).toMatch(/Style: Slide,TikTok Sans,80,&H00FFFFFF&,&H000000FF&,&H005000FF&/);
     });
 
+    it('chooses contrasting text for a dark TikTok box and keeps explicit colors', () => {
+      const dark = { ...tiktok, look: 'background' as const, boxColor: '#0C1722' };
+      expect(template.slideAss(dark, tiktok.slides[1])).toMatch(
+        /Style: Slide,TikTok Sans,80,&H00FFFFFF&,&H000000FF&,&H0022170C&/
+      );
+      expect(
+        template.slideAss(dark, { ...tiktok.slides[1], textColor: '#FFD400' })
+      ).toMatch(/Style: Slide,TikTok Sans,80,&H0000D4FF&/);
+    });
+
     it('draws plain text with no outline and no shadow', () => {
       expect(
         template.slideAss({ ...tiktok, look: 'plain' }, tiktok.slides[1])
