@@ -84,12 +84,14 @@ COPY pnpm-lock.yaml /tmp/pd-pnpm-lock.yaml
 # nested 1.16.1 behind; node-forge was checked the same way and deliberately
 # left alone, because its only copy is under google-p12-pem (Google .p12
 # service-account keys), a path this deployment never takes.
+# Pin Studio's ZIP dependency independently of the base image's transitive packages.
 RUN grep -qE "@aws-sdk/client-sesv2@3\.1003\.0'?:" /tmp/pd-pnpm-lock.yaml \
     && grep -qE "@sentry/nestjs@10\.78\.0'?:" /tmp/pd-pnpm-lock.yaml \
     && grep -qE "@sentry/nextjs@10\.78\.0'?:" /tmp/pd-pnpm-lock.yaml \
     && grep -qE "@sentry/profiling-node@10\.78\.0'?:" /tmp/pd-pnpm-lock.yaml \
     && grep -qE "@sentry/react@10\.78\.0'?:" /tmp/pd-pnpm-lock.yaml \
     && grep -qE "music-metadata@11\.16\.1'?:" /tmp/pd-pnpm-lock.yaml \
+    && grep -qE "^  fflate@0\.8\.2:" /tmp/pd-pnpm-lock.yaml \
     && grep -qE "follow-redirects@1\.16\.2'?:" /tmp/pd-pnpm-lock.yaml \
     && grep -qE "^  next@16\.4\.5'?:" /tmp/pd-pnpm-lock.yaml \
     && grep -qE "^  '@next/env@16\.4\.5'?:" /tmp/pd-pnpm-lock.yaml \
@@ -98,7 +100,8 @@ RUN grep -qE "@aws-sdk/client-sesv2@3\.1003\.0'?:" /tmp/pd-pnpm-lock.yaml \
     && pnpm add -w @aws-sdk/client-sesv2@3.1003.0 \
       @sentry/nestjs@10.78.0 @sentry/nextjs@10.78.0 \
       @sentry/profiling-node@10.78.0 @sentry/react@10.78.0 \
-      music-metadata@11.16.1 follow-redirects@1.16.2 next@16.4.5 \
+      music-metadata@11.16.1 follow-redirects@1.16.2 next@16.4.5 fflate@0.8.2 \
+    && node -e "require.resolve('fflate'); const v=require('/app/node_modules/fflate/package.json').version; if (v !== '0.8.2') { throw new Error('fflate installed ' + v); }" \
     && node -e "require.resolve('@aws-sdk/client-sesv2')" \
     && node -e "const v=require('/app/node_modules/@aws-sdk/client-sesv2/package.json').version; if (v !== '3.1003.0') { throw new Error('installed ' + v); }" \
     && node -e "for (const p of ['@sentry/nestjs','@sentry/nextjs','@sentry/profiling-node','@sentry/react']) { const v = require('/app/node_modules/' + p + '/package.json').version; if (v !== '10.78.0') { throw new Error(p + ' installed ' + v); } }" \
