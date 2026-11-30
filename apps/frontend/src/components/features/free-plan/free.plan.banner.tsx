@@ -10,11 +10,14 @@ import {
   FreePlanUsage,
   freePlanState,
 } from '@gitroom/frontend/components/features/free-plan/free.plan';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
+import { ANDROID_TWA_MANAGE_PLAN_MESSAGE } from '@gitroom/helpers/utils/android.twa';
 
 // A thin line above the app for a workspace on the free plan
 // (PD_FF_FREE_PLAN): what is left this month and a way to upgrade.
 export const FreePlanBanner: FC = () => {
   const t = useT();
+  const androidTwa = useAndroidTwa();
   const fetch = useFetch();
   const load = useCallback(async (path: string) => {
     const response = await fetch(path);
@@ -53,14 +56,20 @@ export const FreePlanBanner: FC = () => {
         })}
       </span>
       <span className="flex-1" />
-      <Link
-        href="/billing"
-        className="font-[700] text-[#b39aff] hover:underline"
-      >
-        {state.tone === 'limit'
-          ? t('free_plan_upgrade_limit', 'Limit reached, upgrade to keep posting')
-          : t('free_plan_upgrade', 'Upgrade for more')}
-      </Link>
+      {androidTwa ? (
+        <span className="font-[700] text-pdInk3">
+          {ANDROID_TWA_MANAGE_PLAN_MESSAGE}
+        </span>
+      ) : (
+        <Link
+          href="/billing"
+          className="font-[700] text-[#b39aff] hover:underline"
+        >
+          {state.tone === 'limit'
+            ? t('free_plan_upgrade_limit', 'Limit reached, upgrade to keep posting')
+            : t('free_plan_upgrade', 'Upgrade for more')}
+        </Link>
+      )}
     </div>
   );
 };

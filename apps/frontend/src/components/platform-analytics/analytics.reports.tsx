@@ -19,6 +19,8 @@ import {
   useCsvDownload,
 } from '@gitroom/frontend/components/platform-analytics/analytics.ui';
 import { useFeature } from '@gitroom/frontend/components/features/feature.flags.client';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
+import { ANDROID_TWA_MANAGE_PLAN_MESSAGE } from '@gitroom/helpers/utils/android.twa';
 import {
   REPORT_TEMPLATE_OPTIONS,
   ReportTemplateId,
@@ -69,6 +71,7 @@ export const useReportsAllowed = () => {
 
 const UpgradeNote: FC = () => {
   const t = useT();
+  const androidTwa = useAndroidTwa();
   return (
     <div className="flex items-center gap-[12px] flex-wrap rounded-[10px] border border-newTableBorder bg-newBgColorInner px-[14px] py-[12px]">
       <p className="flex-1 min-w-[200px] text-[13px] text-newTableText">
@@ -77,9 +80,15 @@ const UpgradeNote: FC = () => {
           'White-label PDF reports and scheduled emails are part of the Pro and Ultimate plans.'
         )}
       </p>
-      <Link href="/billing" className={secondaryButton}>
-        {t('analytics_reports_see_plans', 'See plans')}
-      </Link>
+      {androidTwa ? (
+        <span className="text-[13px] font-[600] text-newTableText">
+          {ANDROID_TWA_MANAGE_PLAN_MESSAGE}
+        </span>
+      ) : (
+        <Link href="/billing" className={secondaryButton}>
+          {t('analytics_reports_see_plans', 'See plans')}
+        </Link>
+      )}
     </div>
   );
 };

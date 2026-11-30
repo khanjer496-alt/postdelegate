@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.postdelegate.app",
+      "sha256_cert_fingerprints": [
+        "B9:53:DA:51:02:78:82:C8:FC:EA:AD:03:FA:26:1A:44:C3:DB:B9:DD:91:28:EC:44:DF:26:73:BD:F1:AF:95:DC"
+      ]
+    }
+  }
+]

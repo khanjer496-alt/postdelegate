@@ -17,6 +17,7 @@ import { useChannelsV2 } from './use.channels.v2';
 import { ChannelAvatarV2, Pill, ghostButton } from './ui.v2';
 import { TimeTable } from '@gitroom/frontend/components/launches/time.table';
 import { Icon } from '@gitroom/frontend/components/new-layout/v2/icons.v2';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
 
 const GROUP_COLORS = ['#8a5a2b', '#1f7a8c', '#5b3fd6', '#2d6a4f', '#9d4edd', '#b5651d'];
 const groupColor = (seed: string) =>
@@ -64,6 +65,7 @@ const slotTimes = (integration: any) =>
 
 export const ChannelsComponentV2: FC = () => {
   const t = useT();
+  const androidTwa = useAndroidTwa();
   const user = useUser();
   const modal = useModals();
   const fetch = useFetch();
@@ -345,7 +347,7 @@ export const ChannelsComponentV2: FC = () => {
                 {t('of_total_channels', 'of {{total}} channels', { total })}
               </span>
               {/* nothing to upgrade to on the top plan */}
-              {String(user?.tier?.current || '').toUpperCase() !== 'ULTIMATE' && (
+              {String(user?.tier?.current || '').toUpperCase() !== 'ULTIMATE' && !androidTwa && (
                 <Link href="/billing" className="ms-auto text-[12px] font-[600] text-[#b39aff] hover:underline">
                   {t('upgrade', 'Upgrade')}
                 </Link>
