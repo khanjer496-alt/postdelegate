@@ -183,3 +183,12 @@ export const agentGuidePaths = (agentSlug: string) => {
   const agent = AGENTS.find((a) => a.slug === agentSlug)!;
   return GUIDE_NETWORKS.map((network) => ({ params: { network: networkSlug(network) }, props: { agent, network } }));
 };
+
+/** Networks whose four-plus agent templates add little unique content. Pages stay up; they are noindexed. */
+export const THIN_GUIDE_NETWORK_KEYS = ['dribbble', 'kick', 'lemmy', 'listmonk', 'nostr', 'twitch'] as const;
+export const thinAgentGuidePaths = (): string[] =>
+  AGENTS.flatMap((agent) =>
+    GUIDE_NETWORKS
+      .filter((network) => (THIN_GUIDE_NETWORK_KEYS as readonly string[]).includes(network.key))
+      .map((network) => agentGuideHref(agent, network)),
+  );

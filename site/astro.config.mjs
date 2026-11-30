@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { NOINDEX_PATHS } from './src/data/site.ts';
+import { lastmodFor } from './src/data/lastmod.ts';
 
 export default defineConfig({
   site: 'https://postdelegate.com',
@@ -20,6 +21,13 @@ export default defineConfig({
   build: { format: 'file', inlineStylesheets: 'auto' },
   // English at the root URLs, the other languages under /{lang}/ (src/i18n); the sitemap
   // groups each page with its translations for hreflang.
-  integrations: [sitemap({ filter: (page) => !NOINDEX_PATHS.includes(new URL(page).pathname.replace(/\/+$/, '')), i18n: { defaultLocale: 'en', locales: { en: 'en', es: 'es', pt: 'pt', de: 'de', fr: 'fr', ar: 'ar', it: 'it' } } })],
+  integrations: [sitemap({
+    filter: (page) => !NOINDEX_PATHS.includes(new URL(page).pathname.replace(/\/+$/, '')),
+    i18n: { defaultLocale: 'en', locales: { en: 'en', es: 'es', pt: 'pt', de: 'de', fr: 'fr', ar: 'ar', it: 'it' } },
+    serialize(item) {
+      const pathname = new URL(item.url).pathname.replace(/\/+$/, '') || '/';
+      return { ...item, lastmod: lastmodFor(pathname) };
+    },
+  })],
   vite: { plugins: [tailwindcss()] },
 });
