@@ -14,7 +14,10 @@ import {
   StudioStockImportDto,
   StudioStockSearchDto,
 } from '@gitroom/nestjs-libraries/dtos/studio/studio.stock.dto';
-import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+import {
+  ioRedis,
+  reserveRedisCounter,
+} from '@gitroom/nestjs-libraries/redis/redis.service';
 
 const HOUR = 60 * 60;
 // The libraries limit the calls of the whole app per hour (a new Unsplash
@@ -79,13 +82,17 @@ export class StudioStockService {
     if (await ioRedis.get(busy)) {
       throw new HttpException(STOCK_BUSY, 429);
     }
-    await this.count(
-      `studioStockCalls:${provider.identifier}:${this.hour()}`,
-      kind === 'search'
-        ? Math.floor(provider.hourly * SEARCH_SHARE)
-        : provider.hourly,
-      STOCK_BUSY
-    );
+    if (
+      !(await reserveRedisCounter(
+        `studioStockCalls:${provider.identifier}:${this.hour()}`,
+        kind === 'search'
+          ? Math.floor(provider.hourly * SEARCH_SHARE)
+          : provider.hourly,
+        2 * HOUR
+      ))
+    ) {
+      throw new HttpException(STOCK_BUSY, 429);
+    }
     try {
       return await run();
     } catch (err) {

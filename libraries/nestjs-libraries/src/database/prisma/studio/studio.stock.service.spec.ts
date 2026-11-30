@@ -1,6 +1,14 @@
 // Redis and the media library are stubbed before anything imports them
 const store = new Map<string, string>();
 jest.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({
+  reserveRedisCounter: jest.fn(async (key: string, limit: number) => {
+    const count = Number(store.get(key) || 0);
+    if (count >= limit) {
+      return false;
+    }
+    store.set(key, String(count + 1));
+    return true;
+  }),
   ioRedis: {
     get: jest.fn(async (key: string) => store.get(key) ?? null),
     set: jest.fn(async (key: string, value: string) => {
@@ -28,6 +36,7 @@ import { UnsplashStockProvider } from '@gitroom/nestjs-libraries/studio/stock/pr
 import { PexelsStockProvider } from '@gitroom/nestjs-libraries/studio/stock/providers/pexels.stock.provider';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
+import { reserveRedisCounter } from '@gitroom/nestjs-libraries/redis/redis.service';
 import {
   StudioStockImportDto,
   StudioStockSearchDto,
@@ -95,13 +104,42 @@ const reply = (body: any, status = 200, headers: Record<string, string> = {}) =>
     headers: { 'content-type': 'application/json', ...headers },
   });
 
+describe('stock provider counter in the Redis fallback', () => {
+  it('preserves the first admission expiry across refusals and keeps keys separate', async () => {
+    const redisUrl = process.env.REDIS_URL;
+    delete process.env.REDIS_URL;
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+    try {
+      const { reserveRedisCounter: reserve, ioRedis } = jest.requireActual(
+        '@gitroom/nestjs-libraries/redis/redis.service'
+      );
+      expect(await reserve('provider-a', 0, 2)).toBe(false);
+      expect(await ioRedis.get('provider-a')).toBeUndefined();
+      expect(await reserve('provider-a', 1, 2)).toBe(true);
+      clock.mockReturnValue(2_999);
+      expect(await reserve('provider-a', 1, 2)).toBe(false);
+      expect(await reserve('provider-b', 1, 2)).toBe(true);
+      clock.mockReturnValue(3_000);
+      expect(await reserve('provider-a', 1, 2)).toBe(true);
+      expect(await reserve('provider-b', 1, 2)).toBe(false);
+    } finally {
+      clock.mockRestore();
+      if (redisUrl !== undefined) {
+        process.env.REDIS_URL = redisUrl;
+      }
+    }
+  });
+});
+
 describe('StudioStockService', () => {
   let fetchMock: jest.SpyInstance;
+  let clock: jest.SpyInstance;
   let media: { uploadFromUrl: jest.Mock; saveMediaInformation: jest.Mock };
   let service: StudioStockService;
 
   beforeEach(() => {
     store.clear();
+    clock = jest.spyOn(Date, 'now').mockReturnValue(42 * 60 * 60 * 1000);
     process.env.UNSPLASH_ACCESS_KEY = 'unsplash-key';
     delete process.env.PEXELS_API_KEY;
     delete process.env.UNSPLASH_HOURLY_LIMIT;
@@ -126,6 +164,7 @@ describe('StudioStockService', () => {
 
   afterEach(() => {
     fetchMock.mockRestore();
+    clock.mockRestore();
     delete process.env.UNSPLASH_ACCESS_KEY;
   });
 
@@ -201,16 +240,40 @@ describe('StudioStockService', () => {
     ).resolves.toBeTruthy();
   });
 
-  it('keeps the calls of the whole app under the hourly limit of Unsplash, leaving room to count uses', async () => {
+  it('preserves the import share after concurrent searches reach their cutoff', async () => {
     process.env.UNSPLASH_HOURLY_LIMIT = '10';
-    fetchMock.mockImplementation(async () => reply({ total_pages: 1, results: [] }));
-    for (let i = 0; i < 7; i++) {
-      await service.search(`org-${i}`, { provider: 'unsplash', query: `run ${i}` });
+    fetchMock.mockImplementation(async (url) =>
+      String(url).includes('/download')
+        ? reply({})
+        : reply({ total_pages: 1, results: [unsplashPhoto('a1')] })
+    );
+
+    const searches = await Promise.allSettled(
+      Array.from({ length: 12 }, (_, i) =>
+        service.search(`org-${i}`, { provider: 'unsplash', query: `run ${i}` })
+      )
+    );
+    const rejected = searches.filter((result) => result.status === 'rejected');
+    expect(rejected).toHaveLength(5);
+    for (const result of rejected) {
+      expect(result.reason).toMatchObject({ status: 429, message: STOCK_BUSY });
     }
-    await expect(
-      service.search('org-9', { provider: 'unsplash', query: 'one more' })
-    ).rejects.toMatchObject({ status: 429, message: STOCK_BUSY });
     expect(fetchMock).toHaveBeenCalledTimes(7);
+
+    const addPhoto = () =>
+      service.import('org-import', { provider: 'unsplash', id: 'a1' });
+    for (let i = 0; i < 3; i++) {
+      await expect(addPhoto()).resolves.toMatchObject({ id: 'media-1' });
+    }
+    await expect(addPhoto()).rejects.toMatchObject({
+      status: 429,
+      message: STOCK_BUSY,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+    expect(media.uploadFromUrl).toHaveBeenCalledTimes(3);
+    const key = 'studioStockCalls:unsplash:42';
+    expect(reserveRedisCounter).toHaveBeenCalledWith(key, 7, 7200);
+    expect(reserveRedisCounter).toHaveBeenCalledWith(key, 10, 7200);
   });
 
   it('says photo search is busy when Unsplash hits its limit, and waits before asking again', async () => {

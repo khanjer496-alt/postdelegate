@@ -11,6 +11,10 @@ jest.mock(
   '@gitroom/nestjs-libraries/database/prisma/studio/studio.ai.service',
   () => ({ StudioAiService: class {} })
 );
+jest.mock(
+  '@gitroom/nestjs-libraries/database/prisma/studio/studio.stock.service',
+  () => ({ StudioStockService: class {} })
+);
 jest.mock('@gitroom/backend/services/auth/permissions/permissions.service', () => ({
   PermissionsService: class {},
 }));
@@ -56,6 +60,7 @@ describe('StudioController', () => {
         studio as any,
         schedule as any,
         permissions as any,
+        {} as any,
         {} as any
       ),
       studio,
@@ -145,7 +150,8 @@ describe('StudioController AI routes', () => {
       {} as any,
       {} as any,
       {} as any,
-      ai as any
+      ai as any,
+      {} as any
     );
     const org = { id: 'org-1' } as any;
 
@@ -176,6 +182,7 @@ describe('StudioController.getProjects', () => {
       { getProjects } as any,
       {} as any,
       {} as any,
+      {} as any,
       {} as any
     );
     const org = { id: 'org-1' } as any;
@@ -189,5 +196,34 @@ describe('StudioController.getProjects', () => {
       ['org-1', false],
       ['org-1', true],
     ]);
+  });
+});
+
+describe('StudioController stock photos', () => {
+  it('passes the current workspace to both search and import', async () => {
+    const stock = {
+      search: jest.fn().mockResolvedValue({ photos: [], more: false }),
+      import: jest.fn().mockResolvedValue({ id: 'imported-photo' }),
+    };
+    const controller = new StudioController(
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      stock as any
+    );
+    const org = { id: 'workspace-1' } as any;
+    const query = { provider: 'unsplash', query: 'coffee' };
+    const photo = { provider: 'unsplash', id: 'photo-1' };
+
+    await expect(controller.searchStock(org, query)).resolves.toEqual({
+      photos: [],
+      more: false,
+    });
+    await expect(controller.importStock(org, photo)).resolves.toEqual({
+      id: 'imported-photo',
+    });
+    expect(stock.search).toHaveBeenCalledWith('workspace-1', query);
+    expect(stock.import).toHaveBeenCalledWith('workspace-1', photo);
   });
 });

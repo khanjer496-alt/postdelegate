@@ -95,6 +95,14 @@ const forSave = (spec: CarouselSpec): CarouselSpec => {
   };
 };
 
+const canFillStockPhoto = (slide: CarouselSlide) =>
+  !!slide.photoQuery?.trim() && !slide.background.mediaId && !slide.background.ai;
+
+const hasSlideText = (slide: CarouselSlide) =>
+  !!slide.text?.trim() ||
+  !!slide.subtext?.trim() ||
+  !!slide.blocks?.some((block) => block.text?.trim());
+
 const messageOf = (data: any, fallback: string) =>
   Array.isArray(data?.message)
     ? data.message.join(', ')
@@ -617,8 +625,15 @@ export const StudioCarouselEditor: FC<{
   }, [project.id]);
 
   const change = useCallback(
-    (patch: Partial<CarouselSpec>) => {
-      setSpec((value) => ({ ...value, ...patch }));
+    (
+      patch:
+        | Partial<CarouselSpec>
+        | ((value: CarouselSpec) => Partial<CarouselSpec> | undefined)
+    ) => {
+      setSpec((value) => {
+        const next = typeof patch === 'function' ? patch(value) : patch;
+        return next ? { ...value, ...next } : value;
+      });
       clearTimeout(pending.current);
       pending.current = setTimeout(() => save(), 800);
     },
@@ -793,20 +808,15 @@ export const StudioCarouselEditor: FC<{
     setFilling(true);
     try {
       const used = new Set<string>();
-      const picked: Record<number, StudioStockPicked> = {};
-      const wanted = latest.current.slides
-        .map((item, index) => ({ item, index }))
-        .filter(
-          ({ item }) =>
-            !!item.photoQuery?.trim() &&
-            !item.background.mediaId &&
-            !item.background.ai
-        );
+      // Reordering keeps the slide object. Editing or replacing it creates a
+      // new one, so a delayed result cannot overwrite those newer changes.
+      const picked = new Map<CarouselSlide, StudioStockPicked>();
+      const wanted = latest.current.slides.filter(canFillStockPhoto);
       let shoot: { id: string; author: string }[] | null = null;
       if (oneShoot && wanted.length) {
         const found = await searchStock(
           provider,
-          wanted[0].item.photoQuery || ''
+          wanted[0].photoQuery || ''
         );
         if (!found) {
           return;
@@ -820,10 +830,17 @@ export const StudioCarouselEditor: FC<{
             ]
           : [];
       }
-      for (const { item, index } of wanted) {
-        const found = shoot || (await searchStock(provider, item.photoQuery || ''));
+      for (const item of wanted) {
+        if (!latest.current.slides.includes(item)) {
+          continue;
+        }
+        const found =
+          shoot || (await searchStock(provider, item.photoQuery || ''));
         if (!found) {
           break;
+        }
+        if (!latest.current.slides.includes(item)) {
+          continue;
         }
         const photo = found.find((p) => !used.has(p.id));
         if (!photo) {
@@ -834,22 +851,28 @@ export const StudioCarouselEditor: FC<{
         if (!saved) {
           break;
         }
-        picked[index] = saved;
+        picked.set(item, saved);
       }
-      if (Object.keys(picked).length) {
-        change({
-          slides: latest.current.slides.map((item, index) =>
-            picked[index]
-              ? {
-                  ...item,
-                  background: {
-                    mediaId: picked[index].id,
-                    path: picked[index].path,
-                    credit: picked[index].credit,
-                  },
-                }
-              : item
-          ),
+      if (picked.size) {
+        change((value) => {
+          if (!value.slides.some((item) => picked.has(item))) {
+            return;
+          }
+          return {
+            slides: value.slides.map((item) => {
+              const photo = picked.get(item);
+              return photo
+                ? {
+                    ...item,
+                    background: {
+                      mediaId: photo.id,
+                      path: photo.path,
+                      credit: photo.credit,
+                    },
+                  }
+                : item;
+            }),
+          };
         });
       }
     } finally {
@@ -957,12 +980,7 @@ export const StudioCarouselEditor: FC<{
     (credit) => !(spec.caption || '').includes(credit)
   );
   // slides the AI gave a photo search that still have no picture
-  const photoSlides = slides.filter(
-    (item) =>
-      !!item.photoQuery?.trim() &&
-      !item.background.mediaId &&
-      !item.background.ai
-  ).length;
+  const photoSlides = slides.filter(canFillStockPhoto).length;
 
   const backgroundKind = slide.background.mediaId
     ? slide.background.credit
@@ -982,10 +1000,7 @@ export const StudioCarouselEditor: FC<{
   // a slide with no text over a plain colour renders as a blank picture
   const emptySlide = slides.findIndex(
     (item) =>
-      !item.text?.trim() &&
-      !item.subtext?.trim() &&
-      !item.background.mediaId &&
-      !item.background.ai
+      !hasSlideText(item) && !item.background.mediaId && !item.background.ai
   );
 
   // what is still needed before a render, in the words the panel shows
@@ -994,7 +1009,7 @@ export const StudioCarouselEditor: FC<{
       ? t('studio_carousel_need_slides', 'Add at least {{n}} slides', {
           n: CAROUSEL_MIN_SLIDES,
         })
-      : slides.every((item) => !item.text?.trim() && !item.subtext?.trim())
+      : !slides.some(hasSlideText)
       ? t('studio_carousel_need_text', 'Write the text of the slides')
       : emptySlide >= 0
       ? t(
