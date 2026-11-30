@@ -64,7 +64,7 @@ export const AGENTS: Agent[] = [
     slug: 'cursor', name: 'Cursor', kind: 'code', where: 'from Cursor’s agent, inside your editor',
     setup: {
       steps: ['Use the one-click Cursor install link in the MCP docs, or add the server to .cursor/mcp.json in your project, as below.', 'Sign in with PostDelegate when Cursor prompts you.'],
-      code: `{\n  "mcpServers": {\n    "postdelegate": {\n      "url": "${OAUTH_URL}"\n    }\n  }\n}`, codeLabel: '.cursor/mcp.json',
+      code: `{\n  "mcpServers": {\n    "postdelegate": {\n      "url": "https://app.postdelegate.com/mcp-oauth-dynamic"\n    }\n  }\n}`, codeLabel: '.cursor/mcp.json',
     },
     teach: { text: 'Save the PostDelegate rule to .cursor/rules/postdelegate.mdc. Cursor applies it whenever a request is about PostDelegate.', href: '/docs/mcp/agent-files#cursor' },
     docs: '/docs/mcp/clients#cursor',

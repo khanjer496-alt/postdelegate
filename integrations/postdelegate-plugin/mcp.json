@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "postdelegate": {
-      "url": "https://app.postdelegate.com/api/mcp"
+      "url": "https://app.postdelegate.com/mcp-oauth-dynamic"
     }
   }
 }
