@@ -79,7 +79,7 @@ url = "https://app.postdelegate.com/api/mcp"
 
 ### Cursor
 
-[Add PostDelegate to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=postdelegate&config=eyJ1cmwiOiJodHRwczovL2FwcC5wb3N0ZGVsZWdhdGUuY29tL2FwaS9tY3AifQ%3D%3D), confirm the install, then sign in when Cursor asks. The [clients page](/docs/mcp/clients#cursor) has the `.cursor/mcp.json` version. See [Cursor's install links](https://cursor.com/docs/context/mcp/install-links).
+[Add PostDelegate to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=postdelegate&config=eyJ1cmwiOiJodHRwczovL2FwcC5wb3N0ZGVsZWdhdGUuY29tL21jcC1vYXV0aC1keW5hbWljIn0%3D), confirm the install, then sign in when Cursor asks. The [clients page](/docs/mcp/clients#cursor) has the `.cursor/mcp.json` version. See [Cursor's install links](https://cursor.com/docs/context/mcp/install-links).
 
 ### Gemini CLI
 
