@@ -592,6 +592,12 @@ export const StudioCarouselEditor: FC<{
   });
   const [name, setName] = useState(project.name);
   const [current, setCurrent] = useState(0);
+  const [overviewOpen, setOverviewOpen] = useState(false);
+  const overviewId = useId();
+  const overviewHeading = useRef<HTMLHeadingElement>(null);
+  const overviewButton = useRef<HTMLButtonElement>(null);
+  const slideEditorHeading = useRef<HTMLHeadingElement>(null);
+  const focusAfterOverview = useRef<HTMLElement | null>(null);
   const [writing, setWriting] = useState(false);
   const [filling, setFilling] = useState(false);
   // the stock photos of the slides come from one shoot
@@ -605,6 +611,24 @@ export const StudioCarouselEditor: FC<{
   const stockProviders = stock?.providers || [];
   const slides = spec.slides;
   const slide = slides[Math.min(current, slides.length - 1)];
+
+  useEffect(() => {
+    if (overviewOpen) {
+      overviewHeading.current?.focus();
+    } else {
+      focusAfterOverview.current?.focus();
+      focusAfterOverview.current = null;
+    }
+  }, [overviewOpen]);
+
+  const closeOverview = (index?: number) => {
+    focusAfterOverview.current =
+      index === undefined ? overviewButton.current : slideEditorHeading.current;
+    if (index !== undefined) {
+      setCurrent(index);
+    }
+    setOverviewOpen(false);
+  };
 
   const save = useCallback(async () => {
     clearTimeout(pending.current);
@@ -1035,7 +1059,64 @@ export const StudioCarouselEditor: FC<{
       : undefined;
 
   return (
-    <div className="flex flex-1 gap-[20px] tablet:flex-col min-w-0">
+    <div
+      className={clsx(
+        'flex flex-1 gap-[20px] tablet:flex-col min-w-0',
+        overviewOpen && 'flex-wrap tablet:flex-nowrap'
+      )}
+    >
+      {overviewOpen && (
+        <section
+          id={overviewId}
+          aria-labelledby={overviewId + '-heading'}
+          className="w-full min-w-0 shrink-0 rounded-[10px] border border-newTableBorder p-[12px] flex flex-col gap-[10px]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-[8px]">
+            <h2
+              ref={overviewHeading}
+              id={overviewId + '-heading'}
+              tabIndex={-1}
+              className="text-[16px] font-[600] outline-none"
+            >
+              {t('studio_carousel_overview_title', 'All slides')}
+            </h2>
+            <button
+              type="button"
+              onClick={() => closeOverview()}
+              className="h-[32px] px-[10px] rounded-[8px] bg-btnSimple text-btnText text-[13px]"
+            >
+              {t('studio_carousel_close_overview', 'Close overview')}
+            </button>
+          </div>
+          <ul className="flex gap-[10px] overflow-x-auto overscroll-x-contain snap-x snap-proximity p-[4px] pb-[8px]">
+            {slides.map((item, index) => (
+              <li key={index} className="shrink-0 snap-start">
+                <button
+                  type="button"
+                  aria-current={index === current}
+                  aria-label={t(
+                    'studio_carousel_edit_slide_n',
+                    'Edit slide {{n}}',
+                    { n: index + 1 }
+                  )}
+                  onClick={() => closeOverview(index)}
+                  className={clsx(
+                    'flex flex-col gap-[6px] p-[4px] rounded-[8px] border-[2px] text-left outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary',
+                    index === current
+                      ? 'border-btnPrimary'
+                      : 'border-transparent'
+                  )}
+                >
+                  <span className="text-[13px] font-[600]">
+                    {t('studio_carousel_slide_n', 'Slide {{n}}', { n: index + 1 })}
+                  </span>
+                  <SlideFrame spec={spec} slide={item} width={184} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {/* the slide being edited, and every slide below it */}
       <div className="w-[300px] tablet:w-full tablet:max-w-[340px] tablet:self-center shrink-0 flex flex-col gap-[10px]">
         <SlideFrame
@@ -1054,9 +1135,29 @@ export const StudioCarouselEditor: FC<{
           <span className="font-[600]">
             {t('studio_carousel_slides', 'Slides')}
           </span>
-          <span className="text-[12px] text-textItemBlur tabular-nums">
-            {slides.length}/{CAROUSEL_MAX_SLIDES}
-          </span>
+          <div className="flex items-center gap-[8px]">
+            <span className="text-[12px] text-textItemBlur tabular-nums">
+              {slides.length}/{CAROUSEL_MAX_SLIDES}
+            </span>
+            <button
+              ref={overviewButton}
+              type="button"
+              aria-expanded={overviewOpen}
+              aria-controls={overviewOpen ? overviewId : undefined}
+              onClick={() => {
+                if (overviewOpen) {
+                  closeOverview();
+                } else {
+                  setOverviewOpen(true);
+                }
+              }}
+              className="h-[32px] px-[10px] rounded-[8px] bg-btnSimple text-btnText text-[13px]"
+            >
+              {overviewOpen
+                ? t('studio_carousel_hide_all_slides', 'Hide all slides')
+                : t('studio_carousel_view_all_slides', 'View all slides')}
+            </button>
+          </div>
         </div>
         <div className="grid grid-cols-4 gap-[6px]">
           {slides.map((item, index) => (
@@ -1320,7 +1421,11 @@ export const StudioCarouselEditor: FC<{
 
         <section className="flex flex-col gap-[14px] border-t border-newTableBorder pt-[16px]">
           <div className="flex flex-wrap items-center justify-between gap-[10px]">
-            <h2 className="text-[16px] font-[600]">
+            <h2
+              ref={slideEditorHeading}
+              tabIndex={-1}
+              className="text-[16px] font-[600] outline-none"
+            >
               {t('studio_carousel_slide_title', 'Slide {{n}}', {
                 n: current + 1,
               })}
