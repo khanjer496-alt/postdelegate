@@ -8,11 +8,12 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import type { CarouselSlide, StudioProject } from './use.studio';
+import type { CarouselSlide, CarouselSpec, StudioProject } from './use.studio';
 import type { StudioStockPicked } from './studio.stock';
 
 const mockFetch = jest.fn();
 const mockImport = jest.fn();
+const mockUser = jest.fn();
 
 jest.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT:
@@ -30,7 +31,7 @@ jest.mock('@gitroom/frontend/components/layout/new-modal', () => ({
   useModals: () => ({ openModal: jest.fn() }),
 }));
 jest.mock('@gitroom/frontend/components/layout/user.context', () => ({
-  useUser: () => ({}),
+  useUser: () => mockUser(),
 }));
 jest.mock('@gitroom/frontend/components/media/media.component', () => ({}));
 jest.mock('@gitroom/frontend/components/settings/connect.ai.key', () => ({}));
@@ -80,14 +81,23 @@ const photo = (id: string): StudioStockPicked => ({
   credit: `Credit ${id}`,
 });
 
-function studio(slides: CarouselSlide[]) {
+function studio(slides: CarouselSlide[], extra: Partial<CarouselSpec> = {}) {
   return render(
     React.createElement(StudioCarouselEditor, {
       project: {
         id: 'project',
         name: 'Carousel',
-        spec: { slides, brief: 'Test carousel' },
-      } as StudioProject,
+        template: 'carousel',
+        source: null,
+        createdAt: '2026-11-30T00:00:00Z',
+        updatedAt: '2026-11-30T00:00:00Z',
+        spec: {
+          slides,
+          brief: 'Test carousel',
+          ...extra,
+        } as unknown as StudioProject['spec'],
+        renders: [],
+      },
       onChanged: jest.fn(),
     })
   );
@@ -108,6 +118,8 @@ function pendingPhoto() {
 }
 
 beforeEach(() => {
+  window.localStorage.clear();
+  mockUser.mockReset().mockReturnValue({ id: 'creator', orgId: 'workspace' });
   mockImport.mockReset().mockImplementation(async (_provider, id) => photo(id));
   mockFetch.mockReset().mockImplementation(async (path: string) => ({
     ok: true,
@@ -228,4 +240,78 @@ it('allows slides made of extra text blocks while rejecting whitespace-only bloc
   expect(blank.getByTestId('render-requirement').textContent).toBe(
     'Write the text of the slides'
   );
+});
+
+it('searches grouped formats and saves the selected blueprint with its guide count', () => {
+  const view = studio([slide('First'), slide('Second')], {
+    blueprint: 'unknown-historical-format' as CarouselSpec['blueprint'],
+  });
+  const picker = view.getByRole('combobox', {
+    name: 'Story shape',
+  }) as HTMLSelectElement;
+  expect(picker.value).toBe('tips');
+  expect(picker.options.length).toBeGreaterThanOrEqual(100);
+  fireEvent.change(view.getByRole('searchbox', { name: 'Search formats' }), {
+    target: { value: 'food & cooking' },
+  });
+  const cooking = picker.querySelector('optgroup[label="Food & cooking"]');
+  expect(cooking?.querySelectorAll('option')).toHaveLength(10);
+  expect(picker.querySelector('optgroup[label="General"]')).toBeNull();
+  expect(picker.value).toBe('tips');
+
+  fireEvent.change(picker, { target: { value: 'taste-adjustment' } });
+  expect(view.getByText(/If <dish> tastes flat/)).toBeTruthy();
+  view.unmount();
+  const saved = mockFetch.mock.calls.find(
+    ([, request]) => request?.method === 'PUT'
+  );
+  expect(JSON.parse(saved?.[1]?.body).spec).toMatchObject({
+    blueprint: 'taste-adjustment',
+    count: 5,
+  });
+});
+
+it('keeps saved formats private to the signed-in user and workspace in this browser', () => {
+  const open = () =>
+    studio([slide('First'), slide('Second')], {
+      blueprint: 'taste-adjustment',
+    });
+  const first = open();
+  fireEvent.click(first.getByRole('button', { name: 'Save as my format' }));
+  expect(
+    first.getByRole('button', { name: 'Remove from my formats' })
+  ).toBeTruthy();
+  first.unmount();
+
+  const showSaved = () => {
+    const view = open();
+    fireEvent.click(view.getByRole('button', { name: 'My formats' }));
+    return view;
+  };
+
+  const sameScope = showSaved();
+  expect(
+    sameScope.getByRole('option', { name: 'Taste adjustment' })
+  ).toBeTruthy();
+  expect(sameScope.queryByRole('option', { name: 'How-to' })).toBeNull();
+  sameScope.unmount();
+
+  mockUser.mockReturnValue({ id: 'other-creator', orgId: 'workspace' });
+  const otherCreator = showSaved();
+  expect(otherCreator.getByText('Save a format to see it here.')).toBeTruthy();
+  otherCreator.unmount();
+
+  mockUser.mockReturnValue({ id: 'creator', orgId: 'other-workspace' });
+  const otherWorkspace = showSaved();
+  expect(
+    otherWorkspace.getByText('Save a format to see it here.')
+  ).toBeTruthy();
+  otherWorkspace.unmount();
+
+  mockUser.mockReturnValue({ id: 'creator', orgId: 'workspace' });
+  const remove = showSaved();
+  fireEvent.click(
+    remove.getByRole('button', { name: 'Remove from my formats' })
+  );
+  expect(remove.getByText('Save a format to see it here.')).toBeTruthy();
 });

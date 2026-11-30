@@ -2,37 +2,19 @@
 // keep people swiping. Data only, read by the editor, by the workspace's AI
 // ("Write the slides with my AI") and by assistants over MCP, which pick one
 // and write the slides themselves. Adding a blueprint is adding an entry
-import type { StudioPosition, StudioTextStyle } from '@gitroom/nestjs-libraries/dtos/studio/studio.clip.dto';
+import type {
+  StudioPosition,
+  StudioTextStyle,
+} from '@gitroom/nestjs-libraries/dtos/studio/studio.clip.dto';
 import type {
   CarouselLook,
   CarouselShape,
 } from '@gitroom/nestjs-libraries/dtos/studio/carousel.limits';
 
-// The order is the order of the editor. The first five are the blueprints
-// of the first Carousel, kept so saved projects keep theirs
-export const carouselBlueprints = [
-  'tips',
-  'problem-solution',
-  'myths',
-  'story',
-  'how-to',
-  'pov',
-  'dont-gatekeep',
-  'i-tried',
-  'stopped-doing',
-  'checklist',
-  'before-after',
-  'how-i',
-  'day-in-my-life',
-  'flags',
-  'unpopular-opinion',
-  'rate-my',
-  'starter-pack',
-  'cant-live-without',
-  'wish-i-knew',
-  'mistakes',
-] as const;
-export type CarouselBlueprint = (typeof carouselBlueprints)[number];
+import {
+  carouselFormatLibrary,
+  type LibraryCarouselBlueprint,
+} from '@gitroom/nestjs-libraries/dtos/studio/carousel.format.library';
 
 export interface CarouselBlueprintGuide {
   name: string;
@@ -63,10 +45,8 @@ const TIKTOK = {
   position: 'center',
 } as const;
 
-export const CAROUSEL_BLUEPRINTS: Record<
-  CarouselBlueprint,
-  CarouselBlueprintGuide
-> = {
+// Keep the original order and definitions for saved projects and assistants.
+const originalCarouselBlueprints = {
   tips: {
     name: 'Tips',
     hook: '<N> <topic> tips I wish I knew sooner',
@@ -341,12 +321,73 @@ export const CAROUSEL_BLUEPRINTS: Record<
     photos: 'Real-life scenes of the topic going wrong, then right',
     look: TIKTOK,
   },
+} satisfies Record<string, CarouselBlueprintGuide>;
+
+type OriginalCarouselBlueprint = keyof typeof originalCarouselBlueprints;
+export type CarouselBlueprint =
+  | OriginalCarouselBlueprint
+  | LibraryCarouselBlueprint;
+
+const libraryBlueprints = Object.fromEntries(
+  Object.values(carouselFormatLibrary).flatMap(({ formats, photos }) =>
+    formats.map(([id, name, hook, body, cta]) => [
+      id,
+      {
+        name,
+        hook,
+        slides: ['The hook', ...body, 'The call to action'],
+        cta,
+        count: body.length + 2,
+        photos,
+        look: TIKTOK,
+      },
+    ])
+  )
+) as Record<LibraryCarouselBlueprint, CarouselBlueprintGuide>;
+
+export const CAROUSEL_BLUEPRINTS: Record<
+  CarouselBlueprint,
+  CarouselBlueprintGuide
+> = {
+  ...originalCarouselBlueprints,
+  ...libraryBlueprints,
 };
+
+export const carouselBlueprints = Object.keys(
+  CAROUSEL_BLUEPRINTS
+) as CarouselBlueprint[];
+
+export const carouselBlueprintGroups: {
+  id: string;
+  name: string;
+  blueprints: CarouselBlueprint[];
+}[] = [
+  {
+    id: 'general',
+    name: 'General',
+    blueprints: Object.keys(
+      originalCarouselBlueprints
+    ) as OriginalCarouselBlueprint[],
+  },
+  ...Object.entries(carouselFormatLibrary).map(([id, { name, formats }]) => ({
+    id,
+    name,
+    blueprints: formats.map(([blueprint]) => blueprint),
+  })),
+];
+
+export function isCarouselBlueprint(
+  value: unknown
+): value is CarouselBlueprint {
+  return (
+    typeof value === 'string' &&
+    Object.prototype.hasOwnProperty.call(CAROUSEL_BLUEPRINTS, value)
+  );
+}
 
 // The plan of a blueprint as one paragraph, what the AI is told
 export const carouselBlueprintPlan = (id?: string) => {
-  const guide =
-    CAROUSEL_BLUEPRINTS[id as CarouselBlueprint] || CAROUSEL_BLUEPRINTS.tips;
+  const guide = CAROUSEL_BLUEPRINTS[isCarouselBlueprint(id) ? id : 'tips'];
   return `"${guide.name}". The hook follows the formula "${
     guide.hook
   }". The slides, in order: ${guide.slides.join(
