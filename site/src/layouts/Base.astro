@@ -78,6 +78,7 @@ const safeJson = (value: object) => JSON.stringify(value).replace(/</g, '\\u003c
     <meta name="twitter:image" content={og} />
     <meta name="twitter:image:alt" content={ogAlt} />
     <link rel="alternate" type="text/plain" href="/llms.txt" title="LLM-readable product facts" />
+    <link rel="alternate" type="application/json" href="https://app.postdelegate.com/.well-known/mcp/server-card.json" title="MCP server card" />
     {markdown && <link rel="alternate" type="text/markdown" href={markdown} title="This page as Markdown" />}
     {[org, website, ...jsonLd].map((value) => <script type="application/ld+json" set:html={safeJson(value)} />)}
   </head>
