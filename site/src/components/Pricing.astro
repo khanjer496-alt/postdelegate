@@ -94,7 +94,6 @@ const icons: Record<string, string> = {
     <div><h3>{p.customTitle}</h3><p>{p.customText(maxChannels)}</p></div>
     <a href={`mailto:${SITE.email}?subject=${encodeURIComponent(p.customSubject)}`} class="button button-outline">{p.talkToUs}</a>
   </div>
-  <p class="pricing-note muted"><strong>{p.whyTitle}</strong> {p.whyText}</p>
   <p class="pricing-note muted" set:html={localizeLinks(lang, p.note)} />
 </div>
 {offer && <script is:inline>document.querySelectorAll('[data-offer-ends]').forEach(function(el){if(Date.now()>=Date.parse(el.getAttribute('data-offer-ends')))el.remove()})</script>}

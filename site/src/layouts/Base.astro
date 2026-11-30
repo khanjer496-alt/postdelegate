@@ -27,7 +27,7 @@ const card = OG_CARDS[canonicalPath];
 const og = new URL(ogCardFor(canonicalPath) ?? '/og.png', SITE.url).href;
 const ogAlt = card ? `${card.title} — PostDelegate` : t.common.ogImageAlt;
 const logo = { '@type': 'ImageObject', '@id': `${SITE.url}/#logo`, url: new URL('/postdelegate-icon-512.png', SITE.url).href, contentUrl: new URL('/postdelegate-icon-512.png', SITE.url).href, width: 512, height: 512, caption: 'PostDelegate logo' };
-const org = { '@context': 'https://schema.org', '@type': 'Organization', '@id': `${SITE.url}/#organization`, name: 'PostDelegate', alternateName: 'Post Delegate', legalName: SITE.operator, url: SITE.url, logo, image: { '@id': `${SITE.url}/#logo` }, email: SITE.email, sameAs: SOCIAL_PROFILES.map((profile) => profile.href) };
+const org = { '@context': 'https://schema.org', '@type': 'Organization', '@id': `${SITE.url}/#organization`, name: 'PostDelegate', alternateName: 'Post Delegate', legalName: SITE.operator, description: 'PostDelegate is a social media scheduler with an MCP server and REST API.', url: SITE.url, logo, image: { '@id': `${SITE.url}/#logo` }, email: SITE.email, foundingDate: SITE.foundingDate, address: { '@type': 'PostalAddress', ...SITE.postal }, sameAs: SOCIAL_PROFILES.map((profile) => profile.href) };
 const website = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'PostDelegate', alternateName: ['Post Delegate', 'postdelegate.com'], url: SITE.url };
 const safeJson = (value: object) => JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 ---
@@ -78,6 +78,7 @@ const safeJson = (value: object) => JSON.stringify(value).replace(/</g, '\\u003c
     <meta name="twitter:image" content={og} />
     <meta name="twitter:image:alt" content={ogAlt} />
     <link rel="alternate" type="text/plain" href="/llms.txt" title="LLM-readable product facts" />
+    <link rel="alternate" type="application/json" href="https://app.postdelegate.com/.well-known/mcp/server-card.json" title="MCP server card" />
     {markdown && <link rel="alternate" type="text/markdown" href={markdown} title="This page as Markdown" />}
     {[org, website, ...jsonLd].map((value) => <script type="application/ld+json" set:html={safeJson(value)} />)}
   </head>
