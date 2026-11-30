@@ -4,7 +4,7 @@
 // from the MCP tools in libraries/nestjs-libraries/src/chat/tools and the providers
 // and DTOs in libraries/nestjs-libraries/src; re-check them when that code changes.
 import { SITE } from './site';
-import { AVAILABLE_NETWORKS } from './networks';
+import { AVAILABLE_NETWORKS, connectName } from './networks';
 import { PLANS } from './plans';
 import skillTemplate from './agent-files/skill.md?raw';
 import agentsTemplate from './agent-files/agents.md?raw';
@@ -50,11 +50,11 @@ const limitText = (limit: number, note?: string) => `about ${limit.toLocaleStrin
 
 const networksFull = AVAILABLE_NETWORKS.map((network) => {
   const notes = notesFor(network.key);
-  return `- **${network.name}** (\`${network.identifier ?? network.key}\`). Limit: ${limitText(network.limit, network.note)} Settings: ${notes.settings} Media: ${notes.media}`;
+  return `- **${connectName(network)}** (\`${network.identifier ?? network.key}\`). Limit: ${limitText(network.limit, network.note)} Settings: ${notes.settings} Media: ${notes.media}`;
 }).join('\n');
-const networksCompact = AVAILABLE_NETWORKS.map((network) => `- ${network.name} (\`${network.identifier ?? network.key}\`, ~${network.limit.toLocaleString('en-US')} chars): ${notesFor(network.key).settings}`).join('\n');
-const followUpNames = listNames(AVAILABLE_NETWORKS.filter((network) => notesFor(network.key).followUps).map((network) => network.name));
-const networkNames = listNames(AVAILABLE_NETWORKS.map((network) => network.name));
+const networksCompact = AVAILABLE_NETWORKS.map((network) => `- ${connectName(network)} (\`${network.identifier ?? network.key}\`, ~${network.limit.toLocaleString('en-US')} chars): ${notesFor(network.key).settings}`).join('\n');
+const followUpNames = listNames(AVAILABLE_NETWORKS.filter((network) => notesFor(network.key).followUps).map(connectName));
+const networkNames = listNames(AVAILABLE_NETWORKS.map(connectName));
 const plans = PLANS.map((plan) => `${plan.name} $${plan.monthly}/month`).join(', ');
 
 const render = (template: string, values: Record<string, string>) =>

@@ -3,6 +3,21 @@ import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { NOINDEX_PATHS } from './src/data/site.ts';
 import { lastmodFor } from './src/data/lastmod.ts';
+import { expandNetworkCopy } from './src/data/networks.ts';
+
+function expandNetworkCopyPlugin() {
+  return {
+    name: 'expand-network-copy',
+    enforce: 'pre',
+    transform(code, id) {
+      const path = id.split('?')[0];
+      if (!path.endsWith('.md') || !path.includes('/pages/docs/')) return;
+      const next = expandNetworkCopy(code);
+      if (next !== code) return next;
+    },
+  };
+}
+
 
 export default defineConfig({
   site: 'https://postdelegate.com',
@@ -29,5 +44,5 @@ export default defineConfig({
       return { ...item, lastmod: lastmodFor(pathname) };
     },
   })],
-  vite: { plugins: [tailwindcss()] },
+  vite: { plugins: [expandNetworkCopyPlugin(), tailwindcss()] },
 });

@@ -5,10 +5,10 @@ import AppShot from '../../components/AppShot.astro';
 import Faq from '../../components/Faq.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
+import { AVAILABLE_NETWORKS, connectName } from '../../data/networks';
 import { tool, tieredMonthly, formatDate } from '../../data/tools';
 const [starter, team, pro] = PLANS;
-const available = AVAILABLE_NETWORKS.map((n) => n.name).join(', ');
+const available = AVAILABLE_NETWORKS.map(connectName).join(', ');
 // Buffer prices come from src/data/tools/buffer.json (monthly billing, re-checked every 90 days).
 const buffer = tool('buffer');
 const [essentialsRate, teamRate] = [buffer.perChannel!.tiers.essentials[0][1], buffer.perChannel!.tiers.team[0][1]];

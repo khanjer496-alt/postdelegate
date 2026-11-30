@@ -6,7 +6,7 @@
 // them to requests for the HTML page that send Accept: text/markdown.
 import { SITE } from './site';
 import { AGENT_FILES_META, DOC_PAGES, DOC_SECTIONS, DOCS_HOME_META } from './docs';
-import { AVAILABLE_NETWORKS } from './networks';
+import { AVAILABLE_NETWORKS, expandNetworkCopy } from './networks';
 import { AGENT_FILES, MCP_OAUTH_URL } from './agent-files';
 
 export interface DocMarkdown { href: string; title: string; description: string; body: string }
@@ -139,9 +139,18 @@ const agentFilesBody = () => {
 
 const fromSources: DocMarkdown[] = Object.entries(sources).map(([file, source]) => {
   const href = hrefOf(file);
-  const { title, description, body } = frontmatter(source, file);
+  const { title, description, body } = frontmatter(expandNetworkCopy(source), file);
   return { href, title, description, body: convert(body, href) };
 });
+for (const network of AVAILABLE_NETWORKS) {
+  const id = network.identifier ?? network.key;
+  const api = fromSources.find((doc) => doc.href === '/docs/api/channels');
+  if (!api?.body.includes('`' + id + '`')) throw new Error(`docs/api/channels.md is missing live identifier ${id}`);
+}
+const started = fromSources.find((doc) => doc.href === '/docs/getting-started');
+if (!started?.body.includes(String(AVAILABLE_NETWORKS.length))) {
+  throw new Error('docs/getting-started.md is missing the live network count');
+}
 
 export const DOC_MARKDOWN: DocMarkdown[] = [
   { href: '/docs', ...DOCS_HOME_META, body: homeBody() },

@@ -1,10 +1,10 @@
 import type { APIRoute } from 'astro';
 import { SITE } from '../data/site';
 import { DOC_SECTIONS } from '../data/docs';
-import { AVAILABLE_NETWORKS, WAITING_NETWORKS } from '../data/networks';
+import { AVAILABLE_NETWORKS, connectName, WAITING_NETWORKS } from '../data/networks';
 import { PLANS, TRIAL_DAYS } from '../data/plans';
 export const GET: APIRoute = () => {
-  const live = AVAILABLE_NETWORKS.map((network) => network.name).join(', ');
+  const live = AVAILABLE_NETWORKS.map(connectName).join(', ');
   const waiting = WAITING_NETWORKS.map((network) => network.name).join(', ');
   const body = `# PostDelegate
 

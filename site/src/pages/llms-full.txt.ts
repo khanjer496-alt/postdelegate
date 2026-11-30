@@ -1,13 +1,13 @@
 import type { APIRoute } from 'astro';
 import { SITE } from '../data/site';
-import { NETWORKS, networkStatus, AVAILABLE_NETWORKS, WAITING_NETWORKS } from '../data/networks';
+import { NETWORKS, networkStatus, AVAILABLE_NETWORKS, connectName, WAITING_NETWORKS } from '../data/networks';
 import { PLANS, planFeatures } from '../data/plans';
 import { DOC_SECTIONS } from '../data/docs';
 export const GET: APIRoute = () => {
   const plans = PLANS.map((plan) => `- ${plan.name}: $${plan.monthly}/month or $${plan.yearly}/year; ${planFeatures(plan).join(', ')}.`).join('\n');
   const STATUS = { live: 'available to connect today', 'own-app': 'connectable only through your own developer app; setup guide', waiting: 'waiting on approval; cannot be connected today', unavailable: 'not available on PostDelegate' } as const;
   const networks = NETWORKS.map((network) => { const status = networkStatus(network); return `- ${network.name}: ${STATUS[status]}${status === 'own-app' ? ` ${SITE.url}/docs/channels/${network.key}` : ''}.`; }).join('\n');
-  const live = AVAILABLE_NETWORKS.map((network) => network.name).join(', ');
+  const live = AVAILABLE_NETWORKS.map(connectName).join(', ');
   const waiting = WAITING_NETWORKS.map((network) => network.name).join(', ');
   const body = `# PostDelegate: product facts
 

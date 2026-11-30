@@ -1,6 +1,6 @@
 ---
 import Doc from '../layouts/Doc.astro';
-import { AVAILABLE_NETWORKS, WAITING_NETWORKS } from '../data/networks';
+import { AVAILABLE_NETWORKS, WAITING_NETWORKS, connectName } from '../data/networks';
 import { SITE } from '../data/site';
 // Network status mirrors /docs/channels/coming-soon. No dates: approval timelines belong to each network.
 const review = WAITING_NETWORKS.map((network) => ({ name: network.name, status: 'Waiting for platform approval' }));
@@ -16,7 +16,7 @@ const review = WAITING_NETWORKS.map((network) => ({ name: network.name, status: 
   <p>X is not in review: it works only through <a href="/docs/channels/x">your own X developer app</a>, and X bills you for API use.</p>
   <p>We do not publish dates, because approval timelines belong to each network. When a connection opens it appears under <strong>Add Channel</strong> in the app, gets a guide in the docs and an entry in the <a href="/changelog">changelog</a>.</p>
   <h2>Live today</h2>
-  <p>{AVAILABLE_NETWORKS.length} networks connect now: {AVAILABLE_NETWORKS.map((n) => n.name).join(', ')}. See <a href="/platforms">platform status</a>.</p>
+  <p>{AVAILABLE_NETWORKS.length} networks connect now: {AVAILABLE_NETWORKS.map(connectName).join(', ')}. See <a href="/platforms">platform status</a>.</p>
   <h2>Tell us what you need</h2>
   <p>Requests help us decide what to prepare next. Email <a href={`mailto:${SITE.email}`}>{SITE.email}</a>.</p>
 </Doc>

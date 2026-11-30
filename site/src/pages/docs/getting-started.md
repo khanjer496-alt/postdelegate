@@ -8,7 +8,7 @@ PostDelegate is a hosted social media scheduler. You write a post once, pick the
 
 <div class="callout">
 
-**Early access.** Today you can connect LinkedIn personal profiles, YouTube, Facebook Pages, TikTok, Bluesky, DEV.to, Hashnode, Lemmy, Listmonk, Medium, Nostr, WordPress, Kick, Twitch, Tumblr, Dribbble, Slack, Telegram, Discord, Mastodon and Google Business Profile. Instagram, Threads, LinkedIn company Pages, and Pinterest are waiting on platform approval. X works only through your own X developer app, and X bills you for API use. See [Channels overview](/docs/channels) for the current list.
+**Early access.** You can connect {{LIVE_NETWORK_COUNT}} networks today, including Facebook Pages and TikTok. Until TikTok finishes its Direct Post audit, posts go to the TikTok inbox or publish as private. {{WAITING_NETWORK_LIST}} are waiting on platform approval. X works only through your own X developer app, and X bills you for API use. See [Channels overview](/docs/channels) for the current list.
 
 </div>
 

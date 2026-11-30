@@ -2,7 +2,7 @@
 // "Where PostDelegate fits": kept apart from the head-to-head table so the comparison stays A vs B.
 // Prices come from plans.ts and networks from networks.ts, so this box never drifts from the product.
 import { tool, planFor, COST_POINTS } from '../../data/tools';
-import { AVAILABLE_NETWORKS, OWN_APP_NETWORKS, WAITING_NETWORKS } from '../../data/networks';
+import { AVAILABLE_NETWORKS, connectName, OWN_APP_NETWORKS, WAITING_NETWORKS } from '../../data/networks';
 import { TRIAL_DAYS } from '../../data/plans';
 import { SITE, CTA_LABEL } from '../../data/site';
 import FactCell from './FactCell.astro';
@@ -10,7 +10,7 @@ import AppShot from '../AppShot.astro';
 interface Props { intro: string }
 const { intro } = Astro.props;
 const pd = tool('postdelegate');
-const live = AVAILABLE_NETWORKS.map((n) => n.name).join(', ');
+const live = AVAILABLE_NETWORKS.map(connectName).join(', ');
 const pending = WAITING_NETWORKS.map((n) => n.name).join(', ');
 const ownApp = OWN_APP_NETWORKS.map((n) => n.platform ?? n.name).join(', ');
 ---
