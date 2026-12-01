@@ -2,6 +2,7 @@
 
 import React, { FC, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import clsx from 'clsx';
 import { zipSync } from 'fflate';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -340,13 +341,18 @@ export const StudioRenderPanel: FC<{
   }, [cloudflareUrl, downloading, frontEndUrl, render, t, toaster]);
 
   return (
-    <div className="flex flex-col gap-[12px]">
+    <div className="flex min-w-0 flex-col gap-3">
       <button
         type="button"
         disabled={!!missing || tooLong || active || starting}
         aria-describedby={missing ? `${projectId}-missing` : undefined}
         onClick={start}
-        className="h-[44px] px-[16px] rounded-[10px] bg-btnCta text-btnCtaText hover:bg-btnCtaHover shadow-cta font-[600] text-[15px] disabled:opacity-50 disabled:hover:bg-btnCta"
+        className={clsx(
+          'min-h-11 rounded-[10px] px-4 py-2 text-[15px] font-semibold leading-snug disabled:opacity-50',
+          render?.status === 'completed'
+            ? 'border border-newTableBorder bg-btnSimple text-btnText hover:bg-boxHover'
+            : 'bg-btnCta text-btnCtaText shadow-cta hover:bg-btnCtaHover disabled:hover:bg-btnCta'
+        )}
       >
         {starting
           ? t('studio_starting', 'Starting…')
@@ -374,12 +380,11 @@ export const StudioRenderPanel: FC<{
       <StudioUsageNote />
 
       {!!render && (
-        <div
-          className="flex flex-col gap-[10px] border border-newTableBorder rounded-[10px] p-[12px]"
-          aria-live="polite"
-        >
-          <div className="flex items-center justify-between text-[14px]">
-            <span className="font-[600]">{statusLabel(render)}</span>
+        <div className="flex min-w-0 flex-col gap-3 rounded-[10px] border border-newTableBorder bg-newBgColorInner p-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+            <span className="font-semibold" role="status">
+              {statusLabel(render)}
+            </span>
             {active && (
               <span className="tabular-nums text-textItemBlur">
                 {render.progress}%
@@ -391,19 +396,20 @@ export const StudioRenderPanel: FC<{
               <div
                 className="h-[6px] rounded-full bg-newBgLineColor overflow-hidden"
                 role="progressbar"
+                aria-label={t('studio_render_progress', 'Render progress')}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={render.progress}
               >
                 <div
-                  className="h-full bg-btnCta transition-all"
+                  className="h-full bg-btnCta transition-[width] motion-reduce:transition-none"
                   style={{ width: `${Math.max(3, render.progress)}%` }}
                 />
               </div>
               <button
                 type="button"
                 onClick={cancel}
-                className="h-[36px] rounded-[8px] bg-btnSimple text-btnText text-[14px]"
+                className="min-h-11 rounded-lg bg-btnSimple px-3 py-2 text-sm text-btnText hover:bg-boxHover"
               >
                 {t('studio_cancel', 'Cancel')}
               </button>
@@ -414,10 +420,35 @@ export const StudioRenderPanel: FC<{
           )}
           {render.status === 'completed' && !!render.path && (
             <>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => openComposer(render, content)}
+                  className="min-h-11 grow basis-40 rounded-lg bg-btnCta px-3 py-2 text-sm font-semibold leading-snug text-btnCtaText hover:bg-btnCtaHover"
+                >
+                  {t('studio_open_composer', 'Open in composer')}
+                </button>
+                {!!render.images?.length && (
+                  <button
+                    type="button"
+                    disabled={downloading}
+                    aria-busy={downloading}
+                    onClick={downloadSlides}
+                    className="min-h-11 grow basis-40 rounded-lg bg-btnSimple px-3 py-2 text-sm font-semibold leading-snug text-btnText hover:bg-boxHover disabled:opacity-50"
+                  >
+                    {downloading
+                      ? t('studio_downloading_slides', 'Downloading…')
+                      : t('studio_download_all_slides', 'Download all slides')}
+                  </button>
+                )}
+              </div>
               {render.images?.length ? (
-                <ul className="grid grid-cols-3 gap-[6px]">
+                <ol
+                  aria-label={t('studio_rendered_slides', 'Rendered slides')}
+                  className="grid min-w-0 grid-flow-col auto-cols-[minmax(5.25rem,29%)] snap-x snap-proximity gap-2 overflow-x-auto overscroll-x-contain px-1 pb-2 pt-1"
+                >
                   {render.images.map((image, index) => (
-                    <li key={image.id} className="list-none">
+                    <li key={image.id} className="min-w-0 list-none snap-start">
                       <a
                         href={image.path}
                         target="_blank"
@@ -435,45 +466,21 @@ export const StudioRenderPanel: FC<{
                       </a>
                     </li>
                   ))}
-                </ul>
+                </ol>
               ) : (
                 <video
                   src={render.path}
                   poster={render.thumbnail || undefined}
                   controls
                   playsInline
-                  className="w-full max-w-[180px] aspect-[9/16] rounded-[8px] bg-black self-center"
+                  className="aspect-[9/16] w-full max-w-[200px] self-center rounded-lg bg-newBgLineColor"
                 />
               )}
-              {!!render.images?.length && (
-                <button
-                  type="button"
-                  disabled={downloading}
-                  onClick={downloadSlides}
-                  className="h-[40px] rounded-[8px] bg-btnSimple text-btnText text-[14px] font-[600] disabled:opacity-50"
-                >
-                  {downloading
-                    ? t('studio_downloading_slides', 'Downloading…')
-                    : t('studio_download_all_slides', 'Download all slides')}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => openComposer(render, content)}
-                className="h-[40px] rounded-[8px] bg-btnPrimary text-white text-[14px] font-[600]"
-              >
-                {t('studio_open_composer', 'Open in composer')}
-              </button>
               <Link
                 href="/media"
-                className="text-[13px] text-textItemBlur underline text-center"
+                className="flex min-h-11 items-center justify-center self-center px-2 text-center text-[13px] text-textItemBlur underline underline-offset-2 hover:text-textColor"
               >
-                {render.images?.length
-                  ? t(
-                      'studio_in_media_images',
-                      'They are also in your media library'
-                    )
-                  : t('studio_in_media', 'It is also in your media library')}
+                {t('media_library', 'Media Library')}
               </Link>
             </>
           )}

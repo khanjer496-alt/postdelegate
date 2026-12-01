@@ -100,6 +100,23 @@ afterEach(() => {
 });
 
 describe('Studio slide downloads', () => {
+  it('puts the completed actions before the ordered slide preview', () => {
+    renderPanel();
+    const composer = screen.getByRole('button', { name: 'Open in composer' });
+    const download = screen.getByRole('button', { name: 'Download all slides' });
+    const preview = screen.getByRole('list', { name: 'Rendered slides' });
+
+    expect(composer.compareDocumentPosition(download)).toBe(
+      window.Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    expect(download.compareDocumentPosition(preview)).toBe(
+      window.Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    expect(
+      screen.getAllByRole('img').map((image) => image.getAttribute('src'))
+    ).toEqual(images.map(({ path }) => path));
+  });
+
   it('bundles JPEGs in the render order when responses arrive out of order', async () => {
     let finishFirst!: (response: Response) => void;
     const pendingFirst = new Promise<Response>((resolve) => {
