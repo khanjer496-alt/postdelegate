@@ -22,7 +22,6 @@ import {
 import { ConnectAiKey } from '@gitroom/frontend/components/settings/connect.ai.key';
 import {
   CAROUSEL_BLUEPRINTS,
-  CAROUSEL_BRIEF_CHARS,
   CAROUSEL_CAPTION_CHARS,
   CAROUSEL_COLOR,
   CAROUSEL_DEFAULT_COUNT,
@@ -75,6 +74,7 @@ import {
 import { studioFontStyle } from '@gitroom/frontend/components/studio/studio.preview';
 import { StudioRenderPanel } from '@gitroom/frontend/components/studio/studio.render.panel';
 import { StudioCarouselFormatPicker } from '@gitroom/frontend/components/studio/studio.carousel.format.picker';
+import { StudioCarouselBrief } from '@gitroom/frontend/components/studio/studio.carousel.brief';
 
 const DEFAULT_COLOR = CAROUSEL_COLOR;
 
@@ -566,7 +566,6 @@ export const StudioCarouselEditor: FC<{
   const { data: ai } = useStudioAi();
   const { data: stock } = useStudioStock();
   const importPhoto = useStudioStockImport();
-  const briefId = useId();
   const referenceId = useId();
   const textId = useId();
   const footerId = useId();
@@ -600,10 +599,12 @@ export const StudioCarouselEditor: FC<{
   const slideEditorHeading = useRef<HTMLHeadingElement>(null);
   const focusAfterOverview = useRef<HTMLElement | null>(null);
   const [writing, setWriting] = useState(false);
+  const [importingBrief, setImportingBrief] = useState(false);
   const [filling, setFilling] = useState(false);
   // the stock photos of the slides come from one shoot
   const [oneShoot, setOneShoot] = useState(true);
   const saved = useRef(JSON.stringify(forSave(spec)));
+  const saving = useRef<Promise<boolean> | null>(null);
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef(spec);
   latest.current = spec;
@@ -631,26 +632,39 @@ export const StudioCarouselEditor: FC<{
     setOverviewOpen(false);
   };
 
-  const save = useCallback(async () => {
+  const save = useCallback(() => {
     clearTimeout(pending.current);
-    const body = JSON.stringify(forSave(latest.current));
-    if (body === saved.current) {
+    const saveLatest = async () => {
+      const spec = forSave(latest.current);
+      const body = JSON.stringify(spec);
+      if (body === saved.current) {
+        return true;
+      }
+      const response = await fetch(`/studio/projects/${project.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ spec }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        toaster.show(
+          messageOf(data, t('studio_save_failed', 'Could not save')),
+          'warning'
+        );
+        return false;
+      }
+      saved.current = body;
       return true;
-    }
-    const response = await fetch(`/studio/projects/${project.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ spec: forSave(latest.current) }),
-    });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      toaster.show(
-        messageOf(data, t('studio_save_failed', 'Could not save')),
-        'warning'
-      );
-      return false;
-    }
-    saved.current = body;
-    return true;
+    };
+    // Save the current editor state after any earlier write settles.
+    const write = saving.current?.then(saveLatest, saveLatest) ?? saveLatest();
+    saving.current = write;
+    const clearWrite = () => {
+      if (saving.current === write) {
+        saving.current = null;
+      }
+    };
+    void write.then(clearWrite, clearWrite);
+    return write;
   }, [project.id]);
 
   const change = useCallback(
@@ -910,6 +924,9 @@ export const StudioCarouselEditor: FC<{
   }, [stockProviders, importPhoto, change, oneShoot, searchStock]);
 
   const writeSlides = useCallback(async () => {
+    if (importingBrief) {
+      return;
+    }
     if ((spec.brief || '').trim().length < 3) {
       toaster.show(
         t('studio_ai_topic_first', 'Describe the topic or product first'),
@@ -941,7 +958,7 @@ export const StudioCarouselEditor: FC<{
     } finally {
       setWriting(false);
     }
-  }, [spec.brief, project.id, save, change]);
+  }, [spec.brief, project.id, save, change, importingBrief]);
 
   const blueprintLabels: Partial<Record<CarouselBlueprint, string>> = {
     tips: t('studio_carousel_blueprint_tips', 'Tips'),
@@ -1236,23 +1253,17 @@ export const StudioCarouselEditor: FC<{
           </h2>
           {connected ? (
             <>
-              <Field
+              <StudioCarouselBrief
                 label={t('studio_ai_topic', 'Topic or product')}
-                htmlFor={briefId}
-              >
-                <textarea
-                  id={briefId}
-                  value={spec.brief || ''}
-                  maxLength={CAROUSEL_BRIEF_CHARS}
-                  rows={3}
-                  onChange={(e) => change({ brief: e.target.value })}
-                  placeholder={t(
-                    'studio_carousel_brief_placeholder',
-                    'Five mistakes people make when they start running'
-                  )}
-                  className={`${inputClass} py-[10px] resize-none`}
-                />
-              </Field>
+                brief={spec.brief || ''}
+                placeholder={t(
+                  'studio_carousel_brief_placeholder',
+                  'Five mistakes people make when they start running'
+                )}
+                onChange={(brief) => change({ brief })}
+                onImportingChange={setImportingBrief}
+                importDisabled={writing}
+              />
               <div className="flex flex-wrap gap-[20px]">
                 <StudioCarouselFormatPicker
                   key={formatStorageScope}
@@ -1343,7 +1354,7 @@ export const StudioCarouselEditor: FC<{
               <div className="flex flex-col gap-[6px]">
                 <button
                   type="button"
-                  disabled={writing}
+                  disabled={writing || importingBrief}
                   onClick={writeSlides}
                   className="h-[40px] px-[14px] rounded-[8px] bg-btnPrimary text-white text-[14px] font-[600] disabled:opacity-50 self-start"
                 >

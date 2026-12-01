@@ -132,6 +132,99 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it('adds the imported product description to edits entered while the request is pending', async () => {
+  let resolveImport!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => {
+    resolveImport = resolve;
+  });
+  mockFetch.mockReturnValueOnce(response);
+  const view = studio([slide('First'), slide('Second')]);
+  const link = view.getByLabelText(
+    'Website or App Store link'
+  ) as HTMLInputElement;
+  const brief = view.getByLabelText('Topic or product') as HTMLTextAreaElement;
+  const description = 'A running app with beginner training plans.';
+
+  fireEvent.change(link, { target: { value: ' https://example.com/run ' } });
+  fireEvent.click(view.getByRole('button', { name: 'Import brief' }));
+  fireEvent.change(brief, { target: { value: 'Use a supportive tone.' } });
+  expect(
+    (view.getByRole('button', {
+      name: 'Write the slides with my AI',
+    }) as HTMLButtonElement).disabled
+  ).toBe(true);
+
+  await act(async () => {
+    resolveImport(Response.json({ description }));
+  });
+
+  await waitFor(() =>
+    expect(brief.value).toBe('Use a supportive tone.\n\n' + description)
+  );
+  expect(mockFetch).toHaveBeenCalledWith(
+    '/posts/generator/product-brief',
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://example.com/run' }),
+    })
+  );
+  expect(link.value).toBe('');
+  expect(document.activeElement).toBe(brief);
+});
+
+it('saves the imported brief after an earlier autosave has finished', async () => {
+  jest.useFakeTimers();
+  try {
+    let finishSave!: (response: Response) => void;
+    const firstSave = new Promise<Response>((resolve) => {
+      finishSave = resolve;
+    });
+    const description = 'A walking app for local routes.';
+    const savedBriefs: string[] = [];
+    mockFetch.mockImplementation(async (path: string, request: RequestInit) => {
+      if (path === '/posts/generator/product-brief') {
+        return Response.json({ description });
+      }
+      if (request.method === 'PUT') {
+        savedBriefs.push(JSON.parse(String(request.body)).spec.brief);
+        if (savedBriefs.length === 1) {
+          return firstSave;
+        }
+      }
+      return Response.json({});
+    });
+    const view = studio([slide('First'), slide('Second')]);
+    fireEvent.change(view.getByLabelText('Topic or product'), {
+      target: { value: 'Write about walking.' },
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(800);
+    });
+    expect(savedBriefs).toEqual(['Write about walking.']);
+
+    fireEvent.change(view.getByLabelText('Website or App Store link'), {
+      target: { value: 'https://example.com/walking' },
+    });
+    await act(async () => {
+      fireEvent.click(view.getByRole('button', { name: 'Import brief' }));
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(800);
+    });
+    expect(savedBriefs).toEqual(['Write about walking.']);
+
+    await act(async () => {
+      finishSave(Response.json({}));
+    });
+    expect(savedBriefs).toEqual([
+      'Write about walking.',
+      'Write about walking.\n\n' + description,
+    ]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 it('fills the original slide after reordering and skips newer edits and replacements', async () => {
   const first = pendingPhoto();
   mockImport.mockReturnValueOnce(first.promise);
