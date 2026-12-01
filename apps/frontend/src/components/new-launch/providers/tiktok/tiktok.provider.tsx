@@ -260,6 +260,14 @@ const TikTokSettings: FC<{ values?: any }> = () => {
         <option value="UPLOAD">{t('upload_content_to_tiktok_without_posting', 'Upload content to TikTok without posting it')}</option>
       </Select>
       {isPhoto && <Input label="Title" {...register('title')} maxLength={90} />}
+      <a
+        href="https://ads.tiktok.com/creative/creativeCenter/trends"
+        target="_blank"
+        rel="noreferrer"
+        className="self-start text-[13px] underline"
+      >
+        {t('tiktok_creative_center_trends', 'Browse TikTok trend charts')}
+      </a>
       {isUploadMode ? (
         <div className="bg-tableBorder p-[12px] rounded-[10px] text-[14px]" role="status">
           TikTok will notify you in your TikTok app inbox. Open that notification to edit and finish publishing; uploading here does not publish the post. Finish within 24 hours. Privacy, interaction, disclosure, AI and music settings below do not apply to inbox uploads.

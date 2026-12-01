@@ -45,6 +45,20 @@ These settings apply when you post directly to TikTok. They are ignored on inbox
 
 Your account also has a maximum video length, which PostDelegate reads from TikTok when you connect and when you publish.
 
+## Find current TikTok trends
+
+Use [TikTok One Trends](https://ads.tiktok.com/creative/creativeCenter/trends) to look up current hashtag, song and video charts in your market. Use public video links as references for original work.
+
+If your workspace has a connected **TikTok Business** channel, open **Add music** in the composer for a direct post. Choose a two-letter market code, such as US, AE or SA, and a trend period. **Reference videos** opens TikTok's links for posts that use the selected commercial track.
+
+With the PostDelegate MCP connector, ask your assistant to find the connected TikTok Business channel, load its settings with `integrationSchema`, and run `musicSearch` through `triggerTool`. Give it `countryCode` and `dateRange` (`1DAY`, `7DAY`, `30DAY` or `90DAY`). Ask for `trendingMusicVideos` with the same market and a result's `commercialMusicId` to find example videos. Use the result's separate `id` when choosing the sound for a draft. The lookups do not create posts.
+
+If your PostDelegate workspace uses the standard TikTok connection, your assistant can also connect directly to [TikTok's official Social MCP server](https://business-api.tiktok.com/portal/docs/tiktok-social-mcp-server/v1.3). Add the server below to Claude, ChatGPT, Codex or Cursor if that client allows custom MCP connections, then authorize your TikTok account. Use TikTok's published discovery tools for commercial tracks, videos that use those tracks, search keywords and hashtag suggestions. Tool availability depends on your region and account. [TikTok Social MCP tool list](https://business-api.tiktok.com/portal/docs?id=1881011302590657)
+
+```text
+https://business-api.tiktok.com/open_mcp/tt-ads-mcp-organic-social
+```
+
 ## Analytics
 
 TikTok only lists public videos in analytics. Posts set to **Only me** do not appear there.
