@@ -259,6 +259,9 @@ describe('StudioController.matchPhotos', () => {
     { slides: Array.from({ length: 11 }, () => ({ text: '' })) },
     { slides: [null] },
     { slides: [{ text: 'x'.repeat(1001) }] },
+    { reference: { notes: 'x'.repeat(501) } },
+    { reference: { mediaId: [] } },
+    { reference: 'https://pinterest.com/pin/example' },
   ])('rejects invalid or oversized photo-match bodies (%p)', async (invalid) => {
     await expect(validateBody({ ...approved, ...invalid })).rejects.toBeInstanceOf(
       BadRequestException

@@ -54,6 +54,7 @@ export interface StudioAiPhotoMatchRequest {
   slides: { text: string; photoQuery?: string }[];
   // Resized JPEG copies of selected workspace photos, in candidate order.
   images: Buffer[];
+  reference?: { notes?: string; image?: Buffer };
 }
 
 export interface StudioAiPhotoMatch {

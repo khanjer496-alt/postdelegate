@@ -27,6 +27,19 @@ class StudioPhotoMatchSlideDto {
   photoQuery?: string;
 }
 
+class StudioPhotoMatchReferenceDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  notes?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  mediaId?: string;
+}
+
 export class StudioPhotoMatchDto {
   @IsString()
   @MinLength(1)
@@ -49,4 +62,10 @@ export class StudioPhotoMatchDto {
   @ValidateNested({ each: true })
   @Type(() => StudioPhotoMatchSlideDto)
   slides: StudioPhotoMatchSlideDto[];
+
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => StudioPhotoMatchReferenceDto)
+  reference?: StudioPhotoMatchReferenceDto;
 }

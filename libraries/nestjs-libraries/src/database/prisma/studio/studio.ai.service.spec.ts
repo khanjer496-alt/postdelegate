@@ -293,6 +293,95 @@ describe('StudioAiService', () => {
       expect(studioService.updateProject).not.toHaveBeenCalled();
     });
 
+    it('loads a reference with the workspace photos but excludes it from candidate indices', async () => {
+      const ownedPhoto = { id: 'photo-1', path: '/photos/one.jpg' };
+      const reference = { id: 'style', path: '/photos/style.jpg' };
+      studioService.getPhotoMatchInputs.mockResolvedValue([
+        { ...ownedPhoto, image: Buffer.from('one') },
+        { ...reference, image: Buffer.from('style') },
+      ]);
+      provider.matchPhotos.mockResolvedValue([
+        { slide: 0, shot: 'Walking shoes at the door', photoIndex: 0 },
+        { slide: 1, shot: 'Lemons at the shop', photoIndex: 1 },
+      ]);
+      const result = await service.matchPhotos('org-1', {
+        ...body,
+        mediaIds: ['style', 'photo-1'],
+        reference: { notes: '  Warm indoor light  ', mediaId: 'style' },
+      });
+
+      expect(studioService.getPhotoMatchInputs).toHaveBeenCalledWith(
+        'org-1',
+        ['photo-1', 'style'],
+        expect.any(AbortSignal)
+      );
+      expect(provider.matchPhotos).toHaveBeenCalledWith(
+        'org-1',
+        {
+          slides: body.slides,
+          images: [Buffer.from('one')],
+          reference: {
+            notes: 'Warm indoor light',
+            image: Buffer.from('style'),
+          },
+        },
+        { signal: expect.any(AbortSignal) }
+      );
+      expect(result.matches.slice(0, 2)).toEqual([
+        { slide: 0, shot: 'Walking shoes at the door', photo: ownedPhoto },
+        { slide: 1, shot: 'Lemons at the shop' },
+      ]);
+    });
+
+    it('accepts style notes without loading a separate photo', async () => {
+      await service.matchPhotos('org-1', {
+        ...body,
+        reference: { notes: 'Window light' },
+      });
+      expect(studioService.getPhotoMatchInputs).toHaveBeenCalledWith(
+        'org-1',
+        body.mediaIds,
+        expect.any(AbortSignal)
+      );
+      expect(provider.matchPhotos.mock.calls[0][1].reference).toEqual({
+        notes: 'Window light',
+      });
+    });
+
+    it('requires a candidate other than the visual reference', async () => {
+      expect(
+        await status(
+          service.matchPhotos('org-1', {
+            ...body,
+            mediaIds: ['style'],
+            reference: { mediaId: 'style' },
+          })
+        )
+      ).toBe(400);
+      expect(studioService.getPhotoMatchInputs).not.toHaveBeenCalled();
+      expect(provider.matchPhotos).not.toHaveBeenCalled();
+    });
+
+    it('never sends a reference the authenticated workspace cannot read', async () => {
+      studioService.getPhotoMatchInputs.mockRejectedValue(
+        new HttpException('Photo not available', 400)
+      );
+      expect(
+        await status(
+          service.matchPhotos('org-1', {
+            ...body,
+            reference: { mediaId: 'another-workspace-photo' },
+          })
+        )
+      ).toBe(400);
+      expect(studioService.getPhotoMatchInputs).toHaveBeenCalledWith(
+        'org-1',
+        [...body.mediaIds, 'another-workspace-photo'],
+        expect.any(AbortSignal)
+      );
+      expect(provider.matchPhotos).not.toHaveBeenCalled();
+    });
+
     it('rejects a changed workspace before touching media or AI', async () => {
       expect(await status(service.matchPhotos('org-2', body))).toBe(409);
       expect(studioService.getPhotoMatchInputs).not.toHaveBeenCalled();

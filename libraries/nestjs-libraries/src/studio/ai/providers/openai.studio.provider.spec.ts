@@ -107,6 +107,24 @@ describe('OpenAiStudioProvider', () => {
     expect(options).toEqual({ maxRetries: 0, signal });
   });
 
+  it('labels the unnumbered reference separately from the numbered candidate photos', async () => {
+    client.chat.completions.parse.mockResolvedValue({
+      choices: [{ message: { parsed: { matches: [] }, refusal: null } }],
+    });
+    await provider.matchPhotos('org-1', {
+      slides: [{ text: 'Making coffee' }],
+      images: [Buffer.from('candidate')],
+      reference: { notes: 'Window light', image: Buffer.from('reference') },
+    });
+    const [body] = client.chat.completions.parse.mock.calls[0];
+    const parts = body.messages[1].content;
+    expect(parts[1].text).toContain('Window light');
+    expect(parts[2].text).toContain('Visual style reference');
+    expect(parts[3].image_url.url).toBe('data:image/jpeg;base64,cmVmZXJlbmNl');
+    expect(parts[4].text).toBe('Photo 0');
+    expect(parts[5].image_url.url).toBe('data:image/jpeg;base64,Y2FuZGlkYXRl');
+  });
+
   it('writes a script with structured output, never retried by the SDK', async () => {
     const signal = new AbortController().signal;
     await expect(

@@ -141,6 +141,14 @@ export class StudioAiService {
     if (body.expectedWorkspaceId !== org) {
       throw new ConflictException('The active Studio workspace changed');
     }
+    const referenceId = body.reference?.mediaId;
+    const notes = body.reference?.notes?.trim();
+    const candidateIds = body.mediaIds.filter((id) => id !== referenceId);
+    if (!candidateIds.length) {
+      throw new BadRequestException(
+        'Choose a candidate photo besides the reference'
+      );
+    }
     await this.assertActivePlan(org);
     const { instance } = await this.provider(org);
     if (!instance.matchPhotos) {
@@ -151,11 +159,16 @@ export class StudioAiService {
       `photo-match:${org}`,
       async () => {
         const signal = AbortSignal.timeout(REQUEST_BUDGET);
-        const photos = await this._studioService.getPhotoMatchInputs(
+        const inputs = await this._studioService.getPhotoMatchInputs(
           org,
-          body.mediaIds,
+          referenceId ? [...candidateIds, referenceId] : candidateIds,
           signal
         );
+        // The reference uses the same workspace reader, but has no candidate index.
+        const referenceImage = inputs.find(
+          ({ id }) => id === referenceId
+        )?.image;
+        const photos = inputs.filter(({ id }) => id !== referenceId);
         const picks = await instance
           .matchPhotos(
             org,
@@ -165,6 +178,9 @@ export class StudioAiService {
                 photoQuery,
               })),
               images: photos.map(({ image }) => image),
+              ...(notes || referenceImage
+                ? { reference: { notes, image: referenceImage } }
+                : {}),
             },
             { signal }
           )
