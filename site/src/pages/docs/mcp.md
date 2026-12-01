@@ -164,7 +164,7 @@ For an assistant that should only draft, or only see some channels, use a [scope
 You add the server address to your assistant. The assistant opens a PostDelegate page in your browser, you sign in and approve, and the assistant gets its own token for your workspace. You never copy an API key.
 
 - The client registers itself using dynamic client registration and PKCE (S256). The scopes are `mcp:read` and `mcp:write`.
-- Web assistants may register callback addresses on claude.ai, claude.com, chatgpt.com or openai.com (and their subdomains). Grok, Grok Bot, and Cursor web use their exact published callback URLs. Self-hosted instances can also configure exact callback URLs for other integrations. Local tools can register `http://localhost`, `http://127.0.0.1` or `http://[::1]` callbacks, or a private-use scheme such as `cursor://`, as native apps do.
+- Web assistants may register callback addresses on claude.ai, claude.com, chatgpt.com or openai.com (and their subdomains). Hosted PostDelegate supports the exact published Grok, Grok Bot, and Cursor web callback URLs. Self-hosted instances can add exact callback URLs through `MCP_EXTRA_REDIRECT_URIS`. Local tools can register `http://localhost`, `http://127.0.0.1` or `http://[::1]` callbacks, or a private-use scheme such as `cursor://`, as native apps do.
 - Approvals appear under **Settings > Apps > Approved Apps**. Choose **Revoke** to cut an assistant off. These tokens do not expire on their own, so revoking is how you end access.
 
 ### API key

@@ -28,7 +28,7 @@ In Grok Build, open `/mcps`, select `postdelegate`, and press `i` to sign in. [G
 
 ## OpenBot
 
-In [OpenBot](https://openbot.run/), open **Marketplace > Apps > Add custom**, add `https://app.postdelegate.com/api/mcp`, and connect your PostDelegate workspace. Enable the app for the agent that should use it. [OpenBot setup updates](https://openbot.run/changelog)
+In [OpenBot](https://openbot.run/), open **Marketplace > Apps > Add custom**, add `https://app.postdelegate.com/api/mcp`, and connect your PostDelegate workspace. Open your agent and ask it to list your PostDelegate channels. [OpenBot setup updates](https://openbot.run/changelog)
 
 ## Claude Code
 

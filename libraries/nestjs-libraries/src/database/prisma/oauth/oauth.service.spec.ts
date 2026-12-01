@@ -21,6 +21,7 @@ describe('OAuthService.registerDynamicClient redirect_uris', () => {
     process.env.JWT_SECRET = 'unit-test-secret';
     process.env.DCR_VERIFIED_DOMAINS = 'claude.ai,chatgpt.com';
     delete process.env.MCP_EXTRA_REDIRECT_URIS;
+    process.env.FRONTEND_URL = 'https://app.postdelegate.com';
   });
   afterAll(() => {
     process.env = env;
@@ -56,6 +57,20 @@ describe('OAuthService.registerDynamicClient redirect_uris', () => {
   ])('rejects the unknown private-use scheme %s', async (uri) => {
     await expect(register([uri])).rejects.toMatchObject({
       response: { error: 'invalid_redirect_uri' },
+    });
+  });
+
+  it('honors the configured callback policy on a self-hosted instance', async () => {
+    process.env.FRONTEND_URL = 'https://postdelegate.example';
+    const uri = 'https://grok.com/connectors-oauth-exchange-code/';
+
+    await expect(register([uri])).rejects.toMatchObject({
+      response: { error: 'invalid_redirect_uri' },
+    });
+
+    process.env.MCP_EXTRA_REDIRECT_URIS = uri;
+    await expect(register([uri])).resolves.toMatchObject({
+      redirect_uris: [uri],
     });
   });
 
