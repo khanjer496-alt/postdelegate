@@ -80,11 +80,11 @@ const CustomerSelectV2: FC<{
         className={ghostButton}
       >
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" /></svg>
-        <span className="max-w-[140px] truncate mobile:hidden">{current?.name || t('all_customers', 'All customers')}</span>
+        <span className="max-w-[140px] truncate mobile:line-clamp-2 mobile:whitespace-normal mobile:text-start mobile:[overflow-wrap:anywhere]">{current?.name || t('all_customers', 'All customers')}</span>
         <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="m6 9 6 6 6-6" /></svg>
       </button>
       {open && (
-        <div role="menu" className="absolute top-[calc(100%+6px)] end-0 z-[60] min-w-[220px] p-[6px] rounded-[12px] bg-newBgColorInner ring-1 ring-newBorder shadow-menu flex flex-col">
+        <div role="menu" className="absolute top-[calc(100%+6px)] end-0 z-[60] min-w-[220px] p-[6px] rounded-[12px] bg-newBgColorInner ring-1 ring-newBorder shadow-menu flex flex-col mobile:start-0 mobile:end-auto mobile:w-[min(18rem,calc(100vw-24px))] mobile:min-w-0 mobile:max-h-[50dvh] mobile:overflow-y-auto mobile:landscape:fixed mobile:landscape:start-[12px] mobile:landscape:end-[12px] mobile:landscape:bottom-[12px] mobile:landscape:top-auto mobile:landscape:w-auto">
           {[{ id: '', name: t('all_customers', 'All customers') }, ...customers].map((c) => (
             <button
               key={c.id || 'all'}
@@ -93,7 +93,7 @@ const CustomerSelectV2: FC<{
               type="button"
               onClick={() => pick(c.id)}
               className={clsx(
-                'h-[34px] px-[10px] rounded-[8px] text-start text-[13px] hover:bg-boxHover',
+                'h-[34px] px-[10px] rounded-[8px] text-start text-[13px] hover:bg-boxHover mobile:h-auto mobile:min-h-[44px] mobile:py-[6px] mobile:[overflow-wrap:anywhere]',
                 (customer || '') === c.id && 'text-[#b39aff] font-[600]'
               )}
             >
@@ -199,7 +199,7 @@ export const ToolbarV2: FC = () => {
           </div>
         </>
       )}
-      <div className="text-[15px] font-[700] whitespace-nowrap">{label}</div>
+      <div className="text-[15px] font-[700] whitespace-nowrap mobile:min-w-0 mobile:whitespace-normal mobile:[overflow-wrap:anywhere]">{label}</div>
       {display === 'week' && <BestTimesLegend />}
       {!!tz && (
         <span className="text-[11.5px] text-pdInk3 whitespace-nowrap flex items-center gap-[4px] tablet:hidden">
@@ -207,8 +207,8 @@ export const ToolbarV2: FC = () => {
           {tz}
         </span>
       )}
-      <div className="ms-auto flex flex-wrap items-center gap-[8px] justify-end mobile:w-full mobile:ms-0 mobile:flex-nowrap">
-        <div role="group" aria-label={t('calendar', 'Calendar')} className="flex p-[3px] rounded-[10px] bg-pdSurface border border-pdLine mobile:flex-1 mobile:min-w-0">
+      <div className="ms-auto flex flex-wrap items-center gap-[8px] justify-end mobile:relative mobile:w-full mobile:ms-0 mobile:justify-start">
+        <div role="group" aria-label={t('calendar', 'Calendar')} className="flex p-[3px] rounded-[10px] bg-pdSurface border border-pdLine mobile:basis-full mobile:min-w-0">
           {views.map((v) => (
             <button
               key={v.key}
@@ -216,7 +216,7 @@ export const ToolbarV2: FC = () => {
               aria-pressed={display === v.key}
               onClick={() => display !== v.key && setView(v.key)}
               className={clsx(
-                'px-[10px] h-[26px] mobile:h-[38px] mobile:flex-1 mobile:px-[4px] rounded-[7px] text-[12.5px] mobile:text-[13px] font-[600] transition-colors',
+                'px-[10px] h-[26px] mobile:h-auto mobile:min-h-[44px] mobile:flex-1 mobile:min-w-0 mobile:px-[4px] mobile:py-[4px] mobile:[overflow-wrap:anywhere] rounded-[7px] text-[12.5px] mobile:text-[13px] font-[600] transition-colors',
                 display === v.key ? 'bg-pdSurface2 text-newTextColor shadow-sm ring-1 ring-pdLine2' : 'text-textItemBlur hover:text-newTextColor'
               )}
             >
@@ -230,7 +230,7 @@ export const ToolbarV2: FC = () => {
           integrations={calendar.integrations}
         />
         {(calendar.integrations.length > 1 || !!workspaceTags?.tags?.length) && (
-          <div ref={filtersRef} className="relative">
+          <div ref={filtersRef} className="relative mobile:static">
             <button
               type="button"
               aria-expanded={filtersOpen}
@@ -239,7 +239,7 @@ export const ToolbarV2: FC = () => {
               className={ghostButton}
             >
               <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" /></svg>
-              <span className="mobile:hidden">{t('filters', 'Filters')}</span>
+              <span>{t('filters', 'Filters')}</span>
               {activeFilters > 0 && (
                 <span className="text-[11px] font-[700] px-[6px] rounded-full bg-[#7357ff33] text-[#b39aff]">
                   {activeFilters}
@@ -247,7 +247,7 @@ export const ToolbarV2: FC = () => {
               )}
             </button>
             {filtersOpen && (
-              <div className="absolute top-[calc(100%+6px)] end-0 z-[60] flex flex-col gap-[8px] p-[10px] rounded-[12px] bg-newBgColorInner ring-1 ring-newBorder shadow-menu min-w-[220px]">
+              <div className="absolute top-[calc(100%+6px)] end-0 z-[60] flex flex-col gap-[8px] p-[10px] rounded-[12px] bg-newBgColorInner ring-1 ring-newBorder shadow-menu min-w-[220px] mobile:inset-x-0 mobile:min-w-0 mobile:landscape:fixed mobile:landscape:start-[12px] mobile:landscape:end-[12px] mobile:landscape:bottom-[12px] mobile:landscape:top-auto mobile:landscape:max-h-[60dvh] mobile:landscape:overflow-y-auto">
                 <SelectChannels />
                 <SelectTags />
               </div>

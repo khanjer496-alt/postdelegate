@@ -97,7 +97,10 @@ export const SelectChannels: FC<{
 
   return (
     <div className="relative select-none z-[500]" ref={ref}>
-      <div
+      <button
+        type="button"
+        aria-label={t('select_channels_tooltip', 'Select Channels')}
+        aria-expanded={open}
         data-tooltip-id="tooltip"
         data-tooltip-content={t('select_channels_tooltip', 'Select Channels')}
         onClick={openClose}
@@ -107,11 +110,11 @@ export const SelectChannels: FC<{
         )}
       >
         <FilterIcon />
-      </div>
+      </button>
       {open && (
         <div
           style={pos}
-          className="flex flex-col fixed py-[12px] bg-newBgColorInner menu-shadow min-w-[250px] max-h-[320px] overflow-y-auto"
+          className="flex flex-col fixed py-[12px] bg-newBgColorInner menu-shadow min-w-[250px] max-h-[320px] overflow-y-auto mobile:landscape:!left-[12px] mobile:landscape:!right-[12px] mobile:landscape:!top-auto mobile:landscape:bottom-[12px] mobile:landscape:min-w-0 mobile:landscape:max-h-[60dvh]"
         >
           <div className="p-[12px] hover:bg-newBgColor text-[14px] font-[600] flex items-center">
             <Checkbox

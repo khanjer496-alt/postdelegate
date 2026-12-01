@@ -113,6 +113,9 @@ export const AddMember = () => {
     </FormProvider>
   );
 };
+const memberActionClassName =
+  '!h-[24px] rounded-[4px] text-[12px] mobile:!h-auto mobile:min-h-[44px] mobile:max-w-full mobile:px-[12px] mobile:py-[6px]';
+
 export const TeamsComponent = () => {
   const fetch = useFetch();
   const user = useUser();
@@ -249,14 +252,17 @@ export const TeamsComponent = () => {
           'Invite your assistant or team member to manage your account'
         )}
       </div>
-      <div className="my-[16px] mt-[16px] bg-sixth border-fifth border rounded-[4px] p-[24px] flex flex-col gap-[24px]">
+      <div className="my-[16px] mt-[16px] bg-sixth border-fifth border rounded-[4px] p-[24px] mobile:p-[12px] flex flex-col gap-[24px]">
         <div className="flex flex-col gap-[16px]">
           {(data || []).map((p) => (
-            <div key={p.user.id} className="flex items-center">
-              <div className="flex-1">
+            <div
+              key={p.user.id}
+              className="flex items-center mobile:grid mobile:grid-cols-2 mobile:gap-[8px]"
+            >
+              <div className="flex-1 mobile:[overflow-wrap:anywhere]">
                 {capitalize(p.user.email.split('@')[0]).split('.')[0]}
               </div>
-              <div className="flex-1">
+              <div className="flex-1 mobile:text-end">
                 {p.role === 'USER'
                   ? t('user', 'User')
                   : p.role === 'ADMIN'
@@ -264,10 +270,10 @@ export const TeamsComponent = () => {
                   : t('super_admin', 'Super Admin')}
               </div>
               {user?.role === 'SUPERADMIN' && (
-                <div className="flex-1 flex justify-end gap-[8px]">
+                <div className="flex-1 flex justify-end gap-[8px] mobile:col-start-1 mobile:justify-start mobile:empty:hidden">
                   {p.role !== 'SUPERADMIN' && !p.disabled && (
                     <Button
-                      className="!h-[24px] rounded-[4px] text-[12px]"
+                      className={memberActionClassName}
                       onClick={changeRole(p, 'SUPERADMIN')}
                       secondary={true}
                     >
@@ -278,7 +284,7 @@ export const TeamsComponent = () => {
                     p.user.id === user?.id &&
                     superAdmins > 1 && (
                       <Button
-                        className="!h-[24px] rounded-[4px] text-[12px]"
+                        className={memberActionClassName}
                         onClick={changeRole(p, 'ADMIN')}
                         secondary={true}
                       >
@@ -288,9 +294,9 @@ export const TeamsComponent = () => {
                 </div>
               )}
               {+myLevel > +getLevel(p.role) ? (
-                <div className="flex-1 flex justify-end">
+                <div className="flex-1 flex justify-end mobile:col-start-2">
                   <Button
-                    className={`!bg-customColor3 !h-[24px] border border-customColor21 rounded-[4px] text-[12px]`}
+                    className={`${memberActionClassName} !bg-customColor3 border border-customColor21`}
                     onClick={remove(p)}
                     secondary={true}
                   >
@@ -314,7 +320,7 @@ export const TeamsComponent = () => {
                   </Button>
                 </div>
               ) : (
-                <div className="flex-1" />
+                <div className="flex-1 mobile:hidden" />
               )}
             </div>
           ))}
