@@ -1,4 +1,5 @@
 import { PostUnscheduleTool, PostResumeTool } from './post.lifecycle.tools';
+import { DraftSpreadTool } from './draft.spread.tool';
 import { PostPreflightTool } from './post.preflight.tool';
 import { ResultsToReviewedDraftsTool } from './results.to.reviewed.drafts.tool';
 import { IntegrationValidationTool } from '@gitroom/nestjs-libraries/chat/tools/integration.validation.tool';
@@ -44,6 +45,7 @@ export const toolList = [
   PostPreflightTool,
   PostUnscheduleTool,
   PostResumeTool,
+  DraftSpreadTool,
   ResultsToReviewedDraftsTool,
   IntegrationListTool,
   GroupListTool,

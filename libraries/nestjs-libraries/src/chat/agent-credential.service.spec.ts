@@ -96,6 +96,7 @@ describe('MCP per-agent credentials', () => {
     'deletePostTool',
     'postResumeTool',
     'postUnscheduleTool',
+    'draftSpreadTool',
     'approvePostTool',
     'inventedReadTool',
   ])('analyst denies %s before execution', async (name) => {
@@ -128,6 +129,17 @@ describe('MCP per-agent credentials', () => {
       expect(execute).not.toHaveBeenCalled();
     }
   );
+
+  it('limits Calendar scheduling confirmation links to Publisher credentials', async () => {
+    const execute = jest.fn();
+    const tool = service.wrapTool('draftSpreadTool', { execute });
+    await expect(scoped(() => tool.execute({ postIds: ['draft'] }, {}))).rejects.toThrow();
+    expect(execute).not.toHaveBeenCalled();
+
+    row.role = 'PUBLISHER';
+    await scoped(() => tool.execute({ postIds: ['draft'] }, {}));
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
   it.each(['postUpdateTool', 'postSettingsTool', 'sendPostForReviewTool'])(
     'draft-only denies %s on stored QUEUE',
     async (name) => {

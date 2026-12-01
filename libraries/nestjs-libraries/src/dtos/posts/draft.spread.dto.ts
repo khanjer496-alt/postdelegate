@@ -6,6 +6,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
 } from 'class-validator';
 
@@ -25,7 +26,20 @@ export class DraftSpreadDto {
   @IsString()
   @MaxLength(100)
   timezone?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-f0-9]{64}$/)
+  workspaceKey?: string;
 }
+
+export type DraftSpreadPreview = {
+  id: string;
+  integrationId: string;
+  channelName: string;
+  text: string;
+  publishDate: string;
+};
 
 export type DraftSpreadResult =
   | { id: string; status: 'scheduled' | 'in_review'; date: string }

@@ -992,6 +992,23 @@ export class PostsRepository {
     });
   }
 
+  getDraftSpreadPreview(orgId: string, postIds: string[]) {
+    return this._post.model.post.findMany({
+      where: {
+        ...draftEligibleForSpread,
+        organizationId: orgId,
+        id: { in: postIds },
+      },
+      select: {
+        id: true,
+        content: true,
+        publishDate: true,
+        integrationId: true,
+        integration: { select: { name: true } },
+      },
+    });
+  }
+
   async assignWeeklyDraftSlot(
     orgId: string,
     post: Pick<Post, 'id' | 'group' | 'integrationId' | 'updatedAt'>,

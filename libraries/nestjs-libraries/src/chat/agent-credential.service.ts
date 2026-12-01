@@ -37,6 +37,7 @@ const publisher = new Set([
   'deletePostTool',
   'postUnscheduleTool',
   'postResumeTool',
+  'draftSpreadTool',
   'triggerTool',
   'uploadFromUrlTool',
 ]);
