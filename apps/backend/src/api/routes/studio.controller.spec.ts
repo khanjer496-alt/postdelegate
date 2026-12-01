@@ -218,6 +218,54 @@ describe('StudioController AI routes', () => {
   });
 });
 
+describe('StudioController.matchPhotos', () => {
+  const { ValidationPipe } = jest.requireActual('@nestjs/common');
+  const { StudioPhotoMatchDto } = jest.requireActual(
+    '@gitroom/nestjs-libraries/dtos/studio/studio.photo.match.dto'
+  );
+  const validateBody = (value: unknown) =>
+    new ValidationPipe({ transform: true }).transform(value, {
+      type: 'body',
+      metatype: StudioPhotoMatchDto,
+    });
+
+  const approved = {
+    expectedWorkspaceId: 'org-1',
+    mediaIds: ['photo-1'],
+    slides: [{ text: 'Shop receipt', photoQuery: 'paper receipt' }],
+  };
+
+  it('matches the selected IDs for the authenticated workspace', async () => {
+    const matchPhotos = jest.fn().mockResolvedValue({ matches: [] });
+    const controller = new StudioController(
+      {} as any,
+      {} as any,
+      {} as any,
+      { matchPhotos } as any,
+      {} as any
+    );
+
+    await expect(controller.matchPhotos(
+      { id: 'org-1' } as any,
+      await validateBody(approved)
+    )).resolves.toEqual({ matches: [] });
+    expect(matchPhotos).toHaveBeenCalledWith('org-1', approved);
+  });
+
+  it.each([
+    { mediaIds: [] },
+    { mediaIds: ['photo-1', 'photo-1'] },
+    { mediaIds: Array.from({ length: 31 }, (_, i) => String(i)) },
+    { slides: Array.from({ length: 11 }, () => ({ text: '' })) },
+    { slides: [null] },
+    { slides: [{ text: 'x'.repeat(1001) }] },
+  ])('rejects invalid or oversized photo-match bodies (%p)', async (invalid) => {
+    await expect(validateBody({ ...approved, ...invalid })).rejects.toBeInstanceOf(
+      BadRequestException
+    );
+  });
+});
+
 // The list hides projects of assistants and the public API unless asked
 describe('StudioController.getProjects', () => {
   const { ValidationPipe } = jest.requireActual('@nestjs/common');

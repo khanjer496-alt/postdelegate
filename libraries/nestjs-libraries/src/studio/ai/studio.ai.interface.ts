@@ -50,6 +50,18 @@ export interface StudioAiSlides {
   photos?: string[];
 }
 
+export interface StudioAiPhotoMatchRequest {
+  slides: { text: string; photoQuery?: string }[];
+  // Resized JPEG copies of selected workspace photos, in candidate order.
+  images: Buffer[];
+}
+
+export interface StudioAiPhotoMatch {
+  slide: number;
+  shot: string;
+  photoIndex: number | null;
+}
+
 export interface StudioAiVoiceRequest {
   text: string;
   // a voice of the provider, its default when empty or unknown
@@ -120,6 +132,12 @@ export abstract class StudioAiProviderAbstract {
     request: StudioAiSlidesRequest,
     call?: StudioAiCall
   ): Promise<StudioAiSlides>;
+
+  matchPhotos?(
+    org: string,
+    request: StudioAiPhotoMatchRequest,
+    call?: StudioAiCall
+  ): Promise<StudioAiPhotoMatch[]>;
 
   // an mp3 of the text
   abstract tts(

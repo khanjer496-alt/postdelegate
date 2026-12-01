@@ -70,6 +70,43 @@ describe('OpenAiStudioProvider', () => {
     } as any);
   });
 
+  it('sends numbered photo previews with the whole deck in one call', async () => {
+    const matches = [{ slide: 0, shot: 'Shoes by the door', photoIndex: null }];
+    client.chat.completions.parse.mockResolvedValue({
+      choices: [{ message: { parsed: { matches }, refusal: null } }],
+    });
+    const signal = new AbortController().signal;
+    await expect(
+      provider.matchPhotos(
+        'org-1',
+        {
+          slides: [{ text: 'Going out', photoQuery: 'shoes by door' }],
+          images: [Buffer.from('one'), Buffer.from('two')],
+        },
+        { signal }
+      )
+    ).resolves.toEqual(matches);
+    const [body, options] = client.chat.completions.parse.mock.calls[0];
+    expect(body).toMatchObject({
+      model: OPENAI_STUDIO_MODELS.script,
+      response_format: { type: 'json_schema' },
+    });
+    expect(body.messages[1].content[0].text).toContain('shoes by door');
+    expect(body.messages[1].content.slice(1)).toEqual([
+      { type: 'text', text: 'Photo 0' },
+      {
+        type: 'image_url',
+        image_url: { url: 'data:image/jpeg;base64,b25l', detail: 'low' },
+      },
+      { type: 'text', text: 'Photo 1' },
+      {
+        type: 'image_url',
+        image_url: { url: 'data:image/jpeg;base64,dHdv', detail: 'low' },
+      },
+    ]);
+    expect(options).toEqual({ maxRetries: 0, signal });
+  });
+
   it('writes a script with structured output, never retried by the SDK', async () => {
     const signal = new AbortController().signal;
     await expect(

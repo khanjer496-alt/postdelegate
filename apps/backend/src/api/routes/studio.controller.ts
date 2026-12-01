@@ -36,6 +36,7 @@ import {
   StudioTranscribeDto,
   UpdateStudioProjectDto,
 } from '@gitroom/nestjs-libraries/dtos/studio/studio.project.dto';
+import { StudioPhotoMatchDto } from '@gitroom/nestjs-libraries/dtos/studio/studio.photo.match.dto';
 import { StudioScheduleRendersDto } from '@gitroom/nestjs-libraries/dtos/studio/studio.schedule.dto';
 import { streamUploadOptions } from '@gitroom/nestjs-libraries/upload/multer.stream.engine';
 import { STUDIO_MUSIC_UPLOAD } from '@gitroom/nestjs-libraries/dtos/studio/studio.music.dto';
@@ -99,6 +100,16 @@ export class StudioController {
     @Body() body: StudioStockImportDto
   ) {
     return this._studioStockService.import(org.id, body);
+  }
+
+  @UseGuards(ThrottlerRealIpGuard)
+  @Throttle({ default: { limit: 30, ttl: HOUR } })
+  @Post('/match-photos')
+  matchPhotos(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: StudioPhotoMatchDto
+  ) {
+    return this._studioAiService.matchPhotos(org.id, body);
   }
 
   @Get('/usage')

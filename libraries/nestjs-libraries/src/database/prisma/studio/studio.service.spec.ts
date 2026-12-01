@@ -156,6 +156,70 @@ describe('StudioService fair use', () => {
     delete process.env.STRIPE_PUBLISHABLE_KEY;
   });
 
+  it('refuses unavailable photos before reading any selected photo bytes', async () => {
+    const download = jest.spyOn(service as any, 'download');
+    mediaService.getOrgMediaById
+      .mockResolvedValueOnce({
+        id: 'owned-photo',
+        name: 'owned.jpg',
+        path: 'https://media.example/owned.jpg',
+        status: 'ready',
+        deletedAt: null,
+      })
+      .mockResolvedValueOnce(null);
+
+    await expect(service.getPhotoMatchInputs(
+      'org-1',
+      ['owned-photo', 'not-owned'],
+      new AbortController().signal
+    )).rejects.toBeInstanceOf(BadRequestException);
+    expect(mediaService.getOrgMediaById.mock.calls).toEqual([
+      ['org-1', 'owned-photo'],
+      ['org-1', 'not-owned'],
+    ]);
+    expect(download).not.toHaveBeenCalled();
+  });
+
+  it('uses the Studio reader to make a small JPEG and leaves no temporary files', async () => {
+    const sharp = require('sharp');
+    const { mkdtemp, readdir, rm } = require('fs/promises');
+    const { tmpdir } = require('os');
+    const { join } = require('path');
+    const dir = await mkdtemp(join(tmpdir(), 'studio-photo-match-'));
+    try {
+      const file = join(dir, 'camera-roll.png');
+      await sharp({
+        create: { width: 540, height: 960, channels: 3, background: '#ffffff' },
+      })
+        .withMetadata({ orientation: 1 })
+        .png()
+        .toFile(file);
+      expect((await sharp(file).metadata()).exif).toBeDefined();
+      jest.spyOn(service, 'tmpRoot').mockReturnValue(dir);
+      jest.spyOn(service as any, 'storedSource').mockResolvedValue({ file });
+      const selected = { id: 'photo-1', path: 'https://media.example/one.png' };
+      mediaService.getOrgMediaById.mockResolvedValue({
+        ...selected,
+        name: 'camera-roll.png',
+        status: 'ready',
+        deletedAt: null,
+      });
+
+      const [result] = await service.getPhotoMatchInputs(
+        'org-1',
+        ['photo-1'],
+        new AbortController().signal
+      );
+      expect(result).toMatchObject(selected);
+      const image = await sharp(result.image).metadata();
+      expect(image).toMatchObject({ format: 'jpeg', width: 216, height: 384 });
+      expect(image.exif).toBeUndefined();
+      expect(await readdir(dir)).toEqual(['camera-roll.png']);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('starts a render on the main queue under a start lock', async () => {
     await expect(service.startRender(paid, 'project-1')).resolves.toEqual({
       id: 'render-1',
