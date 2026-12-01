@@ -2367,5 +2367,18 @@
   "studio_camera_roll_invalid": "تعذرت مطابقة صورة واحدة أو أكثر. اختر صورًا ثابتة بتنسيق JPEG أو PNG أو WebP.",
   "studio_camera_roll_busy": "ميزة مطابقة الصور مشغولة. انتظر قليلًا ثم حاول مجددًا.",
   "studio_camera_roll_timeout": "استغرقت المطابقة وقتًا طويلًا. جرّب مجموعة صور أصغر.",
-  "media_pick_photo": "حدد {{name}}"
+  "media_pick_photo": "حدد {{name}}",
+  "studio_camera_roll_pinterest": "مرجع من Pinterest",
+  "studio_camera_roll_pinterest_help": "افتح عنصرًا مثبتًا واستكشف الأفكار المشابهة على Pinterest. صف الأسلوب الذي تريده أو اختر صورة مرجعية يحق لك استخدامها.",
+  "studio_camera_roll_pin_link": "رابط العنصر المثبت (اختياري)",
+  "studio_camera_roll_pin_invalid": "ألصق رابط عنصر مثبت من Pinterest أو pin.it.",
+  "studio_camera_roll_view_pin": "اعرض العنصر المثبت على Pinterest",
+  "studio_camera_roll_open_pinterest": "افتح Pinterest",
+  "studio_camera_roll_reference_notes": "ما السمات التي تريدها مشتركة بين الصور؟",
+  "studio_camera_roll_reference_example": "إضاءة غرفة خافتة، وصورة أمام المرآة، وزوايا تصوير عفوية بالهاتف",
+  "studio_camera_roll_reference_image": "الصورة المرجعية",
+  "studio_camera_roll_choose_reference": "اختر صورة مرجعية",
+  "studio_camera_roll_change_reference": "غيّر الصورة المرجعية",
+  "studio_camera_roll_remove_reference": "أزل المرجع",
+  "studio_camera_roll_reference_needs_set": "اختر صورة مختلفة واحدة على الأقل لاستخدامها في الشرائح."
 }

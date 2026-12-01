@@ -2666,5 +2666,18 @@
   "studio_camera_roll_invalid": "One or more photos couldn’t be matched. Choose still JPEG, PNG, or WebP photos.",
   "studio_camera_roll_busy": "Photo matching is busy. Wait a moment and try again.",
   "studio_camera_roll_timeout": "Matching took too long. Try a smaller photo set.",
-  "media_pick_photo": "Select {{name}}"
+  "media_pick_photo": "Select {{name}}",
+  "studio_camera_roll_pinterest": "Pinterest reference",
+  "studio_camera_roll_pinterest_help": "Open a Pin and explore related ideas on Pinterest. Add a note about the look or choose a reference image you have permission to use.",
+  "studio_camera_roll_pin_link": "Pin link (optional)",
+  "studio_camera_roll_pin_invalid": "Paste a Pin link from Pinterest or pin.it.",
+  "studio_camera_roll_view_pin": "View Pin on Pinterest",
+  "studio_camera_roll_open_pinterest": "Open Pinterest",
+  "studio_camera_roll_reference_notes": "What should the photos have in common?",
+  "studio_camera_roll_reference_example": "Low room light, a mirror selfie, and everyday phone angles",
+  "studio_camera_roll_reference_image": "Reference image",
+  "studio_camera_roll_choose_reference": "Choose a reference image",
+  "studio_camera_roll_change_reference": "Change reference image",
+  "studio_camera_roll_remove_reference": "Remove reference",
+  "studio_camera_roll_reference_needs_set": "Choose at least one separate photo for the slides."
 }

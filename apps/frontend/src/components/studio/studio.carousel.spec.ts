@@ -482,6 +482,50 @@ it('matches only the chosen photos, previews gaps, and applies reviewed swaps', 
   ]);
 });
 
+it('uses a Pin as a link and keeps the reference image out of slide matches', async () => {
+  const editor = studio([slide('Payday'), slide('Rides')]);
+  mockFetch.mockImplementation(async () => ({
+    ok: true,
+    json: async () => ({
+      matches: [
+        { slide: 0, shot: 'Reference angle', photo: { id: 'mirror', path: '/uploads/mirror.jpg' } },
+        { slide: 1, shot: 'Taxi receipt', photo: { id: 'receipt', path: '/uploads/receipt.jpg' } },
+      ],
+    }),
+  }));
+  fireEvent.click(editor.getByRole('button', { name: 'Use this photo set' }));
+  const dialog = render(mockOpenModal.mock.calls.at(-1)?.[0].children(jest.fn()));
+  const chooseMedia = (label: string) => {
+    fireEvent.click(dialog.getByRole('button', { name: label }));
+    const picker = render(mockOpenModal.mock.calls.at(-1)?.[0].children(jest.fn()));
+    fireEvent.click(picker.getByRole('button', { name: 'Add selected media' }));
+    picker.unmount();
+  };
+
+  chooseMedia('Choose photos');
+  fireEvent.click(dialog.getByText('Pinterest reference'));
+  const pin = dialog.getByLabelText('Pin link (optional)');
+  fireEvent.change(pin, { target: { value: 'https://pinterest.com.example.com/pin/1234/' } });
+  expect(dialog.queryByRole('link', { name: 'View Pin on Pinterest' })).toBeNull();
+  fireEvent.change(pin, { target: { value: 'https://www.pinterest.com/pin/1234/?tracking=private#top' } });
+  expect(dialog.getByRole('link', { name: 'View Pin on Pinterest' }).getAttribute('href'))
+    .toBe('https://www.pinterest.com/pin/1234/');
+  fireEvent.change(dialog.getByLabelText('What should the photos have in common?'), {
+    target: { value: 'Warm room light' },
+  });
+  chooseMedia('Choose a reference image');
+  expect(dialog.getByText('1 selected')).toBeTruthy();
+  expect(mockFetch).not.toHaveBeenCalled();
+
+  fireEvent.click(dialog.getByRole('button', { name: 'Match photos to slides' }));
+  await dialog.findByText('1 of 2 slides have a photo. Review or swap each match.');
+  const request = JSON.parse(mockFetch.mock.calls[0][1].body);
+  expect(request.mediaIds).toEqual(['receipt']);
+  expect(request.reference).toEqual({ mediaId: 'mirror', notes: 'Warm room light' });
+  expect(mockFetch.mock.calls[0][1].body).not.toContain('pinterest.com');
+  expect((dialog.getByRole('combobox', { name: 'Photo for slide 1' }) as HTMLSelectElement).value).toBe('');
+});
+
 it('can render a slideshow made entirely of photos', () => {
   const view = studio(['one', 'two'].map((id) => ({
     text: '',
