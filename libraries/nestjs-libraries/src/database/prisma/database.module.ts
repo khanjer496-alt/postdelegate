@@ -6,6 +6,8 @@ import { FeedbackService } from '@gitroom/nestjs-libraries/database/prisma/feedb
 import { FeedbackRepository } from '@gitroom/nestjs-libraries/database/prisma/feedback/feedback.repository';
 import { WaitlistService } from '@gitroom/nestjs-libraries/database/prisma/waitlist/waitlist.service';
 import { WaitlistRepository } from '@gitroom/nestjs-libraries/database/prisma/waitlist/waitlist.repository';
+import { ContentReportService } from './content-reports/content.report.service';
+import { ContentReportRepository } from './content-reports/content.report.repository';
 import { AgentCredentialService } from '../../chat/agent-credential.service';
 import { AgentCredentialRepository } from './agent-credentials/agent.credential.repository';
 import { Global, Module } from '@nestjs/common';
@@ -120,6 +122,8 @@ import { ApprovalsService } from '@gitroom/nestjs-libraries/database/prisma/appr
     FeedbackRepository,
     WaitlistService,
     WaitlistRepository,
+    ContentReportService,
+    ContentReportRepository,
     PrismaService,
     AgentCredentialService,
     AgentCredentialRepository,

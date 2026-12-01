@@ -48,6 +48,10 @@ export class CreatePublicCommentDto extends AddCommentDto {
   @IsOptional()
   @IsString()
   recaptchaToken?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  termsAccepted?: boolean;
 }
 
 export class ResolveCommentDto {

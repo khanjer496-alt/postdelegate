@@ -78,6 +78,9 @@ import { StudioController } from '@gitroom/backend/api/routes/studio.controller'
 import { SmartLinksController } from '@gitroom/backend/api/routes/smartlinks.controller';
 import { PublicSmartLinksController } from '@gitroom/backend/api/routes/public.smartlinks.controller';
 import { CommentsController } from '@gitroom/backend/api/routes/comments.controller';
+import { ContentReportsController } from '@gitroom/backend/api/routes/content.reports.controller';
+import { AdminContentReportsController } from '@gitroom/backend/api/routes/admin.content.reports.controller';
+import { PublicContentReportsController } from '@gitroom/backend/api/routes/public.content.reports.controller';
 
 const authenticatedController = [
   UsersController,
@@ -117,6 +120,8 @@ const authenticatedController = [
   StudioController,
   SmartLinksController,
   CommentsController,
+  ContentReportsController,
+  AdminContentReportsController,
 ];
 @Module({
   imports: [UploadModule],
@@ -133,6 +138,7 @@ const authenticatedController = [
         StripeController,
         AuthController,
         PublicController,
+        PublicContentReportsController,
         PublicReviewsController,
         PublicWaitlistController,
         PublicApprovalsController,

@@ -28,6 +28,7 @@ const EXEMPT: Record<string, string> = {
   'public.controller.ts#getPreview': 'public preview page, link is the capability',
   'public.controller.ts#getComments': 'public preview page, link is the capability',
   'public.controller.ts#createComment': 'public preview page, link is the capability',
+  'public.content.reports.controller.ts#report': 'shared preview link is the capability, reports are bound to that preview',
   // the approval link itself is the capability, and it is a signed token
   'public.approvals.controller.ts#getLink': 'signed approval token is the capability',
   'public.approvals.controller.ts#act': 'signed approval token is the capability',
@@ -52,6 +53,7 @@ const EXEMPT: Record<string, string> = {
   // superadmin only, and the resources are global rather than per-tenant
   'admin.controller.ts#markAffiliatePaid': 'superadmin, global resource',
   'admin.controller.ts#setReviewStatus': 'superadmin, global resource',
+  'admin.content.reports.controller.ts#updateStatus': 'superadmin, platform-wide report review',
   'admin.users.controller.ts#getUser': 'superadmin, platform-wide user lookup',
   'announcements.controller.ts#deleteAnnouncement': 'superadmin, global resource',
   'monitor.controller.ts#getMessagesGroup': 'superadmin queue monitor, global resource',
@@ -153,6 +155,7 @@ describe('cross-tenant post reads', () => {
     'posts.repository.ts': 'defines PUBLIC_PREVIEW and orgFilter',
     'posts.service.ts': 'the preview comment list and comment creation',
     'public.controller.ts': 'the preview page itself',
+    'content.report.service.ts': 'verifies a reported public target belongs to the shared preview',
   };
 
   it('only the public preview crosses tenants, and it says so', () => {

@@ -10,6 +10,8 @@ import React, {
   useState,
 } from 'react';
 import {
+  AssistantMessage,
+  AssistantMessageProps,
   CopilotChat,
   CopilotKitCSSProperties,
   InputProps,
@@ -40,6 +42,7 @@ import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { ExistingDataContextProvider } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import { ReportButton } from '@gitroom/frontend/components/content-reports/report.button';
 
 export const AgentChat: FC = () => {
   const { backendUrl } = useVariables();
@@ -87,6 +90,7 @@ You can also use me as an MCP Server, check Settings >> Agents / Dev
 `),
             }}
             UserMessage={Message}
+            AssistantMessage={ReportableAssistantMessage}
             Input={NewInput}
           />
         </div>
@@ -94,6 +98,15 @@ You can also use me as an MCP Server, check Settings >> Agents / Dev
     </CopilotKit>
   );
 };
+
+const ReportableAssistantMessage: FC<AssistantMessageProps> = (props) => (
+  <>
+    <AssistantMessage {...props} />
+    {!!props.message && !props.isLoading && !props.isGenerating && (
+      <ReportButton targetType="AI_OUTPUT" source="AGENT" />
+    )}
+  </>
+);
 
 const LoadMessages: FC<{ id: string }> = ({ id }) => {
   const { messages, setMessages } = useCopilotMessagesContext();

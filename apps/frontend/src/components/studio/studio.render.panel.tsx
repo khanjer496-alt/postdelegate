@@ -1,5 +1,7 @@
 'use client';
 
+import { ReportButton } from '@gitroom/frontend/components/content-reports/report.button';
+
 import React, { FC, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -204,6 +206,7 @@ export const StudioRenderPanel: FC<{
   content?: string;
   // what the template makes, a video unless it is pictures
   output?: 'video' | 'images';
+  reportAiOutput?: boolean;
 }> = ({
   projectId,
   latest,
@@ -213,6 +216,7 @@ export const StudioRenderPanel: FC<{
   onRendered,
   content,
   output = 'video',
+  reportAiOutput,
 }) => {
   const t = useT();
   const fetch = useFetch();
@@ -441,6 +445,7 @@ export const StudioRenderPanel: FC<{
                       : t('studio_download_all_slides', 'Download all slides')}
                   </button>
                 )}
+                {reportAiOutput && <ReportButton targetType="AI_OUTPUT" source="STUDIO" />}
               </div>
               {render.images?.length ? (
                 <ol

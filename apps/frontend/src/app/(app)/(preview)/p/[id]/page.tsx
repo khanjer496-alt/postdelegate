@@ -11,6 +11,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 import { CopyClient } from '@gitroom/frontend/components/preview/copy.client';
+import { ReportButton } from '@gitroom/frontend/components/content-reports/report.button';
 import { getT } from '@gitroom/react/translation/get.translation.service.backend';
 import { RenderPreviewDateClient } from '@gitroom/frontend/components/preview/render.preview.date.client';
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
@@ -65,13 +66,18 @@ export default async function Auth(
             <LogoTextComponent />
           </Link>
           <div className="flex-1" />
-          <div className="flex items-center gap-[20px] text-[14px] text-textItemBlur">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-[20px] gap-y-[8px] text-[14px] text-textItemBlur">
             <div>
               {t('publication_date', 'Publication Date:')}{' '}
               <span className="text-newTextColor">
                 <RenderPreviewDateClient date={post[0].publishDate} />
               </span>
             </div>
+            <ReportButton
+              previewId={id}
+              targetType="PREVIEW_POST"
+              label={t('report_preview', 'Report preview')}
+            />
             {!!searchParams?.share && (
               <>
                 <div className="w-[1px] h-[20px] bg-blockSeparator" />

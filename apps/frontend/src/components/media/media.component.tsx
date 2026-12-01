@@ -39,6 +39,7 @@ import { MediaComponentInner } from '@gitroom/frontend/components/launches/helpe
 import { AiVideo } from '@gitroom/frontend/components/launches/ai.video';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { ThirdPartyMediaLibrary } from '@gitroom/frontend/components/third-parties/third-party.media-library';
+import { ReportButton } from '@gitroom/frontend/components/content-reports/report.button';
 import { Dashboard } from '@uppy/react';
 import {
   ChevronLeftIcon,
@@ -387,21 +388,28 @@ export const MediaBox: FC<{
         title: '',
         top: 10,
         children: (
-          <div className="w-full h-full p-[50px] mobile:p-[16px]">
-            {hasExtension(media.path, 'mp4') ? (
-              <VideoFrame
-                autoplay={true}
-                url={mediaDirectory.set(media.path)}
-              />
-            ) : (
-              <img
-                width="100%"
-                height="100%"
-                className="w-full h-full max-h-[100%] max-w-[100%] object-contain"
-                src={mediaDirectory.set(media.path)}
-                alt={media.originalName || ''}
-              />
-            )}
+          <div className="flex h-full w-full flex-col gap-2 p-[50px] mobile:p-[16px]">
+            <div className="min-h-0 flex-1">
+              {hasExtension(media.path, 'mp4') ? (
+                <VideoFrame
+                  autoplay={true}
+                  url={mediaDirectory.set(media.path)}
+                />
+              ) : (
+                <img
+                  width="100%"
+                  height="100%"
+                  className="w-full h-full max-h-[100%] max-w-[100%] object-contain"
+                  src={mediaDirectory.set(media.path)}
+                  alt={media.originalName || ''}
+                />
+              )}
+            </div>
+            <ReportButton
+              targetType="MEDIA"
+              targetId={media.id}
+              className="self-start"
+            />
           </div>
         ),
       });

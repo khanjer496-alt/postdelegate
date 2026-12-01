@@ -9,6 +9,7 @@ import EmailNotificationsComponent from '@gitroom/frontend/components/settings/e
 import ShortlinkPreferenceComponent from '@gitroom/frontend/components/settings/shortlink-preference.component';
 import DeleteAccountComponent from '@gitroom/frontend/components/settings/delete-account.component';
 import { CookieSettingsButton } from '@gitroom/frontend/components/layout/cookie.consent';
+import { ReportMemberButton } from '@gitroom/frontend/components/content-reports/report.member.button';
 
 const MetricComponent = dynamic(
   () => import('@gitroom/frontend/components/settings/metric.component'),
@@ -35,6 +36,7 @@ export const GlobalSettings = () => {
         </a>
         <CookieSettingsButton className="underline hover:text-textItemFocused" />
       </nav>
+      <ReportMemberButton />
       <MetricComponent />
       <EmailNotificationsComponent />
       <ShortlinkPreferenceComponent />
