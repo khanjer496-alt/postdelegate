@@ -167,6 +167,69 @@ it('fills the original slide after reordering and skips newer edits and replacem
   expect(mockImport).toHaveBeenCalledTimes(1);
 });
 
+it('shows larger previews of all slides and opens the chosen slide for editing', () => {
+  const second = {
+    ...slide('Second'),
+    background: {
+      mediaId: 'picture',
+      path: 'https://example.test/slide-picture.jpg',
+    },
+    blocks: [{ text: 'Extra text' }],
+  };
+  const view = studio([slide('First'), second, slide('Third')]);
+  const openOverview = view.getByRole('button', { name: 'View all slides' });
+  expect(view.queryByRole('region', { name: 'All slides' })).toBeNull();
+
+  fireEvent.click(openOverview);
+  const overview = within(view.getByRole('region', { name: 'All slides' }));
+  expect(document.activeElement).toBe(overview.getByRole('heading'));
+  const cards = overview.getAllByRole('button', { name: /Edit slide/ });
+  expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual([
+    'Edit slide 1',
+    'Edit slide 2',
+    'Edit slide 3',
+  ]);
+  expect(cards[0].getAttribute('aria-current')).toBe('true');
+  const overviewWidth = parseInt(
+    cards[1].querySelector('div')?.style.width || '',
+    10
+  );
+  const thumbnail = view.getByRole('button', { name: 'Slide 2' });
+  const thumbnailWidth = parseInt(
+    thumbnail.querySelector('div')?.style.width || '',
+    10
+  );
+  expect(overviewWidth).toBeGreaterThan(thumbnailWidth);
+  expect(cards[1].querySelector('img')?.getAttribute('src')).toBe(
+    second.background.path
+  );
+  expect(within(cards[1]).getByText('Extra text')).toBeTruthy();
+
+  fireEvent.click(cards[1]);
+  expect(view.queryByRole('region', { name: 'All slides' })).toBeNull();
+  const editor = view.getByRole('heading', { name: 'Slide 2' });
+  expect(document.activeElement).toBe(editor);
+  expect((view.getByLabelText('Text') as HTMLTextAreaElement).value).toBe(
+    'Second'
+  );
+  expect(thumbnail.getAttribute('aria-current')).toBe('true');
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+
+it('closes the overview without changing the selected slide', () => {
+  const view = studio([slide('First'), slide('Second')]);
+  const trigger = view.getByRole('button', { name: 'View all slides' });
+  fireEvent.click(trigger);
+  const overview = within(view.getByRole('region', { name: 'All slides' }));
+  fireEvent.click(overview.getByRole('button', { name: 'Close overview' }));
+  expect(view.queryByRole('region', { name: 'All slides' })).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  expect(
+    view.getByRole('button', { name: 'Slide 1' }).getAttribute('aria-current')
+  ).toBe('true');
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+
 it('keeps a manually changed background even after its stock import has finished', async () => {
   const second = pendingPhoto();
   mockImport
