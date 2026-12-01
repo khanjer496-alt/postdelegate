@@ -10,6 +10,8 @@
 
 import type * as http from 'node:http';
 
+export const CHATGPT_DIRECTORY_MCP_PATH = '/mcp-oauth-chatgpt-directory';
+
 /**
  * Configuration for OAuth-protected MCP server.
  */

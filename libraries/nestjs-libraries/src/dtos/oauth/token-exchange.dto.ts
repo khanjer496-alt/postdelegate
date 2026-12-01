@@ -35,4 +35,8 @@ export class TokenExchangeDto {
   @IsString()
   @IsOptional()
   redirect_uri?: string;
+
+  @IsString()
+  @IsOptional()
+  resource?: string;
 }

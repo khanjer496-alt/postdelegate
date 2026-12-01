@@ -58,6 +58,7 @@ describe('OAuthController rate limits', () => {
 describe('OAuthController over HTTP', () => {
   const oauth = {
     revokeToken: jest.fn().mockResolvedValue({}),
+    exchangeCodeForToken: jest.fn().mockResolvedValue({ access_token: 'pos_x' }),
     refreshAccessToken: jest.fn().mockResolvedValue({ access_token: 'pos_x' }),
     registerDynamicClient: jest.fn().mockResolvedValue({ client_id: 'new' }),
     // the apps that exist
@@ -116,6 +117,32 @@ describe('OAuthController over HTTP', () => {
   const revoke = (clientId?: string) => ({
     token: 'pos_abc',
     ...(clientId ? { client_id: clientId } : {}),
+  });
+
+  it('/oauth/token forwards the resource for code and refresh grants', async () => {
+    const resource = 'https://app.example.com/mcp-oauth-chatgpt-directory';
+    const { app, post } = await start();
+    try {
+      expect((await post('/oauth/token', {
+        grant_type: 'authorization_code',
+        client_id: 'client-1',
+        code: 'code',
+        resource,
+      })).status).toBe(200);
+      expect(oauth.exchangeCodeForToken).toHaveBeenCalledWith(
+        'code', 'client-1', undefined, undefined, undefined, resource
+      );
+
+      expect((await post('/oauth/token', {
+        ...refresh('client-1'),
+        resource,
+      })).status).toBe(200);
+      expect(oauth.refreshAccessToken).toHaveBeenCalledWith(
+        'client-1', 'pos_abc', undefined, resource
+      );
+    } finally {
+      await app.close();
+    }
   });
 
   it('/revoke ignores a token_type_hint it does not know (RFC 7009 §2.1)', async () => {
