@@ -44,6 +44,7 @@ Local files cannot be fetched by an assistant. Upload them through the app, the 
 | Tool | What it does | Changes data? |
 | --- | --- | --- |
 | `studioTemplatesTool` | Lists the Studio templates, each with a plain description and a JSON schema of its inputs. New templates appear by themselves. | No |
+| `productBriefFromLinkTool` | Reads the product description from a public website or App Store link. Use the returned text as source material before creating slides. | No |
 | `studioSaveCarouselDraftsTool` | Saves up to 10 editable carousels from prepared slide copy and workspace media IDs. Returns a Studio link and project ID for each draft. | Yes |
 | `studioRenderTool` | Renders an existing Studio project by ID, or creates a project from a template, spec, and media IDs. Returns a `renderId`, or the reason it could not start. Rendering saves media to the library. | Yes |
 | `studioRenderStatusTool` | Waits up to 25 seconds for a render to finish. A completed video returns its media ID and path. A completed carousel returns each picture in slide order. | No |
