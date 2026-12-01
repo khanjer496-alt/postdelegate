@@ -10,8 +10,8 @@ android {
         applicationId 'com.postdelegate.app'
         minSdk 24
         targetSdk 36
-        versionCode providers.gradleProperty('postdelegateVersionCode').orElse('1').get().toInteger()
-        versionName providers.gradleProperty('postdelegateVersionName').orElse('1.0.0').get()
+        versionCode providers.gradleProperty('postdelegateVersionCode').orElse('2').get().toInteger()
+        versionName providers.gradleProperty('postdelegateVersionName').orElse('1.0.1').get()
     }
 
     compileOptions {
