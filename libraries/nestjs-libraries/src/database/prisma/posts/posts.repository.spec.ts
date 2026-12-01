@@ -1,9 +1,13 @@
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
-import { curatedPostError } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
+import {
+  curatedPostError,
+  storedPostFailureResponse,
+} from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
 
 const makeRepo = () => {
   const post = {
     findFirst: jest.fn().mockResolvedValue(null),
+    findMany: jest.fn().mockResolvedValue([]),
     upsert: jest.fn().mockImplementation(async ({ where }: any) => ({
       id: where.id,
     })),
@@ -30,6 +34,73 @@ const body = (extra: Record<string, any> = {}) =>
     value: [{ id: 'p-1', content: 'hello', image: [] }],
     ...extra,
   } as any);
+
+describe('PostsRepository week spread', () => {
+  const date = new Date('2026-12-01T10:00:00.000Z');
+  const revised = new Date('2026-11-30T08:00:00.000Z');
+  const root = { id: 'selected', group: 'thread', integrationId: 'channel', updatedAt: revised };
+  const reply = { id: 'selected-reply', updatedAt: revised };
+  const repeater = {
+    integrationId: 'channel',
+    publishDate: new Date('2026-11-25T10:00:00.000Z'),
+    state: 'PUBLISHED',
+    intervalInDays: 3,
+    evergreenMaxShares: 2,
+    evergreenUntil: null,
+  };
+
+  it('reserves future shares of active repeating posts without moving their anchor', async () => {
+    const { repo, post } = makeRepo();
+    post.findMany.mockResolvedValue([repeater]);
+
+    await expect(repo.getPublishDatesOfIntegrations(
+      'workspace', ['channel'], revised, new Date('2026-12-07T08:00:00.000Z'), true
+    )).resolves.toEqual([{ integrationId: 'channel', publishDate: date }]);
+    expect(post.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        organizationId: 'workspace',
+        integrationId: { in: ['channel'] },
+        parentPostId: null,
+        deletedAt: null,
+      }),
+    }));
+  });
+
+  it('writes only the validated revisions in the selected draft thread', async () => {
+    const { repo, post } = makeRepo();
+    post.updateMany.mockResolvedValue({ count: 2 });
+
+    await repo.assignWeeklyDraftSlot('workspace', root, [reply], date, 'QUEUE');
+
+    expect(post.updateMany).toHaveBeenCalledTimes(1);
+    expect(post.updateMany.mock.calls[0][0]).toMatchObject({
+      where: {
+        organizationId: 'workspace',
+        integrationId: 'channel',
+        group: 'thread',
+        state: 'DRAFT',
+        OR: [
+          { id: 'selected', updatedAt: revised, parentPostId: null },
+          { id: 'selected-reply', updatedAt: revised, parentPostId: { not: null } },
+        ],
+      },
+      data: { publishDate: date, state: 'QUEUE' },
+    });
+  });
+
+  it('refuses an occupied slot or an outdated thread revision', async () => {
+    const { repo, post } = makeRepo();
+    post.findMany.mockResolvedValueOnce([repeater]);
+
+    await expect(repo.assignWeeklyDraftSlot('workspace', root, [reply], date, 'QUEUE'))
+      .rejects.toThrow('time slot was taken');
+    expect(post.updateMany).not.toHaveBeenCalled();
+
+    post.updateMany.mockResolvedValueOnce({ count: 1 });
+    await expect(repo.assignWeeklyDraftSlot('workspace', root, [reply], date, 'QUEUE'))
+      .rejects.toThrow('draft changed');
+  });
+});
 
 describe('PostsRepository.createOrUpdatePost tenant scoping', () => {
   it('scopes the previous post lookup and the group sweep to the organization', async () => {
@@ -276,6 +347,7 @@ describe('PostsRepository state writes', () => {
         findUnique: jest.fn().mockResolvedValue({ providerIdentifier: 'x' }),
       },
       errors: { create: jest.fn().mockResolvedValue({}) },
+      mcpPublishAttempt: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     const transaction = {
       model: { $transaction: jest.fn((cb: any) => cb(tx)) },
@@ -481,6 +553,43 @@ describe('PostsRepository state writes', () => {
     expect(JSON.parse(row.body)).toEqual([
       { id: 'p-1', integration: { id: 'int-1' } },
     ]);
+  });
+
+  it('scopes the customer timeline to the active organization and excludes raw bodies', async () => {
+    const { repo, post } = makeStateRepo();
+    await repo.getPostStatusTimeline('org-1', 'p-1');
+    expect(post.findFirst).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', id: 'p-1', deletedAt: null },
+      select: {
+        state: true,
+        integrationId: true,
+        publishDate: true,
+        createdAt: true,
+        updatedAt: true,
+        error: true,
+        settings: true,
+        integration: { select: { providerIdentifier: true } },
+        errors: {
+          where: { organizationId: 'org-1' },
+          select: { message: true, createdAt: true },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 20,
+        },
+      },
+    });
+  });
+
+  it('limits an MCP publication lookup to the confirmed segment and its timestamp', async () => {
+    const { repo, tx } = makeStateRepo();
+    const updatedAt = new Date('2026-12-01T12:30:00Z');
+    tx.mcpPublishAttempt.findFirst.mockResolvedValue({ updatedAt });
+
+    await expect(repo.getConfirmedMcpPublication('org-1', 'p-1')).resolves.toEqual({ updatedAt });
+    expect(tx.mcpPublishAttempt.findFirst).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', segmentPostId: 'p-1', status: 'CONFIRMED' },
+      orderBy: { updatedAt: 'desc' },
+      select: { updatedAt: true },
+    });
   });
 
   it('allowlists the stored bodies the debug timeline reads', async () => {
@@ -916,8 +1025,9 @@ describe('PostsRepository.failMcpSegment error', () => {
   const make = () => {
     const tx = { mcpPublishFence: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) }, post: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) } };
     const repo = new PostsRepository({} as any, {} as any, {} as any, {} as any, {} as any, {} as any, { model: { $transaction: (run: any) => run(tx) } } as any, {} as any);
-    const stored = () => curatedPostError(tx.post.updateMany.mock.calls[0][0].data.error);
-    return { repo, stored };
+    const raw = () => tx.post.updateMany.mock.calls[0][0].data.error;
+    const stored = () => curatedPostError(raw());
+    return { repo, raw, stored };
   };
   // the activity failure as the workflow passes it on
   const failure = (type: string, message: string) => ({ cause: { type, failure: { message } } });
@@ -926,6 +1036,42 @@ describe('PostsRepository.failMcpSegment error', () => {
     const { repo, stored } = make();
     await repo.failMcpSegment('org', 'root', 'child', 1, 'hash', failure('bad_body', 'Your video is longer than 60 seconds'));
     expect(stored()).toBe('Publication outcome needs reconciliation before retry. Your video is longer than 60 seconds');
+  });
+
+  it('preserves the tracked refusal code without its request or diagnostic fields', async () => {
+    const { repo, raw, stored } = make();
+    const err = failure('bad_body', 'TikTok detected potential spam in the post text');
+    const outcome = 'OUTCOME_UNKNOWN';
+    const mcpTimelineReason = 'spam_risk_text';
+    await repo.failMcpSegment('org', 'root', 'child', 1, 'hash', {
+      cause: {
+        ...err.cause,
+        details: [{
+          json: JSON.stringify({ outcome, mcpTimelineReason, diagnostic: 'private' }),
+          body: 'private request',
+        }],
+      },
+    });
+
+    expect(storedPostFailureResponse(raw())).toEqual({ outcome, mcpTimelineReason });
+    expect(raw()).not.toContain('private');
+    expect(stored()).toBe('Publication outcome needs reconciliation before retry. TikTok detected potential spam in the post text');
+  });
+
+  it('keeps only generic guidance and the code for a failure without a curated message', async () => {
+    const { repo, raw, stored } = make();
+    const outcome = 'OUTCOME_UNKNOWN';
+    const mcpTimelineReason = 'invalid_param';
+    await repo.failMcpSegment('org', 'root', 'child', 1, 'hash', {
+      cause: {
+        type: 'bad_body',
+        failure: { message: 'Unknown Error' },
+        details: [{ json: JSON.stringify({ outcome, mcpTimelineReason }) }],
+      },
+    });
+
+    expect(storedPostFailureResponse(raw())).toEqual({ outcome, mcpTimelineReason });
+    expect(stored()).toBe('Publication outcome needs reconciliation before retry.');
   });
 
   it('shows only the note for one of our own failures', async () => {

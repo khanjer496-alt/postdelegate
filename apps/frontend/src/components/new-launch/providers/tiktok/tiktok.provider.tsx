@@ -257,7 +257,9 @@ const TikTokSettings: FC<{ values?: any }> = () => {
         {...register('content_posting_method', { value: 'DIRECT_POST' })}
       >
         <option value="DIRECT_POST">{t('post_content_directly_to_tiktok', 'Post content directly to TikTok')}</option>
-        <option value="UPLOAD">{t('upload_content_to_tiktok_without_posting', 'Upload content to TikTok without posting it')}</option>
+        <option value="UPLOAD">
+          {t('tiktok_send_to_inbox_add_sound', 'Send to TikTok inbox to add a sound')}
+        </option>
       </Select>
       {isPhoto && <Input label="Title" {...register('title')} maxLength={90} />}
       <a
@@ -270,8 +272,18 @@ const TikTokSettings: FC<{ values?: any }> = () => {
       </a>
       {isUploadMode ? (
         <div className="bg-tableBorder p-[12px] rounded-[10px] text-[14px]" role="status">
-          TikTok will notify you in your TikTok app inbox. Open that notification to edit and finish publishing; uploading here does not publish the post. Finish within 24 hours. Privacy, interaction, disclosure, AI and music settings below do not apply to inbox uploads.
-          {isVideo && <p className="mt-[8px]">Add the caption inside TikTok before publishing.</p>}
+          {t(
+            'tiktok_send_to_inbox_instructions',
+            'Open the notification in your TikTok app inbox to add a sound, finish editing, and publish there.'
+          )}
+          {isVideo && (
+            <p className="mt-[8px]">
+              {t(
+                'tiktok_send_to_inbox_add_caption',
+                'Add your video caption in TikTok before publishing.'
+              )}
+            </p>
+          )}
         </div>
       ) : (
         <>

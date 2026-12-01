@@ -2,7 +2,7 @@ import { agentAdmissionContext, AgentSaveRecovered } from './agent-admission.con
 import { createHash } from 'crypto';
 import { agentDraftOnly, assertAgentPostWrite } from '../../../chat/agent-credential.policy';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { Post as PostBody } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import {
   APPROVED_SUBMIT_FOR_ORDER,
@@ -22,7 +22,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { CreateTagDto } from '@gitroom/nestjs-libraries/dtos/posts/create.tag.dto';
 import { decryptIntegrationOf } from '@gitroom/nestjs-libraries/database/prisma/integrations/token.encryption';
 import { evergreenOccurrences } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.evergreen.schedule';
-import { curatedPostError } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
+import {
+  curatedPostError,
+  mcpPostFailureDetails,
+  storedPostFailureResponse,
+} from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
 import { auditErrorBody } from '@gitroom/nestjs-libraries/database/prisma/errors/errors.audit.body';
 import { CHANNEL_READY } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 
@@ -52,6 +56,29 @@ export const mcpPayloadRevision = (posts: Array<any>) => createHash('sha256').up
   id: p.id, integrationId: p.integrationId, content: p.content, settings: p.settings,
   image: p.image, delay: p.delay, publishDate: new Date(p.publishDate).toISOString(), parentPostId: p.parentPostId,
 })))).digest('hex');
+
+const draftEligibleForSpread: Prisma.PostWhereInput = {
+  state: 'DRAFT',
+  parentPostId: null,
+  deletedAt: null,
+  intervalInDays: null,
+  approvalStatus: { in: ['NONE', 'APPROVED'] },
+  OR: [{ mcpWorkflowVersion: null }, { mcpWorkflowVersion: { not: 114 } }],
+  integration: CHANNEL_READY,
+};
+
+const reservedPostingSlot: Prisma.PostWhereInput = {
+  OR: [
+    { state: { in: ['QUEUE', 'PUBLISHED'] } },
+    { approvalStatus: 'IN_REVIEW' },
+  ],
+};
+
+export class WeeklyDraftSlotTakenException extends ConflictException {
+  constructor() {
+    super('This time slot was taken. Try spreading the remaining drafts again.');
+  }
+}
 
 @Injectable()
 export class PostsRepository {
@@ -270,16 +297,22 @@ export class PostsRepository {
   async mcpFence(orgId: string, rootId: string) {
     return this._transaction.model.$transaction(tx => tx.mcpPublishFence.findFirst({ where: { postId: rootId, organizationId: orgId } }));
   }
-  // err: the workflow failure of the segment. Only its curated provider
-  // message is kept, after the note, stored in the shape curatedPostError
-  // reads so the calendar and the MCP tools show both.
+  // Keep the curated provider message and its optional validated timeline
+  // reason in the existing application failure envelope.
   async failMcpSegment(orgId: string, rootId: string, segmentId: string, generation: number, revisionHash: string, err?: any) {
-    const reason = err ? curatedPostError(typeof err === 'string' ? err : JSON.stringify(err)) : null;
+    const serialized = typeof err === 'string' ? err : JSON.stringify(err);
+    const reason = curatedPostError(serialized);
     const message = ['Publication outcome needs reconciliation before retry.', reason].filter(Boolean).join(' ');
+    const details = mcpPostFailureDetails(storedPostFailureResponse(serialized));
+    const cause = {
+      type: 'bad_body',
+      failure: { message },
+      ...(details ? { details: [{ json: JSON.stringify(details) }] } : {}),
+    };
     return this._transaction.model.$transaction(async tx => {
       const current = await tx.mcpPublishFence.updateMany({ where: { postId: rootId, organizationId: orgId, generation, revisionHash, state: 'ACTIVE' }, data: { updatedAt: new Date() } });
       if (!current.count) return;
-      await tx.post.updateMany({ where: { id: segmentId, organizationId: orgId, state: 'QUEUE', deletedAt: null }, data: { state: 'ERROR', error: JSON.stringify({ cause: { type: 'bad_body', failure: { message } } }) } });
+      await tx.post.updateMany({ where: { id: segmentId, organizationId: orgId, state: 'QUEUE', deletedAt: null }, data: { state: 'ERROR', error: JSON.stringify({ cause }) } });
     }, { isolationLevel: 'Serializable' });
   }
   async mcpWarnings(orgId: string, postIds: string[]) {
@@ -668,9 +701,8 @@ export class PostsRepository {
         },
       ],
       ...stateAndDate,
-      // Published posts were already posted (publishDate in the past), so fetch
-      // all of them; everything else stays upcoming. Ordering handles the rest.
-      ...(stateFilter === 'published'
+      // Keep unscheduled drafts available after their placeholder date.
+      ...(stateFilter === 'published' || stateFilter === 'draft'
         ? {}
         : { publishDate: { gte: dayjs.utc().toDate() } }),
       deletedAt: null as Date | null,
@@ -945,6 +977,133 @@ export class PostsRepository {
       ...error,
       body: auditErrorBody(error.body),
     }));
+  }
+
+  getDraftsForSpread(orgId: string, postIds: string[]) {
+    return this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        id: { in: postIds },
+        state: 'DRAFT',
+        parentPostId: null,
+        deletedAt: null,
+      },
+      select: { id: true, integrationId: true },
+    });
+  }
+
+  async assignWeeklyDraftSlot(
+    orgId: string,
+    post: Pick<Post, 'id' | 'group' | 'integrationId' | 'updatedAt'>,
+    replies: Array<Pick<Post, 'id' | 'updatedAt'>>,
+    date: Date,
+    state: 'DRAFT' | 'QUEUE',
+    approvalStatus?: ApprovalStatus
+  ) {
+    const scope = {
+      organizationId: orgId,
+      integrationId: post.integrationId,
+      deletedAt: null,
+    };
+    const data = {
+      publishDate: date,
+      state,
+      approvalStatus,
+      error: null,
+      releaseId: null,
+      releaseURL: null,
+    };
+    try {
+      await this._transaction.model.$transaction(async (tx) => {
+        const occupied = await this.getWeeklySlotReservations(
+          tx.post,
+          {
+            ...scope,
+            id: { not: post.id },
+            parentPostId: null,
+          },
+          date,
+          new Date(date.getTime() + 60_000)
+        );
+        if (occupied.length) {
+          throw new WeeklyDraftSlotTakenException();
+        }
+
+        // Only the revisions that passed validation. A concurrent edit or
+        // schedule must not move any part of the thread.
+        const changed = await tx.post.updateMany({
+          where: {
+            ...scope,
+            group: post.group,
+            state: 'DRAFT',
+            OR: [
+              {
+                ...draftEligibleForSpread,
+                id: post.id,
+                updatedAt: post.updatedAt,
+              },
+              ...replies.map(({ id, updatedAt }) => ({
+                id,
+                updatedAt,
+                parentPostId: { not: null },
+              })),
+            ],
+          },
+          data,
+        });
+        if (changed.count !== replies.length + 1) {
+          throw new ConflictException('This draft changed. Refresh the calendar and try again.');
+        }
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('The calendar changed. Try spreading the remaining drafts again.');
+      }
+      throw error;
+    }
+  }
+
+  private async getWeeklySlotReservations(
+    post: Prisma.TransactionClient['post'],
+    scope: Prisma.PostWhereInput,
+    from: Date,
+    until: Date
+  ) {
+    const rows = await post.findMany({
+      where: {
+        ...scope,
+        AND: [
+          reservedPostingSlot,
+          {
+            OR: [
+              { publishDate: { gte: from, lt: until } },
+              {
+                state: { in: ['QUEUE', 'PUBLISHED'] },
+                intervalInDays: { gt: 0 },
+                publishDate: { lt: until },
+              },
+            ],
+          },
+        ],
+      },
+      select: {
+        integrationId: true,
+        publishDate: true,
+        state: true,
+        intervalInDays: true,
+        evergreenMaxShares: true,
+        evergreenUntil: true,
+      },
+    });
+
+    return rows.flatMap((row) => {
+      const dates = row.state === 'QUEUE' || row.state === 'PUBLISHED'
+        ? evergreenOccurrences(row.publishDate, row, until, from)
+        : [row.publishDate];
+      return dates
+        .filter((publishDate) => publishDate < until)
+        .map((publishDate) => ({ integrationId: row.integrationId, publishDate }));
+    });
   }
 
   async changeDate(
@@ -1563,6 +1722,42 @@ export class PostsRepository {
     return post ? decryptIntegrationOf(post) : post;
   }
 
+  getPostStatusTimeline(orgId: string, postId: string) {
+    return this._post.model.post.findFirst({
+      where: { organizationId: orgId, id: postId, deletedAt: null },
+      select: {
+        state: true,
+        integrationId: true,
+        publishDate: true,
+        createdAt: true,
+        updatedAt: true,
+        error: true,
+        settings: true,
+        integration: { select: { providerIdentifier: true } },
+        errors: {
+          where: { organizationId: orgId },
+          select: { message: true, createdAt: true },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 20,
+        },
+      },
+    });
+  }
+
+  getConfirmedMcpPublication(orgId: string, postId: string) {
+    return this._transaction.model.$transaction((tx) =>
+      tx.mcpPublishAttempt.findFirst({
+        where: {
+          organizationId: orgId,
+          segmentPostId: postId,
+          status: 'CONFIRMED',
+        },
+        orderBy: { updatedAt: 'desc' },
+        select: { updatedAt: true },
+      })
+    );
+  }
+
   private get postTimelineSelect() {
     return {
       id: true,
@@ -1713,14 +1908,21 @@ export class PostsRepository {
     orgId: string,
     integrationIds: string[],
     from: Date,
-    until: Date
+    until: Date,
+    onlyReservedSlots = false
   ) {
+    const scope = {
+      organizationId: orgId,
+      deletedAt: null,
+      parentPostId: null,
+      integrationId: { in: integrationIds },
+    };
+    if (onlyReservedSlots) {
+      return this.getWeeklySlotReservations(this._post.model.post, scope, from, until);
+    }
     return this._post.model.post.findMany({
       where: {
-        organizationId: orgId,
-        deletedAt: null,
-        parentPostId: null,
-        integrationId: { in: integrationIds },
+        ...scope,
         publishDate: { gte: from, lt: until },
       },
       select: {

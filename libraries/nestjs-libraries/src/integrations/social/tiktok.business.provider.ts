@@ -18,6 +18,11 @@ import {
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { TikTokDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/tiktok.dto';
+import { tikTokPostFailureReason } from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.failure';
+import {
+  recordTikTokPublicationSubmission,
+  recordTikTokPublishStatus,
+} from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.progress';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { Integration } from '@prisma/client';
@@ -40,6 +45,7 @@ export class TiktokBusinessProvider
   implements SocialProvider
 {
   identifier = 'tiktok-business';
+  observesPublicationProgress = true;
   name = 'TikTok';
   isBetweenSteps = false;
   convertToJPEG = true;
@@ -67,6 +73,13 @@ export class TiktokBusinessProvider
   publishedLabel(settings: Partial<TikTokDto>) {
     return settings?.content_posting_method === 'UPLOAD'
       ? 'Sent to TikTok inbox'
+      : undefined;
+  }
+
+  postFailureReason(response: unknown) {
+    const reason = tikTokPostFailureReason(response, true);
+    return reason
+      ? { reason, message: this.handleErrors(reason)?.value }
       : undefined;
   }
 
@@ -522,6 +535,13 @@ export class TiktokBusinessProvider
     }
 
     const { status, reason } = post?.data || {};
+    const publicPostId = status === 'PUBLISH_COMPLETE' ? this.publicPostId(body) : undefined;
+    recordTikTokPublishStatus(
+      integration,
+      pendingData.publishId,
+      status,
+      publicPostId
+    );
 
     if (status === 'SEND_TO_USER_INBOX') {
       // the id stays 'missing' until the user publishes the draft - the
@@ -537,8 +557,6 @@ export class TiktokBusinessProvider
       // post_ids can lag up to 3 minutes behind PUBLISH_COMPLETE, and never
       // shows up at all for non-public posts - fall back to the profile URL
       // and keep the share_id (resolveReleaseId fixes it later).
-      const publicPostId = this.publicPostId(body);
-
       return {
         status: 'completed',
         releaseURL: !publicPostId
@@ -727,6 +745,7 @@ export class TiktokBusinessProvider
       ? await this.buildPhotoBody(id, firstPost, accessToken)
       : this.buildVideoBody(id, firstPost);
 
+    const startedAt = Date.now();
     const publish = await (
       await this.fetch(
         `${this.baseUrl}${
@@ -771,6 +790,13 @@ export class TiktokBusinessProvider
         handleError?.value || publish?.message || 'TikTok refused the post'
       );
     }
+
+    recordTikTokPublicationSubmission(
+      integration,
+      firstPost.id,
+      publish.data.share_id,
+      startedAt
+    );
 
     // The publish is now irreversible on TikTok's side: return `pending` so the
     // workflow polls checkPostStatus instead of blocking (and possibly timing

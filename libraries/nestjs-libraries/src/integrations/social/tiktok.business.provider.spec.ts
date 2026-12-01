@@ -12,6 +12,43 @@ describe('TiktokBusinessProvider published labels', () => {
   });
 });
 
+describe('TiktokBusinessProvider post timeline refusal', () => {
+  const instance = new TiktokBusinessProvider();
+
+  it('uses a documented status reason or a structured Business API error code', () => {
+    expect(
+      instance.postFailureReason({
+        code: 0,
+        data: { status: 'FAILED', reason: 'photo_pull_failed' },
+      })?.reason
+    ).toBe('photo_pull_failed');
+    expect(
+      instance.postFailureReason({
+        code: 40000,
+        message: 'A private provider message',
+      })
+    ).toEqual({ reason: '40000' });
+  });
+
+  it('keeps the exact business code from tracked publishing', () => {
+    expect(
+      instance.postFailureReason({
+        outcome: 'OUTCOME_UNKNOWN',
+        mcpTimelineReason: '40000',
+      })
+    ).toEqual({ reason: '40000' });
+  });
+
+  it('omits unrecognized free-form Business status diagnostics', () => {
+    expect(
+      instance.postFailureReason({
+        code: 0,
+        data: { status: 'FAILED', reason: 'some free-form text containing user data' },
+      })
+    ).toBeUndefined();
+  });
+});
+
 describe('TiktokBusinessProvider commercial music discovery', () => {
   const provider = new TiktokBusinessProvider();
   const fetchDiscovery = jest.spyOn(provider, 'fetch');

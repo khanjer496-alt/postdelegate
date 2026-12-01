@@ -95,6 +95,7 @@ import { PostsEvergreenService } from '@gitroom/nestjs-libraries/database/prisma
 import { PostsImportRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.import.repository';
 import { PostsImportService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.import.service';
 import { PostsBulkVideosService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.bulk.videos.service';
+import { PostsDraftSpreadService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.draft.spread.service';
 import { WeeklySummaryRepository } from '@gitroom/nestjs-libraries/database/prisma/weekly-summary/weekly.summary.repository';
 import { WeeklySummaryService } from '@gitroom/nestjs-libraries/database/prisma/weekly-summary/weekly.summary.service';
 import { TrialOnboardingRepository } from '@gitroom/nestjs-libraries/database/prisma/trial-onboarding/trial.onboarding.repository';
@@ -215,6 +216,7 @@ import { ApprovalsService } from '@gitroom/nestjs-libraries/database/prisma/appr
     PostsImportRepository,
     PostsImportService,
     PostsBulkVideosService,
+    PostsDraftSpreadService,
     WeeklySummaryRepository,
     WeeklySummaryService,
     TrialOnboardingRepository,

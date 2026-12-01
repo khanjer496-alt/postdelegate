@@ -21,6 +21,8 @@ jest.mock('@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator', () =>
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { YoutubeSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/youtube.settings.dto';
 import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
+import { tikTokPostFailureReason } from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.failure';
+import * as publicationProgress from '@gitroom/nestjs-libraries/integrations/publication.progress';
 
 // MeasurementService never throws; these flows only need it to answer
 const measurement = {
@@ -33,13 +35,18 @@ afterAll(() => { if (previousMcpAdmission === undefined) delete process.env.MCP_
 
 const safeUrl = isSafePublicHttpsUrl as jest.Mock;
 
-const makeService = (integrationManager: any = {}) => {
+const makeService = (
+  integrationManager: any = {},
+  activityLogService: any = {}
+) => {
   const postRepository = {
     acquireAgentAdmission: jest.fn().mockResolvedValue({}),
     releaseAgentAdmission: jest.fn().mockResolvedValue({ count: 1 }),
     mcpWorkflowVersion: jest.fn().mockResolvedValue(null),
     getPost: jest.fn(),
     getPosts: jest.fn(),
+    getPostStatusTimeline: jest.fn(),
+    getConfirmedMcpPublication: jest.fn().mockResolvedValue(null),
     createComment: jest.fn().mockResolvedValue({ id: 'c-1' }),
     updateImages: jest.fn(),
   };
@@ -58,7 +65,7 @@ const makeService = (integrationManager: any = {}) => {
     {} as any,
     {} as any,
     {} as any,
-    {} as any,
+    activityLogService,
     {} as any,
     {} as any,
     measurement as any
@@ -202,6 +209,187 @@ describe('PostsService.getPostsMinified published label', () => {
       ['other', undefined],
     ]);
     expect(posts.some((post: any) => 'settings' in post)).toBe(false);
+  });
+});
+
+describe('PostsService.getPostStatusTimeline', () => {
+  const createdAt = new Date('2026-12-01T10:00:00Z');
+  const failedAt = new Date('2026-12-01T12:00:00Z');
+  const data = { status: 'FAILED', fail_reason: 'spam_risk_text' };
+  const raw = JSON.stringify({
+    cause: {
+      type: 'bad_body',
+      failure: { message: 'Never show signed URL https://example.com/?token=secret' },
+      details: [{ json: JSON.stringify({ data }), body: 'private payload' }],
+    },
+  });
+  const provider = {
+    postFailureReason: jest.fn((response) =>
+      response?.data?.fail_reason === 'spam_risk_text'
+        ? { reason: 'spam_risk_text', message: 'TikTok detected potential spam.' }
+        : undefined
+    ),
+    publishedLabel: () => 'Sent to TikTok inbox',
+  };
+  const integrationManager = { getSocialIntegration: () => provider };
+
+  it('requires a post from the active workspace', async () => {
+    const { service, postRepository } = makeService(integrationManager);
+    await expect(service.getPostStatusTimeline('org-A', 'foreign-post')).rejects.toBeInstanceOf(
+      NotFoundException
+    );
+    expect(postRepository.getPostStatusTimeline).toHaveBeenCalledWith('org-A', 'foreign-post');
+  });
+
+  it('shows the exact safe provider refusal and suppresses private failure text and request payloads', async () => {
+    const { service, postRepository } = makeService(integrationManager);
+    postRepository.getPostStatusTimeline.mockResolvedValue({
+      state: 'ERROR',
+      error: raw,
+      createdAt,
+      integration: { providerIdentifier: 'tiktok' },
+      errors: [{ message: raw, createdAt: failedAt }],
+    });
+
+    expect(await service.getPostStatusTimeline('org-A', 'p-1')).toEqual({
+      state: 'ERROR',
+      scheduledFor: null,
+      completionLabel: null,
+      events: [
+        { kind: 'created', at: createdAt.toISOString() },
+        {
+          kind: 'failed',
+          at: failedAt.toISOString(),
+          message: 'TikTok detected potential spam.',
+          providerReason: 'spam_risk_text',
+        },
+      ],
+    });
+    expect(provider.postFailureReason).toHaveBeenCalledWith({ data });
+  });
+
+  it('falls back without inventing a timestamp when the historic audit row is missing', async () => {
+    const { service, postRepository } = makeService(integrationManager);
+    postRepository.getPostStatusTimeline.mockResolvedValue({
+      state: 'ERROR',
+      error: 'Internal failure that could contain credentials',
+      createdAt,
+      integration: { providerIdentifier: 'tiktok' },
+      errors: [],
+    });
+
+    expect((await service.getPostStatusTimeline('org-A', 'p-1')).events).toEqual([
+      { kind: 'created', at: createdAt.toISOString() },
+      { kind: 'failed', at: null, message: null },
+    ]);
+  });
+
+  it('exposes current worker observations only after checking post and workspace ownership', async () => {
+    const publishDate = new Date('2026-12-01T12:00:00Z');
+    const observationAt = new Date('2026-12-01T12:00:12Z').toISOString();
+    const read = jest.fn().mockResolvedValue([{ stage: 'downloading', at: observationAt }]);
+    const spy = jest.spyOn(publicationProgress, 'publicationProgress')
+      .mockReturnValue({ read } as unknown as publicationProgress.PublicationProgressStore);
+    const { service, postRepository } = makeService({
+      getSocialIntegration: () => ({ ...provider, observesPublicationProgress: true }),
+    });
+    try {
+      await expect(service.getPostStatusTimeline('org-A', 'missing')).rejects.toBeInstanceOf(NotFoundException);
+      expect(read).not.toHaveBeenCalled();
+
+      const storedPost = {
+        state: 'QUEUE',
+        integrationId: 'channel',
+        publishDate,
+        updatedAt: createdAt,
+        createdAt,
+        integration: { providerIdentifier: 'tiktok' },
+        errors: [],
+      };
+      postRepository.getPostStatusTimeline.mockResolvedValue(storedPost);
+
+      expect(await service.getPostStatusTimeline('org-A', 'p-1')).toEqual(expect.objectContaining({
+        liveProgressAvailable: true,
+        events: [
+          { kind: 'created', at: createdAt.toISOString() },
+          { kind: 'progress', stage: 'downloading', at: observationAt },
+        ],
+      }));
+      expect(read).toHaveBeenCalledWith({
+        organizationId: 'org-A',
+        id: 'channel',
+        postId: 'p-1',
+        publishDate,
+        updatedAt: createdAt,
+      });
+
+      read.mockResolvedValue([{ stage: 'refused', at: observationAt }]);
+      postRepository.getPostStatusTimeline.mockResolvedValue({
+        ...storedPost,
+        errors: [{ message: raw, createdAt: failedAt }],
+      });
+      expect((await service.getPostStatusTimeline('org-A', 'p-1')).events).toEqual([
+        { kind: 'created', at: createdAt.toISOString() },
+        { kind: 'failed', at: failedAt.toISOString(), message: 'TikTok detected potential spam.', providerReason: 'spam_risk_text' },
+        { kind: 'progress', stage: 'refused', at: observationAt },
+      ]);
+
+      read.mockClear();
+      postRepository.getPostStatusTimeline.mockResolvedValue({ ...storedPost, state: 'DRAFT' });
+      await service.getPostStatusTimeline('org-A', 'p-1');
+      expect(read).not.toHaveBeenCalled();
+
+      postRepository.getPostStatusTimeline.mockResolvedValue({ ...storedPost, state: 'ERROR' });
+      await service.getPostStatusTimeline('org-A', 'p-1');
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('labels the completion as inbox delivery and uses its recorded timestamp', async () => {
+    const completedAt = new Date('2026-12-01T12:30:00Z');
+    const { service, postRepository } = makeService(integrationManager, {
+      latestForPosts: jest.fn().mockResolvedValue([{ createdAt: completedAt }]),
+    });
+    postRepository.getPostStatusTimeline.mockResolvedValue({
+      state: 'PUBLISHED',
+      createdAt,
+      settings: JSON.stringify({ content_posting_method: 'UPLOAD' }),
+      integration: { providerIdentifier: 'tiktok' },
+      errors: [],
+    });
+
+    expect(await service.getPostStatusTimeline('org-A', 'p-1')).toEqual({
+      state: 'PUBLISHED',
+      scheduledFor: null,
+      completionLabel: 'Sent to TikTok inbox',
+      events: [
+        { kind: 'created', at: createdAt.toISOString() },
+        { kind: 'completed', at: completedAt.toISOString() },
+      ],
+    });
+    expect(postRepository.getConfirmedMcpPublication).not.toHaveBeenCalled();
+  });
+
+  it('uses the durable confirmation timestamp for a published MCP post without an activity event', async () => {
+    const completedAt = new Date('2026-12-01T12:30:00Z');
+    const { service, postRepository } = makeService(integrationManager, {
+      latestForPosts: jest.fn().mockResolvedValue([]),
+    });
+    postRepository.getPostStatusTimeline.mockResolvedValue({
+      state: 'PUBLISHED',
+      createdAt,
+      integration: { providerIdentifier: 'tiktok' },
+      errors: [],
+    });
+    postRepository.getConfirmedMcpPublication.mockResolvedValue({ updatedAt: completedAt });
+
+    expect((await service.getPostStatusTimeline('org-A', 'p-1')).events).toEqual([
+      { kind: 'created', at: createdAt.toISOString() },
+      { kind: 'completed', at: completedAt.toISOString() },
+    ]);
+    expect(postRepository.getConfirmedMcpPublication).toHaveBeenCalledWith('org-A', 'p-1');
   });
 });
 
@@ -614,6 +802,60 @@ describe('PostsService status and date changes', () => {
   };
 
   const member = { type: 'user' as const, userId: 'u-1', role: 'USER', name: 'Sam' };
+
+  describe('scheduleWeeklyDraft', () => {
+    const makeWeeklyService = (decision?: { hold: boolean; approvalStatus?: string }) => {
+      const { service, postRepository, policy } = makeStateService(decision);
+      const draft = stored({ intervalInDays: null, updatedAt: future() });
+      const reply = { id: 'reply', state: 'DRAFT', updatedAt: draft.updatedAt };
+      postRepository.getPostById.mockResolvedValue(draft);
+      const assignWeeklyDraftSlot = jest.fn().mockResolvedValue(undefined);
+      Object.assign(postRepository, { assignWeeklyDraftSlot });
+      jest.spyOn(service, 'getPostsRecursively').mockResolvedValue([draft, reply] as any);
+      return { service, policy, draft, reply, assignWeeklyDraftSlot };
+    };
+
+    it('puts the complete draft thread into review when workspace policy holds it', async () => {
+      const decision = { hold: true, approvalStatus: 'IN_REVIEW' };
+      const { service, policy, draft, reply, assignWeeklyDraftSlot } =
+        makeWeeklyService(decision);
+      const date = future();
+
+      expect(await service.scheduleWeeklyDraft('org-1', 'p-1', date, member, 5))
+        .toEqual({ status: 'in_review', used: 0 });
+      expect(policy.decide).toHaveBeenCalledWith('org-1', member, 'schedule', draft);
+      expect(assignWeeklyDraftSlot).toHaveBeenCalledWith(
+        'org-1', draft, [reply], date, 'DRAFT', 'IN_REVIEW'
+      );
+      expect(service.startWorkflow).toHaveBeenCalledWith('linkedin', 'p-1', 'org-1', 'DRAFT');
+    });
+
+    it('selects the validated date and counts every entry of a scheduled thread', async () => {
+      const { service, draft, reply, assignWeeklyDraftSlot } = makeWeeklyService();
+      const date = future();
+
+      expect(await service.scheduleWeeklyDraft('org-1', 'p-1', date, member, 2))
+        .toEqual({ status: 'scheduled', used: 2 });
+      expect(assignWeeklyDraftSlot).toHaveBeenCalledWith(
+        'org-1', draft, [reply], date, 'QUEUE', undefined
+      );
+      expect(service.startWorkflow).toHaveBeenCalledWith('linkedin', 'p-1', 'org-1', 'QUEUE');
+    });
+
+    it('refuses drafts that need the interactive composer or exceed the remaining posts', async () => {
+      const { service, assignWeeklyDraftSlot } = makeWeeklyService();
+      const date = future();
+      jest.spyOn(service, 'applyOutsideComposerRules').mockResolvedValue([
+        { integration: { id: 'i-1' }, settings: { method: 'something else' } },
+      ]);
+
+      await expect(service.scheduleWeeklyDraft('org-1', 'p-1', date, member, 1))
+        .rejects.toThrow('monthly post limit');
+      await expect(service.scheduleWeeklyDraft('org-1', 'p-1', date, member, 2))
+        .rejects.toThrow('composer');
+      expect(assignWeeklyDraftSlot).not.toHaveBeenCalled();
+    });
+  });
 
   describe('changePostStatus', () => {
     it('schedules the post and its comments together and starts the workflow', async () => {
@@ -2884,8 +3126,12 @@ describe('an MCP attempt that stopped before anything was sent', () => {
     expect(repo.markMcpUnfinished).toHaveBeenCalledWith('org', 'attempt');
   });
 
-  const failing = (err: unknown, settled = 'UNKNOWN') => {
-    const { service } = makeService({ getSocialIntegration: () => ({}) });
+  const failing = (
+    err: unknown,
+    settled = 'UNKNOWN',
+    provider: { postFailureReason?: (response: unknown) => { reason: string } | undefined } = {}
+  ) => {
+    const { service } = makeService({ getSocialIntegration: () => provider });
     const root: any = { id: 'root', organizationId: 'org', integrationId: 'channel', parentPostId: null, mcpWorkflowVersion: 114, state: 'QUEUE', approvalStatus: 'APPROVED', content: 'text', settings: '{}', image: '[]', publishDate: new Date('2026-12-01T12:00:00Z'), integration: { id: 'channel', organizationId: 'org', providerIdentifier: 'test' } };
     jest.spyOn(service, 'mcpThread').mockResolvedValue([root]);
     jest.spyOn(service, 'getStoredPostProblem').mockResolvedValue(null);
@@ -2897,6 +3143,66 @@ describe('an MCP attempt that stopped before anything was sent', () => {
   it('keeps the platform message of a provider refusal for the failed segment', async () => {
     const { BadBody } = jest.requireActual('@gitroom/nestjs-libraries/integrations/social.abstract');
     await expect(failing(new BadBody('test', '{}', '{}', 'Your video is longer than 60 seconds'))).rejects.toMatchObject({ type: 'bad_body', message: 'Your video is longer than 60 seconds' });
+  });
+
+  it('carries only the allowlisted refusal code in the tracked BadBody', async () => {
+    const { BadBody } = jest.requireActual('@gitroom/nestjs-libraries/integrations/social.abstract');
+    const provider = {
+      postFailureReason: (response: unknown) => {
+        const reason = tikTokPostFailureReason(response);
+        return reason ? { reason } : undefined;
+      },
+    };
+    const refusal = new BadBody(
+      'tiktok',
+      JSON.stringify({
+        data: { status: 'FAILED', fail_reason: 'spam_risk_text' },
+        error: { log_id: 'private diagnostic' },
+      }),
+      'private request',
+      'TikTok detected potential spam in the post text'
+    );
+
+    await expect(failing(refusal, 'UNKNOWN', provider)).rejects.toMatchObject({
+      type: 'bad_body',
+      message: 'TikTok detected potential spam in the post text',
+      details: [{
+        json: JSON.stringify({ outcome: 'OUTCOME_UNKNOWN', mcpTimelineReason: 'spam_risk_text' }),
+        body: '{}',
+      }],
+    });
+  });
+
+  it('keeps a verified refusal when the tracked failure has no curated message', async () => {
+    const { BadBody } = jest.requireActual(
+      '@gitroom/nestjs-libraries/integrations/social.abstract'
+    );
+    const provider = {
+      postFailureReason: (response: unknown) => {
+        const reason = tikTokPostFailureReason(response);
+        return reason ? { reason } : undefined;
+      },
+    };
+    const failure = new BadBody(
+      'tiktok',
+      JSON.stringify({
+        error: { code: 'invalid_param', message: 'private provider diagnostics' },
+      }),
+      'private request',
+      'Unknown Error'
+    );
+
+    await expect(failing(failure, 'UNKNOWN', provider)).rejects.toMatchObject({
+      type: 'bad_body',
+      message: 'Unknown Error',
+      details: [{
+        json: JSON.stringify({
+          outcome: 'OUTCOME_UNKNOWN',
+          mcpTimelineReason: 'invalid_param',
+        }),
+        body: '{}',
+      }],
+    });
   });
 
   it('never carries our own failures or the unmapped placeholder', async () => {

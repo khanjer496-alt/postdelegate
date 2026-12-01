@@ -29,7 +29,7 @@ import {
 } from '@prisma/client';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { GetPostsListDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.list.dto';
-import { groupBy, shuffle, uniqBy } from 'lodash';
+import { groupBy, isEqual, shuffle, uniqBy } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import { CreateGeneratedPostsDto } from '@gitroom/nestjs-libraries/dtos/generator/create.generated.posts.dto';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -88,7 +88,16 @@ import {
   TRIAL_POSTS_CAP_TIER,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
-import { curatedPostError } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
+import {
+  applicationPostFailureResponse,
+  curatedPostError,
+  storedPostFailureResponse,
+} from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
+import type {
+  PostStatusEvent,
+  PostStatusTimelineDto,
+} from '@gitroom/nestjs-libraries/dtos/posts/post.status.timeline.dto';
+import { publicationProgress } from '@gitroom/nestjs-libraries/integrations/publication.progress';
 import {
   isChannelConnected,
   isChannelReady,
@@ -109,6 +118,8 @@ type PostWithConditionals = Post & {
   integration?: Integration;
   childrenPost: Post[];
 };
+
+export class PostingTimeUnavailableException extends BadRequestException {}
 
 @Injectable()
 export class PostsService {
@@ -227,6 +238,88 @@ export class PostsService {
 
   async getPostTimeline(postId: string, orgId: string) {
     return this._postRepository.getPostTimeline(postId, orgId);
+  }
+
+  async getPostStatusTimeline(
+    orgId: string,
+    postId: string
+  ): Promise<PostStatusTimelineDto> {
+    const post = await this._postRepository.getPostStatusTimeline(orgId, postId);
+    if (!post) {
+      throw new NotFoundException('Post not found');
+    }
+
+    const provider = this._integrationManager.getSocialIntegration(
+      post.integration.providerIdentifier
+    );
+    const failure = (error: string, at: Date | null): PostStatusEvent => {
+      const refusal = provider?.postFailureReason?.(
+        storedPostFailureResponse(error)
+      );
+      return {
+        kind: 'failed',
+        at: at?.toISOString() ?? null,
+        message: refusal?.message ?? null,
+        providerReason: refusal?.reason,
+      };
+    };
+
+    const events: PostStatusEvent[] = [
+      { kind: 'created', at: post.createdAt.toISOString() },
+      ...post.errors.map(({ message, createdAt }) => failure(message, createdAt)),
+    ];
+
+    // The failure audit write is best-effort. An ERROR with no matching row
+    // still belongs in the timeline, even when no reliable event time survived.
+    if (
+      post.state === State.ERROR &&
+      !post.errors.some(({ message }) => message === post.error)
+    ) {
+      events.push(failure(post.error || '', null));
+    }
+    if (post.state === State.PUBLISHED) {
+      const [completed] = await this._activityLogService.latestForPosts(
+        orgId,
+        [postId],
+        ['PUBLISHED']
+      );
+      // Tracked MCP publications save the confirmation with the outcome in
+      // the same transaction, rather than writing a separate activity row.
+      const completedAt = completed?.createdAt ?? (
+        await this._postRepository.getConfirmedMcpPublication(orgId, postId)
+      )?.updatedAt;
+      if (completedAt) {
+        events.push({ kind: 'completed', at: completedAt.toISOString() });
+      }
+    }
+
+    const progressAvailable = provider?.observesPublicationProgress;
+    // Publish state and activity rows are authoritative once the attempt
+    // settles. Transient observations apply only to the current queued row.
+    if (progressAvailable && post.state === State.QUEUE) {
+      const observations = await publicationProgress().read({
+        organizationId: orgId,
+        id: post.integrationId,
+        postId,
+        publishDate: post.publishDate,
+        updatedAt: post.updatedAt,
+      });
+      for (const observation of observations) {
+        events.push({ kind: 'progress', ...observation });
+      }
+    }
+
+    return {
+      state: post.state,
+      ...(progressAvailable ? { liveProgressAvailable: true as const } : {}),
+      scheduledFor:
+        post.state === State.QUEUE ? post.publishDate.toISOString() : null,
+      completionLabel: this.publishedLabel(post, post.settings) || null,
+      events: events.sort((a, b) => {
+        if (a.at === null) return b.at === null ? 0 : 1;
+        return b.at === null ? -1 : a.at.localeCompare(b.at);
+      }),
+    };
   }
 
   async updateReleaseId(orgId: string, postId: string, releaseId: string) {
@@ -1492,11 +1585,31 @@ export class PostsService {
     } catch (err) {
       const settled = await this._postRepository.markMcpUnfinished(orgId, admission.id).catch(() => undefined);
       const outcome = settled === 'FAILED' ? 'FAILED' : 'OUTCOME_UNKNOWN';
-      // a BadBody's message (what the platform said, or a refusal we wrote
-      // for the customer) is carried to the failed segment, which curates it
-      // like any post error; other failures keep the generic outcome
-      const reason = (err as any)?.type === 'bad_body' ? providerCause((err as any)?.message) : undefined;
-      if (reason) throw new BadBody(root.integration.providerIdentifier, JSON.stringify({ outcome }), '{}', reason);
+      // A provider can report a documented refusal without a curated message.
+      // Preserve its code while keeping the same generic reconciliation note.
+      const failure = err as BadBody | null;
+      const isProviderFailure = failure?.type === 'bad_body';
+      const reason = isProviderFailure ? providerCause(failure.message) : undefined;
+      const response = isProviderFailure
+        ? applicationPostFailureResponse(failure)
+        : undefined;
+      const identifier = root.integration.providerIdentifier;
+      const refusal = response
+        ? this._integrationManager
+            .getSocialIntegration(identifier)
+            ?.postFailureReason?.(response)
+        : undefined;
+      if (reason || refusal) {
+        throw new BadBody(
+          identifier,
+          JSON.stringify({
+            outcome,
+            ...(refusal ? { mcpTimelineReason: refusal.reason } : {}),
+          }),
+          '{}',
+          reason || 'Unknown Error'
+        );
+      }
       if (settled === 'FAILED') throw new BadRequestException('FAILED: publication stopped before anything was sent to the provider.');
       throw new BadRequestException('OUTCOME_UNKNOWN: publication was admitted; reconcile before retrying.');
     }
@@ -2662,7 +2775,7 @@ export class PostsService {
       [post.id]
     );
     if (problem) {
-      throw new BadRequestException(problem);
+      throw new PostingTimeUnavailableException(problem);
     }
   }
 
@@ -3227,6 +3340,92 @@ export class PostsService {
     return this._postRepository.createComment(orgId, userId, postId, content, {
       displayName: userId ? undefined : displayName,
     });
+  }
+
+  async scheduleWeeklyDraft(
+    orgId: string,
+    id: string,
+    date: Date,
+    actor: Extract<ApprovalActor, { type: 'user' }>,
+    remaining: number | null
+  ): Promise<{ status: 'scheduled' | 'in_review'; used: number }> {
+    const draft = await this.getStoredRootPost(orgId, id);
+    if (
+      draft.state !== 'DRAFT' || !['NONE', 'APPROVED'].includes(draft.approvalStatus)
+    ) {
+      throw new BadRequestException('This draft is no longer available for calendar scheduling.');
+    }
+    if (draft.mcpWorkflowVersion === 114 || draft.intervalInDays !== null) {
+      throw new BadRequestException('Open this draft in the composer to change its schedule.');
+    }
+    if (!isChannelReady(draft.integration)) {
+      throw new BadRequestException('This channel needs attention. Reconnect or enable it and try again.');
+    }
+
+    const thread = await this.getPostsRecursively(id, false, orgId, true);
+    if (!thread.length || thread.some((post) => post.state !== 'DRAFT')) {
+      throw new BadRequestException('Finish editing this draft and its thread in the composer.');
+    }
+    const decision = await this._approvalPolicyService.decide(orgId, actor, 'schedule', draft);
+    if (!decision.hold && remaining !== null && thread.length > remaining) {
+      throw new BadRequestException('This draft would exceed your plan’s monthly post limit.');
+    }
+
+    const settings = {
+      ...JSON.parse(draft.settings || '{}'),
+      __type: draft.integration.providerIdentifier,
+    };
+    const payload = {
+      integration: { id: draft.integrationId },
+      date: date.toISOString(),
+      settings,
+      value: thread.map((post) => ({
+        id: post.id,
+        content: post.content,
+        image: JSON.parse(post.image || '[]'),
+      })),
+    };
+    const [outsideComposer] = await this.applyOutsideComposerRules(orgId, [payload]);
+    if (!isEqual(outsideComposer.settings, settings)) {
+      throw new BadRequestException('Open this draft in the composer to confirm its publishing settings.');
+    }
+    const [validation] = await this.validatePosts(orgId, [payload]);
+    this.assertFinalPayload(validation, 'schedule');
+    await this.checkStoredPostLimit(orgId, id, date);
+    await this.checkStoredPostingLimits(orgId, draft, date);
+    if (date.getTime() <= Date.now()) {
+      throw new PostingTimeUnavailableException('This time has passed.');
+    }
+
+    const state = decision.hold ? 'DRAFT' : 'QUEUE';
+    await this._postRepository.assignWeeklyDraftSlot(
+      orgId,
+      draft,
+      thread.slice(1),
+      date,
+      state,
+      decision.approvalStatus
+    );
+    await this.startWorkflow(
+      draft.integration.providerIdentifier.split('-')[0].toLowerCase(),
+      id,
+      orgId,
+      state
+    );
+    await this._approvalPolicyService.afterSave(
+      orgId,
+      {
+        id,
+        content: draft.content,
+        integrationName: draft.integration.name,
+        provider: draft.integration.providerIdentifier,
+      },
+      actor,
+      { created: false, decision }
+    );
+    return decision.hold
+      ? { status: 'in_review', used: 0 }
+      : { status: 'scheduled', used: thread.length };
   }
 
   async changeDate(

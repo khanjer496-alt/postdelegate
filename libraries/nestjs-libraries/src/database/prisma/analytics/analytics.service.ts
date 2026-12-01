@@ -118,7 +118,7 @@ export const isHistoryProvider = (provider?: SocialProvider) =>
 // engagement-based best times need this many posts with metrics, and a day or
 // hour needs this many posts before it can be recommended
 export const BEST_TIMES_MIN_POSTS = 10;
-const BEST_TIMES_MIN_BUCKET_POSTS = 2;
+export const BEST_TIMES_MIN_BUCKET_POSTS = 2;
 const TOP_HASHTAGS = 10;
 const CSV_ROW_LIMIT = 5000;
 

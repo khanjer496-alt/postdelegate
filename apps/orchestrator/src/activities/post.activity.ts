@@ -15,6 +15,7 @@ import { applyEvergreen } from '@gitroom/nestjs-libraries/database/prisma/posts/
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { removeMarkdown } from '@gitroom/helpers/utils/remove.markdown';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { withPublicationSchedule } from '@gitroom/nestjs-libraries/integrations/publication.progress';
 import { AuthTokenDetails } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -136,7 +137,8 @@ export class PostActivity {
   private async activeIntegration(
     integration: Integration,
     posts?: Post[],
-    requireReady = true
+    requireReady = true,
+    capturePosts?: (active: Post[]) => void
   ) {
     const current = await this._integrationService.getIntegrationById(
       integration.organizationId,
@@ -161,6 +163,9 @@ export class PostActivity {
           'post-unavailable', '{}', '{}',
           'This channel or post is no longer available.'
         );
+      }
+      if (capturePosts) {
+        capturePosts(active.filter((post): post is NonNullable<typeof post> => !!post));
       }
     }
     return current;
@@ -470,14 +475,30 @@ export class PostActivity {
     allowPending: boolean,
     verifyFinal: boolean | { attemptId: string } = false
   ) {
-    integration = await this.activeIntegration(integration, posts);
+    let progressPosts: Post[] = [];
+    integration = await this.activeIntegration(integration, posts, true, (active) => {
+      // Older workflow payloads omit updatedAt. Bind observations to the
+      // loaded row only when its schedule/content/settings/media still agree
+      // with the post the worker is about to prepare.
+      progressPosts = active.filter((current, index) => {
+        const source = posts[index];
+        return (
+          new Date(source.publishDate).getTime() === new Date(current.publishDate).getTime() &&
+          (source.updatedAt
+            ? new Date(source.updatedAt).getTime() === new Date(current.updatedAt).getTime()
+            : source.content === current.content &&
+              source.settings === current.settings &&
+              source.image === current.image)
+        );
+      });
+    });
     // kept only for in-flight postWorkflowV108 runs, which set a
     // heartbeatTimeout on this activity - removing the sender would kill
     // them. Under V109+ (no heartbeatTimeout) this is a no-op and can be
     // dropped once all V108 executions have drained
     return withHeartbeat(() =>
       this.handleDisconnect(integration, () =>
-        this.postSocialBody(integration, posts, allowPending, verifyFinal), !!verifyFinal
+        this.postSocialBody(integration, posts, allowPending, verifyFinal, progressPosts), !!verifyFinal
       )
     );
   }
@@ -486,7 +507,8 @@ export class PostActivity {
     integration: Integration,
     posts: Post[],
     allowPending: boolean,
-    verifyFinal: boolean | { attemptId: string } = false
+    verifyFinal: boolean | { attemptId: string },
+    progressPosts: Post[]
   ) {
     // Stage markers: whatever ran last is what a timed-out activity reports.
     // Providers that go through this.fetch overwrite these with the exact URL;
@@ -582,20 +604,23 @@ export class PostActivity {
         }
     setHeartbeatDetails(`${integration.providerIdentifier}: publish`);
     integration = await this.activeIntegration(integration, posts);
-    const postNow =
+    const send = () =>
       allowPending && getIntegration.postPending
-        ? await getIntegration.postPending(
+        ? getIntegration.postPending(
             integration.internalId,
             integration.token,
             mappedPosts,
             integration
           )
-        : await getIntegration.post(
+        : getIntegration.post(
             integration.internalId,
             integration.token,
             mappedPosts,
             integration
           );
+    const postNow = await (getIntegration.observesPublicationProgress
+      ? withPublicationSchedule(progressPosts, send)
+      : send());
     await this.recordPublished(integration, posts);
     await this.activeIntegration(integration, posts, false);
 
