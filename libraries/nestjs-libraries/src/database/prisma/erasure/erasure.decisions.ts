@@ -90,6 +90,10 @@ export const ERASURE_DECISIONS: Record<string, ErasureDecision> = {
     scope: 'org+user',
     note: 'deleted with an erased organization; in shared organizations the comments stay but userId and displayName are removed',
   },
+  ContentReport: {
+    scope: 'org+user',
+    note: 'deleted with the workspace; member erasure clears the reporter reference and their written details and detaches references to the person as a report target',
+  },
   Post: {
     scope: 'org',
     note: 'deleted (also soft-deleted and published rows); parent links are cleared first; posts already published on a social network stay there',
