@@ -70,6 +70,11 @@ import { Button } from '@gitroom/react/form/button';
 import { ChevronUpIcon } from '@gitroom/frontend/components/ui/icons';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
 import {
+  DraftSpreadCheckbox,
+  DraftSpreadToolbar,
+  useDraftSpread,
+} from '@gitroom/frontend/components/launches/draft.spread';
+import {
   EvergreenAction,
   EvergreenBadge,
 } from '@gitroom/frontend/components/launches/evergreen/evergreen.card';
@@ -695,6 +700,7 @@ export const ListView = () => {
   const t = useT();
   const user = useUser();
   const { integrations, loading, listPosts, listState } = useCalendar();
+  const spread = useDraftSpread();
   const emptyMessage =
     listState === 'scheduled'
       ? t('no_upcoming_posts', 'No upcoming posts scheduled')
@@ -730,15 +736,19 @@ export const ListView = () => {
 
   if (listPosts.length === 0) {
     return (
-      <div className="flex flex-col flex-1 items-center justify-center">
-        <div className="text-textColor text-[16px]">{emptyMessage}</div>
+      <div className="flex flex-col flex-1">
+        <DraftSpreadToolbar spread={spread} />
+        <div className="flex flex-1 items-center justify-center text-textColor text-[16px]">
+          {emptyMessage}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-[10px] flex-1 relative">
-      <div className="absolute start-0 top-0 w-full h-full flex flex-col overflow-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
+      <DraftSpreadToolbar spread={spread} />
+      <div className="flex flex-col flex-1 min-h-0 overflow-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
         {groupedPosts.map(([dateKey, datePosts]) => (
           <Fragment key={dateKey}>
             <div className="text-center text-[14px] min-h-[21px] text-textColor font-[500] mt-[10px]">
@@ -746,23 +756,27 @@ export const ListView = () => {
             </div>
             <div className="flex flex-col gap-[10px] mb-[20px] px-[10px]">
               {datePosts.map((post) => (
-                <CalendarItem
-                  key={post.id}
-                  display="day"
-                  isBeforeNow={false}
-                  date={fromUtc(post.publishDate)}
-                  state={post.state}
-                  statistics={openStatistics(post.id)}
-                  missingRelease={openMissingRelease(post.id)}
-                  openPost={openPost(post)}
-                  editPost={editPost(post, false)}
-                  duplicatePost={editPost(post, true)}
-                  copyDebugJson={user?.isSuperAdmin ? copyDebugJson(post) : undefined}
-                  post={post}
-                  integrations={integrations}
-                  deletePost={deletePost(post)}
-                  showTime={true}
-                />
+                <div key={post.id} className="flex items-center gap-2">
+                  <DraftSpreadCheckbox spread={spread} post={post} />
+                  <div className="min-w-0 flex-1">
+                    <CalendarItem
+                      display="day"
+                      isBeforeNow={false}
+                      date={fromUtc(post.publishDate)}
+                      state={post.state}
+                      statistics={openStatistics(post.id)}
+                      missingRelease={openMissingRelease(post.id)}
+                      openPost={openPost(post)}
+                      editPost={editPost(post, false)}
+                      duplicatePost={editPost(post, true)}
+                      copyDebugJson={user?.isSuperAdmin ? copyDebugJson(post) : undefined}
+                      post={post}
+                      integrations={integrations}
+                      deletePost={deletePost(post)}
+                      showTime={true}
+                    />
+                  </div>
+                </div>
               ))}
             </div>
           </Fragment>

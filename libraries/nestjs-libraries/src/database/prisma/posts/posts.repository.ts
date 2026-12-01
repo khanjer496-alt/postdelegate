@@ -2,7 +2,7 @@ import { agentAdmissionContext, AgentSaveRecovered } from './agent-admission.con
 import { createHash } from 'crypto';
 import { agentDraftOnly, assertAgentPostWrite } from '../../../chat/agent-credential.policy';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { Post as PostBody } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import {
   APPROVED_SUBMIT_FOR_ORDER,
@@ -52,6 +52,29 @@ export const mcpPayloadRevision = (posts: Array<any>) => createHash('sha256').up
   id: p.id, integrationId: p.integrationId, content: p.content, settings: p.settings,
   image: p.image, delay: p.delay, publishDate: new Date(p.publishDate).toISOString(), parentPostId: p.parentPostId,
 })))).digest('hex');
+
+const draftEligibleForSpread: Prisma.PostWhereInput = {
+  state: 'DRAFT',
+  parentPostId: null,
+  deletedAt: null,
+  intervalInDays: null,
+  approvalStatus: { in: ['NONE', 'APPROVED'] },
+  OR: [{ mcpWorkflowVersion: null }, { mcpWorkflowVersion: { not: 114 } }],
+  integration: CHANNEL_READY,
+};
+
+const reservedPostingSlot: Prisma.PostWhereInput = {
+  OR: [
+    { state: { in: ['QUEUE', 'PUBLISHED'] } },
+    { approvalStatus: 'IN_REVIEW' },
+  ],
+};
+
+export class WeeklyDraftSlotTakenException extends ConflictException {
+  constructor() {
+    super('This time slot was taken. Try spreading the remaining drafts again.');
+  }
+}
 
 @Injectable()
 export class PostsRepository {
@@ -668,9 +691,8 @@ export class PostsRepository {
         },
       ],
       ...stateAndDate,
-      // Published posts were already posted (publishDate in the past), so fetch
-      // all of them; everything else stays upcoming. Ordering handles the rest.
-      ...(stateFilter === 'published'
+      // Keep unscheduled drafts available after their placeholder date.
+      ...(stateFilter === 'published' || stateFilter === 'draft'
         ? {}
         : { publishDate: { gte: dayjs.utc().toDate() } }),
       deletedAt: null as Date | null,
@@ -945,6 +967,133 @@ export class PostsRepository {
       ...error,
       body: auditErrorBody(error.body),
     }));
+  }
+
+  getDraftsForSpread(orgId: string, postIds: string[]) {
+    return this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        id: { in: postIds },
+        state: 'DRAFT',
+        parentPostId: null,
+        deletedAt: null,
+      },
+      select: { id: true, integrationId: true },
+    });
+  }
+
+  async assignWeeklyDraftSlot(
+    orgId: string,
+    post: Pick<Post, 'id' | 'group' | 'integrationId' | 'updatedAt'>,
+    replies: Array<Pick<Post, 'id' | 'updatedAt'>>,
+    date: Date,
+    state: 'DRAFT' | 'QUEUE',
+    approvalStatus?: ApprovalStatus
+  ) {
+    const scope = {
+      organizationId: orgId,
+      integrationId: post.integrationId,
+      deletedAt: null,
+    };
+    const data = {
+      publishDate: date,
+      state,
+      approvalStatus,
+      error: null,
+      releaseId: null,
+      releaseURL: null,
+    };
+    try {
+      await this._transaction.model.$transaction(async (tx) => {
+        const occupied = await this.getWeeklySlotReservations(
+          tx.post,
+          {
+            ...scope,
+            id: { not: post.id },
+            parentPostId: null,
+          },
+          date,
+          new Date(date.getTime() + 60_000)
+        );
+        if (occupied.length) {
+          throw new WeeklyDraftSlotTakenException();
+        }
+
+        // Only the revisions that passed validation. A concurrent edit or
+        // schedule must not move any part of the thread.
+        const changed = await tx.post.updateMany({
+          where: {
+            ...scope,
+            group: post.group,
+            state: 'DRAFT',
+            OR: [
+              {
+                ...draftEligibleForSpread,
+                id: post.id,
+                updatedAt: post.updatedAt,
+              },
+              ...replies.map(({ id, updatedAt }) => ({
+                id,
+                updatedAt,
+                parentPostId: { not: null },
+              })),
+            ],
+          },
+          data,
+        });
+        if (changed.count !== replies.length + 1) {
+          throw new ConflictException('This draft changed. Refresh the calendar and try again.');
+        }
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('The calendar changed. Try spreading the remaining drafts again.');
+      }
+      throw error;
+    }
+  }
+
+  private async getWeeklySlotReservations(
+    post: Prisma.TransactionClient['post'],
+    scope: Prisma.PostWhereInput,
+    from: Date,
+    until: Date
+  ) {
+    const rows = await post.findMany({
+      where: {
+        ...scope,
+        AND: [
+          reservedPostingSlot,
+          {
+            OR: [
+              { publishDate: { gte: from, lt: until } },
+              {
+                state: { in: ['QUEUE', 'PUBLISHED'] },
+                intervalInDays: { gt: 0 },
+                publishDate: { lt: until },
+              },
+            ],
+          },
+        ],
+      },
+      select: {
+        integrationId: true,
+        publishDate: true,
+        state: true,
+        intervalInDays: true,
+        evergreenMaxShares: true,
+        evergreenUntil: true,
+      },
+    });
+
+    return rows.flatMap((row) => {
+      const dates = row.state === 'QUEUE' || row.state === 'PUBLISHED'
+        ? evergreenOccurrences(row.publishDate, row, until, from)
+        : [row.publishDate];
+      return dates
+        .filter((publishDate) => publishDate < until)
+        .map((publishDate) => ({ integrationId: row.integrationId, publishDate }));
+    });
   }
 
   async changeDate(
@@ -1713,14 +1862,21 @@ export class PostsRepository {
     orgId: string,
     integrationIds: string[],
     from: Date,
-    until: Date
+    until: Date,
+    onlyReservedSlots = false
   ) {
+    const scope = {
+      organizationId: orgId,
+      deletedAt: null,
+      parentPostId: null,
+      integrationId: { in: integrationIds },
+    };
+    if (onlyReservedSlots) {
+      return this.getWeeklySlotReservations(this._post.model.post, scope, from, until);
+    }
     return this._post.model.post.findMany({
       where: {
-        organizationId: orgId,
-        deletedAt: null,
-        parentPostId: null,
-        integrationId: { in: integrationIds },
+        ...scope,
         publishDate: { gte: from, lt: until },
       },
       select: {

@@ -4,6 +4,7 @@ import { curatedPostError } from '@gitroom/nestjs-libraries/database/prisma/post
 const makeRepo = () => {
   const post = {
     findFirst: jest.fn().mockResolvedValue(null),
+    findMany: jest.fn().mockResolvedValue([]),
     upsert: jest.fn().mockImplementation(async ({ where }: any) => ({
       id: where.id,
     })),
@@ -30,6 +31,73 @@ const body = (extra: Record<string, any> = {}) =>
     value: [{ id: 'p-1', content: 'hello', image: [] }],
     ...extra,
   } as any);
+
+describe('PostsRepository week spread', () => {
+  const date = new Date('2026-12-01T10:00:00.000Z');
+  const revised = new Date('2026-11-30T08:00:00.000Z');
+  const root = { id: 'selected', group: 'thread', integrationId: 'channel', updatedAt: revised };
+  const reply = { id: 'selected-reply', updatedAt: revised };
+  const repeater = {
+    integrationId: 'channel',
+    publishDate: new Date('2026-11-25T10:00:00.000Z'),
+    state: 'PUBLISHED',
+    intervalInDays: 3,
+    evergreenMaxShares: 2,
+    evergreenUntil: null,
+  };
+
+  it('reserves future shares of active repeating posts without moving their anchor', async () => {
+    const { repo, post } = makeRepo();
+    post.findMany.mockResolvedValue([repeater]);
+
+    await expect(repo.getPublishDatesOfIntegrations(
+      'workspace', ['channel'], revised, new Date('2026-12-07T08:00:00.000Z'), true
+    )).resolves.toEqual([{ integrationId: 'channel', publishDate: date }]);
+    expect(post.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        organizationId: 'workspace',
+        integrationId: { in: ['channel'] },
+        parentPostId: null,
+        deletedAt: null,
+      }),
+    }));
+  });
+
+  it('writes only the validated revisions in the selected draft thread', async () => {
+    const { repo, post } = makeRepo();
+    post.updateMany.mockResolvedValue({ count: 2 });
+
+    await repo.assignWeeklyDraftSlot('workspace', root, [reply], date, 'QUEUE');
+
+    expect(post.updateMany).toHaveBeenCalledTimes(1);
+    expect(post.updateMany.mock.calls[0][0]).toMatchObject({
+      where: {
+        organizationId: 'workspace',
+        integrationId: 'channel',
+        group: 'thread',
+        state: 'DRAFT',
+        OR: [
+          { id: 'selected', updatedAt: revised, parentPostId: null },
+          { id: 'selected-reply', updatedAt: revised, parentPostId: { not: null } },
+        ],
+      },
+      data: { publishDate: date, state: 'QUEUE' },
+    });
+  });
+
+  it('refuses an occupied slot or an outdated thread revision', async () => {
+    const { repo, post } = makeRepo();
+    post.findMany.mockResolvedValueOnce([repeater]);
+
+    await expect(repo.assignWeeklyDraftSlot('workspace', root, [reply], date, 'QUEUE'))
+      .rejects.toThrow('time slot was taken');
+    expect(post.updateMany).not.toHaveBeenCalled();
+
+    post.updateMany.mockResolvedValueOnce({ count: 1 });
+    await expect(repo.assignWeeklyDraftSlot('workspace', root, [reply], date, 'QUEUE'))
+      .rejects.toThrow('draft changed');
+  });
+});
 
 describe('PostsRepository.createOrUpdatePost tenant scoping', () => {
   it('scopes the previous post lookup and the group sweep to the organization', async () => {
