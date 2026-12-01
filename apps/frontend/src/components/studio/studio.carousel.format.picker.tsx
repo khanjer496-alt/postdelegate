@@ -10,7 +10,7 @@ import {
 } from '@gitroom/nestjs-libraries/dtos/studio/carousel.limits';
 
 const inputClass =
-  'h-[42px] bg-newBgColorInner border border-newTableBorder rounded-[8px] px-[12px] text-[14px] text-textColor outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary';
+  'h-[42px] min-w-0 w-full bg-newBgColorInner border border-newTableBorder rounded-[8px] px-[12px] text-[14px] text-textColor outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary';
 
 function readSavedFormats(key: string): CarouselBlueprint[] {
   try {
@@ -104,7 +104,7 @@ export const StudioCarouselFormatPicker: FC<{
   };
 
   return (
-    <div className="flex flex-col gap-[6px] min-w-[240px] flex-1">
+    <div className="flex min-w-0 flex-1 basis-[220px] flex-col gap-[6px]">
       <label htmlFor={searchId} className="text-[14px]">
         {t('studio_carousel_search_formats', 'Search formats')}
       </label>

@@ -132,6 +132,23 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it('gives the slide preview shortcuts to the writing, editing and render controls', () => {
+  const view = studio([slide('First'), slide('Second')]);
+  const target = (name: string) => {
+    const link = view.getByRole('link', { name }) as HTMLAnchorElement;
+    return within(document.getElementById(link.hash.slice(1))!);
+  };
+
+  expect(
+    target('Write slides').getByRole('heading', { name: '1. Write the slides' })
+  ).toBeTruthy();
+  expect(target('Edit slide').getByLabelText('Text')).toHaveProperty(
+    'value',
+    'First'
+  );
+  expect(target('Render').getByTestId('render-requirement')).toBeTruthy();
+});
+
 it('adds the imported product description to edits entered while the request is pending', async () => {
   let resolveImport!: (response: Response) => void;
   const response = new Promise<Response>((resolve) => {
