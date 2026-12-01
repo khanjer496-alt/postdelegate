@@ -2,9 +2,11 @@
 
 import React, { FC, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { zipSync } from 'fflate';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
@@ -16,6 +18,47 @@ import {
   useStudioUsage,
 } from '@gitroom/frontend/components/studio/use.studio';
 import { STUDIO_MAX_SECONDS } from '@gitroom/nestjs-libraries/dtos/studio/studio.clip.dto';
+
+const localSlideFile = /^\d{4}\/\d{2}\/\d{2}\/[a-f0-9]+\.jpe?g$/i;
+const bucketSlideFile = /^[a-z0-9]{10}\.jpe?g$/i;
+
+function slideDownloadUrls(
+  images: NonNullable<StudioRender['images']>,
+  frontEndUrl: string,
+  cloudflareUrl: string
+) {
+  const origin = window.location.origin;
+  const app = new URL(frontEndUrl || origin, origin);
+  const bucket = cloudflareUrl ? new URL(cloudflareUrl, origin) : undefined;
+  const trimTrailingSlashes = (path: string) => path.replace(/\/+$/, '');
+  const uploadPrefix = trimTrailingSlashes(app.pathname) + '/uploads/';
+  const bucketPrefix = bucket ? trimTrailingSlashes(bucket.pathname) + '/' : '';
+
+  return images.map(({ path }) => {
+    const url = new URL(path, origin);
+    const pathname = url.pathname.replace(/\/{2,}/g, '/');
+    const isLocal =
+      url.origin === app.origin &&
+      pathname.startsWith(uploadPrefix) &&
+      localSlideFile.test(pathname.slice(uploadPrefix.length));
+    const isBucket =
+      url.origin === bucket?.origin &&
+      pathname.startsWith(bucketPrefix) &&
+      bucketSlideFile.test(pathname.slice(bucketPrefix.length));
+
+    if (
+      (url.protocol !== 'https:' && url.protocol !== 'http:') ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      (!isLocal && !isBucket)
+    ) {
+      throw new Error('Invalid slide URL');
+    }
+    return url.href;
+  });
+}
 
 // Opens the composer with the rendered video attached, like turning an idea
 // into a post
@@ -173,11 +216,13 @@ export const StudioRenderPanel: FC<{
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
+  const { frontEndUrl, cloudflareUrl } = useVariables();
   const statusLabel = useStatusLabel();
   const openComposer = useOpenComposer();
   const { mutate: mutateUsage } = useStudioUsage();
   const [renderId, setRenderId] = useState(latest?.id);
   const [starting, setStarting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const { data: render, mutate } = useStudioRender(renderId);
   const active = !!render && !FINAL_RENDER_STATUSES.includes(render.status);
 
@@ -231,6 +276,68 @@ export const StudioRenderPanel: FC<{
     await fetch(`/studio/renders/${render.id}/cancel`, { method: 'POST' });
     mutate();
   }, [render]);
+
+  const downloadSlides = useCallback(async () => {
+    if (
+      render?.status !== 'completed' ||
+      !render.images?.length ||
+      downloading
+    ) {
+      return;
+    }
+
+    const request = new AbortController();
+    setDownloading(true);
+    try {
+      const urls = slideDownloadUrls(render.images, frontEndUrl, cloudflareUrl);
+      // Render outputs are already compressed JPEGs, so store the original bytes.
+      const slides = await Promise.all(
+        urls.map(async (path, index) => {
+          // Same-origin uploads can sit behind the deployment's Basic Auth.
+          // Browser credentials stay on the app origin.
+          const response = await globalThis.fetch(path, {
+            credentials: 'same-origin',
+            redirect: 'error',
+            signal: request.signal,
+          });
+          if (!response.ok) {
+            throw new Error('Slide download failed');
+          }
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          if (bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+            throw new Error('Invalid slide image');
+          }
+          const number = String(index + 1).padStart(2, '0');
+          return ['slide-' + number + '.jpg', bytes] as const;
+        })
+      );
+      const archive = zipSync(Object.fromEntries(slides), { level: 0 });
+      const url = URL.createObjectURL(
+        new Blob([archive], { type: 'application/zip' })
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'carousel-slides.zip';
+      try {
+        document.body.appendChild(link);
+        link.click();
+      } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch {
+      request.abort();
+      toaster.show(
+        t(
+          'studio_download_slides_failed',
+          'Could not download the slides. Try again.'
+        ),
+        'warning'
+      );
+    } finally {
+      setDownloading(false);
+    }
+  }, [cloudflareUrl, downloading, frontEndUrl, render, t, toaster]);
 
   return (
     <div className="flex flex-col gap-[12px]">
@@ -337,6 +444,18 @@ export const StudioRenderPanel: FC<{
                   playsInline
                   className="w-full max-w-[180px] aspect-[9/16] rounded-[8px] bg-black self-center"
                 />
+              )}
+              {!!render.images?.length && (
+                <button
+                  type="button"
+                  disabled={downloading}
+                  onClick={downloadSlides}
+                  className="h-[40px] rounded-[8px] bg-btnSimple text-btnText text-[14px] font-[600] disabled:opacity-50"
+                >
+                  {downloading
+                    ? t('studio_downloading_slides', 'Downloading…')
+                    : t('studio_download_all_slides', 'Download all slides')}
+                </button>
               )}
               <button
                 type="button"
