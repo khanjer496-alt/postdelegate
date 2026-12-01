@@ -274,7 +274,7 @@ export const StudioComponent = ({
                         name: item.name,
                       }
                     )}
-                    className="absolute end-0 top-1/2 flex h-[44px] w-[44px] -translate-y-1/2 items-center justify-center rounded-[8px] text-textItemBlur hover:text-red-400 motion-safe:transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:!opacity-100"
+                    className="absolute end-0 top-1/2 flex h-[44px] w-[44px] -translate-y-1/2 items-center justify-center rounded-[8px] text-textItemBlur hover:text-red-400 motion-safe:transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:!opacity-100 mobile:!opacity-100"
                   >
                     <TrashIcon size={16} aria-hidden="true" />
                   </button>
