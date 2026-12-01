@@ -50,7 +50,7 @@ import {
   CarouselBlueprint,
   CarouselLook,
   CarouselTextSize,
-  carouselBlueprints,
+  isCarouselBlueprint,
 } from '@gitroom/nestjs-libraries/dtos/studio/carousel.limits';
 import {
   CarouselPlace,
@@ -74,6 +74,7 @@ import {
 } from '@gitroom/frontend/components/studio/studio.settings';
 import { studioFontStyle } from '@gitroom/frontend/components/studio/studio.preview';
 import { StudioRenderPanel } from '@gitroom/frontend/components/studio/studio.render.panel';
+import { StudioCarouselFormatPicker } from '@gitroom/frontend/components/studio/studio.carousel.format.picker';
 
 const DEFAULT_COLOR = CAROUSEL_COLOR;
 
@@ -88,9 +89,10 @@ const newSlide = (): CarouselSlide => ({
 // The draft as the server takes it: a brief of two letters is left out
 // instead of failing every autosave
 const forSave = (spec: CarouselSpec): CarouselSpec => {
-  const { brief, ...rest } = spec;
+  const { brief, blueprint, ...rest } = spec;
   return {
     ...rest,
+    ...(isCarouselBlueprint(blueprint) ? { blueprint } : {}),
     ...(brief && brief.trim().length >= 3 ? { brief } : {}),
   };
 };
@@ -569,7 +571,6 @@ export const StudioCarouselEditor: FC<{
   const textId = useId();
   const footerId = useId();
   const subtextId = useId();
-  const blueprintId = useId();
   const captionId = useId();
   const [spec, setSpec] = useState<CarouselSpec>(() => {
     const saved = project.spec as unknown as Partial<CarouselSpec>;
@@ -918,7 +919,7 @@ export const StudioCarouselEditor: FC<{
     }
   }, [spec.brief, project.id, save, change]);
 
-  const blueprintLabels: Record<CarouselBlueprint, string> = {
+  const blueprintLabels: Partial<Record<CarouselBlueprint, string>> = {
     tips: t('studio_carousel_blueprint_tips', 'Tips'),
     'problem-solution': t(
       'studio_carousel_blueprint_problem',
@@ -970,7 +971,12 @@ export const StudioCarouselEditor: FC<{
     ),
     mistakes: t('studio_carousel_blueprint_mistakes', 'Mistakes to avoid'),
   };
-  const blueprint = CAROUSEL_BLUEPRINTS[spec.blueprint || 'tips'];
+  const selectedBlueprint = isCarouselBlueprint(spec.blueprint)
+    ? spec.blueprint
+    : 'tips';
+  const blueprint = CAROUSEL_BLUEPRINTS[selectedBlueprint];
+  const formatStorageScope =
+    user?.id && user.orgId ? JSON.stringify([user.id, user.orgId]) : undefined;
 
   // the stock photos credits, offered for the caption once each
   const credits = [
@@ -1147,29 +1153,18 @@ export const StudioCarouselEditor: FC<{
                 />
               </Field>
               <div className="flex flex-wrap gap-[20px]">
-                <div className="flex flex-col gap-[6px] min-w-[240px]">
-                  <label htmlFor={blueprintId} className="text-[14px]">
-                    {t('studio_carousel_blueprint', 'Story shape')}
-                  </label>
-                  <select
-                    id={blueprintId}
-                    value={spec.blueprint || 'tips'}
-                    onChange={(e) => {
-                      const value = e.target.value as CarouselBlueprint;
-                      change({
-                        blueprint: value,
-                        count: CAROUSEL_BLUEPRINTS[value].count,
-                      });
-                    }}
-                    className={`${inputClass} h-[42px]`}
-                  >
-                    {carouselBlueprints.map((value) => (
-                      <option key={value} value={value}>
-                        {blueprintLabels[value]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <StudioCarouselFormatPicker
+                  key={formatStorageScope}
+                  value={selectedBlueprint}
+                  labels={blueprintLabels}
+                  storageScope={formatStorageScope}
+                  onSelect={(value) =>
+                    change({
+                      blueprint: value,
+                      count: CAROUSEL_BLUEPRINTS[value].count,
+                    })
+                  }
+                />
                 <Segmented
                   label={t('studio_carousel_count', 'Slides')}
                   value={String(spec.count || CAROUSEL_DEFAULT_COUNT)}

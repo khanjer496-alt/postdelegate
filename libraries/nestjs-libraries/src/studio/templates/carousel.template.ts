@@ -27,6 +27,7 @@ import {
   CAROUSEL_PHOTO_QUERY_CHARS,
   CAROUSEL_SUBTEXT_CHARS,
   carouselBlueprintPlan,
+  isCarouselBlueprint,
   carouselBlockCentre,
   carouselFontSize,
   carouselFooterMargin,
@@ -125,7 +126,7 @@ export class CarouselTemplate extends StudioTemplateAbstract<CarouselDto> {
       brief,
       blueprint,
       plan: carouselBlueprintPlan(blueprint),
-      photos: CAROUSEL_BLUEPRINTS[blueprint]?.photos || '',
+      photos: isCarouselBlueprint(blueprint) ? CAROUSEL_BLUEPRINTS[blueprint].photos : '',
       slides: spec.count || CAROUSEL_DEFAULT_COUNT,
       ...(reference ? { reference } : {}),
     };

@@ -6,6 +6,7 @@ import { StudioPlanContext } from '@gitroom/nestjs-libraries/studio/studio.inter
 import {
   CAROUSEL_BLUEPRINTS,
   carouselBlueprints,
+  carouselBlueprintGroups,
   carouselLooks,
   carouselReadable,
 } from '@gitroom/nestjs-libraries/dtos/studio/carousel.dto';
@@ -197,6 +198,18 @@ describe('Carousel template', () => {
       template.aiSlides({ slides: [], brief: 'Running', blueprint: 'gone' } as any)
         ?.plan
     ).toContain('"Tips"');
+    expect(
+      template.aiSlides({ slides: [], brief: 'Learning', blueprint: 'retrieval-ladder' })
+    ).toMatchObject({
+      blueprint: 'retrieval-ladder',
+      plan: expect.stringContaining('Reveal the reasoning'),
+    });
+    expect(
+      template.aiSlides({ slides: [], brief: 'Running', blueprint: 'constructor' } as any)
+    ).toMatchObject({
+      plan: expect.stringContaining('"Tips"'),
+      photos: '',
+    });
   });
 
   it('puts what the AI wrote on the slides, keeping their backgrounds', () => {
@@ -398,15 +411,35 @@ describe('Carousel template', () => {
   });
 
   describe('blueprints', () => {
-    it('has a guide for each of the 20 blueprints, the first five kept', () => {
-      expect(carouselBlueprints).toHaveLength(20);
-      expect(carouselBlueprints.slice(0, 5)).toEqual([
+    it('groups the expanded catalog without changing the original blueprint IDs or order', () => {
+      expect(carouselBlueprints.length).toBeGreaterThanOrEqual(100);
+      expect(carouselBlueprints.slice(0, 20)).toEqual([
         'tips',
         'problem-solution',
         'myths',
         'story',
         'how-to',
+        'pov',
+        'dont-gatekeep',
+        'i-tried',
+        'stopped-doing',
+        'checklist',
+        'before-after',
+        'how-i',
+        'day-in-my-life',
+        'flags',
+        'unpopular-opinion',
+        'rate-my',
+        'starter-pack',
+        'cant-live-without',
+        'wish-i-knew',
+        'mistakes',
       ]);
+      expect(carouselBlueprintGroups.flatMap(({ blueprints }) => blueprints)).toEqual(carouselBlueprints);
+      expect(carouselBlueprintGroups.length).toBeGreaterThan(1);
+      const expanded = carouselBlueprints.slice(20);
+      expect(new Set(expanded.map((id) => CAROUSEL_BLUEPRINTS[id].slides.join(' '))).size).toBe(expanded.length);
+      expect(new Set(carouselBlueprints.map((id) => CAROUSEL_BLUEPRINTS[id].name)).size).toBe(carouselBlueprints.length);
       expect(Object.keys(CAROUSEL_BLUEPRINTS).sort()).toEqual(
         [...carouselBlueprints].sort()
       );
