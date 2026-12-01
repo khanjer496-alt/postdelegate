@@ -44,13 +44,14 @@ Local files cannot be fetched by an assistant. Upload them through the app, the 
 | Tool | What it does | Changes data? |
 | --- | --- | --- |
 | `studioTemplatesTool` | Lists the Studio templates, each with a plain description and a JSON schema of its inputs. New templates appear by themselves. | No |
-| `studioRenderTool` | Renders a video from a template, a spec and the ids of media in your media library. It never accepts links. It only saves a new video to your media library and never creates, schedules or publishes a post. Returns a `renderId`, or the reason it could not start, such as Studio being busy, the daily limit or a missing plan. | Yes |
-| `studioRenderStatusTool` | Waits up to 25 seconds for a render to finish, then returns its status. When it is done, it returns the `mediaId` and `path` of the video, ready to attach to a post with `integrationSchedulePostTool`. | No |
+| `studioSaveCarouselDraftsTool` | Saves up to 10 editable carousels from prepared slide copy and workspace media IDs. Returns a Studio link and project ID for each draft. | Yes |
+| `studioRenderTool` | Renders an existing Studio project by ID, or creates a project from a template, spec, and media IDs. Returns a `renderId`, or the reason it could not start. Rendering saves media to the library. | Yes |
+| `studioRenderStatusTool` | Waits up to 25 seconds for a render to finish. A completed video returns its media ID and path. A completed carousel returns each picture in slide order. | No |
 | `studioCancelTool` | Stops a render that is still waiting or rendering. A cancelled render still counts toward the daily and trial limits. | Yes |
 
-All seven templates work from an assistant: Hook over clip, Talking head + captions, Image slideshow, Before/after, Top-N list, Quote card and AI UGC. For AI UGC the assistant writes the script itself, and by default it renders without an AI voice, so no AI key is needed. An AI voice needs your workspace's own OpenAI key, and AI stills only come with the AI voice. Music must already be uploaded in Studio and not used by another project.
+Studio templates include Carousel, Hook over clip, Talking head + captions, Image slideshow, Before/after, Top-N list, Quote card and AI UGC. For AI UGC the assistant writes the script itself. Rendering without a voice requires no AI key. An AI voice needs your workspace's own OpenAI key, and AI stills only come with the AI voice. Music must already be uploaded in Studio and available to the project.
 
-To post a Studio video, the assistant still goes through `integrationSchedulePostTool`, so drafts by default and your workspace's [approvals](/docs/approvals) apply as usual.
+For a carousel from the full [direct connection](/docs/mcp/clients), use `studioTemplatesTool` to get its schema, save the draft, and render its project ID after review. Pass the image paths returned by `studioRenderStatusTool` in order to `integrationSchedulePostTool`. Posts are drafts by default and your workspace's [approvals](/docs/approvals) apply as usual.
 
 ## AI media tools
 

@@ -25,6 +25,7 @@ import { UploadWidgetTicketTool } from '@gitroom/nestjs-libraries/chat/tools/upl
 import { UploadWidgetStatusTool } from '@gitroom/nestjs-libraries/chat/tools/upload.widget.status.tool';
 import { StudioTemplatesTool } from '@gitroom/nestjs-libraries/chat/tools/studio.templates.tool';
 import { StudioRenderTool } from '@gitroom/nestjs-libraries/chat/tools/studio.render.tool';
+import { StudioSaveCarouselDraftsTool } from '@gitroom/nestjs-libraries/chat/tools/studio.save.carousel.drafts.tool';
 import { StudioRenderStatusTool } from '@gitroom/nestjs-libraries/chat/tools/studio.render.status.tool';
 import {
   CreatePostForReviewTool,
@@ -74,6 +75,7 @@ export const toolList = [
   UploadWidgetTicketTool,
   UploadWidgetStatusTool,
   StudioTemplatesTool,
+  StudioSaveCarouselDraftsTool,
   StudioRenderTool,
   StudioRenderStatusTool,
   StudioCancelTool,

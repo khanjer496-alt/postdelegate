@@ -105,6 +105,18 @@ export class StudioRepository {
     });
   }
 
+  createAssistantDrafts(
+    org: string,
+    template: string,
+    drafts: { name: string; spec: string }[]
+  ) {
+    return this._transaction.model.$transaction(
+      drafts.map(({ name, spec }) =>
+        this.createProject(org, name, template, spec, 'api')
+      )
+    );
+  }
+
   updateProject(
     org: string,
     id: string,

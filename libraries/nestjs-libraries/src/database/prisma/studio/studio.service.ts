@@ -1206,6 +1206,42 @@ export class StudioService {
     );
   }
 
+  async saveAssistantDrafts(
+    org: string,
+    identifier: string,
+    drafts: { name: string; spec: Record<string, unknown> }[]
+  ) {
+    const template = this._templateManager.getTemplate(identifier);
+    if (!template) {
+      throw new BadRequestException('Unknown template');
+    }
+
+    const validatedDrafts: { name: string; spec: string }[] = [];
+    for (const draft of drafts) {
+      const validated = await this._templateManager.validateSpec(
+        identifier,
+        this.withoutNulls(draft.spec),
+        false
+      );
+      const problem = template.instance.agentCheck(validated);
+      if (problem) {
+        throw new BadRequestException(problem);
+      }
+      const withMedia = await this.withWorkspaceMedia(org, template, validated);
+      const spec = JSON.stringify(withMedia);
+      if (Buffer.byteLength(spec) > MAX_SPEC_BYTES) {
+        throw new BadRequestException('The project is too large');
+      }
+      validatedDrafts.push({ name: draft.name, spec });
+    }
+
+    return this._studioRepository.createAssistantDrafts(
+      org,
+      identifier,
+      validatedDrafts
+    );
+  }
+
   // A render in one call, for assistants and the public API: a project of the
   // template with the spec, rendered on the same path as the editor (the same
   // validation, media checks, fair use and billing). It only makes a video in
