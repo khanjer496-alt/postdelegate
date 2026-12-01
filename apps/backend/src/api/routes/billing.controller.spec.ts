@@ -81,3 +81,39 @@ describe('allowTrialFor', () => {
     expect(allowTrialFor(true, { skipTrial: 0 })).toBe(true);
   });
 });
+
+describe('BillingController Android TWA guard', () => {
+  const { BillingController } = require('./billing.controller');
+  const { HttpException } = require('@nestjs/common');
+  const { ANDROID_TWA_MANAGE_PLAN_MESSAGE } = require('@gitroom/helpers/utils/android.twa');
+  const controller = new BillingController({}, {}, {}, {});
+
+  it('allows Stripe checkout in a browser with the old shared cookie', () => {
+    expect(() =>
+      controller.assertNotAndroidTwa({
+        cookies: { pd_android_twa: '1' },
+        headers: {},
+      })
+    ).not.toThrow();
+  });
+
+  it('blocks Stripe checkout when the TWA client header is present', () => {
+    try {
+      controller.assertNotAndroidTwa({
+        cookies: {},
+        headers: { 'x-postdelegate-client': 'android-twa' },
+      });
+      throw new Error('expected to throw');
+    } catch (err) {
+      expect(err).toBeInstanceOf(HttpException);
+      expect(err.getStatus()).toBe(403);
+      expect(err.message).toBe(ANDROID_TWA_MANAGE_PLAN_MESSAGE);
+    }
+  });
+
+  it('allows billing routes for ordinary web requests', () => {
+    expect(() =>
+      controller.assertNotAndroidTwa({ cookies: {}, headers: {} })
+    ).not.toThrow();
+  });
+});

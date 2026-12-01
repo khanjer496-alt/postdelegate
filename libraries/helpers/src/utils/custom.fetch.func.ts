@@ -1,3 +1,5 @@
+import { androidTwaRequestHeaders } from './android.twa.client';
+
 // afterRequest already answered the response itself (the trial or billing
 // dialog), so the caller only has to stop: its catch and finally blocks run,
 // SWR keeps the error, and no success message follows the dialog
@@ -76,6 +78,7 @@ export const customFetch = (
         ...(authNonSecuredImpersonate
           ? { impersonate: authNonSecuredImpersonate }
           : {}),
+        ...androidTwaRequestHeaders(),
       },
       // @ts-ignore
       ...(!options.next && options.cache !== 'force-cache'

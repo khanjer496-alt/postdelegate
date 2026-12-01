@@ -13,6 +13,7 @@ import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org
 import { GithubProvider } from '@gitroom/frontend/components/auth/providers/github.provider';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
 import { GoogleProvider } from '@gitroom/frontend/components/auth/providers/google.provider';
 import { AppleProvider } from '@gitroom/frontend/components/auth/providers/apple.provider';
 import { OauthProvider } from '@gitroom/frontend/components/auth/providers/oauth.provider';
@@ -138,6 +139,7 @@ export function RegisterAfter({
   provider: string;
 }) {
   const t = useT();
+  const androidTwa = useAndroidTwa();
   const {
     isGeneral,
     genericOauth,
@@ -232,7 +234,7 @@ export function RegisterAfter({
             <h1 className="text-[40px] font-[500] -tracking-[0.8px] text-start cursor-pointer">
               {t('sign_up', 'Sign Up')}
             </h1>
-            {billingEnabled && (
+            {billingEnabled && androidTwa === false && (
               <div className="text-[14px] text-textItemBlur mt-[8px]">
                 {t(
                   'sign_up_trial_pause_note',

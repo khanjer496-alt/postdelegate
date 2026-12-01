@@ -25,6 +25,8 @@ import { Select } from '@gitroom/react/form/select';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { useToaster } from '@gitroom/react/toaster/toaster';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
+import { ANDROID_TWA_MANAGE_PLAN_MESSAGE } from '@gitroom/helpers/utils/android.twa';
 
 const FirstStep: FC = (props) => {
   const { integrations, reloadCalendarView } = useCalendar();
@@ -409,8 +411,17 @@ export const GeneratorComponent = () => {
   const router = useRouter();
   const modal = useModals();
   const all = useCalendar();
+  const androidTwa = useAndroidTwa();
   const generate = useCallback(async () => {
     if (!user?.aiAvailable) {
+      if (androidTwa !== false) {
+        await deleteDialog(
+          ANDROID_TWA_MANAGE_PLAN_MESSAGE,
+          t('ok', 'OK'),
+          t('payment_required', 'Payment Required')
+        );
+        return;
+      }
       if (
         await deleteDialog(
           t('upgrade_required', 'You need to upgrade to use this feature'),
@@ -435,7 +446,7 @@ export const GeneratorComponent = () => {
         </CalendarWeekProvider>
       ),
     });
-  }, [user, all]);
+  }, [user, all, androidTwa, modal, router, t]);
   return (
     <div
       className="h-[44px] w-[44px] group-[.sidebar]:w-full bg-ai justify-center items-center flex rounded-[8px] cursor-pointer"

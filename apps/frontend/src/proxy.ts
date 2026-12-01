@@ -2,6 +2,12 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.management';
 import { internalFetch } from '@gitroom/helpers/utils/internal.fetch';
+import {
+  ANDROID_TWA_QUERY,
+  ANDROID_TWA_QUERY_VALUE,
+  isAndroidTwaQuery,
+  isAndroidTwaReferrer,
+} from '@gitroom/helpers/utils/android.twa';
 import acceptLanguage from 'accept-language';
 import {
   cookieName,
@@ -26,6 +32,15 @@ acceptLanguage.languages(languages);
 // This function can be marked `async` if using `await` inside
 export async function proxy(request: NextRequest) {
   const nextUrl = request.nextUrl;
+  const androidTwaLaunch =
+    isAndroidTwaQuery(nextUrl.searchParams) ||
+    isAndroidTwaReferrer(request.headers.get('referer'));
+  const redirectTo = (target: URL) => {
+    if (androidTwaLaunch) {
+      target.searchParams.set(ANDROID_TWA_QUERY, ANDROID_TWA_QUERY_VALUE);
+    }
+    return NextResponse.redirect(target);
+  };
   const authCookie =
     request.cookies.get('auth') ||
     request.headers.get('auth') ||
@@ -58,7 +73,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (nextUrl.pathname.startsWith('/modal/') && !authCookie) {
-    return NextResponse.redirect(new URL(`/auth/login-required`, nextUrl.href));
+    return redirectTo(new URL(`/auth/login-required`, nextUrl.href));
   }
 
   if (
@@ -86,7 +101,7 @@ export async function proxy(request: NextRequest) {
 
   // If the URL is logout, delete the cookie and redirect to login
   if (nextUrl.href.indexOf('/auth/logout') > -1) {
-    const response = NextResponse.redirect(
+    const response = redirectTo(
       new URL('/auth/login', nextUrl.href)
     );
     response.cookies.set('auth', '', {
@@ -108,7 +123,7 @@ export async function proxy(request: NextRequest) {
     nextUrl.pathname.startsWith('/auth/register') &&
     process.env.DISABLE_REGISTRATION === 'true'
   ) {
-    return NextResponse.redirect(new URL('/auth/login', nextUrl.href));
+    return redirectTo(new URL('/auth/login', nextUrl.href));
   }
 
   const org = nextUrl.searchParams.get('org');
@@ -123,16 +138,17 @@ export async function proxy(request: NextRequest) {
     if (!findIndex && !org && nextUrl.pathname !== '/') {
       // a provider callback without a code (a cancelled sign-in) is not a
       // page to come back to
-      return NextResponse.redirect(
-        new URL(
-          nextUrl.pathname.startsWith('/integrations/social/')
-            ? '/auth/login'
-            : `/auth/login?returnUrl=${encodeURIComponent(
-                `${nextUrl.pathname}${url}`
-              )}`,
-          nextUrl.href
-        )
-      );
+      const login = new URL('/auth/login', nextUrl.href);
+      if (!nextUrl.pathname.startsWith('/integrations/social/')) {
+        const target = new URL(nextUrl.href);
+        if (isAndroidTwaQuery(target.searchParams)) {
+          // The auth form saves returnUrl in browser-wide storage. Carry the
+          // Android hint on the login page so it stays in the opening tab.
+          target.searchParams.delete(ANDROID_TWA_QUERY);
+        }
+        login.searchParams.set('returnUrl', target.pathname + target.search);
+      }
+      return redirectTo(login);
     }
     const additional = !findIndex
       ? ''
@@ -143,7 +159,7 @@ export async function proxy(request: NextRequest) {
             : 'github'
           : findIndex
         ).toUpperCase()}`;
-    return NextResponse.redirect(
+    return redirectTo(
       new URL(`/auth${url}${additional}`, nextUrl.href)
     );
   }
@@ -163,11 +179,11 @@ export async function proxy(request: NextRequest) {
 
   // If the url is /auth and the cookie exists, redirect to /
   if (nextUrl.pathname.startsWith('/auth') && authCookie) {
-    return NextResponse.redirect(new URL(`/${url}`, nextUrl.href));
+    return redirectTo(new URL(`/${url}`, nextUrl.href));
   }
   if (nextUrl.pathname.startsWith('/auth') && !authCookie) {
     if (org) {
-      const redirect = NextResponse.redirect(new URL(`/`, nextUrl.href));
+      const redirect = redirectTo(new URL(`/`, nextUrl.href));
       redirect.cookies.set('org', org, {
         ...(!process.env.NOT_SECURED
           ? {
@@ -194,7 +210,7 @@ export async function proxy(request: NextRequest) {
           method: 'POST',
         })
       ).json();
-      const redirect = NextResponse.redirect(
+      const redirect = redirectTo(
         new URL(`/?added=true`, nextUrl.href)
       );
       // the invite is spent by this attempt, whatever the outcome
@@ -241,7 +257,7 @@ export async function proxy(request: NextRequest) {
     ) {
       const target = new URL(nextUrl.href);
       target.searchParams.delete(UI_FLAG_QUERY);
-      const redirect = NextResponse.redirect(target);
+      const redirect = redirectTo(target);
       // readable and host-only like the in-app switch, which rewrites it
       redirect.cookies.set(UI_FLAG_COOKIE, uiLayout, {
         path: '/',
@@ -256,7 +272,7 @@ export async function proxy(request: NextRequest) {
     if (featureQuery !== null) {
       const target = new URL(nextUrl.href);
       target.searchParams.delete(FEATURE_QUERY);
-      const redirect = NextResponse.redirect(target);
+      const redirect = redirectTo(target);
       redirect.cookies.set(
         FEATURE_COOKIE,
         nextFeatureCookie(request.cookies.get(FEATURE_COOKIE)?.value, featureQuery),
@@ -265,7 +281,7 @@ export async function proxy(request: NextRequest) {
       return redirect;
     }
     if (nextUrl.pathname === '/') {
-      return NextResponse.redirect(
+      return redirectTo(
         new URL(
           !!process.env.IS_GENERAL ? '/launches' : `/analytics`,
           nextUrl.href
@@ -276,7 +292,7 @@ export async function proxy(request: NextRequest) {
     return topResponse;
   } catch (err) {
     console.log('err', err);
-    return NextResponse.redirect(new URL('/auth/logout', nextUrl.href));
+    return redirectTo(new URL('/auth/logout', nextUrl.href));
   }
 }
 

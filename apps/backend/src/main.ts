@@ -25,6 +25,7 @@ import { SubscriptionExceptionFilter } from '@gitroom/backend/services/auth/perm
 import { PostValidationExceptionFilter } from '@gitroom/backend/api/routes/posts.validation.exception';
 import { HttpExceptionFilter } from '@gitroom/nestjs-libraries/services/exception.filter';
 import { ConfigurationChecker } from '@gitroom/helpers/configuration/configuration.checker';
+import { ANDROID_TWA_HEADER } from '@gitroom/helpers/utils/android.twa';
 import { startMcp } from '@gitroom/nestjs-libraries/chat/start.mcp';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 
@@ -41,6 +42,7 @@ async function start() {
       'x-postiz-include-deleted',
       'x-copilotkit-runtime-client-gql-version',
       'x-measurement-event',
+      ANDROID_TWA_HEADER,
     ],
     exposedHeaders: [
       'reload',

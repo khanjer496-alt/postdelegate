@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name" translatable="false">PostDelegate</string>
+    <string name="launch_url" translatable="false">https://app.postdelegate.com/?source=android-twa</string>
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://app.postdelegate.com\"}}]</string>
+    <color name="app_background">#080A0F</color>
+</resources>

@@ -24,6 +24,30 @@ describe('proxy (signed out)', () => {
     expect(location.searchParams.get('provider')).toBeNull();
   });
 
+  it('carries an Android App Link through sign-in without storing the marker in returnUrl', async () => {
+    const location = new URL(
+      (await run(
+        'https://app.test/billing/lifetime?source=android-twa&campaign=summer'
+      ))!
+    );
+    expect(location.pathname).toBe('/auth/login');
+    expect(location.searchParams.get('source')).toBe('android-twa');
+    expect(location.searchParams.get('returnUrl')).toBe(
+      '/billing/lifetime?campaign=summer'
+    );
+  });
+
+  it('carries the Android app referrer across a redirect', async () => {
+    const response = await proxy(
+      new NextRequest('https://app.test/billing', {
+        headers: { referer: 'android-app://com.postdelegate.app' },
+      })
+    );
+    const location = new URL(response.headers.get('location')!);
+    expect(location.searchParams.get('source')).toBe('android-twa');
+    expect(location.searchParams.get('returnUrl')).toBe('/billing');
+  });
+
   it('keeps the provider on a sign-in callback with a code', async () => {
     const location = new URL(
       (await run('https://app.test/settings?code=abc&state=xyz'))!
@@ -91,6 +115,13 @@ describe('proxy (a session cookie is already present)', () => {
   ])('still sends a signed-in visitor away from %s', async (url) => {
     const location = new URL((await withCookie(url))!);
     expect(location.pathname).toBe('/');
+  });
+
+  it('carries an Android launch to the signed-in dashboard', async () => {
+    const location = new URL(
+      (await withCookie('https://app.test/?source=android-twa'))!
+    );
+    expect(location.searchParams.get('source')).toBe('android-twa');
   });
 
   it('is unchanged for the same link without a cookie', async () => {
