@@ -1595,6 +1595,20 @@ export class PostsRepository {
     });
   }
 
+  getConfirmedMcpPublication(orgId: string, postId: string) {
+    return this._transaction.model.$transaction((tx) =>
+      tx.mcpPublishAttempt.findFirst({
+        where: {
+          organizationId: orgId,
+          segmentPostId: postId,
+          status: 'CONFIRMED',
+        },
+        orderBy: { updatedAt: 'desc' },
+        select: { updatedAt: true },
+      })
+    );
+  }
+
   private get postTimelineSelect() {
     return {
       id: true,

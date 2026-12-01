@@ -281,8 +281,13 @@ export class PostsService {
         [postId],
         ['PUBLISHED']
       );
-      if (completed) {
-        events.push({ kind: 'completed', at: completed.createdAt.toISOString() });
+      // Tracked MCP publications save the confirmation with the outcome in
+      // the same transaction, rather than writing a separate activity row.
+      const completedAt = completed?.createdAt ?? (
+        await this._postRepository.getConfirmedMcpPublication(orgId, postId)
+      )?.updatedAt;
+      if (completedAt) {
+        events.push({ kind: 'completed', at: completedAt.toISOString() });
       }
     }
 

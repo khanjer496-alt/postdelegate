@@ -279,6 +279,7 @@ describe('PostsRepository state writes', () => {
         findUnique: jest.fn().mockResolvedValue({ providerIdentifier: 'x' }),
       },
       errors: { create: jest.fn().mockResolvedValue({}) },
+      mcpPublishAttempt: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     const transaction = {
       model: { $transaction: jest.fn((cb: any) => cb(tx)) },
@@ -507,6 +508,19 @@ describe('PostsRepository state writes', () => {
           take: 20,
         },
       },
+    });
+  });
+
+  it('limits an MCP publication lookup to the confirmed segment and its timestamp', async () => {
+    const { repo, tx } = makeStateRepo();
+    const updatedAt = new Date('2026-12-01T12:30:00Z');
+    tx.mcpPublishAttempt.findFirst.mockResolvedValue({ updatedAt });
+
+    await expect(repo.getConfirmedMcpPublication('org-1', 'p-1')).resolves.toEqual({ updatedAt });
+    expect(tx.mcpPublishAttempt.findFirst).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', segmentPostId: 'p-1', status: 'CONFIRMED' },
+      orderBy: { updatedAt: 'desc' },
+      select: { updatedAt: true },
     });
   });
 

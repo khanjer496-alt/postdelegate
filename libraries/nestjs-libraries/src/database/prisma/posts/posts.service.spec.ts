@@ -46,6 +46,7 @@ const makeService = (
     getPost: jest.fn(),
     getPosts: jest.fn(),
     getPostStatusTimeline: jest.fn(),
+    getConfirmedMcpPublication: jest.fn().mockResolvedValue(null),
     createComment: jest.fn().mockResolvedValue({ id: 'c-1' }),
     updateImages: jest.fn(),
   };
@@ -368,6 +369,27 @@ describe('PostsService.getPostStatusTimeline', () => {
         { kind: 'completed', at: completedAt.toISOString() },
       ],
     });
+    expect(postRepository.getConfirmedMcpPublication).not.toHaveBeenCalled();
+  });
+
+  it('uses the durable confirmation timestamp for a published MCP post without an activity event', async () => {
+    const completedAt = new Date('2026-12-01T12:30:00Z');
+    const { service, postRepository } = makeService(integrationManager, {
+      latestForPosts: jest.fn().mockResolvedValue([]),
+    });
+    postRepository.getPostStatusTimeline.mockResolvedValue({
+      state: 'PUBLISHED',
+      createdAt,
+      integration: { providerIdentifier: 'tiktok' },
+      errors: [],
+    });
+    postRepository.getConfirmedMcpPublication.mockResolvedValue({ updatedAt: completedAt });
+
+    expect((await service.getPostStatusTimeline('org-A', 'p-1')).events).toEqual([
+      { kind: 'created', at: createdAt.toISOString() },
+      { kind: 'completed', at: completedAt.toISOString() },
+    ]);
+    expect(postRepository.getConfirmedMcpPublication).toHaveBeenCalledWith('org-A', 'p-1');
   });
 });
 
