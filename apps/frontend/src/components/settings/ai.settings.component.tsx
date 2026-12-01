@@ -182,8 +182,8 @@ export const AiSettings: FC<{
               'OpenAI bills usage to your API organization. Eligible ChatGPT API credits apply through the organization you linked.'
             )
           : t(
-              'ai_settings_description',
-              "PostDelegate's AI writing, Agent and images run on your own OpenAI account. You pay OpenAI directly for what you use. A ChatGPT Plus subscription doesn't include API usage."
+              'ai_workflow_settings_description',
+              'The built-in Agent and Studio AI use this workspace’s OpenAI API key. OpenAI bills usage to the API organization that owns the key.'
             )}
       </div>
       <div

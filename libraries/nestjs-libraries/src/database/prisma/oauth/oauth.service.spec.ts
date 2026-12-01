@@ -20,6 +20,8 @@ describe('OAuthService.registerDynamicClient redirect_uris', () => {
   beforeEach(() => {
     process.env.JWT_SECRET = 'unit-test-secret';
     process.env.DCR_VERIFIED_DOMAINS = 'claude.ai,chatgpt.com';
+    delete process.env.MCP_EXTRA_REDIRECT_URIS;
+    process.env.FRONTEND_URL = 'https://app.postdelegate.com';
   });
   afterAll(() => {
     process.env = env;
@@ -31,6 +33,9 @@ describe('OAuthService.registerDynamicClient redirect_uris', () => {
     'http://[::1]:5000/cb',
     'https://claude.ai/api/mcp/auth_callback',
     'https://sub.chatgpt.com/cb',
+    'https://grok.com/connectors-oauth-exchange-code/',
+    'https://www.cursor.com/bot/mcp/oauth/callback',
+    'https://www.cursor.com/agents/mcp/oauth/callback',
     'cursor://anysphere.cursor-mcp/oauth/callback',
     'vscode://ms-vscode.mcp/callback',
     'vscode-insiders://ms-vscode.mcp/callback',
@@ -55,6 +60,20 @@ describe('OAuthService.registerDynamicClient redirect_uris', () => {
     });
   });
 
+  it('honors the configured callback policy on a self-hosted instance', async () => {
+    process.env.FRONTEND_URL = 'https://postdelegate.example';
+    const uri = 'https://grok.com/connectors-oauth-exchange-code/';
+
+    await expect(register([uri])).rejects.toMatchObject({
+      response: { error: 'invalid_redirect_uri' },
+    });
+
+    process.env.MCP_EXTRA_REDIRECT_URIS = uri;
+    await expect(register([uri])).resolves.toMatchObject({
+      redirect_uris: [uri],
+    });
+  });
+
   it('rejects an unknown scheme even when it is not the first uri', async () => {
     await expect(
       register(['http://localhost:1/cb', 'custom-scheme://cb'])
@@ -67,6 +86,12 @@ describe('OAuthService.registerDynamicClient redirect_uris', () => {
     'file:///etc/passwd',
     'http://example.com/cb',
     'https://evil.example.org/cb',
+    'https://grok.com/connectors-oauth-exchange-code',
+    'https://grok.com/connectors-oauth-exchange-code/?next=https://evil.example',
+    'https://www.grok.com/connectors-oauth-exchange-code/',
+    'https://www.cursor.com/bot/mcp/oauth/callback/other',
+    'https://cursor.com/bot/mcp/oauth/callback',
+    'https://www.cursor.com.evil.example/bot/mcp/oauth/callback',
     'not a url',
   ])('keeps rejecting %s', async (uri) => {
     await expect(register([uri])).rejects.toMatchObject({
@@ -131,7 +156,7 @@ describe('OAuthService.registerDynamicClient MCP directory callbacks', () => {
     });
   });
 
-  it('accepts nothing extra when MCP_EXTRA_REDIRECT_URIS is unset', async () => {
+  it('rejects configured-only callbacks when MCP_EXTRA_REDIRECT_URIS is unset', async () => {
     delete process.env.MCP_EXTRA_REDIRECT_URIS;
 
     await expect(register([vercel])).rejects.toMatchObject({

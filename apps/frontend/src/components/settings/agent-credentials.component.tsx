@@ -102,6 +102,7 @@ function AdminCredentials() {
   };
   return (
     <section
+      id="agent-access"
       className="my-[16px] bg-sixth border-fifth border rounded-[4px] p-[24px] flex flex-col gap-[16px]"
       aria-label={t('agent_access', 'Agent access')}
     >

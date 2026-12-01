@@ -12,12 +12,16 @@ import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal'
 import { McpClientIcon } from '@gitroom/frontend/components/public-api/mcp.client.icons';
 import clsx from 'clsx';
 
-// Remote clients use OAuth; credentials must never be embedded in a URL.
+// These clients accept a server URL in their connector settings.
 export const remoteMcpClients = {
   Claude:
     'In Claude go to Customize > Connectors > Add custom connector and paste this URL.',
   ChatGPT:
     'In ChatGPT open Plugins, click + > Add custom MCP server and paste this URL.',
+  Grok: 'In Grok Connectors, choose New Connector, then Custom.',
+  'Grok Bot': 'In Grok Bot, add a custom Remote HTTPS connector.',
+  OpenBot: 'In OpenBot Marketplace, open Apps and choose Add custom.',
+  'Other MCP client': 'Add this URL as a Streamable HTTP server.',
 } as const;
 
 export const mcpClients = [
@@ -25,6 +29,7 @@ export const mcpClients = [
   'Hermes',
   'NanoClaw',
   'Claude Code',
+  'Grok Build',
   'Cursor',
   'Codex',
   'VS Code / Copilot',
@@ -66,7 +71,7 @@ export const getMcpConfig = (
   if (isRemoteMcpClient(client)) {
     return {
       config: getMcpOauthUrl(mcpBase),
-      hint: remoteMcpClients[client] + ' Sign in with OAuth; API keys in connector URLs are not supported.',
+      hint: remoteMcpClients[client] + ' Add credentials in the connector settings.',
     };
   }
 
@@ -78,6 +83,11 @@ export const getMcpConfig = (
 
   if (auth === 'oauth') {
     switch (client) {
+      case 'Grok Build':
+        return {
+          config: `grok mcp add --transport http postdelegate ${oauthUrl}`,
+          hint: 'Run this command in your terminal.',
+        };
       case 'Claude Code':
         return {
           config: `claude mcp add --transport http postdelegate ${oauthUrl}`,
@@ -130,8 +140,8 @@ export const getMcpConfig = (
         };
       case 'Hermes':
         return {
-          config: `# ~/.hermes/config.yaml\n\nmcp_servers:\n  postdelegate:\n    url: "${oauthUrl}"\n    auth: oauth`,
-          hint: 'Add to ~/.hermes/config.yaml, then run /reload-mcp in the chat.',
+          config: `hermes mcp add postdelegate --url ${oauthUrl} --auth oauth`,
+          hint: 'Run this command in your terminal.',
         };
       case 'OpenClaw':
         return {
@@ -147,6 +157,11 @@ export const getMcpConfig = (
   }
 
   switch (client) {
+    case 'Grok Build':
+      return {
+        config: `grok mcp add --transport http postdelegate ${urlBase} --header "Authorization: ${bearer}"`,
+        hint: 'Run this command in your terminal.',
+      };
     case 'Claude Code':
       return {
         config: `claude mcp add --transport http postdelegate ${urlBase} --header "Authorization: ${bearer}"`,
@@ -331,10 +346,13 @@ export interface AiClientSetup {
   // the steps before signing in, the generic config steps when missing
   steps?: TranslatedText[];
   install?: (url: string) => { label: string; href: string }[];
+  guideUrl?: string;
+  label?: TranslatedText;
+  quickConnect?: boolean;
+  agentKeySetup?: boolean;
 }
 
-// Every client of "Use your AI subscription", in the order of the picker.
-// All of them sign in with OAuth, so nobody copies an API key.
+// Setup instructions for each assistant, in the order shown in the picker.
 export const aiClientSetups: AiClientSetup[] = [
   {
     client: 'Claude',
@@ -386,7 +404,76 @@ export const aiClientSetups: AiClientSetup[] = [
   },
   {
     client: 'Codex',
-    plan: ['ai_client_codex_plan', 'Codex signed in with your ChatGPT plan.'],
+    quickConnect: true,
+    plan: [
+      'ai_client_codex_plan',
+      'Sign in to Codex with your ChatGPT account. You can connect without an OpenAI API key.',
+    ],
+    steps: [
+      [
+        'ai_client_codex_step_1',
+        'On your computer, open Codex in the ChatGPT desktop app. In Settings, open MCP servers and select Add server.',
+      ],
+      [
+        'ai_client_codex_step_2',
+        'Name it PostDelegate, choose Streamable HTTP and paste the URL above. Save and select Restart.',
+      ],
+      [
+        'ai_client_codex_step_3',
+        'Back in MCP servers, choose Authenticate for PostDelegate to connect your workspace.',
+      ],
+    ],
+    guideUrl: `${mcpDocsUrl}/clients#codex`,
+  },
+  {
+    client: 'Grok',
+    steps: [
+      ['ai_client_grok_step_1', "In Grok Connectors, choose New Connector, then Custom."],
+      ['ai_client_grok_step_2', "Name it PostDelegate and paste the server URL above."],
+    ],
+    guideUrl: `${mcpDocsUrl}/clients#grok`,
+  },
+  {
+    client: 'Grok Bot',
+    steps: [
+      ['ai_client_grok_bot_step_1', "In Grok Bot, open Connect apps and choose Add a custom connector."],
+      ['ai_client_grok_bot_step_2', "Choose Remote HTTPS, name it PostDelegate, paste the server URL, and choose Add plugin."],
+    ],
+    guideUrl: `${mcpDocsUrl}/clients#grok-bot`,
+    agentKeySetup: true,
+  },
+  {
+    client: 'OpenBot',
+    steps: [
+      ['ai_client_openbot_step_1', "Open Marketplace, select Apps, then choose Add custom."],
+      ['ai_client_openbot_step_2', "Save PostDelegate with the server URL above."],
+    ],
+    guideUrl: `${mcpDocsUrl}/clients#openbot`,
+  },
+  {
+    client: 'Hermes',
+    quickConnect: true,
+    steps: [
+      ['connect_code_step_1', 'Run the command above in your terminal.'],
+      ['ai_client_hermes_step_2', "Run hermes mcp login postdelegate to connect your workspace."],
+    ],
+    guideUrl: `${mcpDocsUrl}/clients#hermes`,
+    agentKeySetup: true,
+  },
+  {
+    client: 'Other MCP client',
+    label: ['ai_client_other_label', "Other assistant or bot"],
+    steps: [['ai_client_other_step_1', "Add the server URL to your client's MCP settings and choose Streamable HTTP."]],
+    guideUrl: `${mcpDocsUrl}/clients#any-other-client`,
+    agentKeySetup: true,
+  },
+  {
+    client: 'Grok Build',
+    steps: [
+      ['connect_code_step_1', 'Run the command above in your terminal.'],
+      ['ai_client_grok_build_step_2', "In Grok Build, open /mcps, select postdelegate, and press i to sign in."],
+    ],
+    guideUrl: `${mcpDocsUrl}/clients#grok-build`,
   },
   {
     client: 'Cursor',
@@ -457,26 +544,30 @@ export const aiClientSetups: AiClientSetup[] = [
   { client: 'Amp' },
   { client: 'Warp' },
   { client: 'OpenClaw' },
-  { client: 'Hermes' },
   { client: 'NanoClaw' },
 ];
 
-const webConnectorSettings: Record<RemoteMcpClient, string> = {
+const webConnectorSettings: Partial<Record<RemoteMcpClient, string>> = {
   Claude: 'https://claude.ai/customize/connectors',
   ChatGPT: 'https://chatgpt.com/plugins',
+  Grok: 'https://grok.com/connectors',
 };
 
-export const ConnectAiSection: FC<{ compact?: boolean }> = ({ compact }) => {
+export const ConnectAiSection: FC<{
+  compact?: boolean;
+  initialClient?: AnyMcpClient;
+}> = ({ compact, initialClient = 'Claude' }) => {
   const t = useT();
+  const user = useUser();
   const { backendUrl, mcpUrl } = useVariables();
-  const [client, setClient] = useState<AnyMcpClient>(
-    aiClientSetups[0].client
-  );
+  const [client, setClient] = useState<AnyMcpClient>(initialClient);
 
   const mcpBase = mcpUrl || backendUrl;
   const oauthUrl = getMcpOauthUrl(mcpBase);
   const clients = compact
-    ? aiClientSetups.filter(({ client }) => isRemoteMcpClient(client))
+    ? aiClientSetups.filter(
+        ({ client, quickConnect }) => isRemoteMcpClient(client) || quickConnect
+      )
     : aiClientSetups;
   const setup = clients.find((item) => item.client === client) || clients[0];
   const settingsUrl = isRemoteMcpClient(setup.client)
@@ -484,10 +575,10 @@ export const ConnectAiSection: FC<{ compact?: boolean }> = ({ compact }) => {
     : undefined;
   const installLinks = setup.install?.(oauthUrl) || [];
 
-  // Claude and ChatGPT only take the URL, the other clients a config
-  const snippet = isRemoteMcpClient(client)
-    ? undefined
-    : getMcpConfig(client, 'oauth', mcpBase, '');
+  const snippet =
+    isRemoteMcpClient(setup.client) || setup.client === 'Codex'
+      ? undefined
+      : getMcpConfig(setup.client, 'oauth', mcpBase, '');
 
   const steps = [
     ...(setup.steps || [
@@ -502,7 +593,7 @@ export const ConnectAiSection: FC<{ compact?: boolean }> = ({ compact }) => {
     ]),
     [
       'connect_sign_in_step',
-      'Sign in to PostDelegate when asked and approve access.',
+      'Sign in to PostDelegate when asked, choose your workspace and approve access.',
     ],
   ].map(([key, text]) => t(key, text));
 
@@ -511,12 +602,12 @@ export const ConnectAiSection: FC<{ compact?: boolean }> = ({ compact }) => {
       {!compact && (
         <div className="bg-newBgColorInner px-[20px] mobile:px-[14px] py-[14px] border-b border-newBorder">
           <div className="text-[15px] font-[600]">
-            {t('ai_subscription_title', 'Use your AI subscription, no API key')}
+            {t('ai_subscription_title', 'Connect your AI assistant')}
           </div>
           <div className="text-[13px] text-textItemBlur mt-[2px]">
             {t(
               'ai_subscription_description',
-              'Create and schedule posts from the Claude, ChatGPT, Copilot, Gemini or coding assistant you already use. Pick it below, add PostDelegate, sign in and approve access.'
+              'Choose your assistant, add the server URL, and connect your workspace.'
             )}
           </div>
         </div>
@@ -537,7 +628,7 @@ export const ConnectAiSection: FC<{ compact?: boolean }> = ({ compact }) => {
               onClick={() => setClient(item.client)}
             >
               <McpClientIcon client={item.client} size={14} />
-              {item.client}
+              {item.label ? t(...item.label) : item.client}
             </button>
           ))}
         </div>
@@ -614,9 +705,38 @@ export const ConnectAiSection: FC<{ compact?: boolean }> = ({ compact }) => {
             </li>
           ))}
         </ol>
+        {setup.agentKeySetup && (
+          <div className="flex min-w-0 flex-col gap-2 text-sm text-textItemBlur">
+            <p>
+              {t(
+                'ai_client_headless_key',
+                "For a bot that runs without a browser, ask your workspace admin for a scoped agent key and store it in the bot's secret settings."
+              )}
+            </p>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <code dir="ltr" className="min-w-0 break-all text-[13px]">
+                Authorization: Bearer YOUR_AGENT_KEY
+              </code>
+              <CopyButton
+                text="Authorization: Bearer YOUR_AGENT_KEY"
+                label={t('copy', 'Copy')}
+              />
+            </div>
+            {(user?.role === 'ADMIN' || user?.role === 'SUPERADMIN') && (
+              <a
+                href="/settings?tab=global_settings#agent-access"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-fit font-semibold text-btnPrimary hover:underline"
+              >
+                {t('ai_client_open_agent_access', 'Open Agent access')}
+              </a>
+            )}
+          </div>
+        )}
         <div>
           <a
-            href={mcpDocsUrl}
+            href={setup.guideUrl ?? mcpDocsUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="text-[13px] font-[600] text-btnPrimary hover:underline"
