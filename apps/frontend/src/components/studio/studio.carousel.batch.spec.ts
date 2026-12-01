@@ -11,6 +11,7 @@ import {
 import { createElement } from 'react';
 import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import { carouselBlueprints } from '@gitroom/nestjs-libraries/dtos/studio/carousel.blueprints';
+import { CAROUSEL_BRIEF_CHARS } from '@gitroom/nestjs-libraries/dtos/studio/carousel.limits';
 import { StudioCarouselBatch } from './studio.carousel.batch';
 
 const mockFetch = jest.fn();
@@ -88,6 +89,74 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+
+it('keeps a failed link available for retry and uses the imported brief in the batch', async () => {
+  const description = 'A walking app with local routes. '.repeat(30);
+  const importPath = '/posts/generator/product-brief';
+  const pending = holdResponse();
+  mockFetch
+    .mockResolvedValueOnce(new Response('', { status: 400 }))
+    .mockReturnValueOnce(pending.wait)
+    .mockImplementation(async (path: string) =>
+      path === '/studio/projects'
+        ? projectResponse(1)
+        : Response.json({ slides })
+    );
+  openBatch();
+  fireEvent.change(screen.getByLabelText('Number of drafts'), {
+    target: { value: '1' },
+  });
+  const link = screen.getByLabelText(
+    'Website or App Store link'
+  ) as HTMLInputElement;
+  const brief = screen.getByLabelText(
+    'Topic or product brief'
+  ) as HTMLTextAreaElement;
+  const url = 'https://apps.apple.com/us/app/example/id123';
+  const button = () => screen.getByRole('button', { name: 'Import brief' });
+  fireEvent.change(link, { target: { value: url } });
+  fireEvent.keyDown(link, { key: 'Enter' });
+
+  await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+  expect(link.value).toBe(url);
+  expect(brief.value).toBe('');
+
+  fireEvent.click(button());
+  await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+  const prefix = 'Mention local routes.\n\n';
+  fireEvent.change(brief, { target: { value: prefix.trimEnd() } });
+  expect(
+    (screen.getByRole('button', {
+      name: 'Generate with workspace AI',
+    }) as HTMLButtonElement).disabled
+  ).toBe(true);
+  await act(async () => {
+    pending.resolve(Response.json({ description }));
+  });
+  await waitFor(() =>
+    expect(brief.value).toBe(
+      prefix +
+        description.slice(0, CAROUSEL_BRIEF_CHARS - prefix.length).trimEnd()
+    )
+  );
+  expect(link.value).toBe('');
+  expect(mockFetch.mock.calls.slice(0, 2).map(([path]) => path)).toEqual([
+    importPath,
+    importPath,
+  ]);
+  expect(screen.queryByRole('alert')).toBeNull();
+
+  generate();
+  await waitFor(() =>
+    expect(screen.getByText('1 of 1 drafts ready')).toBeTruthy()
+  );
+  const save = mockFetch.mock.calls.find(
+    ([, request]) => request.method === 'PUT'
+  );
+  expect(JSON.parse(save?.[1].body)).toMatchObject({
+    spec: { brief: brief.value },
+  });
+});
 
 it('creates ten separate drafts with different existing blueprints after Generate', async () => {
   let created = 0;

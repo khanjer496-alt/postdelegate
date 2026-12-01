@@ -18,6 +18,7 @@ import {
   CAROUSEL_BRIEF_CHARS,
   CAROUSEL_MIN_SLIDES,
 } from '@gitroom/nestjs-libraries/dtos/studio/carousel.limits';
+import { StudioCarouselBrief } from '@gitroom/frontend/components/studio/studio.carousel.brief';
 
 const MAX_DRAFTS = 10;
 const CONCURRENT_DRAFTS = 2;
@@ -59,9 +60,9 @@ export function StudioCarouselBatch({
   } = useStudioUsage();
   const eligible = usage?.subscribed === true && !usageError && !checkingPlan;
   const connected = !!ai?.connected || !!user?.aiAvailable;
-  const briefId = useId();
   const countId = useId();
   const [brief, setBrief] = useState('');
+  const [importingBrief, setImportingBrief] = useState(false);
   const [count, setCount] = useState(3);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [running, setRunning] = useState(false);
@@ -77,6 +78,7 @@ export function StudioCarouselBatch({
     const topic = brief.trim();
     if (
       active.current ||
+      importingBrief ||
       !connected ||
       !eligible ||
       !workspaceId ||
@@ -280,19 +282,13 @@ export function StudioCarouselBatch({
           disabled={running}
           className="flex min-w-0 flex-col gap-[12px]"
         >
-          <div className="flex flex-col gap-[6px]">
-            <label htmlFor={briefId} className="text-[14px] font-[500]">
-              {t('studio_batch_brief', 'Topic or product brief')}
-            </label>
-            <textarea
-              id={briefId}
-              rows={3}
-              maxLength={CAROUSEL_BRIEF_CHARS}
-              value={brief}
-              onChange={(event) => setBrief(event.target.value)}
-              className="w-full resize-y rounded-[8px] border border-newTableBorder bg-newBgColorInner px-[12px] py-[8px] text-[14px] text-textColor focus-visible:ring-2 focus-visible:ring-btnCta"
-            />
-          </div>
+          <StudioCarouselBrief
+            label={t('studio_batch_brief', 'Topic or product brief')}
+            brief={brief}
+            onChange={setBrief}
+            onImportingChange={setImportingBrief}
+            importDisabled={running}
+          />
           <div className="flex flex-wrap items-center gap-[10px]">
             <label htmlFor={countId} className="text-[14px] font-[500]">
               {t('studio_batch_count', 'Number of drafts')}
@@ -346,6 +342,7 @@ export function StudioCarouselBatch({
             type="submit"
             disabled={
               running ||
+              importingBrief ||
               !connected ||
               !eligible ||
               !workspaceId ||

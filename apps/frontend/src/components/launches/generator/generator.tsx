@@ -13,7 +13,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import { Input } from '@gitroom/react/form/input';
 import { Textarea } from '@gitroom/react/form/textarea';
-import useSWRMutation from 'swr/mutation';
+import { useImportProductBrief } from './use.import.product.brief';
 import { Checkbox } from '@gitroom/react/form/checkbox';
 import clsx from 'clsx';
 import {
@@ -25,23 +25,6 @@ import { Select } from '@gitroom/react/form/select';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { useToaster } from '@gitroom/react/toaster/toaster';
-
-function useImportProductBrief() {
-  const fetch = useFetch();
-  return useSWRMutation(
-    '/posts/generator/product-brief',
-    async (path: string, { arg }: { arg: string }) => {
-      const response = await fetch(path, {
-        method: 'POST',
-        body: JSON.stringify({ url: arg }),
-      });
-      if (!response.ok) {
-        throw new Error('Unable to import product brief');
-      }
-      return response.json() as Promise<{ description: string }>;
-    }
-  );
-}
 
 const FirstStep: FC = (props) => {
   const { integrations, reloadCalendarView } = useCalendar();
@@ -76,7 +59,7 @@ const FirstStep: FC = (props) => {
     }
 
     try {
-      const { description } = await importBrief(url);
+      const { description } = await importBrief({ url });
       const current = form.getValues('research');
       if (!current.includes(description)) {
         form.setValue(
