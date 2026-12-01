@@ -2646,7 +2646,7 @@
   "studio_camera_roll_title": "Match a camera roll",
   "studio_camera_roll_open": "Use this photo set",
   "studio_camera_roll_hint": "Match photos from one shoot to the scenes in your slides.",
-  "studio_camera_roll_help": "Choose up to {{count}} JPEG, PNG, or WebP photos from the same shoot. Matching sends your selected photos and slide text to your workspace’s AI provider.",
+  "studio_camera_roll_help": "Choose up to {{count}} JPEG, PNG, or WebP photos from the same shoot. Matching sends your selected photos, slide text, and any reference notes or image to your workspace’s AI provider.",
   "studio_camera_roll_select": "Select photos from one shoot",
   "studio_camera_roll_change_set": "Change photo set",
   "studio_camera_roll_choose_set": "Choose photos",

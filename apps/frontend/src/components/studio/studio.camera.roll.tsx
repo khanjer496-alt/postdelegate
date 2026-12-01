@@ -245,7 +245,7 @@ export function StudioCameraRoll({
       <p className="text-sm leading-relaxed text-textItemBlur">
         {t(
           'studio_camera_roll_help',
-          'Choose up to {{count}} JPEG, PNG, or WebP photos from the same shoot. Matching sends your selected photos and slide text to your workspace’s AI provider.',
+          'Choose up to {{count}} JPEG, PNG, or WebP photos from the same shoot. Matching sends your selected photos, slide text, and any reference notes or image to your workspace’s AI provider.',
           { count: photoLimit }
         )}
       </p>
