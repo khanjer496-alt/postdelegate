@@ -1,5 +1,6 @@
 import { PostUnscheduleTool, PostResumeTool } from './post.lifecycle.tools';
 import { PostPreflightTool } from './post.preflight.tool';
+import { ProductBriefFromLinkTool } from './product.brief.from.link.tool';
 import { ResultsToReviewedDraftsTool } from './results.to.reviewed.drafts.tool';
 import { IntegrationValidationTool } from '@gitroom/nestjs-libraries/chat/tools/integration.validation.tool';
 import { IntegrationTriggerTool } from '@gitroom/nestjs-libraries/chat/tools/integration.trigger.tool';
@@ -42,6 +43,7 @@ import { StudioCancelTool } from '@gitroom/nestjs-libraries/chat/tools/studio.ca
 
 export const toolList = [
   PostPreflightTool,
+  ProductBriefFromLinkTool,
   PostUnscheduleTool,
   PostResumeTool,
   ResultsToReviewedDraftsTool,
