@@ -23,6 +23,7 @@ import {
   getGooseInstallLink,
   getMcpConfig,
   getMcpOauthUrl,
+  isRemoteMcpClient,
   getVsCodeInstallLink,
   mcpClients,
   remoteMcpClients,
@@ -65,12 +66,12 @@ it.each(clients)(
       expect(url).not.toContain(key);
       expect(url).toBe(endpoint);
     }
-    if (['Claude', 'ChatGPT', 'NanoClaw', 'Goose'].includes(client))
+    if (isRemoteMcpClient(client) || ['NanoClaw', 'Goose'].includes(client))
       expect(config).not.toContain(key);
     else expect(config).toContain(`Bearer ${key}`);
   }
 );
-it('offers every client exactly once in "Use your AI subscription"', () => {
+it('offers every client exactly once in the assistant setup picker', () => {
   expect(aiClientSetups.map((setup) => setup.client).sort()).toEqual(
     [...clients].sort()
   );

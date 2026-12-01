@@ -14,7 +14,7 @@ MCP, the Model Context Protocol, is a standard way for an AI assistant to use to
 
 ## Connect any AI
 
-Use the AI subscription you already pay for. You add one address, sign in to PostDelegate in your browser and approve access. There is no API key to copy, and PostDelegate never sees your AI account.
+Use the assistant or bot you already have. Add the server address and authorize a PostDelegate workspace. Bots that run without a browser can connect with a [scoped agent key](#scoped-agent-credentials).
 
 The address is the same for every assistant:
 
@@ -31,7 +31,12 @@ https://app.postdelegate.com/api/mcp
 | Claude (web and desktop) | Free (one custom connector), Pro, Max, Team, Enterprise | Custom connector |
 | ChatGPT (web) | Business, Enterprise and Edu with full access; Pro read-only | Custom MCP server |
 | Claude Code | Claude Pro, Max, Team, Enterprise | One command |
-| Codex | Your ChatGPT plan | Config file |
+| Codex | Your ChatGPT plan | [Desktop setup](/docs/mcp/clients#codex) |
+| Grok | A Grok account with custom connectors | [Custom connector](/docs/mcp/clients#grok) |
+| Grok Bot | A Grok Bot account with custom connectors | [Remote HTTPS connector](/docs/mcp/clients#grok-bot) |
+| OpenBot | Custom apps in OpenBot | [Marketplace Apps](/docs/mcp/clients#openbot) |
+| Hermes | Any configured model provider | [Terminal setup](/docs/mcp/clients#hermes) |
+| Other assistant or bot | Remote MCP support | [MCP server URL or scoped key](/docs/mcp/clients#any-other-client) |
 | GitHub Copilot in VS Code | Every Copilot plan, Free included | One-click install |
 | Cursor | Your Cursor plan | One-click install |
 | Gemini CLI | Google account sign-in (see the note below) | Config file |
@@ -159,7 +164,7 @@ For an assistant that should only draft, or only see some channels, use a [scope
 You add the server address to your assistant. The assistant opens a PostDelegate page in your browser, you sign in and approve, and the assistant gets its own token for your workspace. You never copy an API key.
 
 - The client registers itself using dynamic client registration and PKCE (S256). The scopes are `mcp:read` and `mcp:write`.
-- Web assistants may only register callback addresses on claude.ai, claude.com, chatgpt.com or openai.com (and their subdomains), plus a short list of exact callback URLs of MCP directories such as Vercel Connect (`https://connect.vercel.com/callback`). Local tools can register `http://localhost`, `http://127.0.0.1` or `http://[::1]` callbacks, or a private-use scheme such as `cursor://`, as native apps do.
+- Web assistants may register callback addresses on claude.ai, claude.com, chatgpt.com or openai.com (and their subdomains). Grok, Grok Bot, and Cursor web use their exact published callback URLs. Self-hosted instances can also configure exact callback URLs for other integrations. Local tools can register `http://localhost`, `http://127.0.0.1` or `http://[::1]` callbacks, or a private-use scheme such as `cursor://`, as native apps do.
 - Approvals appear under **Settings > Apps > Approved Apps**. Choose **Revoke** to cut an assistant off. These tokens do not expire on their own, so revoking is how you end access.
 
 ### API key

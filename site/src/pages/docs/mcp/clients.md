@@ -6,7 +6,29 @@ description: Copy-paste MCP configuration for Claude Code, Cursor, Claude Deskto
 
 These examples show how to connect each MCP client to PostDelegate. In the app, open **Settings > Agents / Dev** for setup instructions. The configuration formats belong to each client and may change, so if a client rejects a snippet, check its own MCP documentation and use the address and header from this page.
 
-Prefer **sign in with PostDelegate** where the client supports OAuth. The client opens your browser and you approve it once. Use an API key for clients that cannot do that. Replace `YOUR_API_KEY` with the key from Settings > Agents / Dev and keep it out of anything you commit.
+Use **sign in with PostDelegate** when the client supports OAuth. For bots and clients that use headers, create a [scoped agent key](/docs/mcp#scoped-agent-credentials) in your workspace. The examples using `YOUR_API_KEY` show the workspace key from **Settings > Agents / Dev**. Store keys outside your project files.
+
+## Grok
+
+Open [Grok Connectors](https://grok.com/connectors), choose **New Connector**, then **Custom**. Use `https://app.postdelegate.com/api/mcp` and complete the PostDelegate sign-in. On Business and Enterprise, connector availability can depend on your team admin. [Grok documentation](https://docs.grok.com/grok/connectors#custom-mcp-connectors)
+
+## Grok Bot
+
+Open **Connect apps > Add a custom connector**. Choose **Remote HTTPS**, name it PostDelegate, enter `https://app.postdelegate.com/api/mcp`, and choose **Add plugin**. Complete the sign-in or enter a scoped agent key in the connector's **HTTP headers**. [Grok Bot documentation](https://docs.grok.com/grok-bot/computer-and-apps)
+
+## Grok Build
+
+In your terminal, run:
+
+```bash
+grok mcp add --transport http postdelegate https://app.postdelegate.com/api/mcp
+```
+
+In Grok Build, open `/mcps`, select `postdelegate`, and press `i` to sign in. [Grok Build documentation](https://docs.grok.com/build/features/mcp-servers)
+
+## OpenBot
+
+In [OpenBot](https://openbot.run/), open **Marketplace > Apps > Add custom**, add `https://app.postdelegate.com/api/mcp`, and connect your PostDelegate workspace. Enable the app for the agent that should use it. [OpenBot setup updates](https://openbot.run/changelog)
 
 ## Claude Code
 
@@ -151,21 +173,32 @@ Then start Gemini CLI and run `/mcp auth postdelegate` to sign in with PostDeleg
 amp mcp add postdelegate https://app.postdelegate.com/api/mcp
 ```
 
-## Warp, Hermes, OpenClaw and NanoClaw
+## Hermes
 
-Settings > Agents / Dev in the app has ready-made configuration for Warp, Hermes, OpenClaw and NanoClaw, with your own address and, if you pick the API key option, your key.
+Run the following commands to add PostDelegate and sign in:
+
+```bash
+hermes mcp add postdelegate --url https://app.postdelegate.com/api/mcp --auth oauth
+hermes mcp login postdelegate
+```
+
+[Hermes MCP documentation](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp)
+
+## Warp, OpenClaw and NanoClaw
+
+Open **Settings > Agents / Dev** in PostDelegate for the connection details for these clients.
 
 ## Any other client
 
-If your client supports remote MCP servers over streamable HTTP, give it one of these:
+If your app supports custom MCP, add `https://app.postdelegate.com/api/mcp` as **Streamable HTTP**. Use PostDelegate sign-in when available. For a headless bot, a workspace admin can create a [scoped agent key](/docs/mcp#scoped-agent-credentials) and select the role, channels, and expiry. Store the key in the bot's secret settings and attach it as an HTTP header.
 
-| Sign-in | Address | Header |
-| --- | --- | --- |
-| OAuth | `https://app.postdelegate.com/api/mcp` | None. The client handles sign-in. |
-| API key | `https://app.postdelegate.com/api/mcp` | `Authorization: Bearer YOUR_API_KEY` |
-| API key in the address | `https://app.postdelegate.com/api/mcp/YOUR_API_KEY` | None |
+```http
+Authorization: Bearer YOUR_AGENT_KEY
+```
 
-If a client only speaks the older server-sent-events transport, use `https://app.postdelegate.com/api/sse/YOUR_API_KEY`. Treat that address as a secret, because it contains your key.
+In a bot you build with the [xAI API](https://docs.grok.com/developers/tools/remote-mcp), set the MCP tool's `server_url` to the PostDelegate URL and attach the header using the bot's server-side configuration. For apps that only support REST, use the [PostDelegate REST API](/docs/api).
+
+Try asking the assistant to list your connected PostDelegate channels. A scoped key returns the channels it has permission to access.
 
 ### Check it from a terminal
 

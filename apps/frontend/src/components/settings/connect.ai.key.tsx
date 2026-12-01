@@ -28,7 +28,7 @@ export const ConnectAiKey: FC<{
   const modals = useModals();
   const sectionId = useId();
 
-  const connectLabel = t('ai_setup_connect_chat', 'Connect Claude or ChatGPT');
+  const connectLabel = t('ai_setup_connect_chat', 'Connect an AI assistant');
   const codexLabel = t('ai_setup_connect_codex', 'Set up Codex');
   const keyLabel = t('ai_workflow_add_api_key', 'Add OpenAI API key');
   const keyDescription = t(
@@ -60,7 +60,7 @@ export const ConnectAiKey: FC<{
               rel="noopener noreferrer"
               className="w-fit text-sm font-semibold text-textItemFocused underline underline-offset-4"
             >
-              {t('ai_setup_more_clients', 'Set up another assistant')}
+              {t('ai_setup_more_clients', 'See all assistants and developer options')}
             </Link>
           )}
         </div>
@@ -145,24 +145,24 @@ export const ConnectAiKey: FC<{
               <p className="mt-1 max-w-[55ch] text-sm leading-relaxed text-textItemBlur">
                 {t(
                   'ai_workflow_chat_description',
-                  'Use Codex with your ChatGPT plan, or connect Claude or ChatGPT. Available actions depend on your plan and workspace permissions.'
+                  'Connect Claude, ChatGPT, Codex, Grok, OpenBot, Hermes or another MCP client. Available actions depend on your plan and workspace permissions.'
                 )}
               </p>
             </div>
             <div className="flex min-w-0 flex-col gap-2">
               <button
                 type="button"
-                onClick={() => openConnectorSetup('Codex')}
+                onClick={() => openConnectorSetup('Claude')}
                 className={`${setupAction} ${primary}`}
               >
-                {codexLabel}
+                {connectLabel}
               </button>
               <button
                 type="button"
-                onClick={() => openConnectorSetup('Claude')}
+                onClick={() => openConnectorSetup('Codex')}
                 className={`${setupAction} ${secondary}`}
               >
-                {connectLabel}
+                {codexLabel}
               </button>
             </div>
           </section>

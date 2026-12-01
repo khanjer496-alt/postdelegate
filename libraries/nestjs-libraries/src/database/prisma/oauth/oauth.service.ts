@@ -95,8 +95,16 @@ const extraRedirectUris = () =>
     .map((uri) => uri.trim())
     .filter((uri) => uri.startsWith('https://'));
 
+// Published callbacks in https://cursor.com/oauth/mcp-client.json.
+const assistantRedirectUris = new Set([
+  'https://grok.com/connectors-oauth-exchange-code/',
+  'https://www.cursor.com/bot/mcp/oauth/callback',
+  'https://www.cursor.com/agents/mcp/oauth/callback',
+]);
+
 const isExtraRedirectUri = (uri: string, parsed: URL) =>
-  parsed.protocol === 'https:' && extraRedirectUris().includes(uri);
+  parsed.protocol === 'https:' &&
+  (assistantRedirectUris.has(uri) || extraRedirectUris().includes(uri));
 
 type EmailClaimsApp = Pick<OAuthApp, 'clientId' | 'dynamic' | 'redirectUris'>;
 
