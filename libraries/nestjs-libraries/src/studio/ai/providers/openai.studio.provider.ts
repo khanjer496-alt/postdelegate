@@ -499,7 +499,11 @@ Use each photo index at most once. Return null for a slide if no unused photo fi
           true
         );
       }
-      return message.parsed.matches;
+      return message.parsed.matches.map(({ slide, shot, photoIndex }) => ({
+        slide,
+        shot,
+        photoIndex: photoIndex ?? null,
+      }));
     } catch (err) {
       this.fail(err);
     }
