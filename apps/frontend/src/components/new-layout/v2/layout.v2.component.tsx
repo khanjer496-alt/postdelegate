@@ -90,9 +90,18 @@ const TopBarMore: FC<{ children: ReactNode }> = ({ children }) => {
   return (
     <div
       ref={ref}
-      className="contents mobile:flex mobile:relative"
+      className="contents mobile:flex mobile:shrink-0"
       onKeyDown={(e) => {
         if (e.key === 'Escape' && open) {
+          // Let an open submenu handle Escape and restore its own focus.
+          if (
+            e.target instanceof Element &&
+            e.target.closest(
+              '[role="dialog"], [role="menu"], [aria-haspopup][aria-expanded="true"]'
+            )
+          ) {
+            return;
+          }
           setOpen(false);
           buttonRef.current?.focus();
         }
@@ -101,7 +110,7 @@ const TopBarMore: FC<{ children: ReactNode }> = ({ children }) => {
       <button
         ref={buttonRef}
         type="button"
-        className="hidden mobile:flex items-center justify-center w-[44px] h-[44px] rounded-[8px] hover:text-newTextColor hover:bg-boxFocused"
+        className="hidden mobile:flex shrink-0 items-center justify-center w-[44px] h-[44px] rounded-[8px] hover:text-newTextColor hover:bg-boxFocused focus-visible:ring-2 focus-visible:ring-btnPrimary"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-label={t('more_options', 'More options')}
@@ -121,7 +130,7 @@ const TopBarMore: FC<{ children: ReactNode }> = ({ children }) => {
       <div
         className={clsx(
           'contents',
-          'mobile:absolute mobile:top-[calc(100%+8px)] mobile:end-0 mobile:z-[300] mobile:flex mobile:items-center mobile:gap-[4px] mobile:p-[6px] mobile:rounded-[12px] mobile:bg-newBgColorInner mobile:ring-1 mobile:ring-newBorder mobile:shadow-menu',
+          'mobile:absolute mobile:top-full mobile:end-[8px] mobile:z-[489] mobile:flex mobile:max-w-[calc(100%-16px)] mobile:flex-wrap mobile:items-center mobile:justify-end mobile:gap-[4px] mobile:p-[6px] mobile:rounded-[12px] mobile:bg-newBgColorInner mobile:ring-1 mobile:ring-newBorder mobile:shadow-menu',
           !open && 'mobile:hidden'
         )}
       >
@@ -310,11 +319,11 @@ export const LayoutComponentV2 = ({
                       <SidebarV2 collapsed={collapsed} onToggle={toggleCollapsed} />
                     </nav>
                     <div className="flex-1 min-w-0 bg-newBgLineColor overflow-hidden flex flex-col gap-[1px] blurMe">
-                      {/* relative: the notifications popup spans this bar on phones */}
-                      <header className="relative flex bg-newBgColor h-[60px] mobile:h-[64px] px-[24px] mobile:px-[12px] gap-[16px] mobile:gap-[8px] items-center [@media(max-width:480px)]:[&:has([data-trial-countdown])_h1]:hidden">
+                      {/* Anchor mobile menus to the header edges. */}
+                      <header className="relative flex shrink-0 items-center bg-newBgColor h-[60px] mobile:h-[64px] px-[24px] mobile:px-[8px] gap-[16px] mobile:gap-[4px]">
                         <button
                           type="button"
-                          className="hidden mobile:flex shrink-0 items-center justify-center w-[44px] h-[44px] -ms-[10px] rounded-[8px] text-textItemBlur hover:text-newTextColor hover:bg-boxFocused"
+                          className="hidden mobile:flex shrink-0 items-center justify-center w-[44px] h-[44px] rounded-[8px] text-textItemBlur hover:text-newTextColor hover:bg-boxFocused focus-visible:ring-2 focus-visible:ring-btnPrimary"
                           id="main-menu-toggle"
                           onClick={() => setMenuOpen(true)}
                           aria-label={t('open_menu', 'Open menu')}
@@ -341,19 +350,19 @@ export const LayoutComponentV2 = ({
                           <TitleV2 />
                         </div>
                         {/* wide centered search on desktop, the same quick menu button */}
-                        <div className="flex-1 flex justify-center tablet:flex-none">
+                        <div className="flex-1 flex justify-center tablet:flex-none mobile:shrink-0">
                           <CommandPalette
                             label={t('search_posts_channels', 'Search posts, channels, or jump to…')}
                             className="flex items-center gap-[8px] w-[440px] max-w-full h-[36px] px-[12px] rounded-[10px] bg-pdSurface border border-pdLine text-pdInk3 hover:text-textItemBlur hover:border-pdLine2 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary tablet:w-auto mobile:!w-[44px] mobile:!h-[44px] mobile:p-0 mobile:justify-center mobile:bg-transparent mobile:border-0 [&>span]:text-[13px] [&>kbd]:ms-auto [&>kbd]:font-sans [&>kbd]:text-[10.5px] [&>kbd]:leading-[16px] [&>kbd]:px-[5px] [&>kbd]:py-0 [&>kbd]:rounded-[5px] [&>kbd]:border [&>kbd]:border-pdLine2 [&>kbd]:bg-pdSurface [&>kbd]:text-textItemBlur [&>svg]:w-[14px] [&>svg]:h-[14px]"
                           />
                         </div>
-                        <div className="flex gap-[6px] mobile:gap-[4px] items-center text-textItemBlur">
-                          {/* while viewing as someone the tools sit in that strip */}
-                          {user?.admin && !user?.impersonate && <AdminMenu />}
-                          <span className="hidden mobile:flex">
-                            <TrialPillV2 compact={true} />
-                          </span>
+                        <div className="flex gap-[6px] mobile:gap-[4px] mobile:shrink-0 items-center text-textItemBlur">
                           <TopBarMore>
+                            {/* While impersonating, the tools are in that strip. */}
+                            {user?.admin && !user?.impersonate && <AdminMenu />}
+                            <span className="hidden mobile:flex mobile:empty:hidden">
+                              <TrialPillV2 compact />
+                            </span>
                             <span className="contents mobile:hidden">
                               <TrialPillV2 />
                             </span>
@@ -367,7 +376,7 @@ export const LayoutComponentV2 = ({
                               <AttachToFeedbackIcon />
                             </div>
                           </TopBarMore>
-                          <div className="flex items-center justify-center w-[32px] h-[32px] rounded-[8px] hover:bg-pdSurface2 hover:text-newTextColor [&_svg]:max-w-[18px] [&_svg]:max-h-[18px]">
+                          <div className="flex items-center justify-center w-[32px] h-[32px] mobile:w-[44px] mobile:h-[44px] mobile:shrink-0 mobile:[&>div>button]:w-[44px] mobile:[&>div>button]:h-[44px] rounded-[8px] hover:bg-pdSurface2 hover:text-newTextColor [&_svg]:max-w-[18px] [&_svg]:max-h-[18px]">
                             <NotificationComponent />
                           </div>
                         </div>

@@ -1124,6 +1124,7 @@ export const Editor: FC<{
                             )}
                           >
                             <EmojiPicker
+                              width="min(350px, calc(100vw - 16px))"
                               height={400}
                               theme={
                                 (localStorage.getItem('mode') as Theme) ||

@@ -387,7 +387,7 @@ export const MediaBox: FC<{
         title: '',
         top: 10,
         children: (
-          <div className="w-full h-full p-[50px]">
+          <div className="w-full h-full p-[50px] mobile:p-[16px]">
             {hasExtension(media.path, 'mp4') ? (
               <VideoFrame
                 autoplay={true}
@@ -397,9 +397,9 @@ export const MediaBox: FC<{
               <img
                 width="100%"
                 height="100%"
-                className="w-full h-full max-h-[100%] max-w-[100%] object-cover"
+                className="w-full h-full max-h-[100%] max-w-[100%] object-contain"
                 src={mediaDirectory.set(media.path)}
-                alt="media"
+                alt={media.originalName || ''}
               />
             )}
           </div>
@@ -679,7 +679,7 @@ export const MediaBox: FC<{
                     )}
                     <div
                       className={clsx(
-                        'absolute bottom-[10px] start-[10px] end-[10px] z-[100] truncate text-end mobile:text-[12px] rounded-[4px] px-[6px] bg-black/60 text-white',
+                        'absolute bottom-[10px] start-[10px] end-[10px] z-[100] truncate text-end rounded-[4px] px-[6px] bg-black/60 text-white mobile:line-clamp-2 mobile:whitespace-normal mobile:[overflow-wrap:anywhere] mobile:text-start mobile:text-[12px] mobile:leading-[1.25] mobile:py-[4px]',
                         !standalone && 'mobile:hidden'
                       )}
                     >
@@ -691,12 +691,23 @@ export const MediaBox: FC<{
                       </div>
                     )}
                     <div className="w-full h-full rounded-[6px] overflow-hidden relative">
-                      <div className="absolute z-[20] left-[50%] top-[50%] -translate-x-[50%] -translate-y-[50%]">
-                        <div
+                      <div
+                        className={clsx(
+                          'absolute z-[20] left-[50%] top-[50%] -translate-x-[50%] -translate-y-[50%]',
+                          standalone &&
+                            'mobile:left-auto mobile:start-[6px] mobile:top-[6px] mobile:translate-x-0 mobile:translate-y-0'
+                        )}
+                      >
+                        <button
+                          type="button"
+                          aria-label={t('preview', 'Preview')}
+                          title={media.originalName || undefined}
                           onClick={maximize(media)}
                           className={clsx(
-                            'cursor-pointer p-[4px] bg-black/40 hidden group-hover:block hover:scale-150 transition-all',
-                            !standalone && 'mobile:!hidden'
+                            'grid place-items-center p-[4px] rounded-[8px] bg-black/60 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity',
+                            standalone
+                              ? 'mobile:h-[44px] mobile:w-[44px] mobile:p-0 mobile:opacity-100'
+                              : 'mobile:hidden'
                           )}
                         >
                           <svg
@@ -711,7 +722,7 @@ export const MediaBox: FC<{
                               fill="#F1F5F9"
                             />
                           </svg>
-                        </div>
+                        </button>
                       </div>
                       {hasExtension(media.path, 'mp4') ? (
                         <VideoFrame url={mediaDirectory.set(media.path)} />
