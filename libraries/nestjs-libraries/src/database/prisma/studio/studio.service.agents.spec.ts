@@ -36,7 +36,12 @@ jest.mock('@gitroom/helpers/utils/timer', () => ({
 }));
 
 import 'reflect-metadata';
-import { BadRequestException, HttpException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+} from '@nestjs/common';
 import {
   IsArray,
   IsDefined,
@@ -145,7 +150,10 @@ describe('StudioService for assistants and the public API', () => {
   let repository: Record<string, jest.Mock>;
   let mediaService: { getOrgMediaById: jest.Mock };
   let aiCredentialService: { hasCredential: jest.Mock };
-  let organizationService: { getOrgByIdWithSubscription: jest.Mock };
+  let organizationService: {
+    getOrgByIdWithSubscription: jest.Mock;
+    slideshowImportBilling: jest.Mock;
+  };
   let workflowStart: jest.Mock;
   let service: StudioService;
   const org = { id: 'org-1' } as any;
@@ -156,6 +164,7 @@ describe('StudioService for assistants and the public API', () => {
     redisSet.mockResolvedValue('OK');
     projects = new Map();
     organizationService = {
+      slideshowImportBilling: jest.fn(),
       getOrgByIdWithSubscription: jest.fn().mockResolvedValue({
         id: 'org-1',
         isTrailing: false,
@@ -164,6 +173,8 @@ describe('StudioService for assistants and the public API', () => {
     };
     // projects are kept per workspace, like the real repository
     repository = {
+      getImportedSlideshow: jest.fn().mockResolvedValue(null),
+      createImportedSlideshow: jest.fn().mockResolvedValue({ id: 'project-1' }),
       createAssistantDrafts: jest.fn().mockResolvedValue([
         { id: 'project-1' },
         { id: 'project-2' },
@@ -397,6 +408,231 @@ describe('StudioService for assistants and the public API', () => {
         .getTemplateSchemas()
         .find((p) => p.identifier === 'talking-head-captions')!;
       expect(again.schema.properties.captions.properties.words).toBeDefined();
+    });
+  });
+
+  describe('importSlideshow', () => {
+    const plan = {
+      subscriptionTier: 'STANDARD',
+      status: 'active',
+      isLifetime: false,
+      trialEndsAt: null,
+      cancelAt: null,
+      deletedAt: null,
+    };
+    const draft = {
+      draftId: '1be46613-ef6a-42d6-a14e-2d88fc55202b',
+      expectedWorkspaceId: 'org-1',
+      name: 'A photo story',
+      spec: {
+        shape: 'story',
+        caption: 'A little more context',
+        slides: [
+          {
+            text: 'First slide',
+            background: {
+              mediaId: MEDIA_ID,
+              path: 'https://elsewhere.example/cover.jpg',
+            },
+          },
+          { text: 'Second slide', background: { mediaId: MEDIA_ID } },
+        ],
+      },
+    };
+
+    beforeEach(() => {
+      organizationService.slideshowImportBilling.mockResolvedValue({
+        isTrailing: false,
+        subscription: plan,
+      });
+      mediaService.getOrgMediaById.mockImplementation(async (o, id) =>
+        o === 'org-1' && id === MEDIA_ID
+          ? { name: 'photo.jpg', path: '/uploads/photo.jpg', status: 'ready' }
+          : null
+      );
+    });
+
+    it.each([
+      ['free', { ...plan, subscriptionTier: 'FREE' }, false, false],
+      ['with no subscription', null, false, false],
+      ['trialing', { ...plan, status: 'trialing' }, false, false],
+      ['awaiting a first charge', { ...plan, status: 'past_due' }, true, false],
+      ['in renewal grace', { ...plan, status: 'past_due' }, false, true],
+      ['on legacy paid billing', { ...plan, status: null }, false, true],
+      [
+        'on lifetime billing',
+        { ...plan, status: null, isLifetime: true },
+        true,
+        true,
+      ],
+      ['active with a stale trial flag', plan, true, true],
+      [
+        'in its paid cancellation period',
+        { ...plan, cancelAt: new Date('2100-01-01') },
+        false,
+        true,
+      ],
+      [
+        'past its cancellation date',
+        { ...plan, cancelAt: new Date('2000-01-01') },
+        false,
+        false,
+      ],
+      ['deleted', { ...plan, deletedAt: new Date() }, false, false],
+      ['unpaid', { ...plan, status: 'unpaid' }, false, false],
+    ])(
+      'reports access for a workspace %s',
+      async (_name, subscription, isTrailing, allowed) => {
+        organizationService.slideshowImportBilling.mockResolvedValue({
+          isTrailing,
+          subscription,
+        });
+        await expect(service.canImportSlideshow('org-1')).resolves.toBe(
+          allowed
+        );
+      }
+    );
+
+    it('rejects a changed workspace before checking its plan or projects', async () => {
+      await expect(
+        service.importSlideshow('org-2', draft)
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(organizationService.slideshowImportBilling).not.toHaveBeenCalled();
+      expect(repository.getImportedSlideshow).not.toHaveBeenCalled();
+      expect(repository.createImportedSlideshow).not.toHaveBeenCalled();
+    });
+
+    it('checks the paid plan before looking up or creating projects', async () => {
+      organizationService.slideshowImportBilling.mockResolvedValue({
+        isTrailing: false,
+        subscription: { ...plan, status: 'trialing' },
+      });
+      await expect(
+        service.importSlideshow('org-1', draft)
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(repository.getImportedSlideshow).not.toHaveBeenCalled();
+      expect(repository.createImportedSlideshow).not.toHaveBeenCalled();
+    });
+
+    it('writes an editable photo carousel with the workspace media path', async () => {
+      await expect(service.importSlideshow('org-1', draft)).resolves.toEqual({
+        id: 'project-1',
+      });
+      expect(mediaService.getOrgMediaById).toHaveBeenCalledWith(
+        'org-1',
+        MEDIA_ID
+      );
+      const [workspace, draftId, name, spec] =
+        repository.createImportedSlideshow.mock.calls[0];
+      expect([workspace, draftId, name]).toEqual([
+        'org-1',
+        draft.draftId,
+        draft.name,
+      ]);
+      expect(JSON.parse(spec)).toMatchObject({
+        caption: 'A little more context',
+        shape: 'story',
+        slides: [
+          {
+            text: 'First slide',
+            background: { mediaId: MEDIA_ID, path: '/uploads/photo.jpg' },
+          },
+          {
+            text: 'Second slide',
+            background: { mediaId: MEDIA_ID, path: '/uploads/photo.jpg' },
+          },
+        ],
+      });
+      expect(workflowStart).not.toHaveBeenCalled();
+    });
+
+    it('preserves text-only slides on their chosen color and drops browser-supplied paths', async () => {
+      const slides = [
+        {
+          text: 'Text over a color',
+          background: {
+            color: '#ffffff',
+            path: 'https://elsewhere.example/cover.jpg',
+          },
+        },
+        draft.spec.slides[1],
+      ];
+      const body = { ...draft, spec: { ...draft.spec, slides } };
+      await expect(service.importSlideshow('org-1', body)).resolves.toEqual({
+        id: 'project-1',
+      });
+      const [, , , spec] = repository.createImportedSlideshow.mock.calls[0];
+      expect(JSON.parse(spec).slides[0]).toEqual({
+        text: 'Text over a color',
+        background: { color: '#ffffff' },
+      });
+      expect(mediaService.getOrgMediaById).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects a photo from a different workspace', async () => {
+      const body = { ...draft, expectedWorkspaceId: 'org-2' };
+      await expect(service.importSlideshow('org-2', body)).rejects.toThrow(
+        'is not in the media library of this workspace'
+      );
+      expect(mediaService.getOrgMediaById).toHaveBeenCalledWith(
+        'org-2',
+        MEDIA_ID
+      );
+      expect(repository.createImportedSlideshow).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['fewer than two slides', draft.spec.slides.slice(0, 1)],
+      [
+        'more than ten slides',
+        Array.from({ length: 11 }, () => draft.spec.slides[0]),
+      ],
+      [
+        'slides with a URI only',
+        [
+          { background: { path: 'https://elsewhere.example/cover.jpg' } },
+          draft.spec.slides[0],
+        ],
+      ],
+      [
+        'slides without a photo or color',
+        [{ background: {} }, draft.spec.slides[0]],
+      ],
+      [
+        'slides that would generate a background',
+        [{ background: { ai: true, color: '#ffffff' } }, draft.spec.slides[0]],
+      ],
+      [
+        'slides with an invalid background',
+        [{ background: [] }, draft.spec.slides[0]],
+      ],
+    ])('rejects %s', async (_name, slides) => {
+      const body = { ...draft, spec: { ...draft.spec, slides } };
+      await expect(
+        service.importSlideshow('org-1', body)
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.createImportedSlideshow).not.toHaveBeenCalled();
+    });
+
+    it('rejects a different slide shape', async () => {
+      const body = { ...draft, spec: { ...draft.spec, shape: 'portrait' } };
+      await expect(
+        service.importSlideshow('org-1', body)
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.createImportedSlideshow).not.toHaveBeenCalled();
+    });
+
+    it('returns the imported project on a retry even if the photos changed', async () => {
+      repository.getImportedSlideshow.mockResolvedValue({ id: 'existing-id' });
+      await expect(service.importSlideshow('org-1', draft)).resolves.toEqual({
+        id: 'existing-id',
+      });
+      expect(repository.getImportedSlideshow).toHaveBeenCalledWith(
+        'org-1',
+        draft.draftId
+      );
+      expect(mediaService.getOrgMediaById).not.toHaveBeenCalled();
+      expect(repository.createImportedSlideshow).not.toHaveBeenCalled();
     });
   });
 

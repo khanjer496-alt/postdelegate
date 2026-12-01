@@ -3,6 +3,7 @@ import {
   PrismaTransaction,
 } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
+import { v5 as uuidv5 } from 'uuid';
 import { STUDIO_AI_ASSET_KINDS } from '@gitroom/nestjs-libraries/studio/ai/studio.ai.interface';
 
 // statuses of a render nothing will ever change again
@@ -22,6 +23,15 @@ const renderSelect = {
   createdAt: true,
   updatedAt: true,
 };
+
+// Keep the browser draft ID scoped to the workspace. The stable ID lets two
+// requests write at once without adding a separate import record.
+const SLIDESHOW_IMPORT_NAMESPACE = '76a9cc8e-7b31-40a1-9955-47ce2fe75a4c';
+const slideshowProjectId = (org: string, draftId: string) =>
+  uuidv5(
+    JSON.stringify([org, draftId.toLowerCase()]),
+    SLIDESHOW_IMPORT_NAMESPACE
+  );
 
 // thrown inside the transaction only to roll the media row back
 class StudioRenderLost extends Error {}
@@ -103,6 +113,33 @@ export class StudioRepository {
         id: true,
       },
     });
+  }
+
+  getImportedSlideshow(org: string, draftId: string) {
+    return this._studioProject.model.studioProject.findFirst({
+      where: {
+        id: slideshowProjectId(org, draftId),
+        organizationId: org,
+        template: 'carousel',
+        source: null,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+  }
+
+  async createImportedSlideshow(
+    org: string,
+    draftId: string,
+    name: string,
+    spec: string
+  ) {
+    const id = slideshowProjectId(org, draftId);
+    const { count } = await this._studioProject.model.studioProject.createMany({
+      data: { id, organizationId: org, template: 'carousel', name, spec },
+      skipDuplicates: true,
+    });
+    return count ? { id } : this.getImportedSlideshow(org, draftId);
   }
 
   createAssistantDrafts(

@@ -25,6 +25,9 @@ jest.mock('@gitroom/nestjs-libraries/upload/multer.stream.engine', () => ({
   streamUploadOptions: () => ({}),
 }));
 
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { ImportStudioSlideshowDto } from '@gitroom/nestjs-libraries/dtos/studio/studio.project.dto';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { SubscriptionException } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
@@ -47,6 +50,8 @@ describe('StudioController', () => {
     const studio = {
       saveAsset: jest.fn().mockResolvedValue({ id: 'asset-1' }),
       createProject: jest.fn().mockResolvedValue({ id: 'project-1' }),
+      canImportSlideshow: jest.fn().mockResolvedValue(allowed),
+      importSlideshow: jest.fn().mockResolvedValue({ id: 'slideshow-1' }),
     };
     const schedule = {
       status: jest.fn().mockResolvedValue({ key: 'k', status }),
@@ -83,6 +88,38 @@ describe('StudioController', () => {
     expect(studio.createProject.mock.calls).toEqual([
       ['org-1', { ...project, expectedWorkspaceId: 'org-1' }],
       ['org-1', project],
+    ]);
+  });
+
+  it('checks slideshow entitlement and imports for the authenticated workspace', async () => {
+    const { controller, studio } = make(true);
+    const draft = {
+      draftId: '1be46613-ef6a-42d6-a14e-2d88fc55202b',
+      expectedWorkspaceId: org.id,
+      name: 'Photo story',
+      spec: { shape: 'story' },
+    };
+    await expect(controller.slideshowImportAccess(org)).resolves.toEqual({
+      allowed: true,
+    });
+    expect(studio.canImportSlideshow).toHaveBeenCalledWith(org.id);
+    await expect(controller.importSlideshow(org, draft)).resolves.toEqual({
+      id: 'slideshow-1',
+    });
+    expect(studio.importSlideshow).toHaveBeenCalledWith(org.id, draft);
+  });
+
+  it('requires a draft ID, workspace ID, nonblank name, and a spec object', async () => {
+    const draft = plainToInstance(ImportStudioSlideshowDto, {
+      draftId: 'project-1',
+      name: '   ',
+      spec: [],
+    });
+    expect((await validate(draft)).map(({ property }) => property)).toEqual([
+      'draftId',
+      'expectedWorkspaceId',
+      'name',
+      'spec',
     ]);
   });
 
