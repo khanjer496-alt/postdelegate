@@ -58,6 +58,14 @@ export class PostsController {
     return this._postsService.getStatistics(org.id, id);
   }
 
+  @Get('/:id/status-timeline')
+  getPostStatusTimeline(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string
+  ) {
+    return this._postsService.getPostStatusTimeline(org.id, id);
+  }
+
   @Get('/:id/missing')
   async getMissingContent(
     @GetOrgFromRequest() org: Organization,

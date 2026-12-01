@@ -22,7 +22,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { CreateTagDto } from '@gitroom/nestjs-libraries/dtos/posts/create.tag.dto';
 import { decryptIntegrationOf } from '@gitroom/nestjs-libraries/database/prisma/integrations/token.encryption';
 import { evergreenOccurrences } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.evergreen.schedule';
-import { curatedPostError } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
+import {
+  curatedPostError,
+  mcpPostFailureDetails,
+  storedPostFailureResponse,
+} from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
 import { auditErrorBody } from '@gitroom/nestjs-libraries/database/prisma/errors/errors.audit.body';
 import { CHANNEL_READY } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 
@@ -293,16 +297,22 @@ export class PostsRepository {
   async mcpFence(orgId: string, rootId: string) {
     return this._transaction.model.$transaction(tx => tx.mcpPublishFence.findFirst({ where: { postId: rootId, organizationId: orgId } }));
   }
-  // err: the workflow failure of the segment. Only its curated provider
-  // message is kept, after the note, stored in the shape curatedPostError
-  // reads so the calendar and the MCP tools show both.
+  // Keep the curated provider message and its optional validated timeline
+  // reason in the existing application failure envelope.
   async failMcpSegment(orgId: string, rootId: string, segmentId: string, generation: number, revisionHash: string, err?: any) {
-    const reason = err ? curatedPostError(typeof err === 'string' ? err : JSON.stringify(err)) : null;
+    const serialized = typeof err === 'string' ? err : JSON.stringify(err);
+    const reason = curatedPostError(serialized);
     const message = ['Publication outcome needs reconciliation before retry.', reason].filter(Boolean).join(' ');
+    const details = mcpPostFailureDetails(storedPostFailureResponse(serialized));
+    const cause = {
+      type: 'bad_body',
+      failure: { message },
+      ...(details ? { details: [{ json: JSON.stringify(details) }] } : {}),
+    };
     return this._transaction.model.$transaction(async tx => {
       const current = await tx.mcpPublishFence.updateMany({ where: { postId: rootId, organizationId: orgId, generation, revisionHash, state: 'ACTIVE' }, data: { updatedAt: new Date() } });
       if (!current.count) return;
-      await tx.post.updateMany({ where: { id: segmentId, organizationId: orgId, state: 'QUEUE', deletedAt: null }, data: { state: 'ERROR', error: JSON.stringify({ cause: { type: 'bad_body', failure: { message } } }) } });
+      await tx.post.updateMany({ where: { id: segmentId, organizationId: orgId, state: 'QUEUE', deletedAt: null }, data: { state: 'ERROR', error: JSON.stringify({ cause }) } });
     }, { isolationLevel: 'Serializable' });
   }
   async mcpWarnings(orgId: string, postIds: string[]) {
@@ -1710,6 +1720,42 @@ export class PostsRepository {
       },
     });
     return post ? decryptIntegrationOf(post) : post;
+  }
+
+  getPostStatusTimeline(orgId: string, postId: string) {
+    return this._post.model.post.findFirst({
+      where: { organizationId: orgId, id: postId, deletedAt: null },
+      select: {
+        state: true,
+        integrationId: true,
+        publishDate: true,
+        createdAt: true,
+        updatedAt: true,
+        error: true,
+        settings: true,
+        integration: { select: { providerIdentifier: true } },
+        errors: {
+          where: { organizationId: orgId },
+          select: { message: true, createdAt: true },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 20,
+        },
+      },
+    });
+  }
+
+  getConfirmedMcpPublication(orgId: string, postId: string) {
+    return this._transaction.model.$transaction((tx) =>
+      tx.mcpPublishAttempt.findFirst({
+        where: {
+          organizationId: orgId,
+          segmentPostId: postId,
+          status: 'CONFIRMED',
+        },
+        orderBy: { updatedAt: 'desc' },
+        select: { updatedAt: true },
+      })
+    );
   }
 
   private get postTimelineSelect() {

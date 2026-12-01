@@ -1,4 +1,12 @@
-import { curatedPostError } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
+import {
+  ActivityFailure,
+  ApplicationFailure,
+  RetryState,
+} from '@temporalio/common';
+import {
+  curatedPostError,
+  storedPostFailureResponse,
+} from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
 
 // the two shapes Post.error is written in: the workflow's own serialized
 // failure, and the temporal client's
@@ -69,5 +77,42 @@ describe('curatedPostError', () => {
     expect(curatedPostError('')).toBe(null);
     expect(curatedPostError('Error: socket hang up')).toBe(null);
     expect(curatedPostError('{')).toBe(null);
+  });
+});
+
+describe('storedPostFailureResponse', () => {
+  it('reads the structured response from a serialized Temporal application failure', () => {
+    const response = { data: { status: 'FAILED', fail_reason: 'spam_risk_text' } };
+    const cause = ApplicationFailure.create({
+      type: 'bad_body',
+      message: 'TikTok rejected the post',
+      details: [{ json: JSON.stringify(response), body: 'private request body' }],
+    });
+
+    const failure = new ActivityFailure(
+      'Activity failed',
+      'checkPostStatus',
+      'activity-id',
+      RetryState.NON_RETRYABLE_FAILURE,
+      'worker',
+      cause
+    );
+    expect(storedPostFailureResponse(JSON.stringify(failure))).toEqual(response);
+  });
+
+  it('never interprets loose text, request bodies or unrelated failures as provider replies', () => {
+    const reason = JSON.stringify({ error: { code: 'spam_risk_text' } });
+    expect(storedPostFailureResponse(reason)).toBeUndefined();
+    expect(
+      storedPostFailureResponse(JSON.stringify({
+        cause: { type: 'bad_body', details: [{ body: reason }] },
+      }))
+    ).toBeUndefined();
+    expect(
+      storedPostFailureResponse(JSON.stringify({
+        cause: { type: 'unknown', details: [{ json: reason }] },
+      }))
+    ).toBeUndefined();
+    expect(storedPostFailureResponse('{malformed JSON')).toBeUndefined();
   });
 });

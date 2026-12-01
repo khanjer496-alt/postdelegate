@@ -673,3 +673,73 @@ describe('TiktokProvider.generateAuthUrl', () => {
     expect(parsed.searchParams.get('scope')!.split(',')).toEqual(instance.scopes);
   });
 });
+
+describe('TiktokProvider post timeline refusal', () => {
+  const instance = new TiktokProvider();
+
+  it('returns the exact provider fail_reason for a failed TikTok publish', () => {
+    expect(
+      instance.postFailureReason({
+        data: { status: 'FAILED', fail_reason: 'frame_rate_check_failed' },
+        error: { code: 'ok' },
+      })
+    ).toEqual({
+      reason: 'frame_rate_check_failed',
+      message: 'Video frame rate is invalid, please check video specifications',
+    });
+  });
+
+  it('returns documented HTTP refusal codes without the provider message or log data', () => {
+    expect(
+      instance.postFailureReason({
+        error: {
+          code: 'invalid_param',
+          message: 'Do not show this signed URL https://example.com/?token=secret',
+          log_id: 'private-log-id',
+        },
+      })
+    ).toEqual({ reason: 'invalid_param' });
+  });
+
+  it('recognizes an allowlisted refusal from tracked publishing', () => {
+    expect(
+      instance.postFailureReason({
+        outcome: 'OUTCOME_UNKNOWN',
+        mcpTimelineReason: 'frame_rate_check_failed',
+      })
+    ).toEqual({
+      reason: 'frame_rate_check_failed',
+      message: 'Video frame rate is invalid, please check video specifications',
+    });
+    expect(
+      instance.postFailureReason({
+        outcome: 'OUTCOME_UNKNOWN',
+        mcpTimelineReason: 'private_diagnostic',
+      })
+    ).toBeUndefined();
+  });
+
+  it('keeps the scope permission code recognized by the provider', () => {
+    expect(
+      instance.postFailureReason({ error: { code: 'scope_permission_missed' } })
+    ).toEqual({
+      reason: 'scope_permission_missed',
+      message: 'Additional permissions required, please re-authenticate',
+    });
+  });
+
+  it('ignores unrecognized reasons and cannot read an error from a request body', () => {
+    expect(
+      instance.postFailureReason({
+        data: { status: 'FAILED', fail_reason: 'private_reason' },
+        body: { error: { code: 'spam_risk_text' } },
+      })
+    ).toBeUndefined();
+    expect(
+      instance.postFailureReason({
+        data: { status: 'PUBLISH_COMPLETE', fail_reason: 'spam_risk_text' },
+        error: { code: 'ok' },
+      })
+    ).toBeUndefined();
+  });
+});

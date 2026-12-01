@@ -88,7 +88,16 @@ import {
   TRIAL_POSTS_CAP_TIER,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
-import { curatedPostError } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
+import {
+  applicationPostFailureResponse,
+  curatedPostError,
+  storedPostFailureResponse,
+} from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
+import type {
+  PostStatusEvent,
+  PostStatusTimelineDto,
+} from '@gitroom/nestjs-libraries/dtos/posts/post.status.timeline.dto';
+import { publicationProgress } from '@gitroom/nestjs-libraries/integrations/publication.progress';
 import {
   isChannelConnected,
   isChannelReady,
@@ -229,6 +238,88 @@ export class PostsService {
 
   async getPostTimeline(postId: string, orgId: string) {
     return this._postRepository.getPostTimeline(postId, orgId);
+  }
+
+  async getPostStatusTimeline(
+    orgId: string,
+    postId: string
+  ): Promise<PostStatusTimelineDto> {
+    const post = await this._postRepository.getPostStatusTimeline(orgId, postId);
+    if (!post) {
+      throw new NotFoundException('Post not found');
+    }
+
+    const provider = this._integrationManager.getSocialIntegration(
+      post.integration.providerIdentifier
+    );
+    const failure = (error: string, at: Date | null): PostStatusEvent => {
+      const refusal = provider?.postFailureReason?.(
+        storedPostFailureResponse(error)
+      );
+      return {
+        kind: 'failed',
+        at: at?.toISOString() ?? null,
+        message: refusal?.message ?? null,
+        providerReason: refusal?.reason,
+      };
+    };
+
+    const events: PostStatusEvent[] = [
+      { kind: 'created', at: post.createdAt.toISOString() },
+      ...post.errors.map(({ message, createdAt }) => failure(message, createdAt)),
+    ];
+
+    // The failure audit write is best-effort. An ERROR with no matching row
+    // still belongs in the timeline, even when no reliable event time survived.
+    if (
+      post.state === State.ERROR &&
+      !post.errors.some(({ message }) => message === post.error)
+    ) {
+      events.push(failure(post.error || '', null));
+    }
+    if (post.state === State.PUBLISHED) {
+      const [completed] = await this._activityLogService.latestForPosts(
+        orgId,
+        [postId],
+        ['PUBLISHED']
+      );
+      // Tracked MCP publications save the confirmation with the outcome in
+      // the same transaction, rather than writing a separate activity row.
+      const completedAt = completed?.createdAt ?? (
+        await this._postRepository.getConfirmedMcpPublication(orgId, postId)
+      )?.updatedAt;
+      if (completedAt) {
+        events.push({ kind: 'completed', at: completedAt.toISOString() });
+      }
+    }
+
+    const progressAvailable = provider?.observesPublicationProgress;
+    // Publish state and activity rows are authoritative once the attempt
+    // settles. Transient observations apply only to the current queued row.
+    if (progressAvailable && post.state === State.QUEUE) {
+      const observations = await publicationProgress().read({
+        organizationId: orgId,
+        id: post.integrationId,
+        postId,
+        publishDate: post.publishDate,
+        updatedAt: post.updatedAt,
+      });
+      for (const observation of observations) {
+        events.push({ kind: 'progress', ...observation });
+      }
+    }
+
+    return {
+      state: post.state,
+      ...(progressAvailable ? { liveProgressAvailable: true as const } : {}),
+      scheduledFor:
+        post.state === State.QUEUE ? post.publishDate.toISOString() : null,
+      completionLabel: this.publishedLabel(post, post.settings) || null,
+      events: events.sort((a, b) => {
+        if (a.at === null) return b.at === null ? 0 : 1;
+        return b.at === null ? -1 : a.at.localeCompare(b.at);
+      }),
+    };
   }
 
   async updateReleaseId(orgId: string, postId: string, releaseId: string) {
@@ -1494,11 +1585,31 @@ export class PostsService {
     } catch (err) {
       const settled = await this._postRepository.markMcpUnfinished(orgId, admission.id).catch(() => undefined);
       const outcome = settled === 'FAILED' ? 'FAILED' : 'OUTCOME_UNKNOWN';
-      // a BadBody's message (what the platform said, or a refusal we wrote
-      // for the customer) is carried to the failed segment, which curates it
-      // like any post error; other failures keep the generic outcome
-      const reason = (err as any)?.type === 'bad_body' ? providerCause((err as any)?.message) : undefined;
-      if (reason) throw new BadBody(root.integration.providerIdentifier, JSON.stringify({ outcome }), '{}', reason);
+      // A provider can report a documented refusal without a curated message.
+      // Preserve its code while keeping the same generic reconciliation note.
+      const failure = err as BadBody | null;
+      const isProviderFailure = failure?.type === 'bad_body';
+      const reason = isProviderFailure ? providerCause(failure.message) : undefined;
+      const response = isProviderFailure
+        ? applicationPostFailureResponse(failure)
+        : undefined;
+      const identifier = root.integration.providerIdentifier;
+      const refusal = response
+        ? this._integrationManager
+            .getSocialIntegration(identifier)
+            ?.postFailureReason?.(response)
+        : undefined;
+      if (reason || refusal) {
+        throw new BadBody(
+          identifier,
+          JSON.stringify({
+            outcome,
+            ...(refusal ? { mcpTimelineReason: refusal.reason } : {}),
+          }),
+          '{}',
+          reason || 'Unknown Error'
+        );
+      }
       if (settled === 'FAILED') throw new BadRequestException('FAILED: publication stopped before anything was sent to the provider.');
       throw new BadRequestException('OUTCOME_UNKNOWN: publication was admitted; reconcile before retrying.');
     }
