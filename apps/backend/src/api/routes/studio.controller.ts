@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -116,6 +117,12 @@ export class StudioController {
     @GetOrgFromRequest() org: Organization,
     @Body() body: CreateStudioProjectDto
   ) {
+    if (
+      body.expectedWorkspaceId !== undefined &&
+      body.expectedWorkspaceId !== org.id
+    ) {
+      throw new ConflictException('The active Studio workspace changed');
+    }
     return this._studioService.createProject(org.id, body);
   }
 
