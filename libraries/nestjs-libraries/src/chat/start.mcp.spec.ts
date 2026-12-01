@@ -4,6 +4,9 @@ const mockRequestIds: unknown[] = [];
 const mockRelays: unknown[] = [];
 const mockHttpServers: any[] = [];
 const mockRelayExecute = jest.fn(async () => 'relayed');
+const mockTriggerExecute = jest.fn(async () => 'triggered');
+const directoryPath = '/mcp-oauth-chatgpt-directory';
+const directoryResource = `https://app.example.com${directoryPath}`;
 let mockRelayEnabled = false;
 jest.mock('@mastra/mcp', () => {
   const { getAuth, getRequestId, getRelay } = jest.requireActual(
@@ -129,6 +132,7 @@ const agent = {
         },
       },
     },
+    triggerTool: { id: 'triggerTool', description: 'Run a provider operation', mcp: { annotations: { title: 'Run Provider Operation', readOnlyHint: false, destructiveHint: true, openWorldHint: true } }, execute: mockTriggerExecute },
   }),
   generate: jest.fn(async () => ({ text: 'Scheduled', steps: [] })),
 };
@@ -147,10 +151,16 @@ const services = new Map<unknown, unknown>([
   [
     OAuthService,
     {
-      getOrgByOAuthToken: async (token: string) =>
-        token === 'pos_valid'
-          ? { organization: { id: 'org-oauth' }, oauthApp: { name: 'Smithery' }, scope: 'mcp:read mcp:write' }
-          : token === 'pos_readonly' ? { organization: { id: 'org-read' }, scope: 'mcp:read' } : null,
+      getOrgByOAuthToken: async (token: string, resource?: string) => {
+        if (resource === directoryResource) {
+          if (token === 'pdt_valid') return { organization: { id: 'org-oauth' }, oauthApp: { name: 'ChatGPT' }, scope: 'mcp:read mcp:write' };
+          if (token === 'pdt_readonly') return { organization: { id: 'org-read' }, scope: 'mcp:read' };
+          return null;
+        }
+        if (token === 'pos_valid') return { organization: { id: 'org-oauth' }, oauthApp: { name: 'Smithery' }, scope: 'mcp:read mcp:write' };
+        if (token === 'pos_readonly') return { organization: { id: 'org-read' }, scope: 'mcp:read' };
+        return null;
+      },
       getSelfHostedByAccessToken: async (token: string) => token === 'psh_valid' ? { id: 'relay-fixture' } : null,
     },
   ],
@@ -202,10 +212,11 @@ const expectMcpCors = (response: Response) => {
 };
 
 describe('startMcp', () => {
-  it.each(['/mcp', '/mcp-oauth', '/mcp-oauth-claude', '/mcp-oauth-dynamic', '/mcp-oauth-chatgpt'])(
+  it.each(['/mcp', '/mcp-oauth', '/mcp-oauth-claude', '/mcp-oauth-dynamic', '/mcp-oauth-chatgpt', directoryPath])(
     '%s refuses a write by a read-only OAuth client', async path => {
+      const token = path === directoryPath ? 'pdt_readonly' : 'pos_readonly';
       const response = await fetch(base + path, { method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer pos_readonly' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ tool: 'deletePostTool' }),
       });
       expect(response.status).toBe(403);
@@ -224,6 +235,62 @@ describe('startMcp', () => {
   afterAll(async () => {
     await shutdown();
     process.env = env;
+  });
+
+  describe('/mcp-oauth-chatgpt-directory', () => {
+    const path = directoryPath;
+
+    it('advertises its own protected resource and the existing dynamic issuer', async () => {
+      const challenge = await mcpPost(path);
+      expect(challenge.status).toBe(401);
+      const metadataPath = '/.well-known/oauth-protected-resource' + path;
+      expect(challenge.headers.get('www-authenticate')).toContain(
+        `resource_metadata="https://app.example.com${metadataPath}"`
+      );
+
+      const response = await fetch(base + metadataPath);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        resource: 'https://app.example.com/mcp-oauth-chatgpt-directory',
+        authorization_servers: ['https://app.example.com/mcp-oauth-dynamic'],
+      });
+    });
+
+    it.each(['key-123', `mca_${'a'.repeat(64)}`, 'psh_valid', 'pos_valid'])(
+      'requires a directory-bound OAuth grant rather than accepting %s', async (token) => {
+        const response = await mcpPost(path, { Authorization: `Bearer ${token}` });
+        expect(response.status).toBe(401);
+      }
+    );
+
+    it.each(['/mcp', '/mcp-oauth-claude', '/mcp-oauth-dynamic', '/mcp-oauth-chatgpt'])(
+      'keeps a directory-bound grant out of %s', async (otherPath) => {
+        const response = await mcpPost(otherPath, { Authorization: 'Bearer pdt_valid' });
+        expect(response.status).toBe(401);
+      }
+    );
+
+    it('serves the reviewed hosted tool inventory without relay or widget tools', async () => {
+      const response = await mcpPost(path, { Authorization: 'Bearer pdt_valid' });
+      expect(response.status).toBe(200);
+      expect(mockHttpServers.at(-1).config.tools).toHaveProperty('integrationList');
+      expect(mockHttpServers.at(-1).config.tools).not.toHaveProperty('triggerTool');
+      expect(mockHttpServers.at(-1).config.appResources).toBeUndefined();
+    });
+
+    it('does not execute the dispatcher even if a client calls it explicitly', async () => {
+      mockTriggerExecute.mockClear();
+      const callTrigger = (endpoint: string, token: string) => fetch(base + endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ tool: 'triggerTool' }),
+      });
+
+      expect((await callTrigger(path, 'pdt_valid')).status).toBe(403);
+      expect(mockTriggerExecute).not.toHaveBeenCalled();
+      expect((await callTrigger('/mcp-oauth-claude', 'pos_valid')).status).toBe(200);
+      expect(mockTriggerExecute).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('/mcp API key auth', () => {
@@ -435,7 +502,7 @@ describe('startMcp', () => {
 
       // the Claude list: no agent, no AI media generation, no clipping, no
       // tool that returns instructions
-      expect(names).toEqual(['deletePostTool', 'integrationList']);
+      expect(names).toEqual(['deletePostTool', 'integrationList', 'triggerTool']);
       for (const tool of card.tools) {
         expect(tool.title).toEqual(expect.any(String));
         expect(tool.annotations).toMatchObject({

@@ -169,7 +169,8 @@ export class OAuthController {
       return this._oauthService.refreshAccessToken(
         clientId,
         body.refresh_token,
-        basic?.clientSecret || body.client_secret
+        basic?.clientSecret || body.client_secret,
+        body.resource
       );
     }
 
@@ -192,7 +193,8 @@ export class OAuthController {
       clientId,
       basic?.clientSecret || body.client_secret,
       body.code_verifier,
-      body.redirect_uri
+      body.redirect_uri,
+      body.resource
     );
   }
 
@@ -289,7 +291,8 @@ export class OAuthAuthorizedController {
         codeChallenge: body.code_challenge,
         codeChallengeMethod: body.code_challenge_method,
         redirectUri: body.redirect_uri,
-      })
+      }),
+      body.resource
     );
 
     const redirectUrl = new URL(redirectTarget);

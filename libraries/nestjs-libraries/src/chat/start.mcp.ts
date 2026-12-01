@@ -11,9 +11,11 @@ import {
   selfHostedRelayEnabled,
 } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
 import { claudeHiddenTools, scopeMcpTools } from './mcp.scopes';
+import { chatgptDirectoryTools } from './chatgpt-directory.tools';
 import { runWithContext } from './async.storage';
 import { createOAuthMiddleware } from './oauth-middleware';
 import {
+  CHATGPT_DIRECTORY_MCP_PATH,
   extractBearerOrBareToken,
   generateWWWAuthenticateHeader,
 } from './oauth-types';
@@ -104,13 +106,11 @@ export const startMcp = async (app: INestApplication) => {
 
   // the organization of a token, and the MCP client it belongs to (the
   // OAuth app name, or "API key"), which marks the posts the agent creates
-  const resolveAuthWithSource = async (token: string): Promise<{ auth: any; source?: string; scopes?: string[]; agentCredentialId?: string; authKind?: 'agent' | 'legacy' }> => {
-    if (token.startsWith('mca_')) {
-      const resolved = await agentCredentials.resolve(token);
-      return { auth: resolved?.organization || null, source: 'MCP agent', authKind: 'agent', scopes: ['mcp:read', 'mcp:write'], agentCredentialId: resolved?.credentialId };
-    }
-    if (token.startsWith('pos_')) {
-      const authorization = await oauthService.getOrgByOAuthToken(token);
+  const resolveAuthWithSource = async (token: string, resource?: string): Promise<{ auth: any; source?: string; scopes?: string[]; agentCredentialId?: string; authKind?: 'agent' | 'legacy' }> => {
+    if (resource || token.startsWith('pos_')) {
+      const authorization = resource
+        ? await oauthService.getOrgByOAuthToken(token, resource)
+        : await oauthService.getOrgByOAuthToken(token);
       if (!authorization) return { auth: null, source: undefined };
       return {
         auth: authorization.organization,
@@ -120,6 +120,10 @@ export const startMcp = async (app: INestApplication) => {
           ? `${authorization.oauthApp.name} (MCP)`
           : 'MCP client',
       };
+    }
+    if (token.startsWith('mca_')) {
+      const resolved = await agentCredentials.resolve(token);
+      return { auth: resolved?.organization || null, source: 'MCP agent', authKind: 'agent', scopes: ['mcp:read', 'mcp:write'], agentCredentialId: resolved?.credentialId };
     }
     return {
       auth: await organizationService.getOrgByApiKey(token),
@@ -222,6 +226,14 @@ export const startMcp = async (app: INestApplication) => {
     appResources,
   });
 
+  const chatgptDirectoryServer = new MCPServer({
+    name: 'PostDelegate',
+    version: '1.0.0',
+    instructions: `${MCP_SERVER_INSTRUCTIONS}\nIf required destination or settings values are missing, ask the user to provide them or finish the post in PostDelegate.`,
+    protocolVersion: mcpProtocolVersion,
+    tools: chatgptDirectoryTools(tools),
+  });
+
   // a widget of a hidden tool is hidden with it
   const { [CLIPPING_WIDGET_URI]: hiddenWidget, ...claudeAppResources } = appResources as Record<string, (typeof appResources)[typeof UPLOAD_WIDGET_URI]>;
 
@@ -255,10 +267,8 @@ export const startMcp = async (app: INestApplication) => {
   }
 
   // Two RFC 8414 path-based issuers backed by the same endpoints and code.
-  // /mcp-oauth-chatgpt is what the ChatGPT app submission points at: it does
-  // not advertise a registration_endpoint, so the OpenAI builder defaults to
-  // the pre-defined client credentials instead of DCR (a fresh path, because
-  // OpenAI kept serving its cached copy of the old /mcp-oauth metadata).
+  // The legacy /mcp-oauth-chatgpt issuer uses pre-defined client credentials
+  // and does not advertise a registration_endpoint.
   // /mcp-oauth-dynamic keeps DCR for Claude, Cursor and every other
   // self-registering client.
   // HubSpot agents follow the 2025-03-26 MCP authorization spec: they read the
@@ -312,13 +322,15 @@ export const startMcp = async (app: INestApplication) => {
     scopes_supported: oauthScopes,
   });
 
-  // Every OAuth-protected MCP path is its own RFC 9728 protected resource
-  // (the token endpoint ignores the RFC 8707 resource param, so the issuers
-  // above cover all of them)
+  // Each OAuth-protected MCP path has RFC 9728 metadata. The ChatGPT
+  // directory validates grants bound to its RFC 8707 resource identifier.
   const createResourceMiddleware = (
     mcpPath: string,
     authorizationServer: string,
-    resource = new URL(mcpPath, process.env.NEXT_PUBLIC_BACKEND_URL!).toString()
+    {
+      resource = new URL(mcpPath, process.env.NEXT_PUBLIC_BACKEND_URL!).toString(),
+      audienceBound = false,
+    }: { resource?: string; audienceBound?: boolean } = {}
   ) =>
     createOAuthMiddleware({
       oauth: {
@@ -326,6 +338,13 @@ export const startMcp = async (app: INestApplication) => {
         authorizationServers: [authorizationServers[authorizationServer].issuer],
         scopesSupported: oauthScopes,
         validateToken: async (token: string) => {
+          if (audienceBound) {
+            const authorization = await oauthService.getOrgByOAuthToken(token, resource);
+            if (!authorization) {
+              return { valid: false, error: 'invalid_token', errorDescription: 'Invalid OAuth token for this resource' };
+            }
+            return { valid: true, subject: token, scopes: authorization.scope.split(' ') };
+          }
           const org = token.startsWith('psh_')
             ? await resolveSelfHosted(token)
             : await resolveAuth(token);
@@ -345,9 +364,15 @@ export const startMcp = async (app: INestApplication) => {
       middleware: ReturnType<typeof createOAuthMiddleware>;
       mcpServer: MCPServer;
       selfHostedServer?: MCPServer;
+      audienceBound?: boolean;
     }
   > = {
-    // ChatGPT app submission (pre-defined client credentials, no DCR)
+    [CHATGPT_DIRECTORY_MCP_PATH]: {
+      middleware: createResourceMiddleware(CHATGPT_DIRECTORY_MCP_PATH, '/mcp-oauth-dynamic', { audienceBound: true }),
+      mcpServer: chatgptDirectoryServer,
+      audienceBound: true,
+    },
+    // Legacy ChatGPT connections using pre-defined client credentials (no DCR)
     '/mcp-oauth-chatgpt': { middleware: createResourceMiddleware('/mcp-oauth-chatgpt', '/mcp-oauth-chatgpt'), mcpServer: oauthServer, selfHostedServer },
     // Former ChatGPT path, kept for connectors that were created against it
     '/mcp-oauth': { middleware: createResourceMiddleware('/mcp-oauth', '/mcp-oauth-dynamic'), mcpServer: oauthServer, selfHostedServer },
@@ -373,7 +398,7 @@ export const startMcp = async (app: INestApplication) => {
   const apiKeyResourceMiddleware = createResourceMiddleware(
     '/mcp',
     '/mcp-oauth-dynamic',
-    apiKeyMcpUrl
+    { resource: apiKeyMcpUrl }
   );
 
   // The server card (/.well-known/mcp/server-card.json, also served as
@@ -563,7 +588,7 @@ export const startMcp = async (app: INestApplication) => {
     if (mcpCors(req, res)) return;
 
     // baseUrl is the mount path that matched, e.g. /mcp-oauth-claude
-    const { middleware, mcpServer, selfHostedServer } = oauthResources[req.baseUrl];
+    const { middleware, mcpServer, selfHostedServer, audienceBound } = oauthResources[req.baseUrl];
     const url = new URL(req.baseUrl, process.env.NEXT_PUBLIC_BACKEND_URL);
 
     const result = await middleware(req, res, url);
@@ -575,7 +600,7 @@ export const startMcp = async (app: INestApplication) => {
     const relay = selfHosted ? await resolveSelfHosted(token!) : undefined;
     const { auth, source, agentCredentialId, authKind } = selfHosted
       ? { auth: undefined, source: undefined, agentCredentialId: undefined, authKind: undefined }
-      : await resolveAuthWithSource(token!);
+      : await resolveAuthWithSource(token!, audienceBound ? url.toString() : undefined);
     if (!auth && !(relay && selfHostedServer)) {
       res.status(401).json({ error: 'invalid_token', error_description: 'Could not resolve organization' });
       return;

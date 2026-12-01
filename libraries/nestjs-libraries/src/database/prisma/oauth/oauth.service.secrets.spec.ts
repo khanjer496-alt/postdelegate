@@ -40,8 +40,21 @@ const fakeRepository = () => {
     findByAccessToken: jest.fn(
       async (values: string[]) =>
         authorizations.find(
-          (row) => row.accessToken && values.includes(row.accessToken)
+          (row) =>
+            !row.revokedAt && row.accessToken && values.includes(row.accessToken)
         ) ?? null
+    ),
+    revokeByAccessTokenForApp: jest.fn(
+      async (values: string[], oauthAppId: string) => {
+        const row = authorizations.find(
+          (candidate) =>
+            candidate.oauthAppId === oauthAppId &&
+            values.includes(candidate.accessToken)
+        );
+        if (row) {
+          row.revokedAt = new Date();
+        }
+      }
     ),
     // like the database's conditional update: only while the row still holds
     // the code it was looked up with
@@ -86,6 +99,151 @@ describe('OAuth secrets at rest', () => {
   afterAll(() => {
     process.env = { ...env };
     SecretCrypto.reset();
+  });
+
+  describe('ChatGPT directory OAuth grants', () => {
+    const directoryResource = 'https://app.example.com/mcp-oauth-chatgpt-directory';
+    const claudeResource = 'https://app.example.com/mcp-oauth-claude';
+
+    beforeEach(() => {
+      process.env.NEXT_PUBLIC_BACKEND_URL = 'https://app.example.com/api';
+      process.env.MCP_SELF_HOSTED_RELAY = 'true';
+      delete process.env.OPENAI_OAUTH_CLIENT_ID;
+    });
+
+    afterEach(() => {
+      for (const key of [
+        'NEXT_PUBLIC_BACKEND_URL',
+        'MCP_SELF_HOSTED_RELAY',
+        'OPENAI_OAUTH_CLIENT_ID',
+      ]) {
+        if (env[key] === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = env[key];
+        }
+      }
+    });
+
+    const setUpClient = () => {
+      const { service, repository } = setup();
+      repository.apps.push({
+        id: 'app-1',
+        clientId: 'pca_dcr',
+        tokenEndpointAuthMethod: 'none',
+        dynamic: true,
+      });
+      return { service, repository };
+    };
+
+    it('authenticates a directory grant only at its canonical protected resource', async () => {
+      const { service } = setUpClient();
+      const code = await service.createAuthorizationCode(
+        'app-1', 'user-1', 'org-1', undefined, directoryResource
+      );
+      const { access_token: token } = await service.exchangeCodeForToken(
+        code, 'pca_dcr', undefined, undefined, undefined, directoryResource
+      );
+
+      // Previous servers route a pos_ token to their unrestricted OAuth lookup.
+      expect(token).not.toMatch(/^pos_/);
+      await expect(service.getOrgByOAuthToken(token, directoryResource))
+        .resolves.toMatchObject({ oauthAppId: 'app-1' });
+      await expect(service.getOrgByOAuthToken(token)).resolves.toBeNull();
+      await expect(service.getOrgByOAuthToken(token, claudeResource)).resolves.toBeNull();
+    });
+
+    it('does not upgrade unbound grants when the token request asks for the directory', async () => {
+      const { service } = setUpClient();
+      const code = await service.createAuthorizationCode('app-1', 'user-1', 'org-1');
+
+      await expect(service.exchangeCodeForToken(
+        code, 'pca_dcr', undefined, undefined, undefined, directoryResource
+      )).rejects.toMatchObject({ response: { error: 'invalid_target' } });
+      const response = await service.exchangeCodeForToken(code, 'pca_dcr');
+      await expect(service.getOrgByOAuthToken(response.access_token, directoryResource))
+        .resolves.toBeNull();
+      await expect(service.refreshAccessToken(
+        'pca_dcr', response.refresh_token, undefined, directoryResource
+      )).rejects.toMatchObject({ response: { error: 'invalid_target' } });
+    });
+
+    it.each([true, false])(
+      'keeps unspent directory codes out of a previous server lookup (keyed storage: %s)',
+      async (usesEncryptionKey) => {
+        if (!usesEncryptionKey) {
+          delete process.env.TOKEN_ENCRYPTION_KEY;
+          SecretCrypto.reset();
+        }
+        const { service, repository } = setUpClient();
+        const code = await service.createAuthorizationCode(
+          'app-1', 'user-1', 'org-1', undefined, directoryResource
+        );
+        const legacyLookup = usesEncryptionKey
+          ? SecretCrypto.hashCandidates(code, OAUTH_SECRET_LABELS.code)
+          : [AuthService.fixedEncryption(code)];
+
+        await expect(repository.findByCode(legacyLookup)).resolves.toBeNull();
+        await expect(service.exchangeCodeForToken(
+          code, 'pca_dcr', undefined, undefined, undefined, directoryResource
+        )).resolves.toMatchObject({ token_type: 'bearer' });
+      }
+    );
+
+    it('rejects an explicit target change on exchange and refresh and inherits omitted targets', async () => {
+      const { service } = setUpClient();
+      const code = await service.createAuthorizationCode(
+        'app-1', 'user-1', 'org-1', undefined, directoryResource
+      );
+
+      await expect(service.exchangeCodeForToken(
+        code, 'pca_dcr', undefined, undefined, undefined, claudeResource
+      )).rejects.toMatchObject({ response: { error: 'invalid_target' } });
+
+      const response = await service.exchangeCodeForToken(code, 'pca_dcr');
+      await expect(service.refreshAccessToken(
+        'pca_dcr', response.refresh_token, undefined, claudeResource
+      )).rejects.toMatchObject({ response: { error: 'invalid_target' } });
+      await expect(service.refreshAccessToken('pca_dcr', response.refresh_token))
+        .resolves.toMatchObject({ access_token: response.access_token });
+      await expect(service.refreshAccessToken(
+        'pca_dcr', response.refresh_token, undefined, directoryResource
+      )).resolves.toMatchObject({ access_token: response.access_token });
+    });
+
+    it('keeps the self-hosted option off for the directory only', () => {
+      const { service } = setUpClient();
+      const client = { clientId: 'pca_dcr', dynamic: true };
+
+      expect(service.allowsSelfHosted(client, directoryResource)).toBe(false);
+      expect(service.allowsSelfHosted(client, claudeResource)).toBe(true);
+    });
+
+    it('serves UserInfo for an eligible directory grant until its client revokes it', async () => {
+      const { service, repository } = setUpClient();
+      process.env.OPENAI_OAUTH_CLIENT_ID = 'pca_dcr';
+      const code = await service.createAuthorizationCode(
+        'app-1', 'user-1', 'org-1', undefined, directoryResource
+      );
+      const { access_token: token } = await service.exchangeCodeForToken(
+        code, 'pca_dcr', undefined, undefined, undefined, directoryResource
+      );
+      Object.assign(repository.authorizations[0], {
+        oauthApp: repository.apps[0],
+        user: { id: 'user-1', email: 'reviewer@example.com', activated: true },
+      });
+
+      await expect(service.getUserInfo(`Bearer ${token}`)).resolves.toEqual({
+        sub: 'user-1',
+        email: 'reviewer@example.com',
+        email_verified: true,
+      });
+      await expect(service.revokeToken('pca_dcr', token)).resolves.toEqual({});
+      await expect(service.getUserInfo(`Bearer ${token}`))
+        .rejects.toMatchObject({ response: { error: 'invalid_token' } });
+      await expect(service.refreshAccessToken('pca_dcr', token))
+        .rejects.toMatchObject({ response: { error: 'invalid_grant' } });
+    });
   });
 
   describe('access token lookup', () => {

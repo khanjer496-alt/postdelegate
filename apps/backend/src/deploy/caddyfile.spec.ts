@@ -66,6 +66,19 @@ describe('the committed Caddyfile security headers', () => {
 });
 
 describe('the committed Caddyfile', () => {
+  it.each(['app', 'staging'])('routes the ChatGPT directory on %s through the MCP backend', (name) => {
+    const block = caddyfile.split(/^(?=\S.*\{$)/m)
+      .find((site) => site.startsWith(`${name}.postdelegate.com {`));
+    const paths = block?.match(/@mcpOauth path ([^\n]+)/)?.[1].split(/\s+/);
+    expect(paths).toEqual(expect.arrayContaining([
+      '/mcp-oauth-chatgpt-directory',
+      '/mcp-oauth-chatgpt-directory/*',
+      '/.well-known/oauth-protected-resource/mcp-oauth-chatgpt-directory',
+      '/.well-known/oauth-authorization-server/mcp-oauth-dynamic',
+    ]));
+    expect(block).toMatch(/handle @mcpOauth \{\s*rewrite \* \/api\{uri\}\s+reverse_proxy (?:postiz|postdelegate-staging-app-1):5000/);
+  });
+
   it('carries no credential', () => {
     // the staging login lives only in the live /opt/postiz/Caddyfile
     expect(caddyfile).not.toMatch(/\$2[aby]\$\d\d\$/);

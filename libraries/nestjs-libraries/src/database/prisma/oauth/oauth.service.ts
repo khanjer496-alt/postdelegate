@@ -10,7 +10,10 @@ import {
   SecretCrypto,
   writeSecret,
 } from '@gitroom/nestjs-libraries/database/prisma/secrets/secret.crypto';
-import { extractBearerToken } from '@gitroom/nestjs-libraries/chat/oauth-types';
+import {
+  CHATGPT_DIRECTORY_MCP_PATH,
+  extractBearerToken,
+} from '@gitroom/nestjs-libraries/chat/oauth-types';
 import { createHash } from 'crypto';
 import { OAuthApp } from '@prisma/client';
 import type { SelfHostedInstance } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
@@ -19,6 +22,23 @@ const openAiOAuthClientId = () =>
   process.env.OPENAI_OAUTH_CLIENT_ID?.trim();
 
 const enableOidcEmailClaims = () => Boolean(openAiOAuthClientId());
+
+// These prefixes distinguish grants for the hosted directory. The random
+// secret and its prefix are both covered by the existing credential hash.
+const chatgptDirectoryCodePrefix = 'pcc_chatgpt_';
+// Previous releases use pos_ for unrestricted OAuth and look up untagged
+// authorization codes. Neither directory credential is recognized there.
+const chatgptDirectoryTokenPrefix = 'pdt_';
+const chatgptDirectoryCodeStorageSuffix = ':chatgpt-directory';
+
+const isChatgptDirectoryResource = (resource?: string) => {
+  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
+  return Boolean(
+    resource &&
+      backendUrl &&
+      resource === new URL(CHATGPT_DIRECTORY_MCP_PATH, backendUrl).toString()
+  );
+};
 
 // The static app HubSpot agents connect with (created under Settings >
 // Developers). HubSpot's MCP connector sends no client secret and requires a
@@ -408,7 +428,7 @@ export class OAuthService {
     app: Pick<OAuthApp, 'clientId' | 'dynamic'>,
     resource?: string
   ) {
-    if (!selfHostedRelayEnabled()) {
+    if (!selfHostedRelayEnabled() || isChatgptDirectoryResource(resource)) {
       return false;
     }
     if (app.dynamic || app.clientId === openAiOAuthClientId()) {
@@ -537,17 +557,22 @@ export class OAuthService {
       codeChallenge?: string;
       codeChallengeMethod?: string;
       redirectUri?: string;
-    }
+    },
+    resource?: string
   ) {
-    const code = makeSecureId(32);
-    const encryptedCode = this.storedSecret(code, OAUTH_SECRET_LABELS.code);
+    const directoryGrant = isChatgptDirectoryResource(resource);
+    const codePrefix = directoryGrant ? chatgptDirectoryCodePrefix : '';
+    const code = codePrefix + makeSecureId(32);
+    const storedCode = this.storedSecret(code, OAUTH_SECRET_LABELS.code);
     const codeExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     await this._oauthRepository.createAuthorization({
       oauthAppId,
       userId,
       organizationId,
-      authorizationCode: encryptedCode,
+      authorizationCode: directoryGrant
+        ? storedCode + chatgptDirectoryCodeStorageSuffix
+        : storedCode,
       codeExpiresAt,
       codeChallenge: pkce?.codeChallenge,
       codeChallengeMethod: pkce?.codeChallengeMethod,
@@ -596,7 +621,8 @@ export class OAuthService {
     clientId: string,
     clientSecret?: string,
     codeVerifier?: string,
-    redirectUri?: string
+    redirectUri?: string,
+    resource?: string
   ) {
     const app = await this._oauthRepository.getAppByClientId(clientId);
     if (!app) {
@@ -609,6 +635,7 @@ export class OAuthService {
     this.assertClientSecret(app, clientSecret);
 
     if (code.startsWith('psc_')) {
+      this.assertGrantResource(false, resource);
       return this.exchangeSelfHostedCodeForToken(
         app,
         code,
@@ -617,8 +644,14 @@ export class OAuthService {
       );
     }
 
+    const directoryGrant = code.startsWith(chatgptDirectoryCodePrefix);
+    const codeLookup = this.lookupSecrets(code, OAUTH_SECRET_LABELS.code);
     const auth = await this._oauthRepository.findByCode(
-      this.lookupSecrets(code, OAUTH_SECRET_LABELS.code)
+      directoryGrant
+        ? codeLookup.map(
+            (storedCode) => storedCode + chatgptDirectoryCodeStorageSuffix
+          )
+        : codeLookup
     );
     if (!auth || auth.oauthAppId !== app.id) {
       throw new HttpException(
@@ -629,7 +662,9 @@ export class OAuthService {
 
     this.verifyCodeGrant(auth, codeVerifier, redirectUri);
 
-    const token = 'pos_' + makeSecureId(40);
+    this.assertGrantResource(directoryGrant, resource);
+    const tokenPrefix = directoryGrant ? chatgptDirectoryTokenPrefix : 'pos_';
+    const token = tokenPrefix + makeSecureId(40);
     const encryptedToken = this.storedSecret(
       token,
       OAUTH_SECRET_LABELS.accessToken
@@ -660,6 +695,17 @@ export class OAuthService {
       scope: this.grantedScope(app),
       ...this.refreshFields(app, token),
     };
+  }
+
+  // An omitted resource keeps the grant's original audience. An explicit
+  // target must agree when either the grant or request selects the directory.
+  private assertGrantResource(directoryGrant: boolean, resource?: string) {
+    if (
+      resource != null &&
+      directoryGrant !== isChatgptDirectoryResource(resource)
+    ) {
+      throw new HttpException({ error: 'invalid_target' }, HttpStatus.BAD_REQUEST);
+    }
   }
 
   // A confidential client authenticates with its secret, a public one
@@ -845,7 +891,8 @@ export class OAuthService {
   async refreshAccessToken(
     clientId?: string,
     refreshToken?: string,
-    clientSecret?: string
+    clientSecret?: string,
+    resource?: string
   ) {
     const app = clientId
       ? await this._oauthRepository.getAppByClientId(clientId)
@@ -891,6 +938,10 @@ export class OAuthService {
       );
     }
 
+    this.assertGrantResource(
+      refreshToken.startsWith(chatgptDirectoryTokenPrefix),
+      resource
+    );
     return {
       access_token: refreshToken,
       token_type: 'bearer',
@@ -973,15 +1024,22 @@ export class OAuthService {
     return this._oauthRepository.deleteSelfHostedAuthorization(id);
   }
 
-  async getOrgByOAuthToken(token: string) {
-    const lookup = this.lookupSecrets(token, OAUTH_SECRET_LABELS.accessToken);
-    if (!lookup.length) {
+  async getOrgByOAuthToken(token: string, resource?: string) {
+    if (
+      token.startsWith(chatgptDirectoryTokenPrefix) !==
+      isChatgptDirectoryResource(resource)
+    ) {
       return null;
     }
-    const authorization = await this._oauthRepository.findByAccessToken(lookup);
+    const authorization = await this.findAuthorizationByAccessToken(token);
     // Existing grants issue both MCP scopes (see token exchange); derive the
     // same grant here instead of accepting scopes from request headers.
     return authorization ? { ...authorization, scope: this.grantedScope(authorization.oauthApp) } : null;
+  }
+
+  private async findAuthorizationByAccessToken(token: string) {
+    const lookup = this.lookupSecrets(token, OAUTH_SECRET_LABELS.accessToken);
+    return lookup.length ? this._oauthRepository.findByAccessToken(lookup) : null;
   }
 
   async getUserInfo(authorization?: string) {
@@ -1007,7 +1065,9 @@ export class OAuthService {
       return this.getSelfHostedUserInfo(token);
     }
 
-    const authorizationRecord = await this.getOrgByOAuthToken(token);
+    // UserInfo is part of this authorization server and has its own email scope
+    // check. Directory grants remain confined at MCP and public API entry points.
+    const authorizationRecord = await this.findAuthorizationByAccessToken(token);
     if (!authorizationRecord) {
       throw new HttpException(
         { error: 'invalid_token', error_description: 'Token is invalid or revoked' },
