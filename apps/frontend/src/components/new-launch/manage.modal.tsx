@@ -42,6 +42,7 @@ import { DummyCodeComponent } from '@gitroom/frontend/components/new-launch/dumm
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
 import { ApprovalStatusBadge } from '@gitroom/frontend/components/approvals/approval.status.badge';
 import { PostReviewPanel } from '@gitroom/frontend/components/approvals/post.review.panel';
+import { ReportButton } from '@gitroom/frontend/components/content-reports/report.button';
 import { useApprovalSettings } from '@gitroom/frontend/components/approvals/approvals.hooks';
 import {
   SettingsIcon,
@@ -1526,16 +1527,22 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                 className="absolute mobile:static top-0 p-[20px] pe-[8px] mobile:p-[16px] left-0 w-full h-full mobile:h-auto overflow-x-hidden overflow-y-scroll mobile:overflow-y-visible scrollbar scrollbar-thumb-newColColor scrollbar-track-newBgColorInner"
               >
                 {!dummy && !!existingData?.posts?.[0]?.id && (
-                  <PostReviewPanel
-                    postId={existingData.posts[0].id}
-                    state={existingData.posts[0].state}
-                    approvalStatus={existingApproval}
-                    publishDate={existingData.posts[0].publishDate}
-                    siblings={(existingData.siblings || [])
-                      .map((sibling) => sibling.posts?.[0])
-                      .filter((post) => !!post?.id)}
-                    mutate={mutate}
-                  />
+                  <>
+                    <PostReviewPanel
+                      postId={existingData.posts[0].id}
+                      state={existingData.posts[0].state}
+                      approvalStatus={existingApproval}
+                      publishDate={existingData.posts[0].publishDate}
+                      siblings={(existingData.siblings || [])
+                        .map((sibling) => sibling.posts?.[0])
+                        .filter((post) => !!post?.id)}
+                      mutate={mutate}
+                    />
+                    <ReportButton
+                      targetType="POST"
+                      targetId={channelPostId || existingData.posts[0].id}
+                    />
+                  </>
                 )}
                 <ShowAllProviders ref={ref} />
               </Scrollable>

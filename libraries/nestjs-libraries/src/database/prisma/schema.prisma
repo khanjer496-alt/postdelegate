@@ -87,6 +87,7 @@ model Organization {
   approvalSettings    ApprovalSettings?
   approvalLinks       ApprovalLink[]
   activityLogs        ActivityLog[]
+  contentReports      ContentReport[]
   ideas               Idea[]
   postImports         PostImport[]
   commentReplyRules     CommentReplyRule[]
@@ -186,6 +187,8 @@ model User {
   affiliateProfile      AffiliateProfile?
   review                Review?
   reviewPrompt          ReviewPrompt?
+  submittedContentReports ContentReport[] @relation("ContentReportReporter")
+  receivedContentReports ContentReport[] @relation("ContentReportTargetUser")
 
   @@unique([email, providerName])
   @@index([providerId, providerName])
@@ -590,6 +593,59 @@ model Signatures {
   @@index([createdAt])
   @@index([organizationId])
   @@index([deletedAt])
+}
+
+enum ContentReportTargetType {
+  POST
+  MEDIA
+  USER
+  AI_OUTPUT
+  PREVIEW_POST
+  PREVIEW_COMMENT
+  PREVIEW_USER
+}
+
+enum ContentReportReason {
+  ABUSE
+  UNSAFE
+  SPAM
+  PRIVACY
+  OTHER
+}
+
+enum ContentReportSource {
+  AGENT
+  STUDIO
+}
+
+enum ContentReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+model ContentReport {
+  id             String                  @id @default(uuid())
+  organizationId String
+  reporterId     String?
+  targetType     ContentReportTargetType
+  targetId       String?
+  targetUserId   String?
+  previewId      String?
+  source         ContentReportSource?
+  reason         ContentReportReason
+  details        String?
+  status         ContentReportStatus     @default(OPEN)
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+  organization   Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  reporter       User?                   @relation("ContentReportReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  targetUser     User?                   @relation("ContentReportTargetUser", fields: [targetUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([createdAt, id])
+  @@index([reporterId])
+  @@index([targetUserId])
 }
 
 model Comments {

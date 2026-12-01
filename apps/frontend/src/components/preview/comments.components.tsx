@@ -4,7 +4,16 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { Button } from '@gitroom/react/form/button';
 import { Input } from '@gitroom/react/form/input';
 import { Textarea } from '@gitroom/react/form/textarea';
-import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  FC,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { ReportButton } from '@gitroom/frontend/components/content-reports/report.button';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { FormProvider, useForm } from 'react-hook-form';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -130,8 +139,16 @@ const CommentComposer: FC<{
   const toast = useToaster();
   const modals = useModals();
   const { recaptchaSiteKey } = useVariables();
-  const { previewId, organizationId, pending, setPending, mutate } =
-    usePreviewComments();
+  const {
+    previewId,
+    organizationId,
+    guestTermsAccepted,
+    setGuestTermsAccepted,
+    pending,
+    setPending,
+    mutate,
+  } = usePreviewComments();
+  const termsId = useId();
   // only members of the post's organization use the authenticated endpoint,
   // everyone else comments through the public one
   const isMember = !!user?.id && user?.orgId === organizationId;
@@ -172,6 +189,10 @@ const CommentComposer: FC<{
       let displayName: string | undefined;
       let recaptchaToken: string | undefined;
       if (!isMember) {
+        if (!guestTermsAccepted) {
+          return;
+        }
+
         const name = await askForName();
         if (!name) {
           return;
@@ -212,6 +233,7 @@ const CommentComposer: FC<{
                     anchorQuote: anchor.quote,
                   }
                 : {}),
+              ...(!isMember ? { termsAccepted: true } : {}),
               ...(displayName ? { displayName } : {}),
               ...(recaptchaToken ? { recaptchaToken } : {}),
             }),
@@ -238,7 +260,15 @@ const CommentComposer: FC<{
         setLoading(false);
       }
     },
-    [isMember, recaptchaSiteKey, previewId, parentId, anchor, askForName]
+    [
+      isMember,
+      guestTermsAccepted,
+      recaptchaSiteKey,
+      previewId,
+      parentId,
+      anchor,
+      askForName,
+    ]
   );
 
   return (
@@ -273,7 +303,36 @@ const CommentComposer: FC<{
           }
           maxLength={2000}
         />
-        <div className="flex items-center justify-end gap-[10px] -mt-[14px]">
+        {!isMember && (
+          <label
+            htmlFor={termsId}
+            className="flex min-h-[44px] items-center gap-[10px] text-[13px] text-textItemBlur"
+          >
+            <input
+              id={termsId}
+              type="checkbox"
+              checked={guestTermsAccepted}
+              required
+              onChange={(event) => setGuestTermsAccepted(event.target.checked)}
+              className="h-[18px] w-[18px] shrink-0 accent-btnPrimary"
+            />
+            <span>
+              {t(
+                'preview_comment_agree_to_terms',
+                'I agree to the PostDelegate Terms of Service before commenting.'
+              )}{' '}
+              <a
+                href="/legal/terms/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-newTextColor underline underline-offset-2"
+              >
+                {t('read_terms', 'Read the terms')}
+              </a>
+            </span>
+          </label>
+        )}
+        <div className="flex flex-wrap items-center justify-end gap-[10px]">
           <svg
             xmlns="http://www.w3.org/2000/svg"
             width={16}
@@ -300,7 +359,11 @@ const CommentComposer: FC<{
               {t('cancel', 'Cancel')}
             </Button>
           )}
-          <Button type="submit" loading={loading}>
+          <Button
+            type="submit"
+            loading={loading}
+            disabled={!isMember && !guestTermsAccepted}
+          >
             {parentId ? t('reply', 'Reply') : t('post', 'Post')}
           </Button>
         </div>
@@ -311,6 +374,7 @@ const CommentComposer: FC<{
 
 const CommentBody: FC<{ comment: PreviewComment }> = ({ comment }) => {
   const t = useT();
+  const { previewId } = usePreviewComments();
   return (
     <div className="flex flex-col gap-[4px]">
       <div className="text-[14px] whitespace-pre-wrap break-words">
@@ -319,6 +383,18 @@ const CommentBody: FC<{ comment: PreviewComment }> = ({ comment }) => {
       <div className="text-[12px] text-textItemBlur">
         {comment.name || t('reviewer', 'Reviewer')} ·{' '}
         {newDayjs(comment.createdAt).format('MMM D, YYYY HH:mm')}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-[8px] gap-y-[2px]">
+        <ReportButton
+          previewId={previewId}
+          targetType="PREVIEW_COMMENT"
+          targetId={comment.id}
+        />
+        <ReportButton
+          previewId={previewId}
+          targetType="PREVIEW_USER"
+          targetId={comment.id}
+        />
       </div>
     </div>
   );
@@ -412,12 +488,13 @@ const ThreadCard: FC<{
         </div>
       )}
       {resolved && !expanded ? (
-        <div
-          className="text-[14px] truncate cursor-pointer"
+        <button
+          type="button"
+          className="text-start text-[14px] truncate cursor-pointer"
           onClick={() => setExpanded(true)}
         >
           {comment.content}
-        </div>
+        </button>
       ) : (
         <CommentBody comment={comment} />
       )}

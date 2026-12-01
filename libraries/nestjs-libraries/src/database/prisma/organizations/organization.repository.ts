@@ -978,6 +978,7 @@ export class OrganizationRepository {
       },
       data: {
         deletedAt: new Date(),
+        contentReports: { deleteMany: { organizationId: orgId } },
       },
     });
   }

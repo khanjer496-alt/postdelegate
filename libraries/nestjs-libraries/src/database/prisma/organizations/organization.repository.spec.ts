@@ -13,6 +13,7 @@ const makeRepo = () => {
   };
   const organization = {
     findFirst: jest.fn().mockResolvedValue({ subscription: null }),
+    update: jest.fn(),
   };
   const userOrganizationTx = {
     create: jest.fn().mockResolvedValue({ id: 'membership' }),
@@ -33,6 +34,25 @@ const makeRepo = () => {
   );
   return { repo, user, userOrganization, organization, $transaction };
 };
+
+describe('OrganizationRepository.deleteOrganization', () => {
+  it('purges only reports from the workspace in the soft-delete update', async () => {
+    const { repo, organization } = makeRepo();
+    organization.update.mockResolvedValue({ id: 'org-1' });
+
+    await expect(repo.deleteOrganization('org-1')).resolves.toEqual({
+      id: 'org-1',
+    });
+    expect(organization.update).toHaveBeenCalledTimes(1);
+    expect(organization.update).toHaveBeenCalledWith({
+      where: { id: 'org-1' },
+      data: {
+        deletedAt: expect.any(Date),
+        contentReports: { deleteMany: { organizationId: 'org-1' } },
+      },
+    });
+  });
+});
 
 describe('OrganizationRepository.addUserToOrg invites', () => {
   it('accepts the invite for the invited email regardless of case', async () => {

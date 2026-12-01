@@ -120,6 +120,11 @@ const organizationSteps = (org: string): Step[] => [
   { table: 'Errors', model: 'errors', where: { organizationId: org } },
   { table: 'Comments', model: 'comments', where: { organizationId: org } },
   {
+    table: 'ContentReport',
+    model: 'contentReport',
+    where: { organizationId: org },
+  },
+  {
     table: 'TagsPosts',
     model: 'tagsPosts',
     where: {
@@ -334,8 +339,27 @@ const organizationSteps = (org: string): Step[] => [
   { table: 'Organization', model: 'organization', where: { id: org } },
 ];
 
+const contentReportUserSteps = (user: string, organizationId?: string): Step[] => {
+  const workspace = organizationId ? { organizationId } : {};
+  return [
+    {
+      table: 'ContentReport.reporterId',
+      model: 'contentReport',
+      where: { ...workspace, reporterId: user },
+      data: { reporterId: null, details: null },
+    },
+    {
+      table: 'ContentReport.targetUserId',
+      model: 'contentReport',
+      where: { ...workspace, targetUserId: user },
+      data: { targetUserId: null },
+    },
+  ];
+};
+
 // A shared organization keeps its content, only the person leaves it
 const sharedOrganizationSteps = (user: string, org: string): Step[] => [
+  ...contentReportUserSteps(user, org),
   {
     table: 'Comments.userId',
     model: 'comments',
@@ -377,6 +401,7 @@ const waitlistSteps = (email: string): Step[] => [
 ];
 
 const userSteps = (user: string): Step[] => [
+  ...contentReportUserSteps(user),
   {
     table: 'Comments.userId',
     model: 'comments',

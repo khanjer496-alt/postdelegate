@@ -38,6 +38,7 @@ import {
 import { Segmented } from '@gitroom/frontend/components/studio/studio.settings';
 import { studioFontStyle } from '@gitroom/frontend/components/studio/studio.preview';
 import { StudioRenderPanel } from '@gitroom/frontend/components/studio/studio.render.panel';
+import { ReportButton } from '@gitroom/frontend/components/content-reports/report.button';
 import { StudioMusicPicker } from '@gitroom/frontend/components/studio/studio.music';
 
 const LENGTHS = [15, 20, 30, 45];
@@ -496,6 +497,9 @@ export const StudioAiUgcEditor: FC<{
           <h2 className="text-[16px] font-[600]">
             {t('studio_ai_step_script', '1. Script')}
           </h2>
+          {!!script.hook.trim() && (
+            <ReportButton targetType="AI_OUTPUT" source="STUDIO" className="self-start" />
+          )}
           {connected ? (
             <>
               <Field
@@ -735,12 +739,15 @@ export const StudioAiUgcEditor: FC<{
                     : t('studio_ai_preview_voice', 'Hear the voice')}
                 </button>
                 {!!voice && (
-                  <audio
-                    src={voice.path}
-                    controls
-                    autoPlay
-                    className="h-[40px] max-w-full"
-                  />
+                  <>
+                    <audio
+                      src={voice.path}
+                      controls
+                      autoPlay
+                      className="h-[40px] max-w-full"
+                    />
+                    <ReportButton targetType="AI_OUTPUT" source="STUDIO" />
+                  </>
                 )}
               </div>
               <div className="text-[12px] text-textItemBlur">
@@ -833,6 +840,7 @@ export const StudioAiUgcEditor: FC<{
           save={save}
           onRendered={onChanged}
           content={script.postText}
+          reportAiOutput
         />
       </div>
     </div>

@@ -258,23 +258,34 @@ export class UsersRepository {
     // Hash the identifying fields instead of removing the row, the random
     // suffix keeps [email, providerName] unique if the same email is deleted
     // more than once
-    return this._user.model.user.update({
-      where: {
-        id: userId,
-      },
-      data: {
-        email: `deleted_${hash(user.email.toLowerCase())}_${makeId(5)}`,
-        password: null,
-        name: user.name ? hash(user.name) : null,
-        lastName: user.lastName ? hash(user.lastName) : null,
-        providerId: user.providerId ? hash(user.providerId) : null,
-        bio: null,
-        ip: null,
-        agent: null,
-        account: null,
-        pictureId: null,
-        deletedAt: new Date(),
-      },
+    return this._transaction.model.$transaction(async (tx) => {
+      const deleted = await tx.user.update({
+        where: {
+          id: userId,
+        },
+        data: {
+          email: `deleted_${hash(user.email.toLowerCase())}_${makeId(5)}`,
+          password: null,
+          name: user.name ? hash(user.name) : null,
+          lastName: user.lastName ? hash(user.lastName) : null,
+          providerId: user.providerId ? hash(user.providerId) : null,
+          bio: null,
+          ip: null,
+          agent: null,
+          account: null,
+          pictureId: null,
+          deletedAt: new Date(),
+        },
+      });
+      await tx.contentReport.updateMany({
+        where: { reporterId: userId },
+        data: { reporterId: null, details: null },
+      });
+      await tx.contentReport.updateMany({
+        where: { targetUserId: userId },
+        data: { targetUserId: null },
+      });
+      return deleted;
     });
   }
 

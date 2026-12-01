@@ -3758,6 +3758,9 @@ export class PostsService {
     }
 
     if (!userId) {
+      if (body.termsAccepted !== true) {
+        throw new BadRequestException('Accept the Terms of Service before commenting');
+      }
       if (!body.displayName?.trim()) {
         throw new BadRequestException('Name is required');
       }
