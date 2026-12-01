@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   HttpException,
   Param,
   Post,
@@ -18,6 +19,8 @@ import { GetPostsListDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { ApiTags } from '@nestjs/swagger';
 import { GeneratorDto } from '@gitroom/nestjs-libraries/dtos/generator/generator.dto';
+import { ProductBriefFromLinkDto } from '@gitroom/nestjs-libraries/dtos/generator/product.brief.from.link.dto';
+import { ExtractContentService } from '@gitroom/nestjs-libraries/openai/extract.content.service';
 import { CreateGeneratedPostsDto } from '@gitroom/nestjs-libraries/dtos/generator/create.generated.posts.dto';
 import { AgentGraphService } from '@gitroom/nestjs-libraries/agent/agent.graph.service';
 import { generationError } from '@gitroom/nestjs-libraries/openai/generation.error';
@@ -43,7 +46,8 @@ export class PostsController {
   constructor(
     private _postsService: PostsService,
     private _agentGraphService: AgentGraphService,
-    private _shortLinkService: ShortLinkService
+    private _shortLinkService: ShortLinkService,
+    private _extractContentService: ExtractContentService
   ) {}
 
   @Get('/:id/statistics')
@@ -275,6 +279,16 @@ export class PostsController {
       // the composer itself
       true
     );
+  }
+
+  @Post('/generator/product-brief')
+  @HttpCode(200)
+  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
+  async importProductBrief(@Body() body: ProductBriefFromLinkDto) {
+    const description = await this._extractContentService.extractProductBrief(
+      body.url
+    );
+    return { description };
   }
 
   @Post('/generator/draft')
