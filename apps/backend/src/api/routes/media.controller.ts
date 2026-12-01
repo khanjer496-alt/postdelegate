@@ -1,15 +1,20 @@
 import {
   BadRequestException,
   Body,
+  CanActivate,
+  ConflictException,
   Controller,
   Delete,
+  ExecutionContext,
   Get,
+  Injectable,
   Param,
   Post,
   Query,
   Req,
   Res,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
@@ -30,6 +35,18 @@ import {
   AuthorizationActions,
   Sections,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+
+@Injectable()
+class MediaUploadWorkspaceGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const { org, query } = context.switchToHttp()
+      .getRequest<Request & { org: Organization }>();
+    if (query.expectedWorkspaceId !== undefined && query.expectedWorkspaceId !== org.id) {
+      throw new ConflictException('The active workspace has changed.');
+    }
+    return true;
+  }
+}
 
 @ApiTags('Media')
 @Controller('/media')
@@ -81,6 +98,7 @@ export class MediaController {
   }
 
   @Post('/upload-server')
+  @UseGuards(MediaUploadWorkspaceGuard)
   @UseInterceptors(FileInterceptor('file', streamUploadOptions()))
   async uploadServer(
     @GetOrgFromRequest() org: Organization,
@@ -98,6 +116,7 @@ export class MediaController {
   }
 
   @Post('/save-media')
+  @UseGuards(MediaUploadWorkspaceGuard)
   async saveMedia(
     @GetOrgFromRequest() org: Organization,
     @Req() req: Request,
@@ -167,6 +186,7 @@ export class MediaController {
   }
 
   @Post('/:endpoint')
+  @UseGuards(MediaUploadWorkspaceGuard)
   async uploadFile(
     @GetOrgFromRequest() org: Organization,
     @Req() req: Request,

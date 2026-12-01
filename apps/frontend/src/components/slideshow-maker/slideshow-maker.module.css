@@ -1,6 +1,7 @@
 @font-face {
   font-family: 'PD Studio TikTok Sans';
-  src: url('../../../public/fonts/studio/TikTokSans-Bold.ttf') format('truetype');
+  src: url('../../../public/fonts/studio/TikTokSans-Bold.ttf')
+    format('truetype');
   font-weight: 700;
   font-display: swap;
 }

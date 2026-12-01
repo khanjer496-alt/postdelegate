@@ -109,6 +109,7 @@ export function SlideshowMaker() {
   const [storageStatus, setStorageStatus] = useState<
     'saving' | 'saved' | 'error'
   >();
+  const [savedDraftId, setSavedDraftId] = useState<string>();
   const lastStored = useRef<SlideshowMakerDraft | undefined>(undefined);
   const latestDraft = useRef<SlideshowMakerDraft | undefined>(undefined);
   const handoffInFlight = useRef(false);
@@ -134,6 +135,7 @@ export function SlideshowMaker() {
       if (!active) return;
       if (restored) {
         lastStored.current = restored;
+        setSavedDraftId(restored.id);
         setStorageStatus('saved');
         setDraft(restored);
         setSelectedId(restored.slides[0].id);
@@ -164,6 +166,7 @@ export function SlideshowMaker() {
         await saveSlideshowDraft(draft);
         if (latestDraft.current === draft) {
           lastStored.current = draft;
+          setSavedDraftId(draft.id);
           setStorageStatus('saved');
         }
       } catch {
@@ -208,6 +211,7 @@ export function SlideshowMaker() {
       );
     setDraft({
       ...draft,
+      id: crypto.randomUUID(),
       blueprint,
       slides: isSample
         ? draft.slides.map((slide, index) => ({
@@ -220,10 +224,12 @@ export function SlideshowMaker() {
 
   function changeSlide(id: string, change: Partial<Omit<Slide, 'id'>>) {
     setHandoffError('');
+    const revisionId = crypto.randomUUID();
     setDraft(
       (current) =>
         current && {
           ...current,
+          id: revisionId,
           slides: current.slides.map((slide) =>
             slide.id === id ? { ...slide, ...change } : slide
           ),
@@ -234,7 +240,11 @@ export function SlideshowMaker() {
   function addSlide() {
     if (!draft || count >= CAROUSEL_MAX_SLIDES) return;
     const added = newSlide();
-    setDraft({ ...draft, slides: [...draft.slides, added] });
+    setDraft({
+      ...draft,
+      id: crypto.randomUUID(),
+      slides: [...draft.slides, added],
+    });
     setSelectedId(added.id);
     setPhotoError('');
     setHandoffError('');
@@ -245,7 +255,7 @@ export function SlideshowMaker() {
     const slides = draft.slides.filter(
       (slide) => slide.id !== selectedSlide?.id
     );
-    setDraft({ ...draft, slides });
+    setDraft({ ...draft, id: crypto.randomUUID(), slides });
     setSelectedId(slides[Math.min(selectedIndex, slides.length - 1)].id);
     setPhotoError('');
     setHandoffError('');
@@ -258,7 +268,7 @@ export function SlideshowMaker() {
     const slides = [...draft.slides];
     const [slide] = slides.splice(selectedIndex, 1);
     slides.splice(to, 0, slide);
-    setDraft({ ...draft, slides });
+    setDraft({ ...draft, id: crypto.randomUUID(), slides });
   }
 
   async function addPhoto(file: File | undefined) {
@@ -350,6 +360,7 @@ export function SlideshowMaker() {
       const ready = { ...draft, name: draft.name.trim() || DEFAULT_NAME };
       await saveSlideshowDraft(ready);
       lastStored.current = draft;
+      setSavedDraftId(ready.id);
       setStorageStatus('saved');
       router.push('/studio/import-slideshow');
     } catch {
@@ -359,6 +370,10 @@ export function SlideshowMaker() {
     }
   }
 
+  const displayStorageStatus =
+    storageStatus === 'saved' && savedDraftId !== draft?.id
+      ? 'saving'
+      : storageStatus;
   const position =
     draft?.blueprint === 'story' ? styles.topText : styles.centerText;
   const textLook =
@@ -464,6 +479,7 @@ export function SlideshowMaker() {
               <p
                 className="min-w-[5.5rem] text-center text-sm tabular-nums text-textItemBlur"
                 role="status"
+                dir="auto"
               >
                 {t('slideshow_maker_slide_count', '{{slide}} of {{total}}', {
                   slide: number.format(selectedIndex + 1),
@@ -663,7 +679,11 @@ export function SlideshowMaker() {
                   value={draft.name}
                   maxLength={MAX_DRAFT_NAME}
                   onChange={(event) =>
-                    setDraft({ ...draft, name: event.target.value })
+                    setDraft({
+                      ...draft,
+                      id: crypto.randomUUID(),
+                      name: event.target.value,
+                    })
                   }
                   placeholder={DEFAULT_NAME}
                   dir="auto"
@@ -698,19 +718,19 @@ export function SlideshowMaker() {
                   className="rtl:rotate-180"
                 />
               </button>
-              {storageStatus === 'error' ? (
+              {displayStorageStatus === 'error' ? (
                 <p className="text-sm text-newTextColor" role="alert">
                   {storageError}
                 </p>
-              ) : storageStatus ? (
+              ) : displayStorageStatus ? (
                 <p
                   className="flex min-h-5 items-center gap-2 text-xs text-textItemBlur"
                   role="status"
                 >
-                  {storageStatus === 'saved' && (
+                  {displayStorageStatus === 'saved' && (
                     <CheckmarkIcon aria-hidden="true" />
                   )}
-                  {storageStatus === 'saved'
+                  {displayStorageStatus === 'saved'
                     ? t('slideshow_maker_saved', 'Draft saved on this device')
                     : t('slideshow_maker_saving', 'Saving draft…')}
                 </p>

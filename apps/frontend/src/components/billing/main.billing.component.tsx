@@ -542,6 +542,7 @@ export const MainBillingComponent: FC<{
   const track = useTrack();
   const t = useT();
   const queryParams = useSearchParams();
+  const slideshowMakerFlow = queryParams.get('from') === 'slideshow-maker';
   const [finishTrial, setFinishTrial] = useState(
     !!queryParams.get('finishTrial')
   );
@@ -916,7 +917,7 @@ export const MainBillingComponent: FC<{
             return;
           }
           setLoading(true);
-          if (!subscription && user?.allowTrial) {
+          if (!subscription && user?.allowTrial && !slideshowMakerFlow) {
             await startTrial(
               billing,
               monthlyOrYearly === 'on' ? 'YEARLY' : 'MONTHLY'
@@ -939,7 +940,8 @@ export const MainBillingComponent: FC<{
                 period: monthlyOrYearly === 'on' ? 'YEARLY' : 'MONTHLY',
                 utm,
                 billing,
-                ...(skipTrial ? { skipTrial: true } : {}),
+                ...(skipTrial || slideshowMakerFlow ? { skipTrial: true } : {}),
+                ...(slideshowMakerFlow ? { from: 'slideshow-maker' } : {}),
                 ...(dub ? { dub } : {}),
                 ...(fbc && hasConsent('analytics') ? { fbc } : {}),
                 ...(fbp && hasConsent('analytics') ? { fbp } : {}),
@@ -1050,6 +1052,8 @@ export const MainBillingComponent: FC<{
       paymentAction,
       startTrial,
       addPaymentMethod,
+      skipTrial,
+      slideshowMakerFlow,
     ]
   );
   if (user?.isLifetime) {
@@ -1115,7 +1119,7 @@ export const MainBillingComponent: FC<{
     const direction = tiers.indexOf(name) - tiers.indexOf(currentTier);
     return {
       label: !subscription
-        ? user?.tier?.current === 'FREE' && user.allowTrial
+        ? user?.tier?.current === 'FREE' && user.allowTrial && !slideshowMakerFlow
           ? t('start_7_days_free_trial', 'Start 7 days free trial')
           : t('billing_purchase', 'Purchase')
         : direction > 0
@@ -1182,7 +1186,7 @@ export const MainBillingComponent: FC<{
           </div>
         </div>
       </div>
-      {user?.allowTrial && (
+      {user?.allowTrial && !slideshowMakerFlow && (
         <label className="flex items-center gap-[10px] text-[14px] cursor-pointer select-none">
           <input
             type="checkbox"

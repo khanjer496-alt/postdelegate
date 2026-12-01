@@ -1,5 +1,8 @@
 'use client';
 
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useCallback } from 'react';
 import useSWR from 'swr';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
@@ -14,10 +17,25 @@ export const BillingComponent = () => {
   if (androidTwa === null) {
     return <LoadingComponent />;
   }
-  if (androidTwa) {
-    return <AndroidTwaManagePlanNotice />;
-  }
-  return <WebBilling />;
+  return <BillingContent androidTwa={androidTwa} />;
+};
+
+const BillingContent = ({ androidTwa }: { androidTwa: boolean }) => {
+  const t = useT();
+  const from = useSearchParams().get('from');
+  return (
+    <>
+      {from === 'slideshow-maker' && (
+        <Link
+          href="/studio/import-slideshow"
+          className="w-fit text-sm text-textItemBlur underline underline-offset-4"
+        >
+          {t('slideshow_billing_return', 'Back to your slideshow')}
+        </Link>
+      )}
+      {androidTwa ? <AndroidTwaManagePlanNotice /> : <WebBilling />}
+    </>
+  );
 };
 
 const useBillingResource = (path: string) => {

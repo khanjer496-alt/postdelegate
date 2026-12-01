@@ -1023,6 +1023,7 @@ describe('StripeService refundCharges', () => {
 describe('StripeService cardless trial', () => {
   const subscriptionService = {
     createOrUpdateSubscription: jest.fn(),
+    getSubscription: jest.fn(),
     deleteSubscription: jest.fn(),
   };
   const organizationService = {
@@ -1199,6 +1200,40 @@ describe('StripeService cardless trial', () => {
       );
     });
   });
+
+  it.each([undefined, 'slideshow-maker'] as const)(
+    'keeps the checkout return scoped to its source (%s)',
+    async (from) => {
+      organizationService.getOrgById.mockResolvedValue({
+        id: 'org_1',
+        paymentId: 'cus_1',
+      });
+      subscriptionService.getSubscription.mockResolvedValue(null);
+      mockStripe.prices.list.mockResolvedValueOnce({
+        data: [{ id: 'price_team_month', unit_amount: 2900 }],
+      });
+      mockStripe.checkout.sessions.create.mockResolvedValue({
+        url: 'https://checkout.stripe.test/session',
+      });
+
+      await service.subscribe(
+        'cookie',
+        'org_1',
+        'user_1',
+        { billing: 'TEAM', period: 'MONTHLY', from } as any,
+        false
+      );
+
+      const [session] = mockStripe.checkout.sessions.create.mock.calls[0];
+      expect(session.success_url).toMatch(/\/launches\?.*&check=/);
+      expect(session.cancel_url).toMatch(/\/billing\?cancel=true/);
+      const params = (url: string) => new URLSearchParams(url.split('?')[1]);
+      expect(params(session.success_url).get('from')).toBe(from ?? null);
+      expect(params(session.cancel_url).get('from')).toBe(from ?? null);
+      expect(session.subscription_data).not.toHaveProperty('trial_period_days');
+      expect(session.subscription_data.metadata).not.toHaveProperty('from');
+    }
+  );
 
   it('does not start a second subscription', async () => {
     organizationService.getOrgById.mockResolvedValue({

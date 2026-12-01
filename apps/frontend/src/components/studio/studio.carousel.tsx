@@ -1101,8 +1101,6 @@ export const StudioCarouselEditor: FC<{
       ? t('studio_carousel_need_slides', 'Add at least {{n}} slides', {
           n: CAROUSEL_MIN_SLIDES,
         })
-      : !slides.some(hasSlideText)
-      ? t('studio_carousel_need_text', 'Write the text of the slides')
       : emptySlide >= 0
       ? t(
           'studio_carousel_empty_slide',

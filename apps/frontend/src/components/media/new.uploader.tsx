@@ -97,6 +97,9 @@ export function useUppyUploader(props: {
   onStart: () => void;
   onEnd: () => void;
   allowedFileTypes: string;
+  autoProceed?: boolean;
+  workspaceId?: string;
+  onUploadFailure?: () => void;
 }) {
   const setLocked = useLaunchStore((state) => state.setLocked);
   const toast = useToaster();
@@ -109,13 +112,18 @@ export function useUppyUploader(props: {
     mediaProcessing,
   } = useVariables();
   const { onUploadSuccess, allowedFileTypes } = props;
-  const fetch = useFetch();
+  const appFetch = useFetch();
+  const workspaceQuery = props.workspaceId
+    ? `?expectedWorkspaceId=${encodeURIComponent(props.workspaceId)}`
+    : '';
   return useMemo(() => {
     // Track file order to maintain original sequence after upload
     let fileOrderIndex = 0;
+    const fetch = (url: string, options?: RequestInit) =>
+      appFetch(url + workspaceQuery, options);
 
     const uppy2 = new Uppy({
-      autoProceed: true,
+      autoProceed: props.autoProceed ?? true,
       restrictions: {
         // maxNumberOfFiles: 5,
         // allowedFileTypes: allowedFileTypes.split(','),
@@ -267,7 +275,8 @@ export function useUppyUploader(props: {
       useTransloadit ? 'transloadit' : storageProvider,
       fetch,
       backendUrl,
-      transloadit
+      transloadit,
+      workspaceQuery
     );
 
     uppy2.use(plugin, options);
@@ -309,6 +318,7 @@ export function useUppyUploader(props: {
       uppy2.cancelAll();
       unlock();
       props.onEnd();
+      props.onUploadFailure?.();
       fileOrderIndex = 0;
     });
     // a closed window cancels its uploads, nothing finishes them anymore; a
@@ -322,7 +332,6 @@ export function useUppyUploader(props: {
       props.onStart();
     });
     uppy2.on('complete', async (result) => {
-      console.log(result);
       for (const file of [...result.successful, ...(result.failed || [])]) {
         uppy2.removeFile(file.id);
       }
@@ -338,6 +347,7 @@ export function useUppyUploader(props: {
       }
 
       props.onEnd();
+      if (result.failed?.length) props.onUploadFailure?.();
       // Sort results by original add order to maintain file sequence
       const sortedSuccessful = [...result.successful].sort((a, b) => {
         const orderA = +((a.meta as any)?.addedOrder ?? 0);
@@ -403,6 +413,7 @@ export function useUppyUploader(props: {
 
         onUploadSuccess(sortedSuccessful.map((p) => p.response.body.saved));
       } catch (e) {
+        props.onUploadFailure?.();
         // a dialog already told the user why it stopped
         if (!(e instanceof HandledResponseError)) {
           toast.show(
@@ -434,5 +445,5 @@ export function useUppyUploader(props: {
       });
     });
     return uppy2;
-  }, []);
+  }, [workspaceQuery]);
 }

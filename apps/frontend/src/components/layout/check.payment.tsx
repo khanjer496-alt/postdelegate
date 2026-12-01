@@ -61,6 +61,7 @@ export const CheckPaymentInner: FC<{
   const fireEvents = useFireEvents();
   const mounted = useRef(true);
   const purchased = useRef(false);
+  const paymentConfirmed = useRef(false);
 
   useEffect(() => {
     toggleBlockingOverlay(showLoader);
@@ -82,6 +83,10 @@ export const CheckPaymentInner: FC<{
     }
     const url = new URL(window.location.href);
     if (!url.searchParams.has('check')) {
+      return;
+    }
+    if (paymentConfirmed.current && url.searchParams.get('from') === 'slideshow-maker') {
+      router.replace('/studio/import-slideshow');
       return;
     }
     url.searchParams.delete('check');
@@ -157,6 +162,7 @@ export const CheckPaymentInner: FC<{
       return;
     }
     if (status === 2) {
+      paymentConfirmed.current = true;
       setShowLoader(false);
       setSettled(true);
       props.mutate();

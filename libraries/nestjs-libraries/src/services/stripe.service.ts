@@ -1899,6 +1899,9 @@ export class StripeService extends PaymentProviderAbstract {
   ) {
     const isUtm = body.utm ? `&utm_source=${encodeURIComponent(body.utm)}` : '';
 
+    const { from, ...subscriptionMetadata } = body;
+    const returnFlow = from === 'slideshow-maker' ? '&from=slideshow-maker' : '';
+
     if (body.dub) {
       await stripe.customers.update(customer, {
         metadata: {
@@ -1910,16 +1913,16 @@ export class StripeService extends PaymentProviderAbstract {
 
     const { url } = await stripe.checkout.sessions.create({
       customer,
-      cancel_url: process.env['FRONTEND_URL'] + `/billing?cancel=true${isUtm}`,
+      cancel_url: process.env['FRONTEND_URL'] + `/billing?cancel=true${returnFlow}${isUtm}`,
       success_url:
         process.env['FRONTEND_URL'] +
-        `/launches?onboarding=true&trialStart=true&check=${uniqueId}${isUtm}`,
+        `/launches?onboarding=true&trialStart=true&check=${uniqueId}${returnFlow}${isUtm}`,
       mode: 'subscription',
       subscription_data: {
         ...(allowTrial ? { trial_period_days: TRIAL_DAYS } : {}),
         metadata: {
           service: 'gitroom',
-          ...body,
+          ...subscriptionMetadata,
           userId,
           uniqueId,
           ud,
