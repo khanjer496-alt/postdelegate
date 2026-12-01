@@ -1,23 +1,21 @@
 'use client';
 
-import React, { FC } from 'react';
+import type { FC } from 'react';
 import Link from 'next/link';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
-
-// Where an assistant connected over MCP learns to write for PostDelegate
-export const mcpAgentFilesUrl = 'https://postdelegate.com/docs/mcp/agent-files';
+import { useModals } from '@gitroom/frontend/components/layout/new-modal';
+import { AiSettings } from '@gitroom/frontend/components/settings/ai.settings.component';
+import { ConnectAiSection } from '@gitroom/frontend/components/public-api/public.component';
 
 const setupRow =
   'grid min-w-0 grid-cols-1 items-center gap-3 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,12rem)] lg:gap-6';
 const setupAction =
   'flex min-h-[44px] min-w-0 w-full items-center justify-center rounded-[10px] px-4 py-2 text-center text-sm font-[600] whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-btnPrimary';
+const primary = 'bg-btnCta text-btnCtaText hover:bg-btnCtaHover';
+const secondary = 'bg-btnSimple text-btnText hover:bg-boxHover';
 
-// What a workspace without its own AI key sees where AI is needed: the Agent
-// (subscription first, see below), and Studio with its own title and
-// description where AI is an option. With
-// "mcp", a second way: Claude or ChatGPT does the AI part over MCP
 export const ConnectAiKey: FC<{
   title?: string;
   description?: string;
@@ -26,14 +24,115 @@ export const ConnectAiKey: FC<{
   const t = useT();
   const user = useUser();
   const { isGeneral } = useVariables();
+  const modals = useModals();
 
-  // the Agent page (no title given): most people already pay for Claude or
-  // ChatGPT, so connecting it over MCP comes first and the own-key Agent second
+  const connectLabel = t('ai_setup_connect_chat', 'Connect Claude or ChatGPT');
+  const keyLabel = t('agent_connect_key_button', 'Add your OpenAI key');
+  const keyTitle = t(
+    'agent_connect_key_title',
+    'Connect your OpenAI key to start'
+  );
+  const keyDescription = t(
+    'agent_connect_key_description',
+    'The Agent runs on your own OpenAI account, so usage is billed to you by OpenAI, not by PostDelegate.'
+  );
+
+  const openConnectorSetup = () => {
+    modals.openModal({
+      id: 'quick-assistant-connection',
+      title: connectLabel,
+      size: 520,
+      closeOnEscape: true,
+      children: (
+        <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-5">
+          {isGeneral && user?.tier && !user.tier.public_api && (
+            <p className="text-sm text-textItemBlur">
+              {t(
+                'ai_setup_api_plan',
+                'Connecting an assistant uses the API access included in paid PostDelegate plans.'
+              )}{' '}
+              <Link
+                href="/billing"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-textItemFocused underline"
+              >
+                {t('ai_setup_view_plans', 'View plans')}
+              </Link>
+            </p>
+          )}
+          <ConnectAiSection compact />
+          {isGeneral && user?.tier?.public_api && user.publicApi && (
+            <Link
+              href="/settings?tab=agents"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-fit text-sm font-semibold text-textItemFocused underline underline-offset-4"
+            >
+              {t('ai_setup_more_clients', 'Set up another assistant')}
+            </Link>
+          )}
+        </div>
+      ),
+    });
+  };
+
+  const openKeySetup = () => {
+    const workspaceId = user?.orgId;
+    if (!workspaceId || user?.role === 'USER') return;
+    modals.openModal({
+      id: 'quick-openai-key-connection',
+      title: keyLabel,
+      size: 460,
+      closeOnEscape: true,
+      children: (close) => (
+        <div className="min-w-0 p-4 sm:p-5">
+          <AiSettings setup={{ workspaceId, onConnected: close }} />
+        </div>
+      ),
+    });
+  };
+
+  const keyAction = (appearance: string) => {
+    if (user?.role === 'USER') {
+      return (
+        <p className="text-sm text-textItemBlur">
+          {t(
+            'agent_connect_key_ask_admin',
+            'Ask your workspace admin to add a key'
+          )}
+        </p>
+      );
+    }
+    if (!user?.orgId) {
+      return (
+        <Link
+          href="/settings?tab=ai"
+          className={`${setupAction} ${appearance}`}
+        >
+          {keyLabel}
+        </Link>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={openKeySetup}
+        className={`${setupAction} ${appearance}`}
+      >
+        {keyLabel}
+      </button>
+    );
+  };
+
   if (!title) {
     return (
       <div className="min-w-0 flex-1 bg-newBgColorInner p-3 [overflow-wrap:anywhere] sm:p-5">
         <div className="mx-auto w-full max-w-[760px] divide-y divide-newBorder rounded-[12px] border border-newBorder">
-          <section className={setupRow} aria-labelledby="agent-subscription-title">
+          <section
+            className={setupRow}
+            aria-labelledby="agent-subscription-title"
+          >
             <div className="min-w-0">
               <h2
                 id="agent-subscription-title"
@@ -46,53 +145,35 @@ export const ConnectAiKey: FC<{
               </h2>
               <p className="mt-1 max-w-[55ch] text-sm leading-relaxed text-textItemBlur">
                 {t(
-                  'agent_connect_subscription_description',
-                  'Connect PostDelegate to Claude, ChatGPT, Copilot or another AI you already pay for, then ask it to draft and schedule your posts. No API key needed.'
+                  'ai_setup_agent_chat_description',
+                  'Draft and schedule posts from your chat using the PostDelegate connector.'
                 )}
               </p>
             </div>
-            <Link
-              href={
-                isGeneral && user?.tier?.public_api && user.publicApi
-                  ? '/settings?tab=agents'
-                  : 'https://postdelegate.com/docs/mcp'
-              }
-              className={`${setupAction} bg-btnCta text-btnCtaText hover:bg-btnCtaHover`}
+            <button
+              type="button"
+              onClick={openConnectorSetup}
+              className={`${setupAction} ${primary}`}
             >
               {t('agent_connect_subscription_button', 'Connect your AI')}
-            </Link>
+            </button>
           </section>
-
-          <section className={setupRow} aria-labelledby="agent-openai-key-title">
+          <section
+            className={setupRow}
+            aria-labelledby="agent-openai-key-title"
+          >
             <div className="min-w-0">
               <h2
                 id="agent-openai-key-title"
                 className="text-[16px] font-[600] leading-snug"
               >
-                {t('agent_connect_key_title', 'Connect your OpenAI key to start')}
+                {keyTitle}
               </h2>
               <p className="mt-1 max-w-[55ch] text-sm leading-relaxed text-textItemBlur">
-                {t(
-                  'agent_connect_key_description',
-                  'The Agent runs on your own OpenAI account, so usage is billed to you by OpenAI, not by PostDelegate.'
-                )}
+                {keyDescription}
               </p>
             </div>
-            {user?.role !== 'USER' ? (
-              <Link
-                href="/settings?tab=ai"
-                className={`${setupAction} bg-btnSimple text-btnText hover:bg-boxHover`}
-              >
-                {t('agent_connect_key_button', 'Add your OpenAI key')}
-              </Link>
-            ) : (
-              <p className="text-sm text-textItemBlur">
-                {t(
-                  'agent_connect_key_ask_admin',
-                  'Ask your workspace admin to add a key'
-                )}
-              </p>
-            )}
+            {keyAction(secondary)}
           </section>
         </div>
       </div>
@@ -100,57 +181,30 @@ export const ConnectAiKey: FC<{
   }
 
   return (
-    <div className="bg-newBgColorInner p-[20px] mobile:p-[12px] flex flex-1 flex-col gap-[16px] items-center justify-center text-center">
-      <h2 className="text-[20px] font-[500]">
-        {title ||
-          t('agent_connect_key_title', 'Connect your OpenAI key to start')}
-      </h2>
-      <div className="text-textItemBlur max-w-[440px]">
-        {description ||
-          t(
-            'agent_connect_key_description',
-            'The Agent runs on your own OpenAI account, so usage is billed to you by OpenAI, not by PostDelegate.'
-          )}
-      </div>
-      {user?.role !== 'USER' ? (
-        <Link
-          href="/settings?tab=ai"
-          className="text-btnCtaText font-[600] whitespace-nowrap pt-[12px] pb-[14px] ps-[16px] pe-[20px] min-h-[44px] rounded-[10px] bg-btnCta shadow-cta hover:bg-btnCtaHover transition-colors flex justify-center items-center outline-none"
-        >
-          {t('agent_connect_key_button', 'Add your OpenAI key')}
-        </Link>
-      ) : (
-        <div className="text-[14px]">
-          {t(
-            'agent_connect_key_ask_admin',
-            'Ask your workspace admin to add a key'
-          )}
-        </div>
-      )}
-      {mcp && (
-        <a
-          href={mcpAgentFilesUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-btnText font-[600] whitespace-nowrap px-[16px] min-h-[44px] rounded-[10px] bg-btnSimple hover:bg-boxHover transition-colors flex justify-center items-center gap-[8px] outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary"
-        >
-          {t('connect_ai_use_mcp', 'Use it from Claude/ChatGPT via MCP')}
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
+    <div className="flex min-w-0 flex-1 flex-col items-start gap-3 bg-newBgColorInner p-4 sm:p-5">
+      <h2 className="text-lg font-[600]">{title}</h2>
+      <p className="max-w-[58ch] text-sm leading-relaxed text-textItemBlur">
+        {description || keyDescription}
+      </p>
+      <div className="grid w-full min-w-0 gap-2 min-[480px]:w-auto min-[480px]:grid-flow-col">
+        {mcp && (
+          <button
+            type="button"
+            onClick={openConnectorSetup}
+            className={`${setupAction} ${primary}`}
           >
-            <path
-              d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </a>
+            {connectLabel}
+          </button>
+        )}
+        {keyAction(mcp ? secondary : primary)}
+      </div>
+      {mcp && (
+        <p className="text-xs leading-relaxed text-textItemBlur">
+          {t(
+            'ai_setup_studio_chat_hint',
+            'Use the connector to create Studio drafts from your chat.'
+          )}
+        </p>
       )}
     </div>
   );

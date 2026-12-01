@@ -1603,11 +1603,11 @@ export const StudioCarouselEditor: FC<{
                 mcp
                 title={t(
                   'studio_carousel_connect_title',
-                  'Connect your AI to write the slides'
+                  'Set up Studio AI'
                 )}
                 description={t(
                   'studio_carousel_connect_description',
-                  'Carousels run on your own OpenAI key, so OpenAI bills you, not PostDelegate. Or let Claude or ChatGPT write them over MCP. You can also type every slide yourself below.'
+                  'Add a workspace OpenAI API key to write slides or match your Camera Roll photos here.'
                 )}
               />
             </div>

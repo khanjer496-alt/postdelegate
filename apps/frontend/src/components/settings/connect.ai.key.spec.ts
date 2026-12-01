@@ -1,0 +1,126 @@
+import '../../../../../test/dom';
+import React from 'react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
+
+const mockOpenModal = jest.fn();
+const mockToast = jest.fn();
+const mockCopy = jest.fn(() => true);
+const mockUser = jest.fn();
+const mockSettings = jest.fn();
+
+jest.mock('@gitroom/react/translation/get.transation.service.client', () => ({
+  useT:
+    () =>
+    (_key: string, fallback: string, data: Record<string, string> = {}) =>
+      fallback.replace(/{{(\w+)}}/g, (match, name) => data[name] ?? match),
+}));
+jest.mock('@gitroom/frontend/components/layout/user.context', () => ({
+  useUser: () => mockUser(),
+}));
+jest.mock('@gitroom/react/helpers/variable.context', () => ({
+  useVariables: () => ({
+    isGeneral: true,
+    backendUrl: 'https://app.postdelegate.com/api',
+  }),
+}));
+jest.mock('@gitroom/frontend/components/layout/new-modal', () => ({
+  useModals: () => ({ openModal: mockOpenModal }),
+}));
+jest.mock('@gitroom/react/toaster/toaster', () => ({
+  useToaster: () => ({ show: mockToast }),
+}));
+jest.mock('copy-to-clipboard', () => ({
+  __esModule: true,
+  default: mockCopy,
+}));
+jest.mock('./ai.settings.component', () => ({
+  AiSettings: (props: unknown) => {
+    mockSettings(props);
+    return React.createElement('p', {}, 'Workspace key form');
+  },
+}));
+
+import { ConnectAiKey } from './connect.ai.key';
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockCopy.mockReturnValue(true);
+  mockUser.mockReturnValue({
+    orgId: 'workspace-a',
+    role: 'ADMIN',
+    tier: { public_api: true },
+    publicApi: 'workspace-secret',
+  });
+});
+afterEach(cleanup);
+
+it('opens connector setup inside Studio with the public URL and official settings links', () => {
+  const studio = render(
+    React.createElement(ConnectAiKey, { title: 'Set up Studio AI', mcp: true })
+  );
+  fireEvent.click(
+    studio.getByRole('button', { name: 'Connect Claude or ChatGPT' })
+  );
+  expect(studio.queryByRole('link', { name: /Claude or ChatGPT/ })).toBeNull();
+
+  const modal = render(mockOpenModal.mock.lastCall?.[0].children);
+  const claude = modal.getByRole('link', { name: 'Open Claude' });
+  expect(claude.getAttribute('href')).toBe(
+    'https://claude.ai/customize/connectors'
+  );
+  expect(modal.queryByText('workspace-secret')).toBeNull();
+
+  fireEvent.click(modal.getByRole('button', { name: 'Copy URL' }));
+  expect(mockCopy).toHaveBeenCalledWith('https://app.postdelegate.com/api/mcp');
+  fireEvent.click(modal.getByRole('button', { name: 'ChatGPT' }));
+  const chatgpt = modal.getByRole('link', { name: 'Open ChatGPT' });
+  expect(chatgpt.getAttribute('href')).toBe('https://chatgpt.com/plugins');
+  expect(chatgpt.getAttribute('target')).toBe('_blank');
+  expect(
+    modal
+      .getByRole('link', { name: 'Read the full setup guide' })
+      .getAttribute('href')
+  ).toBe('https://postdelegate.com/docs/mcp');
+});
+
+it('uses the same setup from the Agent and reports a blocked clipboard', () => {
+  mockCopy.mockReturnValue(false);
+  const agent = render(React.createElement(ConnectAiKey));
+  fireEvent.click(agent.getByRole('button', { name: 'Connect your AI' }));
+  const modal = render(mockOpenModal.mock.lastCall?.[0].children);
+  fireEvent.click(modal.getByRole('button', { name: 'Copy URL' }));
+  expect(mockToast).toHaveBeenCalledWith(
+    'Select and copy the text.',
+    'warning'
+  );
+});
+
+it('opens the key form for the current workspace and keeps the carousel in place', () => {
+  const studio = render(
+    React.createElement(ConnectAiKey, { title: 'Set up Studio AI' })
+  );
+  fireEvent.click(studio.getByRole('button', { name: 'Add your OpenAI key' }));
+  const close = jest.fn();
+  const modal = render(mockOpenModal.mock.lastCall?.[0].children(close));
+  expect(modal.getByText('Workspace key form')).toBeTruthy();
+  expect(mockSettings).toHaveBeenCalledWith({
+    setup: { workspaceId: 'workspace-a', onConnected: close },
+  });
+  expect(studio.getByText('Set up Studio AI')).toBeTruthy();
+});
+
+it('tells regular members to ask an admin for a workspace key', () => {
+  mockUser.mockReturnValue({ orgId: 'workspace-a', role: 'USER' });
+  const studio = render(
+    React.createElement(ConnectAiKey, { title: 'Set up Studio AI', mcp: true })
+  );
+  expect(
+    studio.queryByRole('button', { name: 'Add your OpenAI key' })
+  ).toBeNull();
+  expect(
+    studio.getByText('Ask your workspace admin to add a key')
+  ).toBeTruthy();
+  expect(
+    studio.getByRole('button', { name: 'Connect Claude or ChatGPT' })
+  ).toBeTruthy();
+});

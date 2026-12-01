@@ -1,6 +1,6 @@
 'use client';
 
-import React, { FC, useCallback, useRef, useState } from 'react';
+import React, { FC, useCallback, useEffect, useRef, useState } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -45,6 +45,13 @@ export const AiSettings: FC<{
   const [saving, setSaving] = useState(false);
   const [workspaceConflict, setWorkspaceConflict] = useState(false);
   const saveInProgress = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const activeWorkspace = useRef(user?.orgId);
   activeWorkspace.current = user?.orgId;
   const workspaceChanged =
@@ -60,7 +67,7 @@ export const AiSettings: FC<{
 
   const finishSetup = useCallback(async () => {
     await refresh();
-    if (setup && activeWorkspace.current === setup.workspaceId) {
+    if (setup && mounted.current && activeWorkspace.current === setup.workspaceId) {
       setup.onConnected();
     }
   }, [refresh, setup]);
