@@ -1,8 +1,9 @@
 'use client';
 
-import React, { FC, useCallback, useState } from 'react';
+import React, { FC, useCallback, useRef, useState } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { Button } from '@gitroom/react/form/button';
 import { Input } from '@gitroom/react/form/input';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -30,72 +31,100 @@ export const useAiCredential = () => {
   return useSWR<Partial<AiCredential>>('ai-credentials', load);
 };
 
-export const AiSettings: FC = () => {
+export const AiSettings: FC<{
+  setup?: { workspaceId: string; onConnected: () => void };
+}> = ({ setup }) => {
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
+  const user = useUser();
   const { mutate: globalMutate } = useSWRConfig();
   const { data, error, isLoading, mutate } = useAiCredential();
   const [apiKey, setApiKey] = useState('');
   const [replacing, setReplacing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [workspaceConflict, setWorkspaceConflict] = useState(false);
+  const saveInProgress = useRef(false);
+  const activeWorkspace = useRef(user?.orgId);
+  activeWorkspace.current = user?.orgId;
+  const workspaceChanged =
+    !!setup && (workspaceConflict || user?.orgId !== setup.workspaceId);
 
   const refresh = useCallback(async () => {
-    await mutate();
-    await globalMutate('/user/self');
+    await Promise.allSettled([
+      mutate(),
+      globalMutate('/user/self'),
+      globalMutate('studio-ai'),
+    ]);
   }, [mutate, globalMutate]);
 
+  const finishSetup = useCallback(async () => {
+    await refresh();
+    if (setup && activeWorkspace.current === setup.workspaceId) {
+      setup.onConnected();
+    }
+  }, [refresh, setup]);
+
   const save = useCallback(async () => {
-    if (!apiKey.trim()) {
+    const key = apiKey.trim();
+    if (!key || saveInProgress.current || workspaceChanged) {
       return;
     }
+    saveInProgress.current = true;
     setSaving(true);
-    let response: Response;
     try {
-      response = await fetch('/ai-credentials', {
+      const response = await fetch('/ai-credentials', {
         method: 'POST',
-        body: JSON.stringify({ provider: 'openai', apiKey: apiKey.trim() }),
-      });
-    } catch {
-      toaster.show(
-        t('ai_key_save_failed', 'Could not save this key, please try again'),
-        'warning'
-      );
-      return;
+        body: JSON.stringify({
+          provider: 'openai',
+          apiKey: key,
+          ...(setup ? { expectedWorkspaceId: setup.workspaceId } : {}),
+        }),
+      }).catch(() => undefined);
+
+      if (setup && response?.status === 409) {
+        setApiKey('');
+        setWorkspaceConflict(true);
+        return;
+      }
+
+      // saving is limited per hour, and the throttler's own text is not for users
+      if (response?.status === 429) {
+        toaster.show(
+          t(
+            'ai_key_too_many_attempts',
+            'Too many attempts. Try again in an hour.'
+          ),
+          'warning'
+        );
+        return;
+      }
+
+      if (!response?.ok) {
+        const body = await response?.json().catch(() => ({}));
+        const message = Array.isArray(body?.message)
+          ? body.message[0]
+          : body?.message;
+        toaster.show(
+          message ||
+            t(
+              'ai_key_save_failed',
+              'Could not save this key, please try again'
+            ),
+          'warning'
+        );
+        return;
+      }
+
+      setApiKey('');
+      setReplacing(false);
+      await finishSetup();
+      toaster.show(t('ai_key_saved', 'AI key saved'), 'success');
     } finally {
+      saveInProgress.current = false;
       setSaving(false);
     }
-
-    // saving is limited per hour, and the throttler's own text is not for users
-    if (response.status === 429) {
-      toaster.show(
-        t(
-          'ai_key_too_many_attempts',
-          'Too many attempts. Try again in an hour.'
-        ),
-        'warning'
-      );
-      return;
-    }
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      const message = Array.isArray(error?.message)
-        ? error.message[0]
-        : error?.message;
-      toaster.show(
-        message ||
-          t('ai_key_save_failed', 'Could not save this key, please try again'),
-        'warning'
-      );
-      return;
-    }
-
-    setApiKey('');
-    setReplacing(false);
-    await refresh();
-    toaster.show(t('ai_key_saved', 'AI key saved'), 'success');
-  }, [apiKey, fetch, refresh, toaster, t]);
+  }, [apiKey, fetch, finishSetup, setup, toaster, t, workspaceChanged]);
 
   const remove = useCallback(async () => {
     if (
@@ -115,7 +144,10 @@ export const AiSettings: FC = () => {
     }).catch(() => undefined);
     if (!response?.ok) {
       toaster.show(
-        t('ai_key_remove_failed', 'Could not remove this key, please try again'),
+        t(
+          'ai_key_remove_failed',
+          'Could not remove this key, please try again'
+        ),
         'warning'
       );
       return;
@@ -130,16 +162,38 @@ export const AiSettings: FC = () => {
   const showInput = !data?.maskedKey || replacing;
 
   return (
-    <div className="flex flex-col">
-      <h3 className="text-[20px]">{t('ai_settings', 'AI')}</h3>
-      <div className="text-textItemBlur mt-[4px]">
-        {t(
-          'ai_settings_description',
-          "PostDelegate's AI writing, Agent and images run on your own OpenAI account. You pay OpenAI directly for what you use. A ChatGPT Plus subscription doesn't include API usage."
-        )}
+    <div className={setup ? 'flex min-w-0 flex-col gap-4' : 'flex flex-col'}>
+      {!setup && <h3 className="text-[20px]">{t('ai_settings', 'AI')}</h3>}
+      <div
+        className={
+          setup ? 'text-sm text-textItemBlur' : 'text-textItemBlur mt-[4px]'
+        }
+      >
+        {setup
+          ? t(
+              'ai_key_setup_description',
+              'API usage is billed separately by OpenAI.'
+            )
+          : t(
+              'ai_settings_description',
+              "PostDelegate's AI writing, Agent and images run on your own OpenAI account. You pay OpenAI directly for what you use. A ChatGPT Plus subscription doesn't include API usage."
+            )}
       </div>
-      <div className="my-[16px] mt-[16px] bg-sixth border-fifth border rounded-[4px] p-[24px] flex flex-col gap-[16px]">
-        {isLoading ? (
+      <div
+        className={
+          setup
+            ? 'flex min-w-0 flex-col gap-4'
+            : 'my-[16px] mt-[16px] bg-sixth border-fifth border rounded-[4px] p-[24px] flex flex-col gap-[16px]'
+        }
+      >
+        {workspaceChanged ? (
+          <p role="alert" className="text-sm text-red-400">
+            {t(
+              'ai_key_setup_workspace_changed',
+              'The active workspace changed. Reopen setup in the workspace you want to connect.'
+            )}
+          </p>
+        ) : isLoading ? (
           <div className="animate-pulse">{t('loading', 'Loading...')}</div>
         ) : error && data === undefined ? (
           // never shown as "no key": a failed load says nothing about the key
@@ -159,18 +213,34 @@ export const AiSettings: FC = () => {
                   })}
                 </div>
                 <div className="flex gap-[8px]">
-                  {!replacing && (
+                  {setup ? (
                     <Button
-                      secondary
-                      onClick={() => setReplacing(true)}
-                      className="rounded-[8px]"
+                      onClick={finishSetup}
+                      disabled={saving}
+                      className="rounded-[8px] min-h-[44px]"
                     >
-                      {t('replace', 'Replace')}
+                      {t('continue', 'Continue')}
                     </Button>
+                  ) : (
+                    <>
+                      {!replacing && (
+                        <Button
+                          secondary
+                          onClick={() => setReplacing(true)}
+                          className="rounded-[8px]"
+                        >
+                          {t('replace', 'Replace')}
+                        </Button>
+                      )}
+                      <Button
+                        secondary
+                        onClick={remove}
+                        className="rounded-[8px]"
+                      >
+                        {t('remove', 'Remove')}
+                      </Button>
+                    </>
                   )}
-                  <Button secondary onClick={remove} className="rounded-[8px]">
-                    {t('remove', 'Remove')}
-                  </Button>
                 </div>
               </div>
             )}
@@ -179,17 +249,32 @@ export const AiSettings: FC = () => {
                 <a
                   href="https://platform.openai.com/api-keys"
                   target="_blank"
-                  rel="noreferrer"
-                  className="text-[14px] underline underline-offset-4 hover:text-textItemFocused w-fit"
+                  rel="noopener noreferrer"
+                  className={
+                    setup
+                      ? 'inline-flex min-h-[44px] w-fit items-center text-sm font-semibold text-textItemFocused underline underline-offset-4'
+                      : 'text-[14px] underline underline-offset-4 hover:text-textItemFocused w-fit'
+                  }
                 >
-                  {t('get_an_api_key', 'Get an API key')}
+                  {setup
+                    ? t('ai_key_setup_create', 'Create an OpenAI API key')
+                    : t('get_an_api_key', 'Get an API key')}
                 </a>
                 <div className="flex items-start gap-[8px] mobile:flex-col mobile:items-stretch">
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <Input
-                      label=""
+                      label={
+                        setup ? t('ai_key_setup_label', 'OpenAI API key') : ''
+                      }
                       name="openaiApiKey"
                       type="password"
+                      dir="ltr"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      disabled={saving}
+                      className={
+                        setup ? 'h-[44px] [&>input]:min-w-0' : undefined
+                      }
                       autoComplete="new-password"
                       disableForm={true}
                       removeError={true}
@@ -208,10 +293,16 @@ export const AiSettings: FC = () => {
                   <Button
                     onClick={save}
                     loading={saving}
-                    disabled={!apiKey.trim()}
-                    className="rounded-[8px] h-[42px]"
+                    disabled={saving || !apiKey.trim()}
+                    className={
+                      setup
+                        ? 'rounded-[8px] min-h-[44px] self-end mobile:self-stretch'
+                        : 'rounded-[8px] h-[42px]'
+                    }
                   >
-                    {t('save', 'Save')}
+                    {setup
+                      ? t('ai_key_setup_connect', 'Connect key')
+                      : t('save', 'Save')}
                   </Button>
                   {replacing && (
                     <Button

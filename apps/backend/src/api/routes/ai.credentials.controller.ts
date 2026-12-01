@@ -1,4 +1,12 @@
-import { Body, Controller, Delete, Get, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  Get,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
@@ -34,7 +42,14 @@ export class AiCredentialsController {
     @GetOrgFromRequest() org: Organization,
     @Body() body: AiCredentialDto
   ) {
-    return this._aiCredentialService.saveCredential(org.id, body);
+    const { expectedWorkspaceId, provider, apiKey } = body;
+    if (expectedWorkspaceId !== undefined && expectedWorkspaceId !== org.id) {
+      throw new ConflictException('The active workspace has changed.');
+    }
+    return this._aiCredentialService.saveCredential(org.id, {
+      provider,
+      apiKey,
+    });
   }
 
   @Delete('/')

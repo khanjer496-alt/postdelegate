@@ -4,6 +4,7 @@ jest.mock(
   () => ({ AiCredentialService: class {} })
 );
 
+import { ConflictException } from '@nestjs/common';
 import { CHECK_POLICIES_KEY } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import {
   AuthorizationActions,
@@ -13,7 +14,10 @@ import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/thrott
 import { AiCredentialsController } from './ai.credentials.controller';
 
 const policiesOf = (name: keyof AiCredentialsController) =>
-  Reflect.getMetadata(CHECK_POLICIES_KEY, AiCredentialsController.prototype[name]);
+  Reflect.getMetadata(
+    CHECK_POLICIES_KEY,
+    AiCredentialsController.prototype[name]
+  );
 
 describe('AiCredentialsController authorization', () => {
   it.each(['saveCredential', 'deleteCredential'] as const)(
@@ -75,10 +79,42 @@ describe('AiCredentialsController delegation', () => {
   });
 
   it('saves for the org and returns only the mask', async () => {
-    const body = { provider: 'openai', apiKey: 'sk-secret-secret-secret-1234' } as const;
+    const body = {
+      provider: 'openai',
+      apiKey: 'sk-secret-secret-secret-1234',
+    } as const;
     const result = await controller.saveCredential(org, body);
     expect(service.saveCredential).toHaveBeenCalledWith('org-1', body);
     expect(JSON.stringify(result)).not.toContain(body.apiKey);
+  });
+
+  it('rejects the wrong workspace before asking OpenAI to validate the key', () => {
+    service.saveCredential.mockClear();
+    const credential = {
+      provider: 'openai',
+      apiKey: 'sk-secret-secret-secret-1234',
+    } as const;
+
+    expect(() =>
+      controller.saveCredential(org, {
+        ...credential,
+        expectedWorkspaceId: 'org-2',
+      })
+    ).toThrow(ConflictException);
+    expect(service.saveCredential).not.toHaveBeenCalled();
+  });
+
+  it('saves the key when setup still belongs to the active workspace', async () => {
+    const credential = {
+      provider: 'openai',
+      apiKey: 'sk-secret-secret-secret-1234',
+    } as const;
+
+    await controller.saveCredential(org, {
+      ...credential,
+      expectedWorkspaceId: org.id,
+    });
+    expect(service.saveCredential).toHaveBeenLastCalledWith(org.id, credential);
   });
 
   it('deletes for the org', async () => {
