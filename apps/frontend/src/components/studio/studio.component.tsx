@@ -36,16 +36,24 @@ const studioTemplateEditors: Record<string, typeof StudioEditor> = {
 
 // Studio: vertical videos made from the media library, rendered on our
 // servers and saved back to it, ready for the composer
-export const StudioComponent = () => {
+export const StudioComponent = ({
+  initialProjectId,
+}: {
+  initialProjectId?: string;
+}) => {
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
   const modals = useModals();
   const { data: templates } = useStudioTemplates();
-  const [showApi, setShowApi] = useState(false);
+  const [showApi, setShowApi] = useState(!!initialProjectId);
   const { data: projects, mutate: mutateProjects } = useStudioProjects(showApi);
-  const [selected, setSelected] = useState<string>();
-  const { data: project, mutate: mutateProject } = useStudioProject(selected);
+  const [selected, setSelected] = useState(initialProjectId);
+  const {
+    data: project,
+    error: projectError,
+    mutate: mutateProject,
+  } = useStudioProject(selected);
 
   const create = useCallback(
     async (template: StudioTemplate) => {
@@ -276,6 +284,19 @@ export const StudioComponent = () => {
               mutateProject();
             }}
           />
+        ) : selected && projectError ? (
+          <div className="flex flex-col items-start gap-[12px] rounded-[12px] p-[16px] bg-newBgLineColor">
+            <p className="text-[14px]">
+              {t('studio_project_unavailable', 'This Studio project is unavailable in the current workspace.')}
+            </p>
+            <button
+              type="button"
+              className="text-[14px] underline"
+              onClick={() => setSelected(undefined)}
+            >
+              {t('studio_back_to_studio', 'Back to Studio')}
+            </button>
+          </div>
         ) : selected ? (
           <div className="flex-1 rounded-[12px] bg-newBgLineColor animate-pulse" />
         ) : (

@@ -8,9 +8,9 @@ import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 // Only what was written for the customer goes to the model: a database or
 // provider error carries paths, queries and urls. A spec that fails its
 // template's validation carries every message as a list
-const readableError = (err: unknown) => {
+export const studioToolError = (err: unknown) => {
   if (!(err instanceof HttpException)) {
-    console.error('studioRenderTool failed:', err);
+    console.error('Studio tool failed:', err);
     return 'Something went wrong';
   }
 
@@ -43,7 +43,7 @@ export class StudioRenderTool implements AgentToolInterface {
         },
       },
       description: `Render a vertical 1080x1920 video (or the pictures of a carousel) with a Studio template, from media already in the media library.
-                    Call 'studioTemplatesTool' first and build the spec from the schema of the chosen template.
+                    To render a saved Studio project, pass its projectId by itself. For a new project, call 'studioTemplatesTool' first and pass template and spec, with an optional name.
                     Media are only the "mediaId" of media in this workspace's media library (from 'mediaListTool', or 'uploadFromUrlTool' for a public file). Urls are never accepted.
                     Rendering only saves a new video to the media library (or, for a template whose output is "images" like the carousel, one picture per slide): it never creates, schedules or publishes a post.
                     Before calling this tool, tell the user which video, template, trim and text you will use, and get their OK.
@@ -52,11 +52,19 @@ export class StudioRenderTool implements AgentToolInterface {
                     When it fails to start, the result contains the reason (for example Studio is busy, the daily limit is reached or a plan is needed): tell the user, nothing was counted.
       `,
       inputSchema: z.object({
+        projectId: z
+          .string()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe('Existing Studio project ID. Omit template, spec and name when using this.'),
         template: z
           .string()
+          .optional()
           .describe('The identifier of a template from studioTemplatesTool'),
         spec: z
           .record(z.string(), z.any())
+          .optional()
           .describe(
             'The inputs of the template, following its schema from studioTemplatesTool. Media are media ids of the media library, never urls'
           ),
@@ -68,7 +76,13 @@ export class StudioRenderTool implements AgentToolInterface {
           .describe(
             'Name of the project in Studio, the title of the template by default'
           ),
-      }),
+      }).refine(
+        ({ projectId, name, template, spec }) =>
+          projectId
+            ? template === undefined && spec === undefined && name === undefined
+            : Boolean(template && spec),
+        'Pass projectId by itself, or template and spec with an optional name.'
+      ),
       outputSchema: z.object({
         renderId: z.string().optional(),
         projectId: z.string().optional(),
@@ -80,6 +94,16 @@ export class StudioRenderTool implements AgentToolInterface {
           (context?.requestContext as any)?.get('organization') as string
         );
         try {
+          if (inputData.projectId) {
+            const render = await this._studioService.startRender(
+              org,
+              inputData.projectId
+            );
+            return { renderId: render.id, projectId: inputData.projectId };
+          }
+          if (!inputData.template || !inputData.spec) {
+            return { error: 'Pass template and spec to render a new Studio project.' };
+          }
           const render = await this._studioService.renderFromSpec(org, {
             template: inputData.template,
             spec: inputData.spec,
@@ -92,7 +116,7 @@ export class StudioRenderTool implements AgentToolInterface {
           };
         } catch (err) {
           return {
-            error: `Studio could not start the render: ${readableError(
+            error: `Studio could not start the render: ${studioToolError(
               err
             )}. Nothing was counted.`,
           };

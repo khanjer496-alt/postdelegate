@@ -164,6 +164,10 @@ describe('StudioService for assistants and the public API', () => {
     };
     // projects are kept per workspace, like the real repository
     repository = {
+      createAssistantDrafts: jest.fn().mockResolvedValue([
+        { id: 'project-1' },
+        { id: 'project-2' },
+      ]),
       createProject: jest.fn(async (o, name, template, spec, source) => {
         const id = `project-${projects.size + 1}`;
         projects.set(id, {
@@ -393,6 +397,53 @@ describe('StudioService for assistants and the public API', () => {
         .getTemplateSchemas()
         .find((p) => p.identifier === 'talking-head-captions')!;
       expect(again.schema.properties.captions.properties.words).toBeDefined();
+    });
+  });
+
+  describe('saveAssistantDrafts', () => {
+    const spec = {
+      slides: [
+        { text: 'First slide', background: { color: '#171717' } },
+        { text: 'Second slide', background: { color: '#f3f3f3' } },
+      ],
+    };
+
+    it('persists the whole validated batch without creating renders', async () => {
+      await expect(
+        service.saveAssistantDrafts('org-1', 'carousel', [
+          { name: 'First', spec },
+          { name: 'Second', spec },
+        ])
+      ).resolves.toEqual([{ id: 'project-1' }, { id: 'project-2' }]);
+      expect(repository.createAssistantDrafts).toHaveBeenCalledTimes(1);
+      const [tenant, template, drafts] = repository.createAssistantDrafts.mock.calls[0];
+      expect([tenant, template]).toEqual(['org-1', 'carousel']);
+      expect(drafts.map(({ name, spec }: { name: string; spec: string }) => [
+        name,
+        JSON.parse(spec).slides.map((slide: { text: string }) => slide.text),
+      ])).toEqual([
+        ['First', ['First slide', 'Second slide']],
+        ['Second', ['First slide', 'Second slide']],
+      ]);
+      expect(workflowStart).not.toHaveBeenCalled();
+    });
+
+    it('writes no projects when a later draft references media outside the workspace', async () => {
+      await expect(
+        service.saveAssistantDrafts('org-1', 'carousel', [
+          { name: 'First', spec },
+          {
+            name: 'Unowned photo',
+            spec: {
+              slides: [
+                ...spec.slides,
+                { text: 'Third slide', background: { mediaId: OTHER_ORG_MEDIA_ID } },
+              ],
+            },
+          },
+        ])
+      ).rejects.toThrow('not in the media library of this workspace');
+      expect(repository.createAssistantDrafts).not.toHaveBeenCalled();
     });
   });
 

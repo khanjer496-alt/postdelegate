@@ -7,6 +7,7 @@ import 'reflect-metadata';
 import { BadRequestException, HttpException } from '@nestjs/common';
 import { StudioTemplatesTool } from '@gitroom/nestjs-libraries/chat/tools/studio.templates.tool';
 import { StudioRenderTool } from '@gitroom/nestjs-libraries/chat/tools/studio.render.tool';
+import { StudioSaveCarouselDraftsTool } from '@gitroom/nestjs-libraries/chat/tools/studio.save.carousel.drafts.tool';
 import { StudioRenderStatusTool } from '@gitroom/nestjs-libraries/chat/tools/studio.render.status.tool';
 import { StudioCancelTool } from '@gitroom/nestjs-libraries/chat/tools/studio.cancel.tool';
 import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
@@ -50,6 +51,10 @@ describe('Studio tools', () => {
       renderFromSpec: jest
         .fn()
         .mockResolvedValue({ id: 'render-1', projectId: 'project-1' }),
+      startRender: jest.fn().mockResolvedValue({ id: 'render-existing' }),
+      saveAssistantDrafts: jest
+        .fn()
+        .mockResolvedValue([{ id: 'project-first' }, { id: 'project-second' }]),
       waitForRender: jest.fn(),
       cancelRender: jest.fn(),
     };
@@ -64,6 +69,7 @@ describe('Studio tools', () => {
     for (const name of [
       'StudioTemplatesTool',
       'StudioRenderTool',
+      'StudioSaveCarouselDraftsTool',
       'StudioRenderStatusTool',
       'StudioCancelTool',
     ]) {
@@ -72,6 +78,7 @@ describe('Studio tools', () => {
     for (const Tool of [
       StudioTemplatesTool,
       StudioRenderTool,
+      StudioSaveCarouselDraftsTool,
       StudioRenderStatusTool,
       StudioCancelTool,
     ]) {
@@ -146,6 +153,25 @@ describe('Studio tools', () => {
       template: 'hook-over-clip',
       spec: { input: { mediaId: MEDIA_ID } },
     };
+
+    it('renders an existing project in the authorized workspace', async () => {
+      await expect(
+        execute(tool(), { projectId: 'existing-project' }, 'org-7')
+      ).resolves.toEqual({
+        renderId: 'render-existing',
+        projectId: 'existing-project',
+      });
+      expect(studioService.startRender).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'org-7' }),
+        'existing-project'
+      );
+      expect(studioService.renderFromSpec).not.toHaveBeenCalled();
+    });
+
+    it('rejects replacing the spec when rendering a saved project', () => {
+      const schema = tool().run().inputSchema;
+      expect(schema.safeParse({ projectId: 'existing-project', ...input }).success).toBe(false);
+    });
 
     it('renders for the workspace of the request', async () => {
       await expect(execute(tool(), input, 'org-7')).resolves.toEqual({
@@ -244,6 +270,41 @@ describe('Studio tools', () => {
       expect(result.error).toContain('Something went wrong');
       expect(result.error).not.toContain('10.0.0.5');
       spy.mockRestore();
+    });
+  });
+
+  describe('studioSaveCarouselDraftsTool', () => {
+    const drafts = [
+      {
+        name: 'First',
+        spec: { slides: [{ text: 'First slide' }, { text: 'Second slide' }] },
+      },
+      {
+        name: 'Second',
+        spec: { slides: [{ text: 'New opener' }, { text: 'New ending' }] },
+      },
+    ];
+
+    it('saves drafts together in the authenticated workspace and links them in order', async () => {
+      const tool = new StudioSaveCarouselDraftsTool(studioService as any);
+      const result = await execute(tool, { drafts }, 'org-7');
+      expect(result).toEqual({
+        projects: [
+          { id: 'project-first', url: expect.stringMatching(/\/studio\?project=project-first$/) },
+          { id: 'project-second', url: expect.stringMatching(/\/studio\?project=project-second$/) },
+        ],
+      });
+      expect(studioService.saveAssistantDrafts).toHaveBeenCalledWith(
+        'org-7',
+        'carousel',
+        drafts
+      );
+      expect(studioService.startRender).not.toHaveBeenCalled();
+    });
+
+    it('rejects more than ten projects', () => {
+      const tool = new StudioSaveCarouselDraftsTool(studioService as any).run();
+      expect(tool.inputSchema.safeParse({ drafts: Array(11).fill(drafts[0]) }).success).toBe(false);
     });
   });
 
