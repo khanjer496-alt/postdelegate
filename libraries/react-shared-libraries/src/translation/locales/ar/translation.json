@@ -1967,7 +1967,6 @@
   "studio_show_api_projects": "عرض المشاريع التي أنشأها المساعدون وواجهة API",
   "studio_projects": "المشاريع",
   "studio_templates": "القوالب",
-  "studio_templates_intro": "أنشئ منشورات متسلسلة ومقاطع فيديو عمودية باستخدام القوالب.",
   "studio_no_projects": "لا توجد مشاريع بعد.",
   "studio_projects_unavailable": "تعذّر تحميل المشاريع.",
   "studio_delete_named_project": "حذف {{name}}",

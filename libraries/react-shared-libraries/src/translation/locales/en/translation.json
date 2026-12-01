@@ -2017,7 +2017,6 @@
   "studio_show_api_projects": "Show projects made by assistants and the API",
   "studio_projects": "Projects",
   "studio_templates": "Templates",
-  "studio_templates_intro": "Create carousels and vertical videos from templates.",
   "studio_no_projects": "No projects yet.",
   "studio_projects_unavailable": "Projects could not be loaded.",
   "studio_delete_named_project": "Delete {{name}}",

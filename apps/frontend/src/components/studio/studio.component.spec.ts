@@ -109,7 +109,7 @@ it('opens a project, closes the mobile picker and returns to templates', () => {
   fireEvent.click(view.getByRole('button', { name: 'Templates' }));
   expect(view.queryByText('Editor for app')).toBeNull();
   expect(document.activeElement).toBe(
-    view.getByRole('heading', { name: 'Studio' })
+    view.getByRole('heading', { name: 'Templates', level: 2 })
   );
   const gallery = within(view.getByRole('list', { name: 'Templates' }));
   expect(gallery.getAllByRole('button')[0]).toBe(

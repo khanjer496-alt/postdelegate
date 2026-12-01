@@ -394,22 +394,14 @@ export const StudioComponent = ({
           </p>
         ) : (
           <div className="mx-auto flex w-full min-w-0 max-w-[1120px] flex-col gap-6 mobile:gap-5">
-            <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-2">
-              <div className="min-w-0">
-                <h1
-                  ref={templatesHeading}
-                  tabIndex={-1}
-                  className="text-[28px] font-semibold leading-tight tracking-[-0.02em] mobile:text-[25px]"
-                >
-                  {t('studio_title', 'Studio')}
-                </h1>
-                <p className="mt-1 max-w-[52ch] text-[14px] text-textItemBlur">
-                  {t(
-                    'studio_templates_intro',
-                    'Create carousels and vertical videos from templates.'
-                  )}
-                </p>
-              </div>
+            <header className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <h2
+                ref={templatesHeading}
+                tabIndex={-1}
+                className="min-w-0 text-[24px] font-semibold leading-tight tracking-[-0.02em] mobile:text-[22px]"
+              >
+                {t('studio_templates', 'Templates')}
+              </h2>
               {templates?.some((item) => item.identifier === 'carousel') && (
                 <button
                   type="button"
