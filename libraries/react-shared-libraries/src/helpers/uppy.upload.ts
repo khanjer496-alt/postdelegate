@@ -132,7 +132,8 @@ export const getUppyUploadPlugin = (
   provider: string,
   fetch: any,
   backendUrl: string,
-  transloadit: string[] = []
+  transloadit: string[] = [],
+  workspaceQuery = ''
 ) => {
   switch (provider) {
     case 'transloadit':
@@ -205,7 +206,7 @@ export const getUppyUploadPlugin = (
       return {
         plugin: XHRUpload,
         options: {
-          endpoint: `${backendUrl}/media/upload-server`,
+          endpoint: `${backendUrl}/media/upload-server${workspaceQuery}`,
           withCredentials: true,
         },
       };

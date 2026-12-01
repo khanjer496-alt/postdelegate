@@ -95,6 +95,7 @@ export const OG_CARDS = {
   '/tools/post-preview': { kicker: 'Free tool', title: 'Social media post preview' },
   '/tools/social-image-sizes': { kicker: 'Free tool', title: 'Social media image sizes, 2026' },
   '/tools/thread-splitter': { kicker: 'Free tool', title: 'Thread splitter' },
+  '/tools/tiktok-slideshow-maker': { kicker: 'Free tool', title: 'TikTok Slideshow Maker' },
   '/tools/utm-builder': { kicker: 'Free tool', title: 'UTM link builder for social posts' },
   '/tools/youtube-title-checker': { kicker: 'Free tool', title: 'YouTube title and description checker' },
   // The per-network tools from src/pages/tools/[tool].astro; network-tools.ts fails the build

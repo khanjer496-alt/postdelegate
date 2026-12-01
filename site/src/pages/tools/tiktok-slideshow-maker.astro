@@ -1,0 +1,47 @@
+---
+import Doc from '../../layouts/Doc.astro';
+import { SITE } from '../../data/site';
+
+const name = 'Free TikTok Slideshow Maker';
+const description = 'Turn your photos into a TikTok slideshow. Edit slides and preview for free in your browser, then use a paid PostDelegate plan to export or schedule it.';
+const path = '/tools/tiktok-slideshow-maker';
+const editor = `${SITE.app}${path}`;
+const application = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name,
+  description,
+  url: `${SITE.url}${path}`,
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'Any',
+  offers: { '@type': 'Offer', name: 'Watermarked web preview', price: '0', priceCurrency: 'USD' },
+};
+---
+<Doc
+  title={`${name} | PostDelegate`}
+  description={description}
+  h1={name}
+  lead="Choose photos, add text, and put your slides in order. Preview your TikTok slideshow with a PostDelegate watermark. No account needed to start."
+  jsonLd={[application]}
+  cta={false}
+>
+  <a slot="actions" href={editor} class="button">Make a slideshow</a>
+
+  <h2>From your camera roll to TikTok</h2>
+  <ol>
+    <li>
+      <strong>Build your slideshow.</strong>
+      Choose photos from your device, write your slide text, and adjust the order in the free editor.
+      Your photos stay in your browser until you import the draft into Studio.
+    </li>
+    <li>
+      <strong>Continue in Studio.</strong>
+      With an <a href="/pricing">active paid plan</a>, import the same draft into PostDelegate Studio with your photos, text, and slide order intact.
+      Export it without a watermark or schedule it from Studio.
+    </li>
+    <li>
+      <strong>Finish in TikTok.</strong>
+      Schedule delivery to your connected TikTok inbox, then open TikTok to select a sound and publish.
+    </li>
+  </ol>
+</Doc>

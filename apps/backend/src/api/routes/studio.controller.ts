@@ -5,6 +5,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   Post,
   Put,
@@ -31,6 +32,7 @@ import {
 import {
   CreateStudioProjectDto,
   GetStudioProjectsDto,
+  ImportStudioSlideshowDto,
   StudioTranscribeDto,
   UpdateStudioProjectDto,
 } from '@gitroom/nestjs-libraries/dtos/studio/studio.project.dto';
@@ -102,6 +104,20 @@ export class StudioController {
   @Get('/usage')
   getUsage(@GetOrgFromRequest() org: Organization) {
     return this._studioService.getUsage(org);
+  }
+
+  @Get('/import-slideshow/access')
+  @Header('Cache-Control', 'no-store')
+  async slideshowImportAccess(@GetOrgFromRequest() org: Organization) {
+    return { allowed: await this._studioService.canImportSlideshow(org.id) };
+  }
+
+  @Post('/import-slideshow')
+  importSlideshow(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: ImportStudioSlideshowDto
+  ) {
+    return this._studioService.importSlideshow(org.id, body);
   }
 
   @Get('/projects')

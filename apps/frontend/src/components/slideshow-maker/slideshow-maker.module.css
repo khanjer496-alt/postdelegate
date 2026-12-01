@@ -1,0 +1,69 @@
+@font-face {
+  font-family: 'PD Studio TikTok Sans';
+  src: url('../../../public/fonts/studio/TikTokSans-Bold.ttf')
+    format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
+.frame {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  width: min(100%, clamp(11.5rem, 31vh, 18rem));
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  border-radius: 1.25rem;
+  box-shadow: 0 0 0 1px var(--new-sep), 0 12px 30px rgb(0 0 0 / 18%);
+}
+
+.textLayer {
+  position: absolute;
+  inset-inline: 7%;
+  text-align: center;
+  font-family: 'PD Studio TikTok Sans', sans-serif;
+  font-weight: 700;
+  font-size: clamp(0.875rem, 7.4cqw, 1.625rem);
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.centerText {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.topText {
+  top: 13.5%;
+}
+
+.outlineText {
+  color: #fff;
+  -webkit-text-stroke: 1.45cqw #000;
+  paint-order: stroke fill;
+}
+
+.boxText {
+  padding: 0 1.65cqw;
+  color: #000;
+  background: #fff;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.watermark {
+  position: absolute;
+  inset-inline-end: 5%;
+  bottom: 5%;
+  border-radius: 999px;
+  max-width: 90%;
+  padding: 0.25rem 0.45rem;
+  background: rgb(0 0 0 / 72%);
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 650;
+  line-height: 1.2;
+}

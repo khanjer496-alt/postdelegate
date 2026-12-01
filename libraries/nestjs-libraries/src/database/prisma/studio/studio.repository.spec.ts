@@ -141,3 +141,110 @@ describe('StudioRepository projects of assistants and the API', () => {
     ).resolves.toBe(false);
   });
 });
+
+describe('StudioRepository imported slideshows', () => {
+  const draftId = '1be46613-ef6a-42d6-a14e-2d88fc55202b';
+
+  const make = () => {
+    type Project = {
+      id: string;
+      organizationId: string;
+      name: string;
+      spec: string;
+      template: string;
+    };
+    const projects = new Map<string, Project & { deletedAt?: Date }>();
+    const studioProject = {
+      createMany: jest.fn(async ({ data }: { data: Project }) => {
+        if (projects.has(data.id)) return { count: 0 };
+        projects.set(data.id, data);
+        return { count: 1 };
+      }),
+      findFirst: jest.fn(
+        async ({
+          where,
+        }: {
+          where: { id: string; organizationId: string };
+        }) => {
+          const row = projects.get(where.id);
+          return row?.organizationId === where.organizationId && !row.deletedAt
+            ? { id: row.id }
+            : null;
+        }
+      ),
+    };
+    const repository = new StudioRepository(
+      { model: { studioProject } } as any,
+      {} as any,
+      {} as any,
+      {} as any
+    );
+    return { projects, studioProject, repository };
+  };
+
+  it('uses one app-visible project for racing imports, with no overwrite on retry', async () => {
+    const { projects, studioProject, repository } = make();
+    const [first, second] = await Promise.all([
+      repository.createImportedSlideshow('org-1', draftId, 'Original', '{}'),
+      repository.createImportedSlideshow(
+        'org-1',
+        draftId.toUpperCase(),
+        'Changed',
+        '{}'
+      ),
+    ]);
+    expect(first).toEqual(second);
+    expect(projects.size).toBe(1);
+    expect(studioProject.createMany.mock.calls[0][0]).toEqual({
+      data: {
+        id: first?.id,
+        organizationId: 'org-1',
+        template: 'carousel',
+        name: 'Original',
+        spec: '{}',
+      },
+      skipDuplicates: true,
+    });
+    expect(projects.get(first!.id)?.name).toBe('Original');
+  });
+
+  it('gives separate workspaces independent IDs for the same browser draft', async () => {
+    const { repository, studioProject } = make();
+    const first = await repository.createImportedSlideshow(
+      'org-1',
+      draftId,
+      'First',
+      '{}'
+    );
+    await expect(
+      repository.getImportedSlideshow('org-2', draftId)
+    ).resolves.toBeNull();
+    expect(studioProject.findFirst.mock.calls[0][0].where).toMatchObject({
+      organizationId: 'org-2',
+    });
+    const second = await repository.createImportedSlideshow(
+      'org-2',
+      draftId,
+      'Second',
+      '{}'
+    );
+    expect(second).not.toBeNull();
+    expect(first?.id).not.toBe(second?.id);
+  });
+
+  it('does not revive a deleted project', async () => {
+    const { repository, projects } = make();
+    const first = await repository.createImportedSlideshow(
+      'org-1',
+      draftId,
+      'First',
+      '{}'
+    );
+    projects.get(first!.id)!.deletedAt = new Date();
+    await expect(
+      repository.createImportedSlideshow('org-1', draftId, 'Retry', '{}')
+    ).resolves.toBeNull();
+    expect(projects.size).toBe(1);
+    expect(projects.get(first!.id)?.name).toBe('First');
+  });
+});

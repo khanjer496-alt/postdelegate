@@ -5,6 +5,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -33,6 +34,26 @@ export class CreateStudioProjectDto {
   @IsString()
   @MaxLength(100)
   expectedWorkspaceId?: string;
+}
+
+export class ImportStudioSlideshowDto {
+  @IsUUID()
+  draftId: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  expectedWorkspaceId: string;
+
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsDefined(NAME)
+  @IsString(NAME)
+  @MinLength(1, NAME)
+  @MaxLength(100, NAME_LONG)
+  name: string;
+
+  @IsObject({ message: 'The project settings are not valid' })
+  spec: Record<string, unknown>;
 }
 
 export class UpdateStudioProjectDto {

@@ -411,8 +411,16 @@ it('allows slides made of extra text blocks while rejecting whitespace-only bloc
 
   const blank = studio([block(' '), block('  ')]);
   expect(blank.getByTestId('render-requirement').textContent).toBe(
-    'Write the text of the slides'
+    'Slide 1 is empty: write its text or give it a picture'
   );
+});
+
+it('can render a slideshow made entirely of photos', () => {
+  const view = studio(['one', 'two'].map((id) => ({
+    text: '',
+    background: { mediaId: id, path: photo(id).path },
+  })));
+  expect(view.getByTestId('render-requirement').textContent).toBe('');
 });
 
 it('searches grouped formats and saves the selected blueprint with its guide count', () => {

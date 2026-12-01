@@ -113,6 +113,11 @@ export abstract class PaymentProviderAbstract {
     return false;
   }
 
+  // A stored end date can be a hard cutoff or the date a renewal is due.
+  isStoredPaidTermExpired(_periodEnd: Date, _now: Date): boolean {
+    return false;
+  }
+
   // Client initiated re-check of the organization subscription against the
   // provider (mobile app after purchase / restore)
   async syncSubscription(organizationId: string): Promise<{ active: boolean }> {

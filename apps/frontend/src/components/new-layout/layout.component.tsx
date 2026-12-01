@@ -139,6 +139,9 @@ export const LayoutComponent = ({
   // Feedback icon component attaches Sentry feedback to a top-bar icon when DSN is present
   const searchParams = useSearchParams();
   const pathname = usePathname();
+  const finishingSlideshow =
+    pathname === '/studio/import-slideshow' ||
+    (pathname === '/billing' && searchParams.get('from') === 'slideshow-maker');
   const [menuOpen, setMenuOpen] = useState(false);
   const modalOpen = useHasOpenModal();
   const modalOpenRef = useRef(modalOpen);
@@ -228,6 +231,7 @@ export const LayoutComponent = ({
               <div>{user?.admin ? <Impersonate /> : <div />}</div>
               {user.tier === 'FREE' &&
               !user.freePlan &&
+              !finishingSlideshow &&
               isGeneral &&
               billingEnabled &&
               androidTwa === false ? (

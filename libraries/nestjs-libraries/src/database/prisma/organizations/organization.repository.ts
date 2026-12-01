@@ -395,6 +395,27 @@ export class OrganizationRepository {
     });
   }
 
+  slideshowImportBilling(id: string) {
+    return this._organization.model.organization.findFirst({
+      where: { id, deletedAt: null },
+      select: {
+        isTrailing: true,
+        subscription: {
+          select: {
+            subscriptionTier: true,
+            provider: true,
+            isLifetime: true,
+            status: true,
+            trialEndsAt: true,
+            currentPeriodEnd: true,
+            cancelAt: true,
+            deletedAt: true,
+          },
+        },
+      },
+    });
+  }
+
   async getAccountOverview(orgId: string) {
     const [organization, members] = await Promise.all([
       this._organization.model.organization.findUnique({

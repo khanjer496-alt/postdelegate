@@ -73,6 +73,10 @@ export class OrganizationService {
     return this._organizationRepository.getOrgByIdWithSubscription(id);
   }
 
+  slideshowImportBilling(id: string) {
+    return this._organizationRepository.slideshowImportBilling(id);
+  }
+
   getAccountOverview(orgId: string) {
     return this._organizationRepository.getAccountOverview(orgId);
   }

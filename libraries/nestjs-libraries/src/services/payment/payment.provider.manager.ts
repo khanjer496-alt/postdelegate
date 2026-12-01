@@ -25,6 +25,24 @@ export class PaymentProviderManager {
     return this._moduleRef.get(found.target, { strict: false });
   }
 
+  isStoredPaidTermExpired(
+    subscription: { provider: string; currentPeriodEnd: Date | null },
+    now: Date
+  ) {
+    if (!subscription.currentPeriodEnd) {
+      return false;
+    }
+    try {
+      return this.getProvider(subscription.provider).isStoredPaidTermExpired(
+        subscription.currentPeriodEnd,
+        now
+      );
+    } catch (err) {
+      // A retired provider does not stop a legacy plan from being read.
+      return false;
+    }
+  }
+
   getProviders(): { name: string; provider: PaymentProviderAbstract }[] {
     return this.metadata().map((m) => ({
       name: m.provider,

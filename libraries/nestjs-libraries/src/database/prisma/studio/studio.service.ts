@@ -1,5 +1,11 @@
 import { ssrfSafeFetch } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
-import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+} from '@nestjs/common';
 import { uniq } from 'lodash';
 import { Organization } from '@prisma/client';
 import { ApplicationFailure, TypedSearchAttributes } from '@temporalio/common';
@@ -22,6 +28,7 @@ import { StudioTemplateManager } from '@gitroom/nestjs-libraries/studio/studio.m
 import { wordsFromScript } from '@gitroom/helpers/utils/studio.captions';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
+import { PaymentProviderManager } from '@gitroom/nestjs-libraries/services/payment/payment.provider.manager';
 import {
   AiCredentialService,
   MISSING_AI_KEY,
@@ -34,6 +41,7 @@ import { truncateForTemporal } from '@gitroom/nestjs-libraries/integrations/soci
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import {
   CreateStudioProjectDto,
+  ImportStudioSlideshowDto,
   StudioTranscribeDto,
   UpdateStudioProjectDto,
 } from '@gitroom/nestjs-libraries/dtos/studio/studio.project.dto';
@@ -41,6 +49,7 @@ import {
   STUDIO_MAX_SECONDS,
   STUDIO_MAX_SOURCE_SECONDS,
 } from '@gitroom/nestjs-libraries/dtos/studio/studio.clip.dto';
+import type { CarouselDto } from '@gitroom/nestjs-libraries/dtos/studio/carousel.dto';
 import { STUDIO_MUSIC_MAX_BYTES } from '@gitroom/nestjs-libraries/dtos/studio/studio.music.dto';
 import {
   StudioPlan,
@@ -218,7 +227,8 @@ export class StudioService {
     private _mediaService: MediaService,
     private _aiCredentialService: AiCredentialService,
     private _temporalService: TemporalService,
-    private _organizationService: OrganizationService
+    private _organizationService: OrganizationService,
+    private _paymentProviders: PaymentProviderManager
   ) {}
 
   tmpRoot() {
@@ -249,6 +259,39 @@ export class StudioService {
       subscribed: !!full?.subscription,
       trial: !!full?.subscription && !!full?.isTrailing,
     };
+  }
+
+  async canImportSlideshow(org: string) {
+    const workspace = await this._organizationService.slideshowImportBilling(
+      org
+    );
+    const subscription = workspace?.subscription;
+    const tier = subscription?.subscriptionTier ?? 'FREE';
+    if (!subscription || subscription.deletedAt || tier === 'FREE') {
+      return false;
+    }
+
+    if (subscription.isLifetime) {
+      return true;
+    }
+
+    const now = new Date();
+    if (
+      (subscription.cancelAt && subscription.cancelAt <= now) ||
+      this._paymentProviders.isStoredPaidTermExpired(subscription, now)
+    ) {
+      return false;
+    }
+
+    // Active billing wins over a stale trial flag. The flag on past_due
+    // distinguishes a first charge being retried from paid renewal grace.
+    // Older and manually assigned paid rows can have no provider status.
+    return (
+      subscription.status === 'active' ||
+      ((subscription.status === 'past_due' || subscription.status === null) &&
+        !workspace.isTrailing &&
+        (!subscription.trialEndsAt || subscription.trialEndsAt <= now))
+    );
   }
 
   private isStale(render: { status: string; updatedAt: Date }) {
@@ -324,6 +367,69 @@ export class StudioService {
       images = null;
     }
     return { ...render, images };
+  }
+
+  async importSlideshow(org: string, body: ImportStudioSlideshowDto) {
+    if (body.expectedWorkspaceId !== org) {
+      throw new ConflictException('The active Studio workspace changed');
+    }
+    if (!(await this.canImportSlideshow(org))) {
+      throw new ForbiddenException(
+        'Importing a slideshow requires a paid plan'
+      );
+    }
+
+    const existing = await this._studioRepository.getImportedSlideshow(
+      org,
+      body.draftId
+    );
+    if (existing) {
+      return existing;
+    }
+
+    const template = this._templateManager.getTemplate('carousel');
+    if (!template) {
+      throw new BadRequestException('The carousel template is unavailable');
+    }
+
+    const validated = await this._templateManager.validateSpec<CarouselDto>(
+      template.identifier,
+      this.withoutNulls(body.spec),
+      false
+    );
+    if (validated.shape !== 'story') {
+      throw new BadRequestException('A slideshow uses vertical 9:16 slides');
+    }
+    if (
+      validated.slides.some(
+        ({ background }) =>
+          !background ||
+          background.ai ||
+          (!background.mediaId && !background.color)
+      )
+    ) {
+      throw new BadRequestException(
+        'Choose a workspace picture or a background color for every slide'
+      );
+    }
+
+    const spec = JSON.stringify(
+      await this.withWorkspaceMedia(org, template, validated)
+    );
+    if (Buffer.byteLength(spec) > MAX_SPEC_BYTES) {
+      throw new BadRequestException('The project is too large');
+    }
+
+    const project = await this._studioRepository.createImportedSlideshow(
+      org,
+      body.draftId,
+      body.name,
+      spec
+    );
+    if (!project) {
+      throw new ConflictException('This slideshow was already imported');
+    }
+    return project;
   }
 
   // "source" marks a project an assistant or the public API made

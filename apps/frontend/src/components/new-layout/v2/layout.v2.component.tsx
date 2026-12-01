@@ -150,6 +150,9 @@ export const LayoutComponentV2 = ({
   // Feedback icon component attaches Sentry feedback to a top-bar icon when DSN is present
   const searchParams = useSearchParams();
   const pathname = usePathname();
+  const finishingSlideshow =
+    pathname === '/studio/import-slideshow' ||
+    (pathname === '/billing' && searchParams.get('from') === 'slideshow-maker');
   const [menuOpen, setMenuOpen] = useState(false);
   // desktop only: the sidebar can shrink to icons, remembered per browser
   // the frame only renders on the client (it waits for /user/self), so
@@ -257,6 +260,7 @@ export const LayoutComponentV2 = ({
               <div>{user?.admin ? <Impersonate /> : <div />}</div>
               {user.tier === 'FREE' &&
               !user.freePlan &&
+              !finishingSlideshow &&
               isGeneral &&
               billingEnabled &&
               androidTwa === false ? (
