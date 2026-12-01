@@ -2383,7 +2383,6 @@
   "studio_camera_roll_reference_needs_set": "اختر صورة مختلفة واحدة على الأقل لاستخدامها في الشرائح.",
   "ai_setup_connect_chat": "اربط Claude أو ChatGPT",
   "ai_setup_api_plan": "يتطلب ربط المساعد الوصول إلى واجهة API المتاح ضمن باقات PostDelegate المدفوعة.",
-  "ai_setup_view_plans": "اعرض الباقات",
   "ai_setup_more_clients": "أعدّ مساعدًا آخر",
   "ai_setup_agent_chat_description": "أنشئ مسودات المنشورات وجدولها من محادثتك عبر موصل PostDelegate.",
   "ai_setup_studio_chat_hint": "استخدم الموصل لإنشاء مسودات في الاستوديو من محادثتك.",

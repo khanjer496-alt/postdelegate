@@ -50,15 +50,7 @@ export const ConnectAiKey: FC<{
               {t(
                 'ai_setup_api_plan',
                 'Connecting an assistant uses the API access included in paid PostDelegate plans.'
-              )}{' '}
-              <Link
-                href="/billing"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-textItemFocused underline"
-              >
-                {t('ai_setup_view_plans', 'View plans')}
-              </Link>
+              )}
             </p>
           )}
           <ConnectAiSection compact />
