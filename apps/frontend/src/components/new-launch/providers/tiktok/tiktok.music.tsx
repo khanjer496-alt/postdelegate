@@ -1,6 +1,8 @@
 'use client';
 
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import useSWR from 'swr';
+import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -13,6 +15,58 @@ interface MusicResult {
   image: string;
   duration: number;
   previewUrl: string;
+  commercialMusicId?: string;
+}
+
+interface TrendingVideos {
+  countryCode: string;
+  videos: Array<{ id: string; url: string }>;
+}
+
+function useTikTokMusicChart(
+  open: boolean,
+  countryCode: string,
+  dateRange: string
+) {
+  const { integration } = useIntegration();
+  const { get } = useCustomProviderFunction();
+  return useSWR(
+    open && integration?.id && /^[A-Z]{2}$/.test(countryCode)
+      ? ['tiktok-music-chart', integration.id, countryCode, dateRange]
+      : null,
+    async () => {
+      const tracks = await get('musicSearch', { countryCode, dateRange });
+      if (!Array.isArray(tracks)) {
+        throw new Error('TikTok music is unavailable');
+      }
+      return tracks as MusicResult[];
+    },
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  );
+}
+
+function useTrendingMusicVideos(
+  countryCode: string,
+  commercialMusicId?: string
+) {
+  const { integration } = useIntegration();
+  const { get } = useCustomProviderFunction();
+  return useSWR(
+    commercialMusicId && integration?.id
+      ? ['tiktok-music-videos', integration.id, countryCode, commercialMusicId]
+      : null,
+    async () => {
+      const result: TrendingVideos = await get('trendingMusicVideos', {
+        countryCode,
+        commercialMusicId,
+      });
+      if (!Array.isArray(result?.videos)) {
+        throw new Error('TikTok reference videos are unavailable');
+      }
+      return result.videos;
+    },
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  );
 }
 
 interface SelectedMusic {
@@ -46,12 +100,17 @@ export const TikTokMusicSelector: FC<{
   const { onChange, name, label, showVolumes } = props;
   const t = useT();
   const { getValues } = useSettings();
-  const customFunc = useCustomProviderFunction();
   const [value, setValue] = useState<SelectedMusic | undefined>();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<MusicResult[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [countryCode, setCountryCode] = useState('US');
+  const [dateRange, setDateRange] = useState('7DAY');
+  const [referenceTrack, setReferenceTrack] = useState<MusicResult>();
+  const chart = useTikTokMusicChart(open, countryCode, dateRange);
+  const reference = useTrendingMusicVideos(
+    countryCode,
+    open ? referenceTrack?.commercialMusicId : undefined
+  );
   const [playingId, setPlayingId] = useState<string>('');
   const player = useRef<HTMLAudioElement | undefined>(undefined);
 
@@ -83,47 +142,23 @@ export const TikTokMusicSelector: FC<{
     [onChange, name]
   );
 
-  // The commercial music library trending list has no text search parameter,
-  // so the full list is loaded once and the query filters it locally.
-  useEffect(() => {
-    if (!open || results.length) {
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    customFunc
-      .get('musicSearch')
-      .then((list) => {
-        if (!cancelled) {
-          setResults(Array.isArray(list) ? list : []);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setResults([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open]);
-
   const filteredResults = useMemo(() => {
+    const results = chart.data ?? [];
     if (!query) {
       return results;
     }
     const lowerQuery = query.toLowerCase();
     return results.filter(
       (track) =>
-        track.title.toLowerCase().indexOf(lowerQuery) > -1 ||
-        track.artist.toLowerCase().indexOf(lowerQuery) > -1
+        track.title.toLowerCase().includes(lowerQuery) ||
+        track.artist.toLowerCase().includes(lowerQuery)
     );
-  }, [results, query]);
+  }, [chart.data, query]);
+
+  const clearReference = () => {
+    setReferenceTrack(undefined);
+    stopPreview();
+  };
 
   const togglePreview = useCallback(
     (track: MusicResult) => {
@@ -154,6 +189,7 @@ export const TikTokMusicSelector: FC<{
   const selectMusic = useCallback(
     (track: MusicResult) => {
       stopPreview();
+      setReferenceTrack(undefined);
       setOpen(false);
       emit({
         id: track.id,
@@ -255,6 +291,48 @@ export const TikTokMusicSelector: FC<{
         </div>
       ) : (
         <div className="flex flex-col gap-[6px]">
+          <div className="flex flex-wrap gap-2">
+            <label className="flex min-w-[90px] flex-col gap-1 text-[12px]">
+              {t('tiktok_trend_market', 'Market code')}
+              <input
+                value={countryCode}
+                maxLength={2}
+                placeholder="US"
+                autoComplete="off"
+                onChange={(event) => {
+                  clearReference();
+                  setCountryCode(
+                    event.target.value.replace(/[^a-z]/gi, '').toUpperCase()
+                  );
+                }}
+                className="h-9 w-[90px] rounded-[8px] border border-newTableBorder bg-newBgColorInner px-2 text-[14px] text-textColor"
+              />
+            </label>
+            <label className="flex min-w-[120px] flex-col gap-1 text-[12px]">
+              {t('tiktok_trend_period', 'Trend period')}
+              <select
+                value={dateRange}
+                onChange={(event) => {
+                  clearReference();
+                  setDateRange(event.target.value);
+                }}
+                className="h-9 rounded-[8px] border border-newTableBorder bg-newBgColorInner px-2 text-[14px] text-textColor"
+              >
+                <option value="1DAY">
+                  {t('tiktok_trend_last_day', 'Last day')}
+                </option>
+                <option value="7DAY">
+                  {t('tiktok_trend_last_week', 'Last 7 days')}
+                </option>
+                <option value="30DAY">
+                  {t('tiktok_trend_last_month', 'Last 30 days')}
+                </option>
+                <option value="90DAY">
+                  {t('tiktok_trend_last_quarter', 'Last 90 days')}
+                </option>
+              </select>
+            </label>
+          </div>
           <div className="flex gap-[6px]">
             <div className="flex-1 h-[42px] bg-newBgColorInner border-newTableBorder border rounded-[8px] flex items-center">
               <input
@@ -270,7 +348,7 @@ export const TikTokMusicSelector: FC<{
             <div
               className="h-[42px] px-[16px] flex items-center cursor-pointer bg-newBgColorInner border-newTableBorder border rounded-[8px] text-[14px]"
               onClick={() => {
-                stopPreview();
+                clearReference();
                 setOpen(false);
               }}
             >
@@ -278,9 +356,23 @@ export const TikTokMusicSelector: FC<{
             </div>
           </div>
           <div className="max-h-[250px] overflow-y-auto flex flex-col bg-newBgColorInner border-newTableBorder border rounded-[8px]">
-            {loading ? (
+            {countryCode.length !== 2 ? (
+              <div className="p-[12px] text-[14px] opacity-70">
+                {t(
+                  'tiktok_trend_market_help',
+                  'Enter a two-letter market code, such as US, AE or SA.'
+                )}
+              </div>
+            ) : chart.isLoading ? (
               <div className="p-[12px] text-[14px] opacity-70">
                 {t('loading', 'Loading...')}
+              </div>
+            ) : chart.error ? (
+              <div role="alert" className="p-[12px] text-[14px] opacity-70">
+                {t(
+                  'tiktok_trend_unavailable',
+                  'TikTok music is unavailable for this connection.'
+                )}
               </div>
             ) : !filteredResults.length ? (
               <div className="p-[12px] text-[14px] opacity-70">
@@ -307,6 +399,21 @@ export const TikTokMusicSelector: FC<{
                         .join(' · ')}
                     </div>
                   </div>
+                  {track.commercialMusicId && (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded px-1 text-[12px] underline"
+                      aria-expanded={referenceTrack?.id === track.id}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setReferenceTrack(
+                          referenceTrack?.id === track.id ? undefined : track
+                        );
+                      }}
+                    >
+                      {t('tiktok_track_videos', 'Reference videos')}
+                    </button>
+                  )}
                   {!!track.previewUrl && (
                     <div
                       className={clsx(
@@ -327,6 +434,38 @@ export const TikTokMusicSelector: FC<{
               ))
             )}
           </div>
+          {!!referenceTrack && (
+            <div className="rounded-[8px] border border-newTableBorder p-2 text-[13px]">
+              <div className="font-medium">{referenceTrack.title}</div>
+              {reference.isLoading ? (
+                <p>{t('loading', 'Loading...')}</p>
+              ) : reference.error ? (
+                <p role="alert">
+                  {t(
+                    'tiktok_track_videos_unavailable',
+                    'TikTok did not provide videos for this track and market.'
+                  )}
+                </p>
+              ) : !reference.data?.length ? (
+                <p>{t('tiktok_track_videos_empty', 'No reference videos in this market.')}</p>
+              ) : (
+                <ol className="list-decimal pl-5">
+                  {reference.data.map((video) => (
+                    <li key={video.id}>
+                      <a
+                        href={video.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline"
+                      >
+                        {t('tiktok_open_reference_video', 'Watch on TikTok')}
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -36,6 +36,7 @@ import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
     'With content_posting_method=UPLOAD, TikTok ignores every setting except the title / post content. Never tell the user that video_made_with_ai, privacy_level, duet, stitch, comment, autoAddMusic, brand_content_toggle or brand_organic_toggle will be applied in UPLOAD mode - they are silently discarded. If the user asks for any of those settings, tell them it requires DIRECT_POST.',
     'video_made_with_ai, duet and stitch apply to video posts only. privacy_level and autoAddMusic apply to photo posts only - the TikTok Business API has no privacy field for video posts, so those settings are discarded when the attachment is a video.',
     'The music setting attaches a commercial music library track (found via the musicSearch function) to a video or photo post, and the location setting tags the post with a location (found via the locationSearch function). Both apply only with content_posting_method=DIRECT_POST. music.audio_volume / music.video_volume (0-100, default 50) apply to video posts only. For photos, autoAddMusic=yes attaches a RANDOM commercial music library track and overrides any music selection - use autoAddMusic=no when the user wants a specific track.',
+    'For current TikTok Commercial Music Library trends, call musicSearch with a countryCode and dateRange. Call trendingMusicVideos with a result’s commercialMusicId and the same countryCode for reference videos. Only the track’s id (its song clip ID) can be used to attach music to a post.',
     'Media is pulled by TikTok from its URL, so the media must be uploaded to PostDelegate and the media domain must be a verified URL property of the TikTok Business app.',
   ].join(' ')
 )
@@ -866,58 +867,74 @@ export class TiktokBusinessProvider
     );
   }
 
-  // The trending list has no text search parameter - genre / country / date
-  // range are the only filters - so the UI filters the returned list locally.
+  // The trending list has no text search parameter. The UI filters the chart
+  // locally when looking for a track by title or artist.
   @Tool({
     description:
-      'Load commercial music library tracks that can be attached to a post via the "music" setting',
+      'Get current TikTok Commercial Music Library tracks by region and time. Use id to attach a track to a post and commercialMusicId to find trending videos using that track.',
     dataSchema: [
       {
         key: 'genre',
         type: 'string',
         description:
-          'Genre to filter the tracks by (for example POP, ROCK, ELECTRONIC), leave empty for all genres',
+          'Optional TikTok genre, for example POP, ROCK or ELECTRONIC.',
+      },
+      {
+        key: 'countryCode',
+        type: 'string',
+        description:
+          'Optional two-letter market code, for example US, AE or SA. Defaults to US.',
+      },
+      {
+        key: 'dateRange',
+        type: 'string',
+        description:
+          'Optional popularity period: 1DAY, 7DAY, 30DAY or 90DAY. Defaults to 7DAY.',
       },
     ],
   })
   async musicSearch(
     accessToken: string,
-    data: { genre?: string },
+    data: { genre?: string; countryCode?: string; dateRange?: string },
     id: string
   ) {
+    const url = new URL(`${this.baseUrl}/discovery/cml/trending_list/`);
+    url.searchParams.set('business_id', id);
+    if (data?.genre) {
+      url.searchParams.set('genre', data.genre);
+    }
+    const countryCode = this.discoveryCountryCode(data?.countryCode);
+    if (countryCode) {
+      url.searchParams.set('country_code', countryCode);
+    }
+    if (data?.dateRange) {
+      if (!['1DAY', '7DAY', '30DAY', '90DAY'].includes(data.dateRange)) {
+        throw new Error(
+          'Use 1DAY, 7DAY, 30DAY or 90DAY for the TikTok trend period.'
+        );
+      }
+      url.searchParams.set('date_range', data.dateRange);
+    }
+
     const music = await (
-      await this.fetch(
-        `${this.baseUrl}/discovery/cml/trending_list/?business_id=${encodeURIComponent(
-          id
-        )}${data?.genre ? `&genre=${encodeURIComponent(data.genre)}` : ''}`,
-        {
-          method: 'GET',
-          headers: {
-            'Access-Token': accessToken,
-          },
-        }
-      )
+      await this.fetch(url.toString(), {
+        method: 'GET',
+        headers: { 'Access-Token': accessToken },
+      })
     ).json();
 
-    // Errors arrive as HTTP 200 with a non-zero code, invisible to this.fetch:
-    // a token error must surface as RefreshToken so the function endpoint
-    // refreshes and retries, anything else just returns no tracks.
+    // The older picker and photo music fallback expect no tracks for non-auth
+    // errors. An expired credential still needs the shared refresh path.
     if (music?.code !== 0) {
-      const asString = JSON.stringify(music);
-      const handleError = this.handleErrors(asString);
-      if (handleError?.type === 'refresh-token') {
-        throw new RefreshToken('tiktok-business', asString, '{}', handleError.value);
-      }
+      this.checkDiscoveryAuth(music);
       return [];
     }
 
-    return (music?.data?.list || [])
+    const tracks = Array.isArray(music?.data?.list) ? music.data.list : [];
+    return tracks
       .map((track: any) => ({
-        // music_sound_id only accepts a song_clip_id: the publish endpoints
-        // reject a commercial_music_id with the generic 51065 "Something is
-        // wrong" error (verified against the live API). Chart tracks sometimes
-        // have no full_duration_song_clip - their 30-day trending clip is the
-        // only publishable id (tracks with neither are filtered out below).
+        // Publish accepts a song_clip_id. Chart tracks sometimes have only a
+        // trending clip, which is also publishable.
         id:
           track?.full_duration_song_clip?.song_clip_id ||
           track?.trending_song_clip?.song_clip_id,
@@ -928,8 +945,125 @@ export class TiktokBusinessProvider
           (track?.duration || track?.trending_song_clip?.duration || 0) * 1000,
         previewUrl:
           track?.preview_url || track?.trending_song_clip?.preview_url || '',
+        ...(typeof track?.commercial_music_id === 'string' &&
+          /^\d{1,25}$/.test(track.commercial_music_id)
+          ? { commercialMusicId: track.commercial_music_id }
+          : {}),
+        ...(typeof track?.rank_position === 'string'
+          ? { rank: track.rank_position }
+          : {}),
       }))
       .filter((track: { id?: string }) => track.id);
+  }
+
+  @Tool({
+    description:
+      'Get up to 20 trending TikTok videos that use a Commercial Music Library track. Returns TikTok source links for reference.',
+    dataSchema: [
+      {
+        key: 'commercialMusicId',
+        type: 'string',
+        description: 'The commercialMusicId returned by musicSearch.',
+      },
+      {
+        key: 'countryCode',
+        type: 'string',
+        description:
+          'Use the same two-letter market code as musicSearch. Defaults to US.',
+      },
+    ],
+  })
+  async trendingMusicVideos(
+    accessToken: string,
+    data: { commercialMusicId?: string; countryCode?: string },
+    id: string
+  ) {
+    const commercialMusicId = data?.commercialMusicId;
+    if (
+      typeof commercialMusicId !== 'string' ||
+      !/^\d{1,25}$/.test(commercialMusicId)
+    ) {
+      throw new Error('Choose a commercialMusicId returned by musicSearch.');
+    }
+
+    const countryCode = this.discoveryCountryCode(data?.countryCode) || 'US';
+    const url = new URL(`${this.baseUrl}/discovery/cml/video_list/`);
+    url.searchParams.set('business_id', id);
+    url.searchParams.set('commercial_music_id', commercialMusicId);
+    url.searchParams.set('country_code', countryCode);
+    const lookup = await (
+      await this.fetch(url.toString(), {
+        method: 'GET',
+        headers: { 'Access-Token': accessToken },
+        redirect: 'error',
+        signal: AbortSignal.timeout(8_000),
+      })
+    ).json();
+
+    if (lookup?.code !== 0) {
+      this.checkDiscoveryAuth(lookup);
+      throw new Error(
+        'TikTok did not provide trending videos for this track and region.'
+      );
+    }
+
+    const list: { video_id?: unknown; share_url?: unknown }[] = Array.isArray(
+      lookup?.data?.top_video_list
+    )
+      ? lookup.data.top_video_list
+      : [];
+    const videos = list.slice(0, 20).flatMap((video) => {
+      const videoId = video?.video_id;
+      if (typeof videoId !== 'string' || !/^\d{1,25}$/.test(videoId)) {
+        return [];
+      }
+
+      const playerUrl = `https://www.tiktok.com/player/v1/${videoId}`;
+      const shareUrl = this.discoveryVideoLink(video.share_url, videoId);
+      return [{ id: videoId, url: shareUrl || playerUrl, playerUrl }];
+    });
+
+    return { countryCode, videos };
+  }
+
+  private discoveryCountryCode(input?: string) {
+    if (input === undefined || input === '') {
+      return undefined;
+    }
+    if (typeof input !== 'string' || !/^[a-z]{2}$/i.test(input.trim())) {
+      throw new Error('Use a two-letter country code for the TikTok market.');
+    }
+    return input.trim().toUpperCase();
+  }
+
+  private discoveryVideoLink(input: unknown, videoId: string) {
+    if (typeof input !== 'string') {
+      return undefined;
+    }
+
+    try {
+      const url = new URL(input);
+      if (
+        url.origin !== 'https://www.tiktok.com' ||
+        url.username ||
+        url.password ||
+        !url.pathname.startsWith('/@') ||
+        !url.pathname.replace(/\/$/, '').endsWith(`/video/${videoId}`)
+      ) {
+        return undefined;
+      }
+      return `${url.origin}${url.pathname}`;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private checkDiscoveryAuth(response: unknown) {
+    const body = JSON.stringify(response) ?? '{}';
+    const error = this.handleErrors(body);
+    if (error?.type === 'refresh-token') {
+      throw new RefreshToken(this.identifier, body, '{}', error.value);
+    }
   }
 
   @Tool({

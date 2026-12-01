@@ -262,6 +262,14 @@ const TikTokSettings: FC<{ values?: any }> = () => {
         </option>
       </Select>
       {isPhoto && <Input label="Title" {...register('title')} maxLength={90} />}
+      <a
+        href="https://ads.tiktok.com/creative/creativeCenter/trends"
+        target="_blank"
+        rel="noreferrer"
+        className="self-start text-[13px] underline"
+      >
+        {t('tiktok_creative_center_trends', 'Browse TikTok trend charts')}
+      </a>
       {isUploadMode ? (
         <div className="bg-tableBorder p-[12px] rounded-[10px] text-[14px]" role="status">
           {t(
