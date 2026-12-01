@@ -1,4 +1,9 @@
-import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Injectable,
+} from '@nestjs/common';
 import { ApplicationFailure } from '@temporalio/common';
 import { createReadStream } from 'fs';
 import { mkdir, rm, writeFile } from 'fs/promises';
@@ -29,6 +34,7 @@ import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { truncateForTemporal } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { STUDIO_MAX_SECONDS } from '@gitroom/nestjs-libraries/dtos/studio/studio.clip.dto';
+import { StudioPhotoMatchDto } from '@gitroom/nestjs-libraries/dtos/studio/studio.photo.match.dto';
 
 // A failure of the AI that may pass (a rate limit, an outage): the workflow
 // retries it a few times, and its message is still the customer's to read
@@ -128,6 +134,82 @@ export class StudioAiService {
       spec: template.instance.applyAiSlides(fresh.spec, slides),
     });
     return { slides: updated.spec.slides, caption: updated.spec.caption };
+  }
+
+  // Suggestions for review. Only the existing project save can apply them.
+  async matchPhotos(org: string, body: StudioPhotoMatchDto) {
+    if (body.expectedWorkspaceId !== org) {
+      throw new ConflictException('The active Studio workspace changed');
+    }
+    const referenceId = body.reference?.mediaId;
+    const notes = body.reference?.notes?.trim();
+    const candidateIds = body.mediaIds.filter((id) => id !== referenceId);
+    if (!candidateIds.length) {
+      throw new BadRequestException(
+        'Choose a candidate photo besides the reference'
+      );
+    }
+    await this.assertActivePlan(org);
+    const { instance } = await this.provider(org);
+    if (!instance.matchPhotos) {
+      throw new BadRequestException('Your Studio AI does not match photos');
+    }
+
+    return this.locked(
+      `photo-match:${org}`,
+      async () => {
+        const signal = AbortSignal.timeout(REQUEST_BUDGET);
+        const inputs = await this._studioService.getPhotoMatchInputs(
+          org,
+          referenceId ? [...candidateIds, referenceId] : candidateIds,
+          signal
+        );
+        // The reference uses the same workspace reader, but has no candidate index.
+        const referenceImage = inputs.find(
+          ({ id }) => id === referenceId
+        )?.image;
+        const photos = inputs.filter(({ id }) => id !== referenceId);
+        const picks = await instance
+          .matchPhotos(
+            org,
+            {
+              slides: body.slides.map(({ text, photoQuery }) => ({
+                text,
+                photoQuery,
+              })),
+              images: photos.map(({ image }) => image),
+              ...(notes || referenceImage
+                ? { reference: { notes, image: referenceImage } }
+                : {}),
+            },
+            { signal }
+          )
+          .catch((err) => this.httpError(err));
+
+        const used = new Set<number>();
+        const matches = body.slides.map(({ photoQuery }, slide) => {
+          const pick = picks.find((match) => match.slide === slide);
+          const shot =
+            pick?.shot?.trim().slice(0, 200) ||
+            photoQuery?.trim() ||
+            'Choose a photo for this slide';
+          const index = pick?.photoIndex;
+          if (
+            index == null ||
+            !Number.isInteger(index) ||
+            !photos[index] ||
+            used.has(index)
+          ) {
+            return { slide, shot };
+          }
+          used.add(index);
+          const { id, path } = photos[index];
+          return { slide, shot, photo: { id, path } };
+        });
+        return { matches };
+      },
+      'Your AI is already matching photos for this workspace. Wait for it to finish.'
+    );
   }
 
   // Makes the voice of the script now, so the customer hears it before
@@ -268,15 +350,17 @@ export class StudioAiService {
       throw new BadRequestException('This template does not use AI');
     }
 
-    // the AI of Studio is a Studio feature like rendering: it needs a plan
+    await this.assertActivePlan(org);
+    return { project, template };
+  }
+
+  private async assertActivePlan(org: string) {
     if (!(await this._studioService.billing(org)).subscribed) {
       throw new HttpException(
         'Studio needs an active plan. Pick one in Billing to use AI in Studio.',
         406
       );
     }
-
-    return { project, template };
   }
 
   private async provider(org: string) {
@@ -288,14 +372,15 @@ export class StudioAiService {
   }
 
   // One AI step per project at a time: each spends the customer's own credit
-  private async locked<T>(projectId: string, run: () => Promise<T>) {
+  private async locked<T>(
+    projectId: string,
+    run: () => Promise<T>,
+    busy = 'Your AI is already working on this video, wait for it to finish'
+  ) {
     const lock = `studioAi:${projectId}`;
     const token = randomBytes(16).toString('hex');
     if (!(await ioRedis.set(lock, token, 'EX', REQUEST_LOCK_SECONDS, 'NX'))) {
-      throw new HttpException(
-        'Your AI is already working on this video, wait for it to finish',
-        429
-      );
+      throw new HttpException(busy, 429);
     }
     try {
       return await run();

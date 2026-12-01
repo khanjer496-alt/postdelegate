@@ -12,7 +12,7 @@ import { ApplicationFailure, TypedSearchAttributes } from '@temporalio/common';
 import { TemporalService } from 'nestjs-temporal-core';
 import { spawn } from 'child_process';
 import { createReadStream, createWriteStream } from 'fs';
-import { mkdir, open, readdir, rm, stat, statfs, writeFile } from 'fs/promises';
+import { mkdir, mkdtemp, open, readdir, rm, stat, statfs, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { randomBytes } from 'crypto';
 import { extname, join, resolve, sep } from 'path';
@@ -569,6 +569,85 @@ export class StudioService {
 
     const source = await this.storedSource(media.name, media.path);
     return source ? { media, ...source } : null;
+  }
+
+  // Read only the approved workspace photos through the usual Studio source.
+  // Send small JPEG previews without original names, paths, or metadata.
+  async getPhotoMatchInputs(org: string, ids: string[], signal: AbortSignal) {
+    const unavailable =
+      'A selected photo is no longer available in your workspace';
+    const inputs = [];
+    for (const id of ids) {
+      const source = await this.mediaSource(org, id);
+      if (
+        !source ||
+        !IMAGE_EXTENSIONS.includes(extname(source.media.name).toLowerCase())
+      ) {
+        throw new BadRequestException(unavailable);
+      }
+      inputs.push(source);
+    }
+
+    await mkdir(this.tmpRoot(), { recursive: true });
+    const dir = await mkdtemp(join(this.tmpRoot(), 'photo-match-'));
+    const target = join(dir, 'photo');
+    const photos: { id: string; path: string; image: Buffer }[] = [];
+    try {
+      for (const { media, ...source } of inputs) {
+        signal.throwIfAborted();
+        await this.download(source, target, signal, {
+          bytes: MAX_IMAGE_BYTES,
+          message: 'A selected photo is larger than 20 MB',
+        });
+
+        const photo = sharp(target, {
+          limitInputPixels: MAX_IMAGE_PIXELS,
+        }).timeout({ seconds: 3 });
+        const { format, pages, width, height } = await photo.metadata();
+        if (
+          !format ||
+          !['jpeg', 'png', 'webp'].includes(format) ||
+          (pages || 1) !== 1 ||
+          !width ||
+          !height ||
+          Math.max(width, height) > MAX_IMAGE_SIDE
+        ) {
+          throw new BadRequestException(
+            'Select static JPG, PNG, or WebP photos'
+          );
+        }
+        const image = await photo
+          .rotate()
+          .resize({
+            width: 384,
+            height: 384,
+            fit: 'inside',
+            withoutEnlargement: true,
+          })
+          .flatten({ background: '#ffffff' })
+          .jpeg({ quality: 75 })
+          .toBuffer();
+        photos.push({ id: media.id, path: media.path, image });
+      }
+      signal.throwIfAborted();
+      return photos;
+    } catch (err) {
+      if (signal.aborted) {
+        throw new HttpException(
+          'Matching photos took too long. Try a smaller set.',
+          504
+        );
+      }
+      if (err instanceof BadRequestException) {
+        throw err;
+      }
+      if (err instanceof StudioStop) {
+        throw new BadRequestException(err.message);
+      }
+      throw new BadRequestException('A selected photo could not be read');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 
   // Music uploaded for Studio: stored like a media but kept out of the media

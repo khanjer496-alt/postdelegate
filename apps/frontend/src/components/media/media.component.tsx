@@ -220,9 +220,10 @@ const MAX_UPLOAD_SIZE = 1024 * 1024 * 1024; // 1 GB
 export const MediaBox: FC<{
   setMedia: (params: { id: string; path: string }[]) => void;
   standalone?: boolean;
-  type?: 'image' | 'image-static' | 'video';
+  maxSelected?: number;
+  type?: 'image' | 'image-static' | 'photo' | 'video';
   closeModal: () => void;
-}> = ({ type, standalone, setMedia }) => {
+}> = ({ type, standalone, maxSelected, setMedia }) => {
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [debouncedSearch] = useDebounce(search, 300);
@@ -244,6 +245,8 @@ export const MediaBox: FC<{
     loadMedia
   );
   const [selected, setSelected] = useState([]);
+  const exceedsSelectionLimit =
+    maxSelected !== undefined && selected.length > maxSelected;
   const t = useT();
   const uploaderRef = useRef<any>(null);
   const mediaDirectory = useMediaDirectory();
@@ -255,6 +258,8 @@ export const MediaBox: FC<{
         ? 'image/*'
         : type == 'image-static'
         ? 'image/jpeg,image/png'
+        : type == 'photo'
+        ? 'image/jpeg,image/png,image/webp'
         : type == 'video'
         ? 'video/mp4'
         : standalone
@@ -299,19 +304,28 @@ export const MediaBox: FC<{
         setSelected(selected.filter((f: any) => f.id !== media.id));
         return;
       }
+      if (maxSelected !== undefined && selected.length >= maxSelected) {
+        toaster.show(
+          t('media_pick_limit', 'Choose up to {{count}} files.', {
+            count: maxSelected,
+          }),
+          'warning'
+        );
+        return;
+      }
       setSelected([...selected, media]);
     },
-    [selected]
+    [maxSelected, selected, t, toaster]
   );
 
-  const addMedia = useCallback(async () => {
-    if (standalone) {
+  const addMedia = () => {
+    if (standalone || exceedsSelectionLimit) {
       return;
     }
     // @ts-ignore
     setMedia(selected);
     modals.closeCurrent();
-  }, [selected]);
+  };
 
   const addToUpload = useCallback(
     async (e: ChangeEvent<HTMLInputElement>) => {
@@ -636,9 +650,10 @@ export const MediaBox: FC<{
                   return hasExtension(f.path, 'mp4');
                 } else if (type === 'image') {
                   return !hasExtension(f.path, 'mp4');
-                } else if (type === 'image-static') {
-                  return ['jpg', 'jpeg', 'png'].some((ext) =>
-                    hasExtension(f.path, ext)
+                } else if (type === 'image-static' || type === 'photo') {
+                  return (
+                    ['jpg', 'jpeg', 'png'].some((ext) => hasExtension(f.path, ext)) ||
+                    (type === 'photo' && hasExtension(f.path, 'webp'))
                   );
                 }
                 return true;
@@ -669,8 +684,20 @@ export const MediaBox: FC<{
                         ? 'border-btnPrimary'
                         : 'border-transparent'
                     )}
-                    onClick={addRemoveSelected(media)}
+                    onClick={type === 'photo' ? undefined : addRemoveSelected(media)}
                   >
+                    {type === 'photo' && !standalone && (
+                      <button
+                        type="button"
+                        className="absolute inset-0 z-[10] rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-btnPrimary"
+                        aria-label={t('media_pick_photo', 'Select {{name}}', {
+                          name: media.originalName || media.name,
+                        })}
+                        aria-pressed={selected.some((item) => item.id === media.id)}
+                        disabled={!isAttachablePath(media.path)}
+                        onClick={addRemoveSelected(media)}
+                      />
+                    )}
                     {!!selected.find((p: any) => p.id === media.id) ? (
                       <div className="text-white flex z-[101] justify-center items-center text-[14px] font-[500] w-[24px] h-[24px] rounded-full bg-btnPrimary absolute -bottom-[10px] -end-[10px]">
                         {selected.findIndex((z: any) => z.id === media.id) + 1}
@@ -756,6 +783,13 @@ export const MediaBox: FC<{
             setPage={setPage}
           />
         )}
+        {exceedsSelectionLimit && (
+          <p role="alert" className="mt-3 text-sm">
+            {t('media_pick_limit', 'Choose up to {{count}} files.', {
+              count: maxSelected,
+            })}
+          </p>
+        )}
         {!standalone && (
           <div className="flex justify-end mt-[32px] gap-[8px] mobile:flex-col mobile:mt-[16px] mobile:gap-[12px]">
             {!isLoading && !!data?.results?.length && (
@@ -773,7 +807,7 @@ export const MediaBox: FC<{
             {!isLoading && !!data?.results?.length && (
               <button
                 onClick={standalone ? () => {} : addMedia}
-                disabled={selected.length === 0}
+                disabled={selected.length === 0 || exceedsSelectionLimit}
                 className="cursor-pointer text-btnCtaText font-[600] disabled:opacity-80 disabled:cursor-not-allowed h-[52px] px-[20px] items-center justify-center bg-btnCta shadow-cta hover:bg-btnCtaHover transition-colors flex rounded-[10px] mobile:h-[44px] mobile:rounded-[8px] mobile:font-[600] mobile:disabled:opacity-100 mobile:disabled:bg-btnSimple mobile:disabled:text-textItemBlur"
               >
                 {t('add_selected_media', 'Add selected media')}
