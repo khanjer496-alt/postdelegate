@@ -2691,5 +2691,12 @@
   "ai_key_setup_create": "Create an OpenAI API key",
   "ai_key_setup_label": "OpenAI API key",
   "ai_key_setup_connect": "Connect key",
-  "ai_key_setup_workspace_changed": "The active workspace changed. Reopen setup in the workspace you want to connect."
+  "ai_key_setup_workspace_changed": "The active workspace changed. Reopen setup in the workspace you want to connect.",
+  "ai_workflow_add_api_key": "Add OpenAI API key",
+  "ai_workflow_agent_description": "Use a workspace OpenAI API key to run the built-in Agent.",
+  "ai_workflow_chat_title": "Use PostDelegate in Claude or ChatGPT",
+  "ai_workflow_chat_description": "Connect from your assistant and use PostDelegate in that chat. Available actions depend on your assistant plan and workspace permissions.",
+  "ai_workflow_native_title": "Use AI inside PostDelegate",
+  "ai_workflow_settings_description": "The built-in Agent and Studio AI use this workspace’s OpenAI API key. OpenAI bills usage to the API organization that owns the key.",
+  "studio_ai_workflow_key_description": "Add a workspace OpenAI API key to write and voice the script in Studio."
 }

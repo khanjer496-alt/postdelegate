@@ -58,6 +58,14 @@ it('opens connector setup inside Studio with the public URL and official setting
   const studio = render(
     React.createElement(ConnectAiKey, { title: 'Set up Studio AI', mcp: true })
   );
+  expect(
+    studio.getByRole('heading', {
+      name: 'Use PostDelegate in Claude or ChatGPT',
+    })
+  ).toBeTruthy();
+  expect(
+    studio.getByRole('heading', { name: 'Use AI inside PostDelegate' })
+  ).toBeTruthy();
   fireEvent.click(
     studio.getByRole('button', { name: 'Connect Claude or ChatGPT' })
   );
@@ -86,7 +94,9 @@ it('opens connector setup inside Studio with the public URL and official setting
 it('uses the same setup from the Agent and reports a blocked clipboard', () => {
   mockCopy.mockReturnValue(false);
   const agent = render(React.createElement(ConnectAiKey));
-  fireEvent.click(agent.getByRole('button', { name: 'Connect your AI' }));
+  fireEvent.click(
+    agent.getByRole('button', { name: 'Connect Claude or ChatGPT' })
+  );
   const modal = render(mockOpenModal.mock.lastCall?.[0].children);
   fireEvent.click(modal.getByRole('button', { name: 'Copy URL' }));
   expect(mockToast).toHaveBeenCalledWith(
@@ -99,7 +109,7 @@ it('opens the key form for the current workspace and keeps the carousel in place
   const studio = render(
     React.createElement(ConnectAiKey, { title: 'Set up Studio AI' })
   );
-  fireEvent.click(studio.getByRole('button', { name: 'Add your OpenAI key' }));
+  fireEvent.click(studio.getByRole('button', { name: 'Add OpenAI API key' }));
   const close = jest.fn();
   const modal = render(mockOpenModal.mock.lastCall?.[0].children(close));
   expect(modal.getByText('Workspace key form')).toBeTruthy();
@@ -115,7 +125,7 @@ it('tells regular members to ask an admin for a workspace key', () => {
     React.createElement(ConnectAiKey, { title: 'Set up Studio AI', mcp: true })
   );
   expect(
-    studio.queryByRole('button', { name: 'Add your OpenAI key' })
+    studio.queryByRole('button', { name: 'Add OpenAI API key' })
   ).toBeNull();
   expect(
     studio.getByText('Ask your workspace admin to add a key')

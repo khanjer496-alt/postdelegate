@@ -2400,5 +2400,12 @@
   "ai_client_claude_step_1": "في موصلات Claude اختر إضافة، ثم مخصص، ثم الويب.",
   "ai_client_claude_step_2": "سمّ الموصل PostDelegate وألصق الرابط. اختر تسجيل الدخول الآن، والتسجيل تلقائيًا إذا ظهر الخيار.",
   "ai_client_chatgpt_step_1": "في إضافات ChatGPT على الويب، اضغط + واختر إضافة خادم MCP مخصص.",
-  "ai_client_chatgpt_step_2": "سمّ الإضافة PostDelegate وألصق الرابط، ثم اختر OAuth وأنشئ الإضافة."
+  "ai_client_chatgpt_step_2": "سمّ الإضافة PostDelegate وألصق الرابط، ثم اختر OAuth وأنشئ الإضافة.",
+  "ai_workflow_add_api_key": "أضف مفتاح OpenAI API",
+  "ai_workflow_agent_description": "استخدم مفتاح OpenAI API لمساحة العمل لتشغيل المساعد المدمج.",
+  "ai_workflow_chat_title": "استخدم PostDelegate في Claude أو ChatGPT",
+  "ai_workflow_chat_description": "اربط PostDelegate من تطبيق المساعد واستخدمه في المحادثة هناك. تعتمد الإجراءات المتاحة على باقة المساعد وصلاحيات مساحة العمل.",
+  "ai_workflow_native_title": "استخدم الذكاء الاصطناعي داخل PostDelegate",
+  "ai_workflow_settings_description": "يستخدم المساعد المدمج والذكاء الاصطناعي في الاستوديو مفتاح OpenAI API الخاص بمساحة العمل. تحاسب OpenAI المؤسسة المالكة للمفتاح على الاستخدام.",
+  "studio_ai_workflow_key_description": "أضف مفتاح OpenAI API لمساحة العمل لكتابة النص وتحويله إلى صوت داخل الاستوديو."
 }

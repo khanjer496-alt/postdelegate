@@ -566,8 +566,8 @@ export const StudioAiUgcEditor: FC<{
                   'Connect your AI to write and voice the script'
                 )}
                 description={t(
-                  'studio_ai_connect_description',
-                  'AI UGC runs on your own OpenAI key, so OpenAI bills you, not PostDelegate. Or let Claude or ChatGPT write the script over MCP. You can also type the script below and render it with captions only.'
+                  'studio_ai_workflow_key_description',
+                  'Add a workspace OpenAI API key to write and voice the script in Studio.'
                 )}
               />
             </div>
