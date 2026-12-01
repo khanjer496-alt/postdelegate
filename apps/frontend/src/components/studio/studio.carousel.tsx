@@ -42,6 +42,7 @@ import {
   carouselTextMargin,
   CAROUSEL_FOOTER_CHARS,
   CAROUSEL_MAX_SLIDES,
+  CAROUSEL_PHOTO_QUERY_CHARS,
   CAROUSEL_MIN_SLIDES,
   CAROUSEL_REFERENCE_CHARS,
   CAROUSEL_SIZES,
@@ -75,6 +76,7 @@ import { studioFontStyle } from '@gitroom/frontend/components/studio/studio.prev
 import { StudioRenderPanel } from '@gitroom/frontend/components/studio/studio.render.panel';
 import { StudioCarouselFormatPicker } from '@gitroom/frontend/components/studio/studio.carousel.format.picker';
 import { StudioCarouselBrief } from '@gitroom/frontend/components/studio/studio.carousel.brief';
+import { StudioCameraRoll } from '@gitroom/frontend/components/studio/studio.camera.roll';
 
 const DEFAULT_COLOR = CAROUSEL_COLOR;
 
@@ -272,13 +274,14 @@ const SlideFrame: FC<{
   spec: CarouselSpec;
   slide: CarouselSlide;
   width: number;
+  measureWidth?: boolean;
   onPlace?: (block: number, x: number, y: number) => void;
-}> = ({ spec, slide, width, onPlace }) => {
+}> = ({ spec, slide, width, measureWidth, onPlace }) => {
   const t = useT();
   const frame = useRef<HTMLDivElement>(null);
   const dragging = useRef<number | null>(null);
   const size = CAROUSEL_SIZES[spec.shape || 'portrait'];
-  const responsive = !!onPlace;
+  const responsive = !!onPlace || !!measureWidth;
   const [frameWidth, setFrameWidth] = useState(width);
   const scale = frameWidth / size.width;
   const look = spec.look || 'outline';
@@ -631,11 +634,25 @@ export const StudioCarouselEditor: FC<{
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef(spec);
   latest.current = spec;
+  const workspaceRef = useRef(user?.orgId);
+  workspaceRef.current = user?.orgId;
+  const cameraRollId = 'studio-camera-roll-' + project.id;
+  const { closeById } = modals;
+
+  useEffect(() => {
+    return () => {
+      closeById(cameraRollId + '-picker');
+      closeById(cameraRollId);
+    };
+  }, [cameraRollId, closeById]);
 
   const connected = !!ai?.connected || !!user?.aiAvailable;
   const stockProviders = stock?.providers || [];
   const slides = spec.slides;
   const slide = slides[Math.min(current, slides.length - 1)];
+  const canMatchPhotos = slides.some(
+    (item) => hasSlideText(item) || item.photoQuery?.trim()
+  );
 
   useEffect(() => {
     if (overviewOpen) {
@@ -799,6 +816,76 @@ export const StudioCarouselEditor: FC<{
     });
     onChanged();
   }, [name, project]);
+
+  const openCameraRoll = () => {
+    const workspaceId = user?.orgId;
+    if (!workspaceId) return;
+    const original = latest.current;
+    const matchingSlides = original.slides.map((item) => {
+      const text = [
+        item.text,
+        item.subtext,
+        ...(item.blocks || []).map((block) => block.text),
+      ]
+        .filter(Boolean)
+        .join('\n');
+      const photoQuery = Array.from(item.photoQuery || '')
+        .slice(0, CAROUSEL_PHOTO_QUERY_CHARS)
+        .join('');
+      return {
+        text: Array.from(text).slice(0, 1000).join(''),
+        ...(photoQuery ? { photoQuery } : {}),
+      };
+    });
+    const isCurrent = () =>
+      workspaceRef.current === workspaceId &&
+      latest.current.slides === original.slides;
+    modals.openModal({
+      id: cameraRollId,
+      title: t('studio_camera_roll_title', 'Match a camera roll'),
+      size: '860px',
+      closeOnEscape: true,
+      children: (close) => (
+        <StudioCameraRoll
+          workspaceId={workspaceId}
+          pickerId={cameraRollId + '-picker'}
+          slides={matchingSlides}
+          isCurrent={isCurrent}
+          preview={(index, photo) => (
+            <SlideFrame
+              spec={original}
+              slide={{
+                ...original.slides[index],
+                background: photo
+                  ? { mediaId: photo.id, path: photo.path }
+                  : { color: DEFAULT_COLOR },
+              }}
+              width={145}
+              measureWidth
+            />
+          )}
+          apply={(photos) => {
+            if (!isCurrent()) return;
+            change((value) => {
+              if (value.slides !== original.slides) return;
+              return {
+                slides: value.slides.map((item, index) => {
+                  const photo = photos[index];
+                  return photo
+                    ? {
+                        ...item,
+                        background: { mediaId: photo.id, path: photo.path },
+                      }
+                    : item;
+                }),
+              };
+            });
+            close();
+          }}
+        />
+      ),
+    });
+  };
 
   const pickPicture = useCallback(
     (index: number) => {
@@ -1453,6 +1540,19 @@ export const StudioCarouselEditor: FC<{
                     'This replaces the text of every slide. Uses your OpenAI key; OpenAI bills you.'
                   )}
                 </div>
+              </div>
+              <div className="flex min-w-0 flex-col items-start gap-[6px] rounded-[10px] border border-newTableBorder bg-newBgColorInner p-[12px]">
+                <button
+                  type="button"
+                  disabled={!user?.orgId || !canMatchPhotos}
+                  onClick={openCameraRoll}
+                  className="min-h-[44px] rounded-[8px] bg-btnSimple px-[12px] py-[6px] text-[14px] font-[600] text-btnText focus-visible:ring-2 focus-visible:ring-btnPrimary disabled:opacity-50"
+                >
+                  {t('studio_camera_roll_open', 'Use this photo set')}
+                </button>
+                <p className="text-[12px] text-textItemBlur">
+                  {t('studio_camera_roll_hint', 'Match photos from one shoot to the scenes in your slides.')}
+                </p>
               </div>
               {!!stockProviders.length && photoSlides > 0 && (
                 <div className="flex flex-col gap-[6px]">

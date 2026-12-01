@@ -14,6 +14,8 @@ import type { StudioStockPicked } from './studio.stock';
 const mockFetch = jest.fn();
 const mockImport = jest.fn();
 const mockUser = jest.fn();
+const mockOpenModal = jest.fn();
+const mockCloseById = jest.fn();
 
 jest.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT:
@@ -28,12 +30,21 @@ jest.mock('@gitroom/react/toaster/toaster', () => ({
   useToaster: () => ({ show: jest.fn() }),
 }));
 jest.mock('@gitroom/frontend/components/layout/new-modal', () => ({
-  useModals: () => ({ openModal: jest.fn() }),
+  useModals: () => ({ openModal: mockOpenModal, closeById: mockCloseById }),
 }));
 jest.mock('@gitroom/frontend/components/layout/user.context', () => ({
   useUser: () => mockUser(),
 }));
-jest.mock('@gitroom/frontend/components/media/media.component', () => ({}));
+jest.mock('@gitroom/frontend/components/media/media.component', () => ({
+  mediaLibrarySize: () => '100%',
+  MediaBox: ({ setMedia }: { setMedia: (files: { id: string; path: string }[]) => void }) =>
+    React.createElement('button', {
+      onClick: () => setMedia([
+        { id: 'mirror', path: '/uploads/mirror.jpg' },
+        { id: 'receipt', path: '/uploads/receipt.jpg' },
+      ]),
+    }, 'Add selected media'),
+}));
 jest.mock('@gitroom/frontend/components/settings/connect.ai.key', () => ({}));
 jest.mock('@gitroom/frontend/components/studio/use.studio', () => ({
   useStudioAi: () => ({ data: { connected: true } }),
@@ -119,6 +130,8 @@ function pendingPhoto() {
 
 beforeEach(() => {
   window.localStorage.clear();
+  mockOpenModal.mockClear();
+  mockCloseById.mockClear();
   mockUser.mockReset().mockReturnValue({ id: 'creator', orgId: 'workspace' });
   mockImport.mockReset().mockImplementation(async (_provider, id) => photo(id));
   mockFetch.mockReset().mockImplementation(async (path: string) => ({
@@ -413,6 +426,60 @@ it('allows slides made of extra text blocks while rejecting whitespace-only bloc
   expect(blank.getByTestId('render-requirement').textContent).toBe(
     'Slide 1 is empty: write its text or give it a picture'
   );
+});
+
+it('matches only the chosen photos, previews gaps, and applies reviewed swaps', async () => {
+  const preserved = { mediaId: 'old', path: '/uploads/old.jpg' };
+  const editor = studio([
+    slide('Payday'),
+    { ...slide('Rides'), background: preserved },
+  ]);
+  mockFetch.mockImplementation(async (path: string) => ({
+    ok: true,
+    json: async () => path === '/studio/match-photos'
+      ? { matches: [
+          { slide: 0, shot: 'A mirror snap', photo: { id: 'mirror', path: 'https://example.com/ignore.jpg' } },
+          { slide: 1, shot: 'A taxi receipt' },
+        ] }
+      : {},
+  }));
+  fireEvent.click(editor.getByRole('button', { name: 'Use this photo set' }));
+  const close = jest.fn();
+  const dialog = render(mockOpenModal.mock.calls.at(-1)?.[0].children(close));
+  fireEvent.click(dialog.getByRole('button', { name: 'Choose photos' }));
+  const picker = render(mockOpenModal.mock.calls.at(-1)?.[0].children(jest.fn()));
+  fireEvent.click(picker.getByRole('button', { name: 'Add selected media' }));
+  picker.unmount();
+
+  expect(mockFetch).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole('button', { name: 'Match photos to slides' }));
+  await dialog.findByText('1 of 2 slides have a photo. Review or swap each match.');
+  const [path, request] = mockFetch.mock.calls[0];
+  expect(path).toBe('/studio/match-photos');
+  expect(JSON.parse(request.body)).toEqual({
+    expectedWorkspaceId: 'workspace',
+    mediaIds: ['mirror', 'receipt'],
+    slides: [{ text: 'Payday', photoQuery: 'Payday' }, { text: 'Rides', photoQuery: 'Rides' }],
+  });
+  expect(dialog.getByText('A taxi receipt')).toBeTruthy();
+  expect(dialog.container.querySelector('img[src="/uploads/mirror.jpg"]')).toBeTruthy();
+  const firstPhoto = dialog.getByRole('combobox', { name: 'Photo for slide 1' });
+  const secondPhoto = dialog.getByRole('combobox', { name: 'Photo for slide 2' }) as HTMLSelectElement;
+  expect(secondPhoto.value).toBe('');
+
+  fireEvent.change(firstPhoto, { target: { value: 'receipt' } });
+  expect(mockFetch).toHaveBeenCalledTimes(1);
+  fireEvent.click(dialog.getByRole('button', { name: 'Apply selected photos' }));
+  expect(close).toHaveBeenCalledTimes(1);
+  editor.unmount();
+
+  const save = mockFetch.mock.calls
+    .filter(([url, options]) => url === '/studio/projects/project' && options?.method === 'PUT')
+    .at(-1)?.[1];
+  expect(JSON.parse(save.body).spec.slides.map(({ background }) => background)).toEqual([
+    { mediaId: 'receipt', path: '/uploads/receipt.jpg' },
+    preserved,
+  ]);
 });
 
 it('can render a slideshow made entirely of photos', () => {
