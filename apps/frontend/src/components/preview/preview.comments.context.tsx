@@ -54,6 +54,8 @@ interface PreviewCommentsContextInterface {
   previewId: string;
   postIds: string[];
   organizationId: string;
+  guestTermsAccepted: boolean;
+  setGuestTermsAccepted: (accepted: boolean) => void;
   comments: PreviewComment[];
   isLoading: boolean;
   mutate: () => Promise<any>;
@@ -76,6 +78,7 @@ export const PreviewCommentsProvider: FC<{
   children: ReactNode;
 }> = ({ previewId, postIds, organizationId, children }) => {
   const { data, mutate, isLoading } = useComments(previewId);
+  const [guestTermsAccepted, setGuestTermsAccepted] = useState(false);
   const [pending, setPending] = useState<PendingAnchor | null>(null);
   const [activeThread, setActiveThread] = useState<ActiveThread | null>(null);
   const [hoveredThread, setHoveredThread] = useState<string | null>(null);
@@ -86,6 +89,8 @@ export const PreviewCommentsProvider: FC<{
         previewId,
         postIds,
         organizationId,
+        guestTermsAccepted,
+        setGuestTermsAccepted,
         comments: data?.comments || [],
         isLoading,
         mutate,

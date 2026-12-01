@@ -73,6 +73,7 @@ import {
 } from '@gitroom/frontend/components/studio/studio.settings';
 import { studioFontStyle } from '@gitroom/frontend/components/studio/studio.preview';
 import { StudioRenderPanel } from '@gitroom/frontend/components/studio/studio.render.panel';
+import { ReportButton } from '@gitroom/frontend/components/content-reports/report.button';
 import { StudioCarouselFormatPicker } from '@gitroom/frontend/components/studio/studio.carousel.format.picker';
 import { StudioCarouselBrief } from '@gitroom/frontend/components/studio/studio.carousel.brief';
 
@@ -1447,6 +1448,9 @@ export const StudioCarouselEditor: FC<{
                     ? t('studio_carousel_writing', 'Writing the slides…')
                     : t('studio_carousel_write', 'Write the slides with my AI')}
                 </button>
+                {slides.length > 0 && (
+                  <ReportButton targetType="AI_OUTPUT" source="STUDIO" className="self-start" />
+                )}
                 <div className="text-[12px] text-textItemBlur">
                   {t(
                     'studio_carousel_write_hint',
@@ -2048,6 +2052,7 @@ export const StudioCarouselEditor: FC<{
           onRendered={onChanged}
           content={spec.caption}
           output={template?.output}
+          reportAiOutput
         />
       </section>
     </div>

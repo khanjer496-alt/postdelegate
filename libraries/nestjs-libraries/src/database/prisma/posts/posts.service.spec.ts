@@ -111,6 +111,26 @@ describe('PostsService.createPublicComment organization binding', () => {
     );
   });
 
+  it('requires terms acceptance for a guest comment', async () => {
+    const { service, postRepository } = makeService();
+    postRepository.getPost.mockResolvedValue({
+      id: 'p-1',
+      organizationId: 'org-B',
+      content: 'x',
+      childrenPost: [],
+    });
+
+    await expect(
+      service.createPublicComment(
+        'p-1',
+        { content: 'hi', displayName: 'Guest' },
+        null,
+        '1.1.1.1'
+      )
+    ).rejects.toThrow('Accept the Terms of Service before commenting');
+    expect(postRepository.createComment).not.toHaveBeenCalled();
+  });
+
   it('keeps the public comment flow open to any shared post', async () => {
     const { service, postRepository } = makeService();
     postRepository.getPost.mockResolvedValue({
@@ -122,7 +142,7 @@ describe('PostsService.createPublicComment organization binding', () => {
 
     await service.createPublicComment(
       'p-1',
-      { content: 'hi', displayName: 'Guest' } as any,
+      { content: 'hi', displayName: 'Guest', termsAccepted: true },
       null,
       '1.1.1.1'
     );

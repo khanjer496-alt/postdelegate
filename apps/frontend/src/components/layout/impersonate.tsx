@@ -1092,6 +1092,7 @@ export const AdminMenu = () => {
       label: t('admin_menu_affiliates', 'Affiliates'),
     },
     { href: '/admin/reviews', label: t('admin_menu_reviews', 'Reviews') },
+    { href: '/admin/content-reports', label: t('content_reports_admin_title', 'Content reports') },
   ];
 
   return (

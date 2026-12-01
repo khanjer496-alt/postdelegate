@@ -80,6 +80,13 @@ describe('ErasureRepository.eraseOrganization', () => {
     expect(at('oAuthApp')).toBeLessThan(at('media'));
     expect(at('subscription')).toBeLessThan(at('organization'));
     expect(at('userOrganization')).toBeLessThan(at('organization'));
+    expect(at('contentReport')).toBeLessThan(at('organization'));
+    expect(calls).toContainEqual({
+      model: 'contentReport',
+      op: 'deleteMany',
+      args: { where: { organizationId: 'org-1' } },
+    });
+    expect(tables.ContentReport).toBe(1);
     expect(tables.Integration).toBe(1);
     expect(tables.Organization).toBe(1);
   });
@@ -132,6 +139,7 @@ describe('ErasureRepository planning', () => {
     await repo.runOrganizationAiMemory('org-1', false);
 
     expect(plan.Post).toBe(1);
+    expect(plan.ContentReport).toBe(1);
     expect(writes(calls)).toEqual([]);
   });
 
@@ -174,6 +182,39 @@ describe('ErasureRepository waitlist', () => {
 
 describe('ErasureRepository.eraseUser', () => {
   const user = { id: 'user-1', pictureId: null, agencies: null };
+
+  it.each([undefined, 'org-1'])(
+    'clears report details and user references within the erasure scope (%p)',
+    async (organizationId) => {
+      const { repo, calls } = makeDb({ 'user.findUnique': user });
+      const scope = organizationId ? { organizationId } : {};
+
+      if (organizationId) {
+        await repo.leaveSharedOrganization(user.id, organizationId);
+      } else {
+        await repo.eraseUser(user.id);
+      }
+
+      expect(calls.filter((call) => call.model === 'contentReport')).toEqual([
+        {
+          model: 'contentReport',
+          op: 'updateMany',
+          args: {
+            where: { ...scope, reporterId: user.id },
+            data: { reporterId: null, details: null },
+          },
+        },
+        {
+          model: 'contentReport',
+          op: 'updateMany',
+          args: {
+            where: { ...scope, targetUserId: user.id },
+            data: { targetUserId: null },
+          },
+        },
+      ]);
+    }
+  );
 
   it('hard-deletes a person without commissions, with their affiliate profile', async () => {
     const { repo, calls } = makeDb({
