@@ -259,14 +259,18 @@ export const CopyButton = ({
   label: string;
 }) => {
   const toaster = useToaster();
+  const t = useT();
   return (
     <button
       type="button"
       onClick={() => {
-        copy(text);
-        toaster.show(`${label} copied to clipboard`, 'success');
+        if (copy(text)) {
+          toaster.show(t('copied_to_clipboard', 'Copied to clipboard'), 'success');
+          return;
+        }
+        toaster.show(t('ai_setup_copy_manually', 'Select and copy the text.'), 'warning');
       }}
-      className="cursor-pointer px-[16px] h-[36px] bg-btnSimple hover:bg-boxHover transition-colors rounded-[8px] text-[13px] font-[600] flex items-center gap-[6px]"
+      className="cursor-pointer px-[16px] min-h-[44px] bg-btnSimple hover:bg-boxHover transition-colors rounded-[8px] text-[13px] font-[600] flex items-center gap-[6px]"
     >
       <svg
         width="14"
@@ -336,16 +340,16 @@ export const aiClientSetups: AiClientSetup[] = [
     client: 'Claude',
     plan: [
       'ai_client_claude_plan',
-      'Claude Free (one custom connector), Pro, Max, Team and Enterprise. On Team and Enterprise an owner adds it first under Organization settings > Connectors.',
+      'Claude Free (one custom connector), Pro, Max, Ultra, Team and Enterprise. On Team and Enterprise an owner adds it first under Organization settings > Connectors.',
     ],
     steps: [
       [
         'ai_client_claude_step_1',
-        'In Claude on the web or desktop open Customize > Connectors (Settings > Connectors in older versions) and choose Add custom connector.',
+        'In Claude Connectors, choose Add, then Custom and Web.',
       ],
       [
         'ai_client_claude_step_2',
-        'Name it PostDelegate, paste the URL above, click Add, then Connect.',
+        'Name it PostDelegate and paste the URL. Choose Sign in now and, if asked, Register automatically.',
       ],
     ],
   },
@@ -358,11 +362,11 @@ export const aiClientSetups: AiClientSetup[] = [
     steps: [
       [
         'ai_client_chatgpt_step_1',
-        'In ChatGPT on the web open Plugins, click + and choose to add a custom MCP server (older versions: Settings > Apps & Connectors with Developer mode on).',
+        'In ChatGPT Plugins on the web, click + and choose Add custom MCP server.',
       ],
       [
         'ai_client_chatgpt_step_2',
-        'Name it PostDelegate, paste the URL above, choose OAuth, accept the warning and click Create.',
+        'Name it PostDelegate, paste the URL, choose OAuth, and create the plugin.',
       ],
     ],
   },
@@ -457,7 +461,12 @@ export const aiClientSetups: AiClientSetup[] = [
   { client: 'NanoClaw' },
 ];
 
-export const ConnectAiSection: FC = () => {
+const webConnectorSettings: Record<RemoteMcpClient, string> = {
+  Claude: 'https://claude.ai/customize/connectors',
+  ChatGPT: 'https://chatgpt.com/plugins',
+};
+
+export const ConnectAiSection: FC<{ compact?: boolean }> = ({ compact }) => {
   const t = useT();
   const { backendUrl, mcpUrl } = useVariables();
   const [client, setClient] = useState<AnyMcpClient>(
@@ -466,8 +475,13 @@ export const ConnectAiSection: FC = () => {
 
   const mcpBase = mcpUrl || backendUrl;
   const oauthUrl = getMcpOauthUrl(mcpBase);
-  const setup =
-    aiClientSetups.find((item) => item.client === client) || aiClientSetups[0];
+  const clients = compact
+    ? aiClientSetups.filter(({ client }) => isRemoteMcpClient(client))
+    : aiClientSetups;
+  const setup = clients.find((item) => item.client === client) || clients[0];
+  const settingsUrl = isRemoteMcpClient(setup.client)
+    ? webConnectorSettings[setup.client]
+    : undefined;
   const installLinks = setup.install?.(oauthUrl) || [];
 
   // Claude and ChatGPT only take the URL, the other clients a config
@@ -493,27 +507,29 @@ export const ConnectAiSection: FC = () => {
   ].map(([key, text]) => t(key, text));
 
   return (
-    <div className="bg-newBgColorInnerInner rounded-[12px] border border-newBorder overflow-hidden">
-      <div className="bg-newBgColorInner px-[20px] mobile:px-[14px] py-[14px] border-b border-newBorder">
-        <div className="text-[15px] font-[600]">
-          {t('ai_subscription_title', 'Use your AI subscription, no API key')}
+    <div className={clsx('min-w-0', !compact && 'bg-newBgColorInnerInner rounded-[12px] border border-newBorder overflow-hidden')}>
+      {!compact && (
+        <div className="bg-newBgColorInner px-[20px] mobile:px-[14px] py-[14px] border-b border-newBorder">
+          <div className="text-[15px] font-[600]">
+            {t('ai_subscription_title', 'Use your AI subscription, no API key')}
+          </div>
+          <div className="text-[13px] text-textItemBlur mt-[2px]">
+            {t(
+              'ai_subscription_description',
+              'Create and schedule posts from the Claude, ChatGPT, Copilot, Gemini or coding assistant you already use. Pick it below, add PostDelegate, sign in and approve access.'
+            )}
+          </div>
         </div>
-        <div className="text-[13px] text-textItemBlur mt-[2px]">
-          {t(
-            'ai_subscription_description',
-            'Create and schedule posts from the Claude, ChatGPT, Copilot, Gemini or coding assistant you already use. Pick it below, add PostDelegate, sign in and approve access.'
-          )}
-        </div>
-      </div>
-      <div className="p-[20px] mobile:p-[14px] flex flex-col gap-[16px]">
+      )}
+      <div className={clsx('flex min-w-0 flex-col gap-[16px]', !compact && 'p-[20px] mobile:p-[14px]')}>
         <div className="flex flex-wrap gap-[6px]">
-          {aiClientSetups.map((item) => (
+          {clients.map((item) => (
             <button
               key={item.client}
               type="button"
               aria-pressed={client === item.client}
               className={clsx(
-                'cursor-pointer px-[12px] h-[34px] text-[13px] font-[500] rounded-[8px] transition-colors flex items-center gap-[6px]',
+                'cursor-pointer px-[12px] min-h-[44px] text-[13px] font-[500] rounded-[8px] transition-colors flex items-center gap-[6px] focus-visible:ring-2 focus-visible:ring-btnPrimary',
                 client === item.client
                   ? 'bg-btnPrimary text-white'
                   : 'bg-btnSimple text-textItemBlur hover:bg-boxHover hover:text-textColor'
@@ -556,11 +572,21 @@ export const ConnectAiSection: FC = () => {
           <div className="text-[13px] font-[600] text-textItemBlur">
             {t('mcp_server_url', 'MCP server URL')}
           </div>
-          <div className="flex flex-wrap items-center gap-[8px]">
-            <code className="bg-newBgColorInner border border-newBorder rounded-[8px] px-[16px] min-h-[36px] py-[8px] flex items-center text-[13px] break-all">
+          <div className="flex min-w-0 flex-wrap items-center gap-[8px]">
+            <code dir="ltr" className="min-w-0 max-w-full select-all bg-newBgColorInner border border-newBorder rounded-[8px] px-[12px] min-h-[36px] py-[8px] flex items-center text-[13px] break-all">
               {oauthUrl}
             </code>
             <CopyButton text={oauthUrl} label={t('copy_url', 'Copy URL')} />
+            {settingsUrl && (
+              <a
+                href={settingsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-[44px] min-w-0 items-center justify-center rounded-[8px] bg-btnCta px-[14px] py-[8px] text-center text-[13px] font-[600] text-btnCtaText hover:bg-btnCtaHover focus-visible:ring-2 focus-visible:ring-btnPrimary"
+              >
+                {t('ai_setup_open_client', 'Open {{client}}', { client: setup.client })}
+              </a>
+            )}
           </div>
         </div>
         {!!snippet && (
