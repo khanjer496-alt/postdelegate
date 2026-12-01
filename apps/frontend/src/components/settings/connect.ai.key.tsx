@@ -178,7 +178,7 @@ export const ConnectAiKey: FC<{
       <p className="max-w-[58ch] text-sm leading-relaxed text-textItemBlur">
         {description || keyDescription}
       </p>
-      <div className="grid w-full min-w-0 gap-2 min-[480px]:w-auto min-[480px]:grid-flow-col">
+      <div className="grid w-full min-w-0 gap-2 sm:w-auto sm:grid-flow-col">
         {mcp && (
           <button
             type="button"

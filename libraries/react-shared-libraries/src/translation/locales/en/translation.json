@@ -2687,7 +2687,7 @@
   "ai_setup_studio_chat_hint": "Use the connector to create Studio drafts from your chat.",
   "ai_setup_open_client": "Open {{client}}",
   "ai_setup_copy_manually": "Select and copy the text.",
-  "ai_key_setup_description": "API usage is billed separately by OpenAI.",
+  "ai_key_setup_description": "OpenAI bills usage to your API organization. Eligible ChatGPT API credits apply through the organization you linked.",
   "ai_key_setup_create": "Create an OpenAI API key",
   "ai_key_setup_label": "OpenAI API key",
   "ai_key_setup_connect": "Connect key",

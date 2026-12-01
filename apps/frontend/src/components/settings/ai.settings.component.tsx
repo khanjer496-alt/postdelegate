@@ -179,7 +179,7 @@ export const AiSettings: FC<{
         {setup
           ? t(
               'ai_key_setup_description',
-              'API usage is billed separately by OpenAI.'
+              'OpenAI bills usage to your API organization. Eligible ChatGPT API credits apply through the organization you linked.'
             )
           : t(
               'ai_settings_description',

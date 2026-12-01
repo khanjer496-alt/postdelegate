@@ -2388,7 +2388,7 @@
   "ai_setup_studio_chat_hint": "استخدم الموصل لإنشاء مسودات في الاستوديو من محادثتك.",
   "ai_setup_open_client": "افتح {{client}}",
   "ai_setup_copy_manually": "حدد النص وانسخه.",
-  "ai_key_setup_description": "تحاسبك OpenAI بشكل منفصل على استخدام واجهة API.",
+  "ai_key_setup_description": "تحاسب OpenAI مؤسسة API على الاستخدام. تُطبق أرصدة ChatGPT المؤهلة عبر المؤسسة التي ربطتها.",
   "ai_key_setup_create": "أنشئ مفتاح API من OpenAI",
   "ai_key_setup_label": "مفتاح API من OpenAI",
   "ai_key_setup_connect": "اربط المفتاح",
