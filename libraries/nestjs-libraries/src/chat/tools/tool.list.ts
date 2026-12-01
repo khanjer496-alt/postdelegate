@@ -1,4 +1,5 @@
 import { PostUnscheduleTool, PostResumeTool } from './post.lifecycle.tools';
+import { DraftSpreadTool } from './draft.spread.tool';
 import { PostPreflightTool } from './post.preflight.tool';
 import { ProductBriefFromLinkTool } from './product.brief.from.link.tool';
 import { ResultsToReviewedDraftsTool } from './results.to.reviewed.drafts.tool';
@@ -46,6 +47,7 @@ export const toolList = [
   ProductBriefFromLinkTool,
   PostUnscheduleTool,
   PostResumeTool,
+  DraftSpreadTool,
   ResultsToReviewedDraftsTool,
   IntegrationListTool,
   GroupListTool,

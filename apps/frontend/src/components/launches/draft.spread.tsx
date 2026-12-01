@@ -11,6 +11,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { getTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import {
   DRAFT_SPREAD_LIMIT,
+  type DraftSpreadPreview,
   type DraftSpreadResult,
 } from '@gitroom/nestjs-libraries/dtos/posts/draft.spread.dto';
 import { useCalendar } from './calendar.context';
@@ -19,14 +20,24 @@ type SelectablePost = Pick<Post, 'id' | 'state' | 'approvalStatus' | 'content'> 
   integration: { name?: string };
 };
 
-export const useDraftSpread = () => {
+export const useDraftSpread = (
+  requested?: { workspaceKey: string; drafts: DraftSpreadPreview[] }
+) => {
   const fetch = useFetch();
   const { listState, listPosts, reloadCalendarView } = useCalendar();
-  const [selected, setSelected] = useState(new Map<string, string>());
+  const [selected, setSelected] = useState(
+    () =>
+      new Map<string, string>(
+        requested?.drafts.map((draft) => [
+          draft.id,
+          [draft.channelName, draft.text].filter(Boolean).join(' · '),
+        ])
+      )
+  );
   const [spreading, setSpreading] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [result, setResult] = useState<DraftSpreadResult[]>([]);
-  const enabled = listState === 'draft';
+  const enabled = !!requested || listState === 'draft';
 
   useEffect(() => {
     if (!enabled) {
@@ -46,6 +57,7 @@ export const useDraftSpread = () => {
         body: JSON.stringify({
           postIds: [...selected.keys()],
           timezone: getTimezone(),
+          ...(requested ? { workspaceKey: requested.workspaceKey } : {}),
         }),
       });
       if (!response.ok) {
@@ -86,7 +98,8 @@ export const useDraftSpread = () => {
     unconfirmed,
     result,
     visible:
-      enabled && !!(listPosts.length || selected.size || result.length || unconfirmed),
+      enabled &&
+      !!(requested?.drafts.length || listPosts.length || selected.size || result.length || unconfirmed),
     submit,
     select,
     clear: () => {

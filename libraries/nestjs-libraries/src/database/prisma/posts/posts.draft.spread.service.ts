@@ -1,4 +1,5 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
@@ -7,6 +8,7 @@ import {
   BEST_TIMES_MIN_BUCKET_POSTS,
   type BestTimesResponse,
 } from '@gitroom/nestjs-libraries/database/prisma/analytics/analytics.service';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import type { ApprovalActor } from '@gitroom/nestjs-libraries/database/prisma/approvals/approval.policy.service';
 import {
@@ -21,6 +23,7 @@ import { nextFreeSlots } from '@gitroom/nestjs-libraries/database/prisma/posts/p
 import { isValidTimezone } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.import.service';
 import type {
   DraftSpreadDto,
+  DraftSpreadPreview,
   DraftSpreadResult,
 } from '@gitroom/nestjs-libraries/dtos/posts/draft.spread.dto';
 
@@ -103,6 +106,28 @@ export class PostsDraftSpreadService {
     private readonly _analytics: AnalyticsService,
     private readonly _integrations: IntegrationService
   ) {}
+
+  workspaceKey(orgId: string): string {
+    return createHash('sha256')
+      .update('postdelegate:weekly-draft-spread:')
+      .update(orgId)
+      .digest('hex');
+  }
+
+  async preview(orgId: string, postIds: string[]): Promise<DraftSpreadPreview[]> {
+    const drafts = await this._repository.getDraftSpreadPreview(orgId, postIds);
+    const byId = new Map(drafts.map((draft) => [draft.id, draft]));
+    return postIds.flatMap((id) => {
+      const draft = byId.get(id);
+      return draft ? [{
+        id,
+        integrationId: draft.integrationId,
+        channelName: draft.integration.name,
+        text: stripHtmlValidation('normal', draft.content || '').trim().slice(0, 160),
+        publishDate: draft.publishDate.toISOString(),
+      }] : [];
+    });
+  }
 
   async spread(
     orgId: string,

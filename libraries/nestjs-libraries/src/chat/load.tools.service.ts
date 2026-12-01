@@ -87,6 +87,7 @@ export class LoadToolsService {
         - List the posts scheduled between two dates (postsListTool)
         - Update the settings of a scheduled post or draft that was not published yet (postSettingsTool)
         - Edit the text, media or date of a scheduled post or draft that was not published yet (postUpdateTool)
+        - Prepare a weekly spread of existing drafts for the user to confirm in Calendar (draftSpreadTool)
         - Create a post that waits for a teammate's approval (createPostForReviewTool), or send an existing unpublished post for review (sendPostForReviewTool)
         - Read analytics: key metrics (analyticsMetricsTool), top posts (analyticsTopPostsTool), best time to post (bestTimeToPostTool), live channel or post metrics (channelAnalyticsTool)
         - Delete a post (deletePostTool)

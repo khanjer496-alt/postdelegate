@@ -49,6 +49,31 @@ describe('PostsRepository week spread', () => {
     evergreenUntil: null,
   };
 
+  it('reads only active, ordinary draft roots and the fields needed for confirmation', async () => {
+    const { repo, post } = makeRepo();
+
+    await repo.getDraftSpreadPreview('workspace', ['draft']);
+    expect(post.findMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        organizationId: 'workspace',
+        id: { in: ['draft'] },
+        state: 'DRAFT',
+        deletedAt: null,
+        parentPostId: null,
+        intervalInDays: null,
+        approvalStatus: { in: ['NONE', 'APPROVED'] },
+        OR: [{ mcpWorkflowVersion: null }, { mcpWorkflowVersion: { not: 114 } }],
+      }),
+      select: {
+        id: true,
+        content: true,
+        publishDate: true,
+        integrationId: true,
+        integration: { select: { name: true } },
+      },
+    });
+  });
+
   it('reserves future shares of active repeating posts without moving their anchor', async () => {
     const { repo, post } = makeRepo();
     post.findMany.mockResolvedValue([repeater]);
