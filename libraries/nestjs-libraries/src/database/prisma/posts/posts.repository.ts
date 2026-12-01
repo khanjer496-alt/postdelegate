@@ -1005,17 +1005,17 @@ export class PostsRepository {
     };
     try {
       await this._transaction.model.$transaction(async (tx) => {
-        const occupied = await tx.post.findFirst({
-          where: {
+        const occupied = await this.getWeeklySlotReservations(
+          tx.post,
+          {
             ...scope,
             id: { not: post.id },
             parentPostId: null,
-            publishDate: { gte: date, lt: new Date(date.getTime() + 60_000) },
-            ...reservedPostingSlot,
           },
-          select: { id: true },
-        });
-        if (occupied) {
+          date,
+          new Date(date.getTime() + 60_000)
+        );
+        if (occupied.length) {
           throw new WeeklyDraftSlotTakenException();
         }
 
@@ -1051,6 +1051,49 @@ export class PostsRepository {
       }
       throw error;
     }
+  }
+
+  private async getWeeklySlotReservations(
+    post: Prisma.TransactionClient['post'],
+    scope: Prisma.PostWhereInput,
+    from: Date,
+    until: Date
+  ) {
+    const rows = await post.findMany({
+      where: {
+        ...scope,
+        AND: [
+          reservedPostingSlot,
+          {
+            OR: [
+              { publishDate: { gte: from, lt: until } },
+              {
+                state: { in: ['QUEUE', 'PUBLISHED'] },
+                intervalInDays: { gt: 0 },
+                publishDate: { lt: until },
+              },
+            ],
+          },
+        ],
+      },
+      select: {
+        integrationId: true,
+        publishDate: true,
+        state: true,
+        intervalInDays: true,
+        evergreenMaxShares: true,
+        evergreenUntil: true,
+      },
+    });
+
+    return rows.flatMap((row) => {
+      const dates = row.state === 'QUEUE' || row.state === 'PUBLISHED'
+        ? evergreenOccurrences(row.publishDate, row, until, from)
+        : [row.publishDate];
+      return dates
+        .filter((publishDate) => publishDate < until)
+        .map((publishDate) => ({ integrationId: row.integrationId, publishDate }));
+    });
   }
 
   async changeDate(
@@ -1822,14 +1865,19 @@ export class PostsRepository {
     until: Date,
     onlyReservedSlots = false
   ) {
+    const scope = {
+      organizationId: orgId,
+      deletedAt: null,
+      parentPostId: null,
+      integrationId: { in: integrationIds },
+    };
+    if (onlyReservedSlots) {
+      return this.getWeeklySlotReservations(this._post.model.post, scope, from, until);
+    }
     return this._post.model.post.findMany({
       where: {
-        organizationId: orgId,
-        deletedAt: null,
-        parentPostId: null,
-        integrationId: { in: integrationIds },
+        ...scope,
         publishDate: { gte: from, lt: until },
-        ...(onlyReservedSlots ? reservedPostingSlot : {}),
       },
       select: {
         integrationId: true,

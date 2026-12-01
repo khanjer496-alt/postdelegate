@@ -4,6 +4,7 @@ import { curatedPostError } from '@gitroom/nestjs-libraries/database/prisma/post
 const makeRepo = () => {
   const post = {
     findFirst: jest.fn().mockResolvedValue(null),
+    findMany: jest.fn().mockResolvedValue([]),
     upsert: jest.fn().mockImplementation(async ({ where }: any) => ({
       id: where.id,
     })),
@@ -36,6 +37,31 @@ describe('PostsRepository week spread', () => {
   const revised = new Date('2026-11-30T08:00:00.000Z');
   const root = { id: 'selected', group: 'thread', integrationId: 'channel', updatedAt: revised };
   const reply = { id: 'selected-reply', updatedAt: revised };
+  const repeater = {
+    integrationId: 'channel',
+    publishDate: new Date('2026-11-25T10:00:00.000Z'),
+    state: 'PUBLISHED',
+    intervalInDays: 3,
+    evergreenMaxShares: 2,
+    evergreenUntil: null,
+  };
+
+  it('reserves future shares of active repeating posts without moving their anchor', async () => {
+    const { repo, post } = makeRepo();
+    post.findMany.mockResolvedValue([repeater]);
+
+    await expect(repo.getPublishDatesOfIntegrations(
+      'workspace', ['channel'], revised, new Date('2026-12-07T08:00:00.000Z'), true
+    )).resolves.toEqual([{ integrationId: 'channel', publishDate: date }]);
+    expect(post.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        organizationId: 'workspace',
+        integrationId: { in: ['channel'] },
+        parentPostId: null,
+        deletedAt: null,
+      }),
+    }));
+  });
 
   it('writes only the validated revisions in the selected draft thread', async () => {
     const { repo, post } = makeRepo();
@@ -61,7 +87,7 @@ describe('PostsRepository week spread', () => {
 
   it('refuses an occupied slot or an outdated thread revision', async () => {
     const { repo, post } = makeRepo();
-    post.findFirst.mockResolvedValueOnce({ id: 'already-scheduled' });
+    post.findMany.mockResolvedValueOnce([repeater]);
 
     await expect(repo.assignWeeklyDraftSlot('workspace', root, [reply], date, 'QUEUE'))
       .rejects.toThrow('time slot was taken');

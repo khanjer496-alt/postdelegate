@@ -13,7 +13,10 @@ import {
   PostsRepository,
   WeeklyDraftSlotTakenException,
 } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
-import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import {
+  PostsService,
+  PostingTimeUnavailableException,
+} from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { nextFreeSlots } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.bulk.videos.service';
 import { isValidTimezone } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.import.service';
 import type {
@@ -161,53 +164,66 @@ export class PostsDraftSpreadService {
         continue;
       }
       const slots = slotsByChannel.get(channel)!;
-      // Prefer a less-used day, then the strongest slot on that day.
-      const slot = slots.reduce<WeeklySlot | undefined>(
-        (best, candidate) =>
-          !best ||
-          (datesByDay.get(candidate.day) ?? 0) < (datesByDay.get(best.day) ?? 0)
-            ? candidate
-            : best,
-        undefined
-      );
-      if (!slot) {
-        results.push({
-          id,
-          status: 'skipped',
-          message:
-            'No free posting time is available on this channel in the next seven days.',
-        });
-        continue;
-      }
-      try {
-        const { status, used } = await this._posts.scheduleWeeklyDraft(
-          orgId,
-          id,
-          slot.date,
-          actor,
-          remaining
+      let unavailableMessage: string | undefined;
+      for (;;) {
+        // Prefer a less-used day, then the strongest slot on that day.
+        const slot = slots.reduce<WeeklySlot | undefined>(
+          (best, candidate) =>
+            !best ||
+            (datesByDay.get(candidate.day) ?? 0) < (datesByDay.get(best.day) ?? 0)
+              ? candidate
+              : best,
+          undefined
         );
-        results.push({ id, status, date: slot.date.toISOString() });
-        slots.splice(slots.indexOf(slot), 1);
-        datesByDay.set(slot.day, (datesByDay.get(slot.day) ?? 0) + 1);
-        if (remaining !== null) {
-          remaining -= used;
+        if (!slot) {
+          results.push({
+            id,
+            status: 'skipped',
+            message: unavailableMessage ??
+              'No free posting time is available on this channel in the next seven days.',
+          });
+          break;
         }
-      } catch (error) {
-        if (error instanceof WeeklyDraftSlotTakenException) {
+
+        try {
+          const { status, used } = await this._posts.scheduleWeeklyDraft(
+            orgId,
+            id,
+            slot.date,
+            actor,
+            remaining
+          );
+          results.push({ id, status, date: slot.date.toISOString() });
           slots.splice(slots.indexOf(slot), 1);
+          datesByDay.set(slot.day, (datesByDay.get(slot.day) ?? 0) + 1);
+          if (remaining !== null) {
+            remaining -= used;
+          }
+          break;
+        } catch (error) {
+          // A slot blocked by an account limit or a concurrent move cannot
+          // take any other draft on this channel either.
+          if (
+            error instanceof WeeklyDraftSlotTakenException ||
+            error instanceof PostingTimeUnavailableException
+          ) {
+            slots.splice(slots.indexOf(slot), 1);
+            unavailableMessage = error.message;
+            continue;
+          }
+          const useful = error instanceof HttpException && error.getStatus() < 500;
+          if (!useful) {
+            this._logger.warn(`Could not spread draft ${id}: ${error}`);
+          }
+          results.push({
+            id,
+            status: 'skipped',
+            message: useful
+              ? error.message
+              : 'Could not schedule this draft. Check the calendar before retrying.',
+          });
+          break;
         }
-        const useful = error instanceof HttpException && error.getStatus() < 500;
-        if (!useful) {
-          this._logger.warn(`Could not spread draft ${id}: ${error}`);
-        }
-        results.push({
-          id,
-          status: 'skipped',
-          message: useful
-            ? error.message
-            : 'Could not schedule this draft. Check the calendar before retrying.',
-        });
       }
     }
 

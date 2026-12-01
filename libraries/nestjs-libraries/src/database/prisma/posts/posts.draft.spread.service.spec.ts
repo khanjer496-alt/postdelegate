@@ -18,6 +18,7 @@ jest.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.repository', ()
 }));
 jest.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({
   PostsService: class {},
+  PostingTimeUnavailableException: class extends jest.requireActual('@nestjs/common').BadRequestException {},
 }));
 jest.mock('@gitroom/nestjs-libraries/database/prisma/media/media.service', () => ({
   MediaService: class {},
@@ -28,6 +29,7 @@ jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
 
 import { PostsDraftSpreadService, weeklyDraftSlots } from './posts.draft.spread.service';
 import { WeeklyDraftSlotTakenException } from './posts.repository';
+import { PostingTimeUnavailableException } from './posts.service';
 
 const now = new Date('2026-11-30T08:00:00.000Z');
 const minuteOf = (iso: string) => Math.floor(new Date(iso).getTime() / 60_000);
@@ -97,6 +99,8 @@ describe('PostsDraftSpreadService', () => {
         .mockResolvedValueOnce({ status: 'in_review', used: 0 })
         .mockRejectedValueOnce(new BadRequestException('Finish editing this draft.'))
         .mockRejectedValueOnce(new WeeklyDraftSlotTakenException())
+        .mockRejectedValueOnce(new PostingTimeUnavailableException('This slot is too close to another post.'))
+        .mockResolvedValueOnce({ status: 'scheduled', used: 1 })
         .mockResolvedValueOnce({ status: 'scheduled', used: 1 }),
     };
     const repository = {
@@ -123,12 +127,15 @@ describe('PostsDraftSpreadService', () => {
       { id: 'held', status: 'in_review', date: '2026-11-30T14:00:00.000Z' },
       { id: 'incomplete', status: 'skipped', message: 'Finish editing this draft.' },
       { id: 'missing', status: 'skipped', message: expect.stringContaining('no longer available') },
-      { id: 'collision', status: 'skipped', message: 'This time slot was taken.' },
-      { id: 'valid', status: 'scheduled', date: '2026-12-02T14:00:00.000Z' },
+      { id: 'collision', status: 'scheduled', date: '2026-12-01T11:00:00.000Z' },
+      { id: 'valid', status: 'scheduled', date: '2026-12-02T11:00:00.000Z' },
     ]);
-    expect(posts.scheduleWeeklyDraft).toHaveBeenCalledTimes(4);
+    expect(posts.scheduleWeeklyDraft).toHaveBeenCalledTimes(6);
+    expect(posts.scheduleWeeklyDraft).toHaveBeenNthCalledWith(
+      4, 'workspace', 'collision', new Date('2026-12-02T14:00:00.000Z'), actor, 4
+    );
     expect(posts.scheduleWeeklyDraft).toHaveBeenLastCalledWith(
-      'workspace', 'valid', new Date('2026-12-02T14:00:00.000Z'), actor, 4
+      'workspace', 'valid', new Date('2026-12-02T11:00:00.000Z'), actor, 3
     );
     expect(analytics.getBestTimes).toHaveBeenCalledWith('workspace', 90, 'UTC', now);
   });

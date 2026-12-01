@@ -110,6 +110,8 @@ type PostWithConditionals = Post & {
   childrenPost: Post[];
 };
 
+export class PostingTimeUnavailableException extends BadRequestException {}
+
 @Injectable()
 export class PostsService {
   private readonly _logger = new Logger(PostsService.name);
@@ -2662,7 +2664,7 @@ export class PostsService {
       [post.id]
     );
     if (problem) {
-      throw new BadRequestException(problem);
+      throw new PostingTimeUnavailableException(problem);
     }
   }
 
@@ -3281,7 +3283,7 @@ export class PostsService {
     await this.checkStoredPostLimit(orgId, id, date);
     await this.checkStoredPostingLimits(orgId, draft, date);
     if (date.getTime() <= Date.now()) {
-      throw new BadRequestException('This time has passed. Try spreading the remaining drafts again.');
+      throw new PostingTimeUnavailableException('This time has passed.');
     }
 
     const state = decision.hold ? 'DRAFT' : 'QUEUE';
