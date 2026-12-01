@@ -29,16 +29,17 @@ export const ConnectAiKey: FC<{
   const sectionId = useId();
 
   const connectLabel = t('ai_setup_connect_chat', 'Connect Claude or ChatGPT');
+  const codexLabel = t('ai_setup_connect_codex', 'Set up Codex');
   const keyLabel = t('ai_workflow_add_api_key', 'Add OpenAI API key');
   const keyDescription = t(
     'ai_workflow_agent_description',
     'Use a workspace OpenAI API key to run the built-in Agent.'
   );
 
-  const openConnectorSetup = () => {
+  const openConnectorSetup = (client: 'Claude' | 'Codex') => {
     modals.openModal({
       id: 'quick-assistant-connection',
-      title: connectLabel,
+      title: t('ai_setup_modal_title', 'Connect an AI assistant'),
       size: 520,
       closeOnEscape: true,
       children: (
@@ -51,7 +52,7 @@ export const ConnectAiKey: FC<{
               )}
             </p>
           )}
-          <ConnectAiSection compact />
+          <ConnectAiSection compact initialClient={client} />
           {isGeneral && user?.tier?.public_api && user.publicApi && (
             <Link
               href="/settings?tab=agents"
@@ -138,23 +139,32 @@ export const ConnectAiKey: FC<{
               >
                 {t(
                   'ai_workflow_chat_title',
-                  'Use PostDelegate in Claude or ChatGPT'
+                  'Use PostDelegate from your AI assistant'
                 )}
               </h2>
               <p className="mt-1 max-w-[55ch] text-sm leading-relaxed text-textItemBlur">
                 {t(
                   'ai_workflow_chat_description',
-                  'Connect from your assistant and use PostDelegate in that chat. Available actions depend on your assistant plan and workspace permissions.'
+                  'Use Codex with your ChatGPT plan, or connect Claude or ChatGPT. Available actions depend on your plan and workspace permissions.'
                 )}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={openConnectorSetup}
-              className={`${setupAction} ${primary}`}
-            >
-              {connectLabel}
-            </button>
+            <div className="flex min-w-0 flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => openConnectorSetup('Codex')}
+                className={`${setupAction} ${primary}`}
+              >
+                {codexLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => openConnectorSetup('Claude')}
+                className={`${setupAction} ${secondary}`}
+              >
+                {connectLabel}
+              </button>
+            </div>
           </section>
           <section className={setupRow} aria-labelledby={sectionId + '-native'}>
             <div className="min-w-0">

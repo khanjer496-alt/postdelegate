@@ -4,7 +4,7 @@ title: Claude Code, Cursor and other MCP clients
 description: Copy-paste MCP configuration for Claude Code, Cursor, Claude Desktop, VS Code, Codex, Windsurf and other clients, using sign-in with PostDelegate or an API key.
 ---
 
-The snippets below are the ones PostDelegate shows under **Settings > Agents / Dev** in the app, with the address filled in. The Claude Desktop snippet is the exception: the app does not show it, and it is listed here for convenience. The configuration formats belong to each client and may change, so if a client rejects a snippet, check its own MCP documentation and use the address and header from this page.
+These examples show how to connect each MCP client to PostDelegate. In the app, open **Settings > Agents / Dev** for setup instructions. The configuration formats belong to each client and may change, so if a client rejects a snippet, check its own MCP documentation and use the address and header from this page.
 
 Prefer **sign in with PostDelegate** where the client supports OAuth. The client opens your browser and you approve it once. Use an API key for clients that cannot do that. Replace `YOUR_API_KEY` with the key from Settings > Agents / Dev and keep it out of anything you commit.
 
@@ -87,14 +87,27 @@ With an API key, use `"url": "https://app.postdelegate.com/api/mcp"` and add `"h
 
 ## Codex
 
-Add to `~/.codex/config.toml`:
+Open Codex in the ChatGPT desktop app and sign in with your ChatGPT account. PostDelegate asks you to authorize your workspace separately. Connecting this way requires no OpenAI API key.
+
+1. In Codex, open **Settings**, select **MCP servers**, then **Add server**.
+2. Name it **PostDelegate**, choose **Streamable HTTP**, and paste `https://app.postdelegate.com/api/mcp`. Save and select **Restart**.
+3. In **MCP servers**, choose **Authenticate** for PostDelegate. Sign in to PostDelegate, select your workspace and approve access.
+4. Open a new Codex chat and ask it to list your connected PostDelegate channels.
+
+For terminal setup, add PostDelegate with the Codex CLI.
+
+```bash
+codex mcp add postdelegate --url https://app.postdelegate.com/api/mcp
+```
+
+If the browser does not open for sign-in, run `codex mcp login postdelegate`. You can also add the server to `~/.codex/config.toml` and run the same login command.
 
 ```toml
 [mcp_servers.postdelegate]
 url = "https://app.postdelegate.com/api/mcp"
 ```
 
-Then run `codex mcp login postdelegate`. With an API key:
+Advanced users can supply a PostDelegate API key in the same configuration.
 
 ```toml
 [mcp_servers.postdelegate]

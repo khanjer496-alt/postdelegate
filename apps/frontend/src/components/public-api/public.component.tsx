@@ -331,6 +331,7 @@ export interface AiClientSetup {
   // the steps before signing in, the generic config steps when missing
   steps?: TranslatedText[];
   install?: (url: string) => { label: string; href: string }[];
+  guideUrl?: string;
 }
 
 // Every client of "Use your AI subscription", in the order of the picker.
@@ -386,7 +387,25 @@ export const aiClientSetups: AiClientSetup[] = [
   },
   {
     client: 'Codex',
-    plan: ['ai_client_codex_plan', 'Codex signed in with your ChatGPT plan.'],
+    plan: [
+      'ai_client_codex_plan',
+      'Sign in to Codex with your ChatGPT account. You can connect without an OpenAI API key.',
+    ],
+    steps: [
+      [
+        'ai_client_codex_step_1',
+        'On your computer, open Codex in the ChatGPT desktop app. In Settings, open MCP servers and select Add server.',
+      ],
+      [
+        'ai_client_codex_step_2',
+        'Name it PostDelegate, choose Streamable HTTP and paste the URL above. Save and select Restart.',
+      ],
+      [
+        'ai_client_codex_step_3',
+        'Back in MCP servers, choose Authenticate for PostDelegate to connect your workspace.',
+      ],
+    ],
+    guideUrl: `${mcpDocsUrl}/clients#codex`,
   },
   {
     client: 'Cursor',
@@ -466,17 +485,20 @@ const webConnectorSettings: Record<RemoteMcpClient, string> = {
   ChatGPT: 'https://chatgpt.com/plugins',
 };
 
-export const ConnectAiSection: FC<{ compact?: boolean }> = ({ compact }) => {
+export const ConnectAiSection: FC<{
+  compact?: boolean;
+  initialClient?: AnyMcpClient;
+}> = ({ compact, initialClient = 'Claude' }) => {
   const t = useT();
   const { backendUrl, mcpUrl } = useVariables();
-  const [client, setClient] = useState<AnyMcpClient>(
-    aiClientSetups[0].client
-  );
+  const [client, setClient] = useState<AnyMcpClient>(initialClient);
 
   const mcpBase = mcpUrl || backendUrl;
   const oauthUrl = getMcpOauthUrl(mcpBase);
   const clients = compact
-    ? aiClientSetups.filter(({ client }) => isRemoteMcpClient(client))
+    ? aiClientSetups.filter(
+        ({ client }) => isRemoteMcpClient(client) || client === 'Codex'
+      )
     : aiClientSetups;
   const setup = clients.find((item) => item.client === client) || clients[0];
   const settingsUrl = isRemoteMcpClient(setup.client)
@@ -484,10 +506,10 @@ export const ConnectAiSection: FC<{ compact?: boolean }> = ({ compact }) => {
     : undefined;
   const installLinks = setup.install?.(oauthUrl) || [];
 
-  // Claude and ChatGPT only take the URL, the other clients a config
-  const snippet = isRemoteMcpClient(client)
-    ? undefined
-    : getMcpConfig(client, 'oauth', mcpBase, '');
+  const snippet =
+    isRemoteMcpClient(setup.client) || setup.client === 'Codex'
+      ? undefined
+      : getMcpConfig(setup.client, 'oauth', mcpBase, '');
 
   const steps = [
     ...(setup.steps || [
@@ -502,7 +524,7 @@ export const ConnectAiSection: FC<{ compact?: boolean }> = ({ compact }) => {
     ]),
     [
       'connect_sign_in_step',
-      'Sign in to PostDelegate when asked and approve access.',
+      'Sign in to PostDelegate when asked, choose your workspace and approve access.',
     ],
   ].map(([key, text]) => t(key, text));
 
@@ -616,7 +638,7 @@ export const ConnectAiSection: FC<{ compact?: boolean }> = ({ compact }) => {
         </ol>
         <div>
           <a
-            href={mcpDocsUrl}
+            href={setup.guideUrl ?? mcpDocsUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="text-[13px] font-[600] text-btnPrimary hover:underline"

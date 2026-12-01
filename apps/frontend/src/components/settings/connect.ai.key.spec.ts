@@ -60,7 +60,7 @@ it('opens connector setup inside Studio with the public URL and official setting
   );
   expect(
     studio.getByRole('heading', {
-      name: 'Use PostDelegate in Claude or ChatGPT',
+      name: 'Use PostDelegate from your AI assistant',
     })
   ).toBeTruthy();
   expect(
@@ -103,6 +103,33 @@ it('uses the same setup from the Agent and reports a blocked clipboard', () => {
     'Select and copy the text.',
     'warning'
   );
+});
+
+it.each([
+  ['Studio', { title: 'Set up Studio AI', mcp: true }],
+  ['Agent', {}],
+])('opens the desktop Codex setup directly from %s', (_screen, props) => {
+  const entry = render(React.createElement(ConnectAiKey, props));
+  fireEvent.click(entry.getByRole('button', { name: 'Set up Codex' }));
+
+  const modal = render(mockOpenModal.mock.lastCall?.[0].children);
+  expect(
+    modal.getByRole('button', { name: 'Codex' }).getAttribute('aria-pressed')
+  ).toBe('true');
+  expect(
+    modal.getByText(/Sign in to Codex with your ChatGPT account/)
+  ).toBeTruthy();
+  expect(modal.getByText(/Streamable HTTP/)).toBeTruthy();
+  expect(modal.getByText(/choose Authenticate for PostDelegate/)).toBeTruthy();
+  expect(modal.queryByText('workspace-secret')).toBeNull();
+  expect(
+    modal
+      .getByRole('link', { name: 'Read the full setup guide' })
+      .getAttribute('href')
+  ).toBe('https://postdelegate.com/docs/mcp/clients#codex');
+
+  fireEvent.click(modal.getByRole('button', { name: 'Copy URL' }));
+  expect(mockCopy).toHaveBeenCalledWith('https://app.postdelegate.com/api/mcp');
 });
 
 it('opens the key form for the current workspace and keeps the carousel in place', () => {
