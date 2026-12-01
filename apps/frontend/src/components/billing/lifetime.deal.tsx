@@ -11,7 +11,16 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useRouter } from 'next/navigation';
 import { useFireEvents } from '@gitroom/helpers/utils/use.fire.events';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useAndroidTwa, AndroidTwaManagePlanNotice } from '@gitroom/frontend/components/layout/android.twa';
 export const LifetimeDeal = () => {
+  const androidTwa = useAndroidTwa();
+  if (androidTwa) {
+    return <AndroidTwaManagePlanNotice />;
+  }
+  return androidTwa === false ? <LifetimeDealForm /> : null;
+};
+
+const LifetimeDealForm = () => {
   const t = useT();
   const fetch = useFetch();
   const user = useUser();

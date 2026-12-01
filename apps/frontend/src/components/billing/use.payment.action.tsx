@@ -1,6 +1,15 @@
-import { useCallback } from 'react';
-import { loadStripe } from '@stripe/stripe-js';
+import { useCallback, useEffect } from 'react';
+import { loadStripe } from '@stripe/stripe-js/pure';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
+
+export const usePreloadStripe = (enabled: boolean) => {
+  useEffect(() => {
+    if (enabled) {
+      // Stripe's fraud checks also run while users browse the signed-in web app.
+      void import('@stripe/stripe-js').catch(() => {});
+    }
+  }, [enabled]);
+};
 
 export const usePaymentAction = () => {
   const { stripeClient } = useVariables();

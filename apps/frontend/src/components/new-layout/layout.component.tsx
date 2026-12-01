@@ -53,6 +53,8 @@ import { StreakComponent } from '@gitroom/frontend/components/layout/streak.comp
 import { PreConditionComponent } from '@gitroom/frontend/components/layout/pre-condition.component';
 import { AttachToFeedbackIcon } from '@gitroom/frontend/components/new-layout/sentry.feedback.component';
 import { FirstBillingComponent } from '@gitroom/frontend/components/billing/first.billing.component';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
+import { usePreloadStripe } from '@gitroom/frontend/components/billing/use.payment.action';
 import { TrialCountdown } from '@gitroom/frontend/components/billing/trial.banner';
 import { TrialTracker } from '@gitroom/frontend/components/layout/gtm.component';
 import { setSentryUser } from '@gitroom/react/sentry/initialize.sentry.client';
@@ -128,6 +130,7 @@ export const LayoutComponent = ({
   // PD_UI_V2 is optin or on: offer the way back to the new layout
   canTryNewLayout?: boolean;
 }) => {
+  const androidTwa = useAndroidTwa();
   const fetch = useFetch();
   const t = useT();
 
@@ -178,6 +181,7 @@ export const LayoutComponent = ({
     refreshWhenOffline: false,
     refreshWhenHidden: false,
   });
+  usePreloadStripe(Boolean(user?.id && billingEnabled && androidTwa === false));
 
   useEffect(() => {
     setSentryUser(
@@ -225,7 +229,8 @@ export const LayoutComponent = ({
               {user.tier === 'FREE' &&
               !user.freePlan &&
               isGeneral &&
-              billingEnabled ? (
+              billingEnabled &&
+              androidTwa === false ? (
                 <>
                   <FirstBillingComponent />
                   {/* a trial that ended lands here: asked below the plans,

@@ -7,6 +7,7 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useFireEvents } from '@gitroom/helpers/utils/use.fire.events';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
 import { isChannelLockedByPlan } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import type { ChannelFlags } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 // how long the spinner waits for the payment to be confirmed
@@ -34,10 +35,13 @@ export const CheckPayment: FC<{
   // the check the page was opened with: taking it off the address once the
   // payment is settled must not swap this for a fragment and remount the page
   const [check] = useState(props.check);
-  if (!check) {
+  const androidTwa = useAndroidTwa();
+  if (!check || androidTwa === true) {
     return <>{props.children}</>;
   }
-  return <CheckPaymentInner {...props} check={check} />;
+  return androidTwa === false ? (
+    <CheckPaymentInner {...props} check={check} />
+  ) : null;
 };
 
 export const CheckPaymentInner: FC<{
@@ -194,13 +198,14 @@ export const ChannelsAfterPayment: FC<{
   const searchParams = useSearchParams();
   // read once: CheckPayment takes the param off the address after this mounts
   const [check] = useState(() => searchParams.get('check'));
+  const androidTwa = useAndroidTwa();
   const fetch = useFetch();
   const modal = useDecisionModal();
   const t = useT();
   const shown = useRef(false);
 
   useEffect(() => {
-    if (!check || shown.current || !integrations?.length) {
+    if (androidTwa !== false || !check || shown.current || !integrations?.length) {
       return;
     }
     shown.current = true;
@@ -263,7 +268,7 @@ export const ChannelsAfterPayment: FC<{
         ),
       });
     })();
-  }, [check, integrations]);
+  }, [androidTwa, check, integrations]);
 
   return null;
 };

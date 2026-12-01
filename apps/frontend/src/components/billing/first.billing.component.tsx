@@ -4,7 +4,8 @@ import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
-import { loadStripe, Stripe } from '@stripe/stripe-js';
+import type { Stripe } from '@stripe/stripe-js';
+import { loadStripe } from '@stripe/stripe-js/pure';
 import { OrganizationSelector } from '@gitroom/frontend/components/layout/organization.selector';
 import { LanguageComponent } from '@gitroom/frontend/components/layout/language.component';
 import { AttachToFeedbackIcon } from '@gitroom/frontend/components/new-layout/sentry.feedback.component';
@@ -25,6 +26,7 @@ import {
   FAQSection,
 } from '@gitroom/frontend/components/billing/faq.component';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useAndroidTwa, AndroidTwaManagePlanNotice } from '@gitroom/frontend/components/layout/android.twa';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDubClickId } from '@gitroom/frontend/components/layout/dubAnalytics';
 import useCookie from 'react-use-cookie';
@@ -157,7 +159,7 @@ const StartTrial: FC<{ tier: string; period: string }> = ({ tier, period }) => {
   );
 };
 
-export const FirstBillingComponent = () => {
+const FirstBillingInner = () => {
   const { stripeClient } = useVariables();
   const user = useUser();
   const dub = useDubClickId();
@@ -552,4 +554,12 @@ export const BillingFeatures: FC<{ tier: string; yearly?: boolean }> = ({
       ))}
     </div>
   );
+};
+
+export const FirstBillingComponent = () => {
+  const androidTwa = useAndroidTwa();
+  if (androidTwa) {
+    return <AndroidTwaManagePlanNotice />;
+  }
+  return androidTwa === false ? <FirstBillingInner /> : null;
 };

@@ -8,6 +8,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
 
 export const useRenewal = () => {
   const fetch = useFetch();
@@ -74,6 +75,7 @@ const readDismissed = (orgId: string) => {
 
 const TrialCountdownInner: FC<{ orgId: string }> = ({ orgId }) => {
   const t = useT();
+  const androidTwa = useAndroidTwa();
   const { data: renewal } = useRenewal();
   const addPaymentMethod = useAddPaymentMethod();
   const [loading, setLoading] = useState(false);
@@ -127,7 +129,18 @@ const TrialCountdownInner: FC<{ orgId: string }> = ({ orgId }) => {
           : 'border-newBorder bg-btnSimple text-newTextColor'
       )}
     >
-      {needsCard ? (
+      {androidTwa !== false ? (
+        <span className="h-full flex items-center gap-[6px] ps-[12px] pe-[10px] xs:ps-[10px] xs:pe-[6px]">
+          <span
+            aria-hidden="true"
+            className="w-[6px] h-[6px] rounded-full shrink-0 bg-btnPrimary dark:bg-btnCta"
+          />
+          <span className="mobile:hidden">{text}</span>
+          <span className="hidden mobile:inline">
+            {t('trial_countdown_short', '{{days}}d left', { days })}
+          </span>
+        </span>
+      ) : needsCard ? (
         <button
           type="button"
           onClick={add}

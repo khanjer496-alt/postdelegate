@@ -3,9 +3,17 @@ import { useSearchParams } from 'next/navigation';
 import { ModalWrapperComponent } from '@gitroom/frontend/components/new-launch/modal.wrapper.component';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { Button } from '@gitroom/react/form/button';
+import {
+  AndroidTwaManagePlanNotice,
+  useAndroidTwa,
+} from '@gitroom/frontend/components/layout/android.twa';
 
 export const PreConditionComponentModal: FC = () => {
   const modal = useModals();
+  const androidTwa = useAndroidTwa();
+  if (androidTwa !== false) {
+    return androidTwa ? <AndroidTwaManagePlanNotice /> : null;
+  }
   return (
     <div className="flex flex-col gap-[16px]">
       <div className="whitespace-pre-line">

@@ -9,6 +9,8 @@ import { areYouSure } from '@gitroom/frontend/components/layout/new-modal';
 import { useReturnUrl } from '@gitroom/frontend/app/(app)/auth/return.url.component';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { ANDROID_TWA_MANAGE_PLAN_MESSAGE } from '@gitroom/helpers/utils/android.twa';
+import { isAndroidTwaClient } from '@gitroom/helpers/utils/android.twa.client';
 export default function LayoutContext(params: { children: ReactNode }) {
   if (params?.children) {
     // eslint-disable-next-line react/no-children-prop
@@ -114,6 +116,15 @@ function LayoutContextInner(params: { children: ReactNode }) {
         response.status === 406 &&
         !OWN_NOT_ACCEPTABLE.some((path) => url.startsWith(path))
       ) {
+        if (isAndroidTwaClient()) {
+          await areYouSure({
+            title: t('action_required', 'Action required'),
+            description: ANDROID_TWA_MANAGE_PLAN_MESSAGE,
+            approveLabel: t('ok', 'OK'),
+            onlyApprove: true,
+          });
+          return false;
+        }
         if (
           await deleteDialog(
             "This feature is not available during the trial. You can end the trial now: your plan's first payment is charged today instead of at the end of the trial.",
@@ -164,7 +175,17 @@ function LayoutContextInner(params: { children: ReactNode }) {
         }
 
         const { pathname, search } = new URL(body.url, window.location.origin);
-        const billing = pathname === '/billing';
+        const billing =
+          pathname === '/billing' || pathname.startsWith('/billing/');
+        if (billing && isAndroidTwaClient()) {
+          await areYouSure({
+            title: t('action_required', 'Action required'),
+            description: ANDROID_TWA_MANAGE_PLAN_MESSAGE,
+            approveLabel: t('ok', 'OK'),
+            onlyApprove: true,
+          });
+          return false;
+        }
         // a full plan that sells extra channels adds them instead of upgrading
         const extraChannels = new URLSearchParams(search).has('extraChannels');
         if (

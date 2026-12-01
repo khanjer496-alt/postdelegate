@@ -120,6 +120,19 @@ app.postdelegate.com {
         root * /legal-public/brand-icons
         file_server
     }
+
+    # Digital Asset Links for the Android TWA (Play verification). Served as
+    # static JSON with no redirect or auth; unrouted /.well-known/* would
+    # otherwise 307 to /auth/login. Include every active Play signing key.
+    # Rollback: restore the Caddyfile backup and this file, then reload.
+    @assetLinks path /.well-known/assetlinks.json
+    handle @assetLinks {
+        header Cache-Control "public, max-age=300"
+        header Content-Type "application/json; charset=utf-8"
+        root * /legal-public
+        rewrite * /assetlinks.json
+        file_server
+    }
     handle {
         reverse_proxy postiz:5000
     }
@@ -234,6 +247,19 @@ staging.postdelegate.com {
     @stripeWebhook path /api/stripe /api/stripe/
     handle @stripeWebhook {
         reverse_proxy postdelegate-staging-app-1:5000
+    }
+
+    # Digital Asset Links for the Android TWA (Play verification). Served as
+    # static JSON with no redirect or auth; unrouted /.well-known/* would
+    # otherwise 307 to /auth/login. Include every active Play signing key.
+    # Rollback: restore the Caddyfile backup and this file, then reload.
+    @assetLinks path /.well-known/assetlinks.json
+    handle @assetLinks {
+        header Cache-Control "public, max-age=300"
+        header Content-Type "application/json; charset=utf-8"
+        root * /legal-public
+        rewrite * /assetlinks.json
+        file_server
     }
     handle {
         basic_auth {
