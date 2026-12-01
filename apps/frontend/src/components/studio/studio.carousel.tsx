@@ -79,7 +79,10 @@ import { StudioCarouselBrief } from '@gitroom/frontend/components/studio/studio.
 const DEFAULT_COLOR = CAROUSEL_COLOR;
 
 const inputClass =
-  'bg-newBgColorInner border border-newTableBorder rounded-[8px] px-[12px] text-[14px] text-textColor outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary';
+  'min-w-0 max-w-full bg-newBgColorInner border border-newTableBorder rounded-[8px] px-[12px] text-[14px] text-textColor outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary';
+
+const shortcutClass =
+  'flex min-h-[44px] min-w-0 items-center justify-center rounded-[8px] px-[6px] py-[6px] text-center text-[13px] font-[600] [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-btnPrimary';
 
 const newSlide = (): CarouselSlide => ({
   text: '',
@@ -117,7 +120,7 @@ const Field: FC<{
   htmlFor: string;
   children: React.ReactNode;
 }> = ({ label, htmlFor, children }) => (
-  <div className="flex flex-col gap-[6px]">
+  <div className="flex min-w-0 flex-col gap-[6px]">
     <label htmlFor={htmlFor} className="text-[14px]">
       {label}
     </label>
@@ -275,7 +278,9 @@ const SlideFrame: FC<{
   const frame = useRef<HTMLDivElement>(null);
   const dragging = useRef<number | null>(null);
   const size = CAROUSEL_SIZES[spec.shape || 'portrait'];
-  const scale = width / size.width;
+  const responsive = !!onPlace;
+  const [frameWidth, setFrameWidth] = useState(width);
+  const scale = frameWidth / size.width;
   const look = spec.look || 'outline';
   const picture = !!slide.background.path;
   const blocks = slideBlocks(spec, slide);
@@ -297,6 +302,20 @@ const SlideFrame: FC<{
         dim: picture && spec.dim !== false ? CAROUSEL_DIM : 0,
       });
 
+  useEffect(() => {
+    const element = frame.current;
+    if (!responsive || !element || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry && entry.contentRect.width > 0) {
+        setFrameWidth(entry.contentRect.width);
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [responsive]);
+
   const place = (event: React.PointerEvent) => {
     const box = frame.current?.getBoundingClientRect();
     if (dragging.current === null || !box || !onPlace) {
@@ -314,7 +333,7 @@ const SlideFrame: FC<{
   return (
     <div
       ref={frame}
-      className="relative overflow-hidden rounded-[8px] shrink-0"
+      className="relative max-w-full overflow-hidden rounded-[8px] shrink-0"
       style={{
         width,
         aspectRatio: `${size.width} / ${size.height}`,
@@ -461,7 +480,7 @@ const BlockPlace: FC<{
   const sizeId = useId();
   const free = typeof value.y === 'number';
   return (
-    <div className="flex flex-wrap gap-[20px] items-end">
+    <div className="flex min-w-0 flex-wrap items-end gap-[12px]">
       <Segmented
         label={t('studio_position', 'Position')}
         value={free ? 'free' : value.position || ''}
@@ -594,9 +613,13 @@ export const StudioCarouselEditor: FC<{
   const [current, setCurrent] = useState(0);
   const [overviewOpen, setOverviewOpen] = useState(false);
   const overviewId = useId();
+  const writeSectionId = useId();
+  const slideSectionId = useId();
+  const renderSectionId = useId();
   const overviewHeading = useRef<HTMLHeadingElement>(null);
   const overviewButton = useRef<HTMLButtonElement>(null);
   const slideEditorHeading = useRef<HTMLHeadingElement>(null);
+  const slideStrip = useRef<HTMLUListElement>(null);
   const focusAfterOverview = useRef<HTMLElement | null>(null);
   const [writing, setWriting] = useState(false);
   const [importingBrief, setImportingBrief] = useState(false);
@@ -622,6 +645,24 @@ export const StudioCarouselEditor: FC<{
       focusAfterOverview.current = null;
     }
   }, [overviewOpen]);
+
+  useEffect(() => {
+    const strip = slideStrip.current;
+    const active = strip?.querySelector('[aria-current="true"]');
+    if (!strip || !active) {
+      return;
+    }
+    const viewport = strip.getBoundingClientRect();
+    const target = active.getBoundingClientRect();
+    // Scroll only the strip so a reorder never pulls focus off the editor.
+    const offset =
+      target.left < viewport.left
+        ? target.left - viewport.left
+        : Math.max(0, target.right - viewport.right);
+    if (offset !== 0) {
+      strip.scrollBy?.({ left: offset, behavior: 'instant' });
+    }
+  }, [current, slides.length]);
 
   const closeOverview = (index?: number) => {
     focusAfterOverview.current =
@@ -1082,17 +1123,31 @@ export const StudioCarouselEditor: FC<{
       : undefined;
 
   return (
-    <div
-      className={clsx(
-        'flex flex-1 gap-[20px] tablet:flex-col min-w-0',
-        overviewOpen && 'flex-wrap tablet:flex-nowrap'
-      )}
-    >
+    <div className="grid min-w-0 flex-1 grid-cols-1 items-start gap-[20px] lg:grid-cols-[248px_minmax(0,1fr)] 2xl:grid-cols-[300px_minmax(0,1fr)_300px]">
+      <header className="flex min-w-0 flex-wrap items-end gap-x-[12px] gap-y-[6px] border-b border-newTableBorder pb-[12px] lg:col-span-2 2xl:col-span-3">
+        <label className="flex min-w-0 flex-1 flex-col">
+          <span className="text-[12px] text-textItemBlur">
+            {t('studio_project_title', 'Project title')}
+          </span>
+          <input
+            value={name}
+            maxLength={100}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={rename}
+            className="min-h-[44px] w-full rounded-[6px] bg-transparent text-[20px] font-[600] leading-[1.4] text-textColor outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary"
+          />
+        </label>
+        {!!template && (
+          <span className="max-w-full rounded-full bg-newBgLineColor px-[10px] py-[4px] text-[13px] text-textItemBlur [overflow-wrap:anywhere]">
+            {template.title}
+          </span>
+        )}
+      </header>
       {overviewOpen && (
         <section
           id={overviewId}
           aria-labelledby={overviewId + '-heading'}
-          className="w-full min-w-0 shrink-0 rounded-[10px] border border-newTableBorder p-[12px] flex flex-col gap-[10px]"
+          className="flex min-w-0 flex-col gap-[10px] rounded-[10px] border border-newTableBorder p-[12px] lg:col-span-2 2xl:col-span-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-[8px]">
             <h2
@@ -1106,7 +1161,7 @@ export const StudioCarouselEditor: FC<{
             <button
               type="button"
               onClick={() => closeOverview()}
-              className="h-[32px] px-[10px] rounded-[8px] bg-btnSimple text-btnText text-[13px]"
+              className="min-h-[44px] max-w-full rounded-[8px] bg-btnSimple px-[10px] py-[6px] text-[13px] text-btnText [overflow-wrap:anywhere]"
             >
               {t('studio_carousel_close_overview', 'Close overview')}
             </button>
@@ -1124,7 +1179,7 @@ export const StudioCarouselEditor: FC<{
                   )}
                   onClick={() => closeOverview(index)}
                   className={clsx(
-                    'flex flex-col gap-[6px] p-[4px] rounded-[8px] border-[2px] text-left outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary',
+                    'flex flex-col gap-[6px] p-[4px] rounded-[8px] border-[2px] text-start outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary',
                     index === current
                       ? 'border-btnPrimary'
                       : 'border-transparent'
@@ -1140,25 +1195,31 @@ export const StudioCarouselEditor: FC<{
           </ul>
         </section>
       )}
-      {/* the slide being edited, and every slide below it */}
-      <div className="w-[300px] tablet:w-full tablet:max-w-[340px] tablet:self-center shrink-0 flex flex-col gap-[10px]">
-        <SlideFrame
-          spec={spec}
-          slide={slide}
-          width={300}
-          onPlace={placeBlock}
-        />
+      <aside
+        aria-label={t('studio_carousel_preview_label', 'Slide preview')}
+        className="flex min-w-0 flex-col gap-[10px]"
+      >
+        <div className="flex justify-center rounded-[10px] border border-newTableBorder bg-newBgColor p-[10px]">
+          <div className="w-full max-w-[220px] sm:max-w-[260px] 2xl:max-w-[280px]">
+            <SlideFrame
+              spec={spec}
+              slide={slide}
+              width={280}
+              onPlace={placeBlock}
+            />
+          </div>
+        </div>
         <div className="text-[12px] text-textItemBlur">
           {t(
             'studio_carousel_drag_hint',
             'Drag a text to place it anywhere on the slide.'
           )}
         </div>
-        <div className="flex items-center justify-between text-[14px]">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-[8px] text-[14px]">
           <span className="font-[600]">
             {t('studio_carousel_slides', 'Slides')}
           </span>
-          <div className="flex items-center gap-[8px]">
+          <div className="flex min-w-0 flex-wrap items-center gap-[8px]">
             <span className="text-[12px] text-textItemBlur tabular-nums">
               {slides.length}/{CAROUSEL_MAX_SLIDES}
             </span>
@@ -1174,7 +1235,7 @@ export const StudioCarouselEditor: FC<{
                   setOverviewOpen(true);
                 }
               }}
-              className="h-[32px] px-[10px] rounded-[8px] bg-btnSimple text-btnText text-[13px]"
+              className="min-h-[44px] max-w-full rounded-[8px] bg-btnSimple px-[10px] py-[6px] text-[13px] text-btnText [overflow-wrap:anywhere]"
             >
               {overviewOpen
                 ? t('studio_carousel_hide_all_slides', 'Hide all slides')
@@ -1182,30 +1243,45 @@ export const StudioCarouselEditor: FC<{
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-4 gap-[6px]">
-          {slides.map((item, index) => (
-            <button
-              key={index}
-              type="button"
-              onClick={() => setCurrent(index)}
-              aria-current={index === current}
-              aria-label={t('studio_carousel_slide_n', 'Slide {{n}}', {
-                n: index + 1,
-              })}
-              className={clsx(
-                'rounded-[8px] p-[2px] border-[2px] outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary',
-                index === current ? 'border-btnPrimary' : 'border-transparent'
-              )}
-            >
-              <SlideFrame spec={spec} slide={item} width={64} />
-            </button>
-          ))}
+        <div className="flex min-w-0 items-start gap-[6px]">
+          <ul
+            ref={slideStrip}
+            aria-label={t('studio_carousel_slides', 'Slides')}
+            className="flex min-w-0 flex-1 snap-x snap-proximity gap-[6px] overflow-x-auto overscroll-x-contain p-[3px] pb-[6px]"
+          >
+            {slides.map((item, index) => (
+              <li key={index} className="shrink-0 snap-start">
+                <button
+                  type="button"
+                  onClick={() => setCurrent(index)}
+                  aria-current={index === current}
+                  aria-label={t('studio_carousel_slide_n', 'Slide {{n}}', {
+                    n: index + 1,
+                  })}
+                  className={clsx(
+                    'flex flex-col items-center gap-[3px] rounded-[8px] border-[2px] p-[2px] outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary',
+                    index === current
+                      ? 'border-btnPrimary bg-boxFocused text-textItemFocused'
+                      : 'border-transparent text-textItemBlur hover:bg-boxHover'
+                  )}
+                >
+                  <SlideFrame spec={spec} slide={item} width={56} />
+                  <span
+                    aria-hidden="true"
+                    className="text-[12px] font-[600] tabular-nums"
+                  >
+                    {index + 1}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
           {slides.length < CAROUSEL_MAX_SLIDES && (
             <button
               type="button"
               onClick={addSlide}
               aria-label={t('studio_carousel_add_slide', 'Add a slide')}
-              className="rounded-[8px] border border-dashed border-newTableBorder text-textItemBlur hover:bg-boxHover flex items-center justify-center min-h-[80px]"
+              className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[8px] border border-dashed border-newTableBorder text-textItemBlur hover:bg-boxHover focus-visible:ring-2 focus-visible:ring-btnPrimary"
             >
               <svg
                 width="18"
@@ -1224,30 +1300,41 @@ export const StudioCarouselEditor: FC<{
             </button>
           )}
         </div>
-      </div>
+        <nav
+          aria-label={t('studio_carousel_sections', 'Carousel controls')}
+          className="grid grid-cols-3 gap-[6px] 2xl:hidden"
+        >
+          <a
+            href={'#' + writeSectionId}
+            className={
+              shortcutClass + ' bg-btnSimple text-btnText hover:bg-boxHover'
+            }
+          >
+            {t('studio_carousel_write_link', 'Write slides')}
+          </a>
+          <a
+            href={'#' + slideSectionId}
+            className={shortcutClass + ' bg-boxFocused text-textItemFocused'}
+          >
+            {t('studio_carousel_edit_slide_link', 'Edit slide')}
+          </a>
+          <a
+            href={'#' + renderSectionId}
+            className={
+              shortcutClass + ' bg-btnSimple text-btnText hover:bg-boxHover'
+            }
+          >
+            {t('studio_carousel_render_link', 'Render')}
+          </a>
+        </nav>
+      </aside>
 
-      <div className="flex-1 min-w-0 flex flex-col gap-[18px]">
-        <div className="flex flex-wrap items-center gap-[10px]">
-          <label className="flex-1 min-w-[200px] flex flex-col">
-            <span className="text-[12px] text-textItemBlur">
-              {t('studio_project_title', 'Project title')}
-            </span>
-            <input
-              value={name}
-              maxLength={100}
-              onChange={(e) => setName(e.target.value)}
-              onBlur={rename}
-              className="w-full h-[42px] bg-transparent text-[20px] leading-[1.4] font-[600] text-textColor outline-none border-b border-transparent focus:border-newTableBorder"
-            />
-          </label>
-          {!!template && (
-            <span className="text-[13px] text-textItemBlur px-[10px] py-[4px] rounded-full bg-newBgLineColor">
-              {template.title}
-            </span>
-          )}
-        </div>
-
-        <section className="flex flex-col gap-[14px]">
+      <div className="flex min-w-0 flex-col gap-[18px] [&_[role=radiogroup]]:max-w-full [&_select]:max-w-full mobile:[&_button]:min-h-[44px] mobile:[&_input]:text-[16px] mobile:[&_input[type=range]]:h-[44px] mobile:[&_select]:min-h-[44px] mobile:[&_select]:text-[16px] mobile:[&_textarea]:text-[16px]">
+        <section
+          id={writeSectionId}
+          tabIndex={-1}
+          className="flex min-w-0 scroll-mt-[16px] flex-col gap-[14px] rounded-[8px] focus-visible:ring-2 focus-visible:ring-btnPrimary"
+        >
           <h2 className="text-[16px] font-[600]">
             {t('studio_carousel_step_write', '1. Write the slides')}
           </h2>
@@ -1264,7 +1351,7 @@ export const StudioCarouselEditor: FC<{
                 onImportingChange={setImportingBrief}
                 importDisabled={writing}
               />
-              <div className="flex flex-wrap gap-[20px]">
+              <div className="flex min-w-0 flex-wrap gap-[14px]">
                 <StudioCarouselFormatPicker
                   key={formatStorageScope}
                   value={selectedBlueprint}
@@ -1425,7 +1512,11 @@ export const StudioCarouselEditor: FC<{
           )}
         </section>
 
-        <section className="flex flex-col gap-[14px] border-t border-newTableBorder pt-[16px]">
+        <section
+          id={slideSectionId}
+          tabIndex={-1}
+          className="flex min-w-0 scroll-mt-[16px] flex-col gap-[14px] border-t border-newTableBorder pt-[16px] focus-visible:ring-2 focus-visible:ring-btnPrimary"
+        >
           <div className="flex flex-wrap items-center justify-between gap-[10px]">
             <h2
               ref={slideEditorHeading}
@@ -1436,12 +1527,12 @@ export const StudioCarouselEditor: FC<{
                 n: current + 1,
               })}
             </h2>
-            <div className="flex gap-[6px]">
+            <div className="flex min-w-0 flex-wrap gap-[6px]">
               <button
                 type="button"
                 disabled={current === 0}
                 onClick={() => moveSlide(current, -1)}
-                className="h-[32px] px-[10px] rounded-[8px] bg-btnSimple text-btnText text-[13px] disabled:opacity-50"
+                className="min-h-[36px] max-w-full rounded-[8px] bg-btnSimple px-[10px] py-[6px] text-[13px] text-btnText disabled:opacity-50 [overflow-wrap:anywhere]"
               >
                 {t('studio_carousel_move_earlier', 'Move earlier')}
               </button>
@@ -1449,7 +1540,7 @@ export const StudioCarouselEditor: FC<{
                 type="button"
                 disabled={current === slides.length - 1}
                 onClick={() => moveSlide(current, 1)}
-                className="h-[32px] px-[10px] rounded-[8px] bg-btnSimple text-btnText text-[13px] disabled:opacity-50"
+                className="min-h-[36px] max-w-full rounded-[8px] bg-btnSimple px-[10px] py-[6px] text-[13px] text-btnText disabled:opacity-50 [overflow-wrap:anywhere]"
               >
                 {t('studio_carousel_move_later', 'Move later')}
               </button>
@@ -1457,7 +1548,7 @@ export const StudioCarouselEditor: FC<{
                 type="button"
                 disabled={slides.length <= CAROUSEL_MIN_SLIDES}
                 onClick={() => removeSlide(current)}
-                className="h-[32px] px-[10px] rounded-[8px] bg-btnSimple text-btnText text-[13px] hover:text-red-400 disabled:opacity-50"
+                className="min-h-[36px] max-w-full rounded-[8px] bg-btnSimple px-[10px] py-[6px] text-[13px] text-btnText hover:text-red-400 disabled:opacity-50 [overflow-wrap:anywhere]"
               >
                 {t('studio_carousel_remove_slide', 'Remove')}
               </button>
@@ -1944,7 +2035,12 @@ export const StudioCarouselEditor: FC<{
         </section>
       </div>
 
-      <div className="w-[320px] tablet:w-full shrink-0 flex flex-col gap-[12px]">
+      <section
+        id={renderSectionId}
+        aria-label={t('studio_carousel_render_link', 'Render')}
+        tabIndex={-1}
+        className="flex min-w-0 scroll-mt-[16px] flex-col gap-[12px] rounded-[8px] focus-visible:ring-2 focus-visible:ring-btnPrimary lg:col-start-2 2xl:col-start-3"
+      >
         <StudioRenderPanel
           projectId={project.id}
           latest={project.renders?.[0]}
@@ -1955,7 +2051,7 @@ export const StudioCarouselEditor: FC<{
           content={spec.caption}
           output={template?.output}
         />
-      </div>
+      </section>
     </div>
   );
 };
