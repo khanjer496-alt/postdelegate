@@ -62,6 +62,10 @@ export class RevenueCatProvider extends PaymentProviderAbstract {
     super();
   }
 
+  isStoredPaidTermExpired(periodEnd: Date, now: Date) {
+    return periodEnd <= now;
+  }
+
   validateWebhook(
     rawBody: Buffer,
     headers: Record<string, string | string[] | undefined>

@@ -403,9 +403,11 @@ export class OrganizationRepository {
         subscription: {
           select: {
             subscriptionTier: true,
+            provider: true,
             isLifetime: true,
             status: true,
             trialEndsAt: true,
+            currentPeriodEnd: true,
             cancelAt: true,
             deletedAt: true,
           },

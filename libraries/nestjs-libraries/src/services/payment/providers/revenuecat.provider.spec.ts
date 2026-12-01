@@ -51,6 +51,14 @@ describe('RevenueCatProvider trial status', () => {
     process.env = { ...env };
   });
 
+  it('uses the stored term expiration even before a webhook updates status', () => {
+    const expires = new Date('2026-12-01T00:00:00Z');
+    expect(provider.isStoredPaidTermExpired(expires, expires)).toBe(true);
+    expect(
+      provider.isStoredPaidTermExpired(expires, new Date('2026-11-30T23:59:59Z'))
+    ).toBe(false);
+  });
+
   it.each([
     ['an intro trial', { period_type: 'trial' }, true, 'trialing'],
     ['a paid period', {}, false, 'active'],

@@ -28,6 +28,7 @@ import { StudioTemplateManager } from '@gitroom/nestjs-libraries/studio/studio.m
 import { wordsFromScript } from '@gitroom/helpers/utils/studio.captions';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
+import { PaymentProviderManager } from '@gitroom/nestjs-libraries/services/payment/payment.provider.manager';
 import {
   AiCredentialService,
   MISSING_AI_KEY,
@@ -226,7 +227,8 @@ export class StudioService {
     private _mediaService: MediaService,
     private _aiCredentialService: AiCredentialService,
     private _temporalService: TemporalService,
-    private _organizationService: OrganizationService
+    private _organizationService: OrganizationService,
+    private _paymentProviders: PaymentProviderManager
   ) {}
 
   tmpRoot() {
@@ -274,7 +276,10 @@ export class StudioService {
     }
 
     const now = new Date();
-    if (subscription.cancelAt && subscription.cancelAt <= now) {
+    if (
+      (subscription.cancelAt && subscription.cancelAt <= now) ||
+      this._paymentProviders.isStoredPaidTermExpired(subscription, now)
+    ) {
       return false;
     }
 

@@ -55,6 +55,7 @@ import {
   STUDIO_LIMITS,
   StudioService,
 } from '@gitroom/nestjs-libraries/database/prisma/studio/studio.service';
+import { PaymentProviderManager } from '@gitroom/nestjs-libraries/services/payment/payment.provider.manager';
 import { StudioTemplateManager } from '@gitroom/nestjs-libraries/studio/studio.manager';
 import {
   StudioTemplate,
@@ -155,6 +156,8 @@ describe('StudioService for assistants and the public API', () => {
     slideshowImportBilling: jest.Mock;
   };
   let workflowStart: jest.Mock;
+  let paymentProvider: { isStoredPaidTermExpired: jest.Mock };
+  let getPaymentProvider: jest.SpyInstance;
   let service: StudioService;
   const org = { id: 'org-1' } as any;
 
@@ -249,6 +252,13 @@ describe('StudioService for assistants and the public API', () => {
     // no AI key connected
     aiCredentialService = { hasCredential: jest.fn().mockResolvedValue(false) };
     workflowStart = jest.fn().mockResolvedValue(undefined);
+    paymentProvider = {
+      isStoredPaidTermExpired: jest.fn().mockReturnValue(false),
+    };
+    const paymentProviders = new PaymentProviderManager({} as any);
+    getPaymentProvider = jest
+      .spyOn(paymentProviders, 'getProvider')
+      .mockReturnValue(paymentProvider as any);
     const templates = new Map<any, any>([
       [HookOverClipTemplate, new HookOverClipTemplate()],
       [TalkingHeadCaptionsTemplate, new TalkingHeadCaptionsTemplate()],
@@ -277,7 +287,8 @@ describe('StudioService for assistants and the public API', () => {
           }),
         },
       } as any,
-      organizationService as any
+      organizationService as any,
+      paymentProviders
     );
   });
 
@@ -414,6 +425,8 @@ describe('StudioService for assistants and the public API', () => {
   describe('importSlideshow', () => {
     const plan = {
       subscriptionTier: 'STANDARD',
+      provider: 'stripe',
+      currentPeriodEnd: null,
       status: 'active',
       isLifetime: false,
       trialEndsAt: null,
@@ -492,6 +505,25 @@ describe('StudioService for assistants and the public API', () => {
         );
       }
     );
+
+    it('refuses an expired provider term while its stored status is still active', async () => {
+      const subscription = {
+        ...plan,
+        provider: 'revenuecat',
+        currentPeriodEnd: new Date('2000-01-01'),
+      };
+      organizationService.slideshowImportBilling.mockResolvedValue({
+        isTrailing: false,
+        subscription,
+      });
+      paymentProvider.isStoredPaidTermExpired.mockReturnValue(true);
+      await expect(service.canImportSlideshow('org-1')).resolves.toBe(false);
+      expect(getPaymentProvider).toHaveBeenCalledWith(subscription.provider);
+      expect(paymentProvider.isStoredPaidTermExpired).toHaveBeenCalledWith(
+        subscription.currentPeriodEnd,
+        expect.any(Date)
+      );
+    });
 
     it('rejects a changed workspace before checking its plan or projects', async () => {
       await expect(
