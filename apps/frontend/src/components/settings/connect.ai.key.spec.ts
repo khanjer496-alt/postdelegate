@@ -1,12 +1,14 @@
 import '../../../../../test/dom';
 import React from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
+import { SWRConfig } from 'swr';
 
 const mockOpenModal = jest.fn();
 const mockToast = jest.fn();
 const mockCopy = jest.fn(() => true);
 const mockUser = jest.fn();
 const mockSettings = jest.fn();
+const mockFetch = jest.fn();
 
 jest.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT:
@@ -16,6 +18,9 @@ jest.mock('@gitroom/react/translation/get.transation.service.client', () => ({
 }));
 jest.mock('@gitroom/frontend/components/layout/user.context', () => ({
   useUser: () => mockUser(),
+}));
+jest.mock('@gitroom/helpers/utils/custom.fetch', () => ({
+  useFetch: () => mockFetch,
 }));
 jest.mock('@gitroom/react/helpers/variable.context', () => ({
   useVariables: () => ({
@@ -103,6 +108,81 @@ it('uses the same setup from the Agent and reports a blocked clipboard', () => {
     'Select and copy the text.',
     'warning'
   );
+});
+
+const renderWorkspaceConnections = () => {
+  const value = {
+    provider: () => new Map(),
+    dedupingInterval: 0,
+    loadingTimeout: 0,
+    shouldRetryOnError: false,
+  };
+  return render(React.createElement(ConnectAiKey), {
+    wrapper: ({ children }) =>
+      React.createElement(SWRConfig, { value }, children),
+  });
+};
+
+it('shows authorized apps once per name with the number of grants and working settings links', async () => {
+  mockUser.mockReturnValue({ id: 'user-a', orgId: 'workspace-a', role: 'ADMIN' });
+  mockFetch.mockResolvedValueOnce({
+    ok: true,
+    json: async () =>
+      ['Codex', 'Claude', 'Claude'].map((name) => ({ oauthApp: { name } })),
+  });
+
+  const agent = renderWorkspaceConnections();
+
+  expect(agent.getByRole('status').textContent).toBe('Checking app approvals…');
+  expect(await agent.findByText('Codex')).toBeTruthy();
+  expect(agent.getByText('Authorized')).toBeTruthy();
+  expect(agent.getByText('Claude')).toBeTruthy();
+  expect(agent.getByText('2 authorizations')).toBeTruthy();
+  expect(mockFetch).toHaveBeenCalledWith(
+    '/user/approved-apps/workspace?expectedWorkspaceId=workspace-a&expectedUserId=user-a'
+  );
+  expect(
+    agent.getByRole('link', { name: 'Manage approved apps' }).getAttribute('href')
+  ).toBe('/settings?tab=apps&view=approved_apps');
+  expect(
+    agent.getByRole('link', { name: 'View social channels' }).getAttribute('href')
+  ).toBe('/channels');
+});
+
+it.each([
+  ['another workspace', 'user-a', 'workspace-b'],
+  ['another account', 'user-b', 'workspace-a'],
+])('does not retain app grants when switching to %s', async (_label, id, orgId) => {
+  mockUser.mockReturnValue({ id: 'user-a', orgId: 'workspace-a', role: 'ADMIN' });
+  mockFetch
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => [{ oauthApp: { name: 'Codex' } }],
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => [] });
+
+  const agent = renderWorkspaceConnections();
+  expect(await agent.findByText('Codex')).toBeTruthy();
+
+  mockUser.mockReturnValue({ id, orgId, role: 'ADMIN' });
+  agent.rerender(React.createElement(ConnectAiKey));
+
+  expect(agent.queryByText('Codex')).toBeNull();
+  expect(await agent.findByText('No approved apps yet.')).toBeTruthy();
+  expect(mockFetch).toHaveBeenCalledTimes(2);
+  expect(mockFetch).toHaveBeenLastCalledWith(
+    `/user/approved-apps/workspace?expectedWorkspaceId=${orgId}&expectedUserId=${id}`
+  );
+});
+
+it('reports an unavailable approvals read separately from an empty workspace', async () => {
+  mockUser.mockReturnValue({ id: 'user-a', orgId: 'workspace-a', role: 'ADMIN' });
+  mockFetch.mockResolvedValueOnce({ ok: false });
+
+  const agent = renderWorkspaceConnections();
+
+  expect(await agent.findByText('Couldn’t load app approvals.')).toBeTruthy();
+  expect(agent.queryByText('No approved apps yet.')).toBeNull();
 });
 
 it.each([

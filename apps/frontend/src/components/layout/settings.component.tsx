@@ -297,6 +297,9 @@ export const SettingsPopup: FC<{
               {tab === 'apps' && (
                 <div>
                   <AppsComponent
+                    initialTab={
+                      url.get('view') === 'approved_apps' ? 'approved_apps' : 'apps'
+                    }
                     canManageApps={
                       !!user?.tier?.public_api &&
                       isGeneral &&

@@ -383,17 +383,25 @@ export class OAuthRepository {
     return isMember ? { ...authorization, user } : null;
   }
 
-  getApprovedApps(userId: string) {
+  getApprovedApps(userId: string, organizationId?: string) {
     return this._oauthAuth.model.oAuthAuthorization.findMany({
       where: {
         userId,
         revokedAt: null,
         accessToken: { not: null },
+        ...(organizationId !== undefined && {
+          organizationId,
+          oauthApp: { deletedAt: null },
+        }),
       },
-      include: {
+      select: {
+        id: true,
+        createdAt: true,
         oauthApp: {
-          include: {
-            picture: true,
+          select: {
+            name: true,
+            description: true,
+            picture: { select: { path: true } },
           },
         },
       },
