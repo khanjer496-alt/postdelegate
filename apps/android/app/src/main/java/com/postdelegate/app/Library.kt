@@ -9,17 +9,22 @@ import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -27,11 +32,20 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,12 +64,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -76,6 +94,15 @@ private data class LibraryAsset(
 ) {
     val isVideo: Boolean
         get() = path.substringBefore('?').lowercase(Locale.ROOT).endsWith(".mp4")
+
+    val formatLabel: String
+        get() {
+            val extension = path.substringBefore('?').substringAfterLast('.', "")
+                .takeIf { it.matches(Regex("[a-zA-Z0-9]{1,5}")) }
+            val kind = if (isVideo) "video" else "image"
+            return extension?.let { "${it.uppercase(Locale.ROOT)} $kind" }
+                ?: kind.replaceFirstChar(Char::uppercaseChar)
+        }
 }
 
 private data class LibraryPage(val items: List<LibraryAsset>, val pages: Int)
@@ -175,82 +202,84 @@ internal fun LibraryScreen(
         }
     }
 
+    val chooseMedia = { picker.launch(arrayOf("image/*", "video/mp4")) }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 132.dp),
+        columns = GridCells.Adaptive(minSize = 136.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Media",
-                        modifier = Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.headlineMedium,
-                    )
-                    Button(
-                        enabled = !uploading,
-                        onClick = { picker.launch(arrayOf("image/*", "video/mp4")) },
-                    ) { Text(if (uploading) "Uploading…" else "Upload") }
-                }
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it.take(200) },
-                    label = { Text("Search by file name") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                notice?.let {
-                    Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-                }
-                uploadError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-            }
+            LibraryToolbar(
+                search = search,
+                onQuery = { search = it.take(200) },
+                uploading = uploading,
+                onUpload = chooseMedia,
+                notice = notice,
+                uploadError = uploadError,
+            )
         }
+
         val current = result
         when {
             failed -> item(span = { GridItemSpan(maxLineSpan) }) {
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Media could not load", style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = { refresh++ }) { Text("Try again") }
-                    }
-                }
+                LibraryStatusCard(
+                    title = "Media could not load",
+                    description = "Check your connection and try again.",
+                    actionLabel = "Try again",
+                    onAction = { refresh++ },
+                )
             }
             current == null -> item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = MaterialTheme.colorScheme.secondary,
+                        strokeWidth = 2.dp,
+                    )
+                    Text("Loading media…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             current.items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            if (query.isBlank()) "Your library is empty" else "No matching files",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            if (query.isBlank()) "Upload photos or MP4 videos to reuse them in posts."
-                            else "Try a different file name.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                if (query.isBlank()) {
+                    LibraryStatusCard(
+                        title = "Your library is empty",
+                        description = "Upload photos or MP4 videos to reuse them in posts.",
+                        actionLabel = "Choose a file",
+                        onAction = chooseMedia,
+                        actionEnabled = !uploading,
+                    )
+                } else {
+                    LibraryStatusCard(
+                        title = "No matching files",
+                        description = "Try a different file name.",
+                        actionLabel = "Clear search",
+                        onAction = { search = "" },
+                    )
                 }
             }
             else -> {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    LibraryFileSection(
+                        query = query,
+                        count = current.items.size,
+                        moreAvailable = loadedPage < current.pages,
+                    )
+                }
                 items(current.items, key = LibraryAsset::id) { item ->
                     MediaTile(item) { selected = item }
                 }
                 if (loadedPage < current.pages) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
                             if (pageError) {
                                 Text(
                                     "Could not load more media.",
@@ -282,7 +311,13 @@ internal fun LibraryScreen(
                                         }
                                     }
                                 },
-                            ) { Text(if (loadingMore) "Loading…" else "Load more") }
+                            ) {
+                                Text(
+                                    if (loadingMore) "Loading…" else "Load more",
+                                    color = if (loadingMore) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.secondary,
+                                )
+                            }
                         }
                     }
                 }
@@ -302,24 +337,194 @@ internal fun LibraryScreen(
 }
 
 @Composable
-private fun MediaTile(asset: LibraryAsset, onClick: () -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth().clickable(onClickLabel = "Preview media", onClick = onClick)) {
-        Column {
-            LibraryImage(
-                source = asset.thumbnail ?: asset.path.takeUnless { asset.isVideo },
-                description = asset.alt,
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                scale = ContentScale.Crop,
-                placeholder = if (asset.isVideo) "Video" else "Image",
-                desiredSize = 420,
-            )
+private fun LibraryToolbar(
+    search: String,
+    onQuery: (String) -> Unit,
+    uploading: Boolean,
+    onUpload: () -> Unit,
+    notice: String?,
+    uploadError: String?,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                asset.name,
-                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
+                "Media",
+                modifier = Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium,
             )
+            Button(
+                enabled = !uploading,
+                onClick = onUpload,
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(if (uploading) "Uploading…" else "Upload")
+                }
+            }
+        }
+        OutlinedTextField(
+            value = search,
+            onValueChange = onQuery,
+            label = { Text("Search by file name") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (search.isNotEmpty()) {
+                    IconButton(onClick = { onQuery("") }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colors.secondary,
+                unfocusedBorderColor = colors.outlineVariant,
+                focusedContainerColor = colors.surfaceContainerLow,
+                unfocusedContainerColor = colors.surfaceContainerLow,
+                focusedLabelColor = colors.secondary,
+                cursorColor = colors.secondary,
+            ),
+        )
+        (uploadError ?: notice)?.let { message ->
+            Surface(
+                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                color = colors.surfaceContainer,
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text(
+                    message,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    color = if (uploadError != null) colors.error else colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryFileSection(query: String, count: Int, moreAvailable: Boolean) {
+    val description = when {
+        moreAvailable -> "$count shown"
+        count == 1 -> "1 file"
+        else -> "$count files"
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (query.isBlank()) "Workspace files" else "Search results",
+            modifier = Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            description,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun LibraryStatusCard(
+    title: String,
+    description: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+    actionEnabled: Boolean = true,
+) {
+    val colors = MaterialTheme.colorScheme
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = colors.surfaceContainerLow),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(shape = RoundedCornerShape(12.dp), color = colors.secondaryContainer) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_media),
+                    contentDescription = null,
+                    tint = colors.onSecondaryContainer,
+                    modifier = Modifier.padding(10.dp).size(24.dp),
+                )
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(description, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = onAction, enabled = actionEnabled) {
+                Text(actionLabel, color = if (actionEnabled) colors.secondary else colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaTile(asset: LibraryAsset, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "Preview media", onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = colors.surfaceContainerLow),
+    ) {
+        Column {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(1.22f)
+                    .background(colors.surfaceContainerLowest),
+            ) {
+                LibraryImage(
+                    source = asset.thumbnail ?: asset.path.takeUnless { asset.isVideo },
+                    description = asset.alt,
+                    modifier = Modifier.fillMaxSize(),
+                    scale = ContentScale.Fit,
+                    placeholder = if (asset.isVideo) "Video" else "Image",
+                    desiredSize = 420,
+                )
+                if (asset.isVideo) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer,
+                    ) {
+                        Icon(
+                            Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.padding(4.dp).size(16.dp),
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    asset.name,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    asset.formatLabel,
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
         }
     }
 }
@@ -327,44 +532,84 @@ private fun MediaTile(asset: LibraryAsset, onClick: () -> Unit) {
 @Composable
 private fun LibraryPreview(asset: LibraryAsset, onReport: () -> Unit, onDismiss: () -> Unit) {
     var videoError by remember(asset.id) { mutableStateOf(false) }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    val colors = MaterialTheme.colorScheme
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val previewHeight = (maxHeight * 0.48f).coerceIn(128.dp, 360.dp)
+            Surface(
+                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = colors.surfaceContainer,
             ) {
-                Text(asset.name, style = MaterialTheme.typography.titleMedium)
-                val video = if (asset.isVideo) safeMediaUrl(asset.path) else null
-                when {
-                    video != null && !videoError -> {
-                        AndroidView(
-                            factory = { context ->
-                                VideoView(context).apply {
-                                    setMediaController(MediaController(context).also { it.setAnchorView(this) })
-                                    setOnPreparedListener { seekTo(1) }
-                                    setOnErrorListener { _, _, _ -> videoError = true; true }
-                                    setVideoURI(Uri.parse(video), mapOf("android-allow-cross-domain-redirect" to "0"))
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 300.dp),
-                            onReset = null,
-                            onRelease = VideoView::stopPlayback,
-                            update = {},
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(top = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                asset.name,
+                                modifier = Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                asset.formatLabel,
+                                color = colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close preview")
+                        }
+                    }
+                    val video = if (asset.isVideo) safeMediaUrl(asset.path) else null
+                    val frame = Modifier.fillMaxWidth().height(previewHeight)
+                        .clip(RoundedCornerShape(14.dp)).background(colors.surfaceContainerLowest)
+                    when {
+                        video != null && !videoError -> {
+                            AndroidView(
+                                factory = { context ->
+                                    VideoView(context).apply {
+                                        setMediaController(MediaController(context).also { it.setAnchorView(this) })
+                                        setOnPreparedListener { seekTo(1) }
+                                        setOnErrorListener { _, _, _ -> videoError = true; true }
+                                        setVideoURI(Uri.parse(video), mapOf("android-allow-cross-domain-redirect" to "0"))
+                                    }
+                                },
+                                modifier = frame,
+                                onReset = null,
+                                onRelease = VideoView::stopPlayback,
+                                update = {},
+                            )
+                        }
+                        asset.isVideo -> Box(frame, contentAlignment = Alignment.Center) {
+                            Text("Video preview unavailable", color = colors.onSurfaceVariant)
+                        }
+                        else -> LibraryImage(
+                            source = asset.path,
+                            description = asset.alt ?: asset.name,
+                            modifier = frame,
+                            scale = ContentScale.Fit,
+                            placeholder = "Preview unavailable",
+                            desiredSize = 1080,
                         )
                     }
-                    asset.isVideo -> Text("Video preview unavailable", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else -> LibraryImage(
-                        source = asset.path,
-                        description = asset.alt ?: asset.name,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)),
-                        scale = ContentScale.Fit,
-                        placeholder = "Preview unavailable",
-                        desiredSize = 1080,
-                    )
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onReport) { Text("Report media") }
-                    TextButton(onClick = onDismiss) { Text("Close") }
+                    TextButton(onClick = onReport, modifier = Modifier.align(Alignment.Start)) {
+                        Text("Report media", color = colors.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -388,7 +633,7 @@ private fun safeMediaUrl(value: String?): String? {
     }
 }
 
-private suspend fun loadMediaBitmap(url: String, desiredSize: Int): Bitmap? =
+internal suspend fun loadMediaBitmap(url: String, desiredSize: Int): Bitmap? =
     withContext(Dispatchers.IO) {
         val key = "$desiredSize:$url"
         mediaCache.get(key)?.let { return@withContext it }
@@ -429,7 +674,7 @@ private suspend fun loadMediaBitmap(url: String, desiredSize: Int): Bitmap? =
     }
 
 @Composable
-private fun LibraryImage(
+internal fun LibraryImage(
     source: String?,
     description: String?,
     modifier: Modifier,

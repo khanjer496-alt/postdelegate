@@ -2,7 +2,10 @@ package com.postdelegate.app
 
 import android.net.Uri
 import android.text.Html
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,15 +15,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
@@ -36,12 +53,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.Instant
@@ -78,34 +100,59 @@ private enum class PlannerPeriod(val label: String) {
     }
 }
 
-private data class PlannerPost(
+internal data class PlannerMedia(val path: String?, val thumbnail: String?, val video: Boolean)
+
+internal data class PlannerPost(
     val id: String,
+    val group: String,
     val time: Instant,
     val text: String,
     val channel: String,
     val platform: String,
+    val picture: String?,
+    val media: PlannerMedia?,
     val state: String,
     val approval: String,
     val publishedLabel: String?,
 )
 
+private fun cleanString(value: String?): String? = value?.takeUnless { it.isBlank() || it == "null" }
+
+private fun parsePlannerMedia(value: Any?): PlannerMedia? {
+    val list = when (value) {
+        is JSONArray -> value
+        is String -> cleanString(value)?.let { runCatching { JSONArray(it) }.getOrNull() }
+        else -> null
+    }
+    val first = list?.optJSONObject(0) ?: return null
+    val path = cleanString(first.optString("path"))
+    val thumbnail = cleanString(first.optString("thumbnail"))
+    if (path == null && thumbnail == null) return null
+    val extension = path?.substringBefore('?')?.substringAfterLast('.')?.lowercase(Locale.ROOT)
+    return PlannerMedia(path, thumbnail, extension in setOf("mp4", "mov", "webm", "m4v", "3gp"))
+}
+
 private fun parsePlannerPosts(response: JSONObject): List<PlannerPost> {
     val rows = response.optJSONArray("p") ?: response.getJSONArray("posts")
     return buildList {
         for (index in 0 until rows.length()) {
-            val row = rows.getJSONObject(index)
+            val row = rows.optJSONObject(index) ?: continue
             val channel = row.optJSONObject("n") ?: row.optJSONObject("integration")
             val content = row.optString("c", row.optString("content"))
             val id = row.optString("i", row.optString("id"))
-            val time = Instant.parse(row.optString("d", row.optString("publishDate")))
-            require(id.isNotBlank())
+            if (id.isBlank()) continue
+            val time = runCatching { Instant.parse(row.optString("d", row.optString("publishDate"))) }
+                .getOrNull() ?: continue
             add(
                 PlannerPost(
                     id = id,
+                    group = row.optString("g", row.optString("group")).let(::cleanString).orEmpty(),
                     time = time,
                     text = Html.fromHtml(content, Html.FROM_HTML_MODE_COMPACT).toString().trim(),
-                    channel = channel?.let { it.optString("n", it.optString("name")) }.orEmpty(),
+                    channel = cleanString(channel?.optString("n", channel.optString("name"))).orEmpty(),
                     platform = channel?.let { it.optString("pi", it.optString("providerIdentifier")) }.orEmpty(),
+                    picture = cleanString(channel?.optString("p", channel.optString("picture"))),
+                    media = parsePlannerMedia(row.opt("im") ?: row.opt("image")),
                     state = row.optString("s", row.optString("state")),
                     approval = row.optString("as", row.optString("approvalStatus")),
                     publishedLabel = row.optString("pl", row.optString("publishedLabel"))
@@ -116,21 +163,42 @@ private fun parsePlannerPosts(response: JSONObject): List<PlannerPost> {
     }.sortedWith(compareBy(PlannerPost::time, PlannerPost::id))
 }
 
+private enum class PlannerFilter(val label: String) {
+    ALL("All posts"),
+    DRAFTS("Drafts"),
+    SCHEDULED("Scheduled"),
+    APPROVAL("In review"),
+    PUBLISHED("Published"),
+    FAILED("Failed");
+
+    fun contains(post: PlannerPost): Boolean = when (this) {
+        ALL -> true
+        DRAFTS -> post.state == "DRAFT" && post.approval !in setOf("IN_REVIEW", "CHANGES_REQUESTED", "REJECTED")
+        SCHEDULED -> post.state == "QUEUE" && post.approval != "IN_REVIEW"
+        APPROVAL -> post.approval in setOf("IN_REVIEW", "CHANGES_REQUESTED", "REJECTED")
+        PUBLISHED -> post.state == "PUBLISHED"
+        FAILED -> post.state == "ERROR"
+    }
+}
+
 @Composable
 internal fun PlannerScreen(
     api: PostDelegateApi,
     reloadKey: Int,
-    onCompose: () -> Unit,
+    onCompose: (LocalDate) -> Unit,
     onSignIn: () -> Unit,
 ) {
     var workspaceZone by remember(api) { mutableStateOf<ZoneId?>(null) }
     var dateKey by rememberSaveable { mutableStateOf(LocalDate.now().toEpochDay()) }
     var periodName by rememberSaveable { mutableStateOf(PlannerPeriod.WEEK.name) }
+    var filterName by rememberSaveable { mutableStateOf(PlannerFilter.ALL.name) }
     var retryKey by remember { mutableIntStateOf(0) }
     var report by remember { mutableStateOf<PlannerPost?>(null) }
+    var openedPost by remember { mutableStateOf<PlannerPost?>(null) }
     val zone = workspaceZone ?: ZoneId.systemDefault()
     val date = LocalDate.ofEpochDay(dateKey)
     val period = PlannerPeriod.valueOf(periodName)
+    val filter = PlannerFilter.valueOf(filterName)
     val start = period.start(date)
     val after = period.nextStart(start)
 
@@ -180,21 +248,21 @@ internal fun PlannerScreen(
         }
     }
 
-    val dayFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+    val shortDayFormatter = DateTimeFormatter.ofPattern("MMM d")
     val monthFormatter = DateTimeFormatter.ofPattern("MMMM yyyy")
     val label = when (period) {
-        PlannerPeriod.DAY -> start.format(dayFormatter)
-        PlannerPeriod.WEEK -> "${start.format(dayFormatter)} to ${after.minusDays(1).format(dayFormatter)}"
+        PlannerPeriod.DAY -> start.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+        PlannerPeriod.WEEK -> "${start.format(shortDayFormatter)} – ${after.minusDays(1).format(shortDayFormatter)}"
         PlannerPeriod.MONTH -> start.format(monthFormatter)
     }
-    val groups = remember(posts, zone) {
-        posts.orEmpty().groupBy { it.time.atZone(zone).toLocalDate() }
+    val groups = remember(posts, zone, filter) {
+        posts.orEmpty().filter(filter::contains).groupBy { it.time.atZone(zone).toLocalDate() }
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
             Row(
@@ -207,37 +275,45 @@ internal fun PlannerScreen(
                     modifier = Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.headlineMedium,
                 )
-                Button(onClick = onCompose) { Text("New post") }
+                Button(
+                    onClick = { onCompose(date) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text("New post")
+                }
             }
         }
         item {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(label, style = MaterialTheme.typography.titleLarge)
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 2)
+                IconButton(onClick = { dateKey = period.move(date, -1).toEpochDay() }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous ${period.label.lowercase(Locale.ROOT)}")
+                }
+                TextButton(onClick = { dateKey = LocalDate.now(zone).toEpochDay() }) { Text("Today") }
+                IconButton(onClick = { dateKey = period.move(date, 1).toEpochDay() }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next ${period.label.lowercase(Locale.ROOT)}")
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                PlannerPeriod.entries.forEach { view ->
+                    val selectedView = period == view
+                    Surface(
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                            .semantics { selected = selectedView },
+                        shape = RoundedCornerShape(9.dp),
+                        color = if (selectedView) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                        contentColor = if (selectedView) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = { periodName = view.name },
                     ) {
-                        TextButton(onClick = { dateKey = period.move(date, -1).toEpochDay() }) {
-                            Text("Previous")
-                        }
-                        TextButton(onClick = { dateKey = LocalDate.now(zone).toEpochDay() }) {
-                            Text("Today")
-                        }
-                        TextButton(onClick = { dateKey = period.move(date, 1).toEpochDay() }) {
-                            Text("Next")
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PlannerPeriod.entries.forEach { view ->
-                            FilterChip(
-                                selected = period == view,
-                                onClick = { periodName = view.name },
-                                label = { Text(view.label) },
-                            )
+                        Box(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                            Text(view.label, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -245,9 +321,23 @@ internal fun PlannerScreen(
         }
         if (period != PlannerPeriod.DAY) {
             item {
-                PlannerGrid(start, after, date, groups.keys, zone) { day ->
+                PlannerGrid(start, after, date, groups, zone, showProviders = period == PlannerPeriod.WEEK) { day ->
                     dateKey = day.toEpochDay()
                     periodName = PlannerPeriod.DAY.name
+                }
+            }
+        }
+        item {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PlannerFilter.entries.forEach { option ->
+                    FilterChip(
+                        selected = option == filter,
+                        onClick = { filterName = option.name },
+                        label = { Text(option.label) },
+                    )
                 }
             }
         }
@@ -271,9 +361,13 @@ internal fun PlannerScreen(
                         Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("No posts in this period", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Choose another date or start a post to plan what goes out next.",
+                            if (filter == PlannerFilter.ALL) "No posts in this period" else "No matching posts",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            if (filter == PlannerFilter.ALL) "Choose another date or start a post."
+                            else "Choose another filter or date.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -288,13 +382,20 @@ internal fun PlannerScreen(
                     )
                 }
                 items(entries, key = { "${it.id}-${it.time}" }) { post ->
-                    PlannerPostCard(post, zone) { report = post }
+                    PlannerPostCard(post, zone, onOpen = { openedPost = post }, onReport = { report = post })
                 }
             }
         }
     }
     report?.let { post ->
         NativeContentReportDialog(api, "POST", post.id, onSignIn) { report = null }
+    }
+    openedPost?.let { post ->
+        PlannerPostDetails(
+            api, post.id, post.group,
+            onSignIn = onSignIn,
+            onDismiss = { openedPost = null },
+        )
     }
 }
 
@@ -303,8 +404,9 @@ private fun PlannerGrid(
     start: LocalDate,
     after: LocalDate,
     focusedDay: LocalDate,
-    daysWithPosts: Set<LocalDate>,
+    groups: Map<LocalDate, List<PlannerPost>>,
     zone: ZoneId,
+    showProviders: Boolean,
     onDay: (LocalDate) -> Unit,
 ) {
     val leadingDays = start.dayOfWeek.value - 1
@@ -312,7 +414,12 @@ private fun PlannerGrid(
     val rows = (leadingDays + totalDays + 6) / 7
     val today = LocalDate.now(zone)
     val fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    val cellHeight = if (showProviders) 60.dp else 48.dp
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth()) {
                 DayOfWeek.values().forEach { day ->
@@ -330,37 +437,50 @@ private fun PlannerGrid(
                     repeat(7) { column ->
                         val index = row * 7 + column - leadingDays
                         if (index !in 0 until totalDays) {
-                            Spacer(Modifier.weight(1f).height(48.dp))
+                            Spacer(Modifier.weight(1f).height(cellHeight))
                         } else {
                             val day = start.plusDays(index.toLong())
                             val emphasized = day == focusedDay || day == today
+                            val dayPosts = groups[day].orEmpty()
+                            val providers = dayPosts.map { it.platform }.filter { it.isNotBlank() }.distinct()
                             Box(
-                                modifier = Modifier.weight(1f).height(48.dp)
+                                modifier = Modifier.weight(1f).height(cellHeight)
                                     .semantics(mergeDescendants = true) {
-                                        contentDescription = day.format(fullDate)
+                                        contentDescription = day.format(fullDate) +
+                                            if (dayPosts.isEmpty()) "" else if (dayPosts.size == 1) ", 1 post"
+                                            else ", ${dayPosts.size} posts"
                                         selected = day == focusedDay
                                     }
                                     .clickable(onClickLabel = "Show posts") { onDay(day) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Surface(
-                                    modifier = Modifier.size(36.dp),
+                                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp).size(34.dp),
                                     shape = CircleShape,
-                                    color = if (emphasized) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surface,
-                                    contentColor = if (emphasized) MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = if (emphasized) MaterialTheme.colorScheme.secondaryContainer
+                                    else Color.Transparent,
+                                    contentColor = if (emphasized) MaterialTheme.colorScheme.onSecondaryContainer
                                     else MaterialTheme.colorScheme.onSurface,
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
-                                if (day in daysWithPosts) {
+                                if (showProviders && providers.isNotEmpty()) {
+                                    Row(
+                                        Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        providers.take(2).forEach { provider ->
+                                            ProviderLogo(provider, size = 14.dp)
+                                        }
+                                    }
+                                } else if (dayPosts.isNotEmpty()) {
                                     Surface(
                                         modifier = Modifier.align(Alignment.BottomCenter)
                                             .padding(bottom = 4.dp).size(4.dp),
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = MaterialTheme.colorScheme.secondary,
                                     ) {}
                                 }
                             }
@@ -373,36 +493,116 @@ private fun PlannerGrid(
 }
 
 @Composable
-private fun PlannerPostCard(post: PlannerPost, zone: ZoneId, onReport: () -> Unit) {
-    val status = when {
-        post.approval == "IN_REVIEW" -> "In review"
-        post.approval == "CHANGES_REQUESTED" -> "Needs changes"
-        post.approval == "REJECTED" -> "Rejected"
-        post.state == "QUEUE" -> "Scheduled"
-        post.state == "PUBLISHED" -> post.publishedLabel ?: "Published"
-        post.state == "ERROR" -> "Failed"
-        post.state == "DRAFT" -> "Draft"
-        else -> post.state.ifBlank { "Post" }
-    }
-    val platform = post.channel.ifBlank {
-        post.platform.replace('-', ' ').replaceFirstChar { it.uppercaseChar() }.ifBlank { "Post" }
-    }
+internal fun PlannerPostCard(post: PlannerPost, zone: ZoneId, onOpen: () -> Unit, onReport: () -> Unit) {
+    var showActions by remember { mutableStateOf(false) }
+    val platform = if (post.platform.isNotBlank()) providerTitle(post.platform).substringBefore(" (") else ""
+    val channel = post.channel.ifBlank { platform.ifBlank { "Post" } }
     val time = post.time.atZone(zone).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val subtitle = if (platform.isNotBlank() && platform != channel) "$time · $platform" else time
+    OutlinedCard(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(platform, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                ChannelAvatar(post.platform, channel, post.picture)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        channel, style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        subtitle, style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                PlannerPostStatus(post)
+                Box {
+                    IconButton(onClick = { showActions = true }, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Filled.MoreVert, "Post actions", modifier = Modifier.size(20.dp))
+                    }
+                    DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
+                        DropdownMenuItem(
+                            text = { Text("View post") },
+                            onClick = { showActions = false; onOpen() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Report post") },
+                            onClick = { showActions = false; onReport() },
+                        )
+                    }
+                }
             }
-            Text(time, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-            Text(post.text.ifBlank { "Media post" }, style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = onReport, modifier = Modifier.align(Alignment.End)) {
-                Text("Report post")
+            Row(
+                Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    post.text.replace(Regex("\\s+"), " ").ifBlank { "Media post" },
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                post.media?.let { media ->
+                    Box(Modifier.size(width = 72.dp, height = 54.dp).clip(RoundedCornerShape(8.dp))) {
+                        LibraryImage(
+                            source = media.thumbnail ?: media.path?.takeUnless { media.video },
+                            description = if (media.video) "Attached video" else "Attached image",
+                            modifier = Modifier.fillMaxSize(),
+                            scale = ContentScale.Crop,
+                            placeholder = if (media.video) "" else "Image",
+                            desiredSize = 240,
+                        )
+                        if (media.video) {
+                            Surface(
+                                Modifier.align(Alignment.Center).size(26.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun PlannerPostStatus(post: PlannerPost) {
+    val (status, tint) = when {
+        post.approval == "IN_REVIEW" -> "In review" to Color(0xFFF9CA71)
+        post.approval == "CHANGES_REQUESTED" -> "Needs changes" to Color(0xFFF9CA71)
+        post.approval == "REJECTED" -> "Rejected" to Color(0xFFFF9B9E)
+        post.state == "QUEUE" -> "Scheduled" to MaterialTheme.colorScheme.secondary
+        post.state == "PUBLISHED" -> (post.publishedLabel ?: "Published") to Color(0xFF82E2B1)
+        post.state == "ERROR" -> "Failed" to Color(0xFFFF9B9E)
+        post.state == "DRAFT" -> "Draft" to MaterialTheme.colorScheme.onSurfaceVariant
+        else -> "Post" to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = tint.copy(alpha = 0.12f),
+        contentColor = tint,
+    ) {
+        Text(
+            text = status,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 2,
+        )
     }
 }
