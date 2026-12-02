@@ -37,6 +37,7 @@ import { ThirdPartyComponent } from '@gitroom/frontend/components/third-parties/
 import { Plugs } from '@gitroom/frontend/components/plugs/plugs';
 import { AiSettings } from '@gitroom/frontend/components/settings/ai.settings.component';
 import { AffiliatesComponent } from '@gitroom/frontend/components/affiliates/affiliates.component';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
 import { openReviewModal } from '@gitroom/frontend/components/reviews/review.form';
 import { ApprovalsSettings } from '@gitroom/frontend/components/approvals/approvals.settings';
 import { WorkspaceActivity } from '@gitroom/frontend/components/approvals/workspace.activity';
@@ -45,6 +46,8 @@ export const SettingsPopup: FC<{
   getRef?: Ref<any>;
 }> = (props) => {
   const { isGeneral } = useVariables();
+  const androidTwa = useAndroidTwa();
+  const showAffiliates = androidTwa === false;
   const { getRef } = props;
   const fetch = useFetch();
   const toast = useToaster();
@@ -127,18 +130,32 @@ export const SettingsPopup: FC<{
     arr.push({ tab: 'integrations', label: t('integrations', 'Integrations') });
     arr.push({ tab: 'plugs', label: t('plugs', 'Plugs') });
     arr.push({ tab: 'apps', label: t('apps', 'Apps') });
-    // every role, like the sidebar item it replaces
-    arr.push({ tab: 'affiliates', label: t('affiliates', 'Affiliates') });
+    if (showAffiliates) {
+      arr.push({ tab: 'affiliates', label: t('affiliates', 'Affiliates') });
+    }
 
     return arr;
-  }, [user, isGeneral, showLogout, t, approvalSettings?.canApprove]);
+  }, [
+    user,
+    isGeneral,
+    showLogout,
+    t,
+    approvalSettings?.canApprove,
+    showAffiliates,
+  ]);
 
-  const [tab, setTab] = useState(() => {
+  const [selectedTab, setTab] = useState(() => {
     const requested = url.get('tab');
-    return list.some((p) => p.tab === requested)
-      ? requested!
+    // Keep browser deep links while client availability is being determined.
+    return requested &&
+      (requested === 'affiliates' || list.some((p) => p.tab === requested))
+      ? requested
       : 'global_settings';
   });
+  const tab =
+    selectedTab === 'affiliates' && androidTwa === true
+      ? 'global_settings'
+      : selectedTab;
 
   useEffect(() => {
     loadProfile();
@@ -288,7 +305,7 @@ export const SettingsPopup: FC<{
                   </div>
                 )}
 
-              {tab === 'affiliates' && (
+              {showAffiliates && tab === 'affiliates' && (
                 <div>
                   <AffiliatesComponent />
                 </div>

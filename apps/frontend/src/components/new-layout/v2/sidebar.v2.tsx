@@ -405,7 +405,10 @@ export const SidebarV2: FC<{ collapsed: boolean; onToggle: () => void }> = ({
   const items = [...all.filter(visible), channelsItem, ...featureItems];
   // the affiliates page exists but the classic menu hides its entry; the
   // v2 sidebar shows it at the bottom like the mockup, same role rule
-  const affiliatesItem = all.find((i) => i.path === '/affiliates');
+  const showAffiliates = useAndroidTwa() === false;
+  const affiliatesItem = showAffiliates
+    ? all.find((i) => i.path === '/affiliates')
+    : undefined;
   const affiliates =
     affiliatesItem &&
     (!affiliatesItem.role || (!!user?.role && affiliatesItem.role.includes(user.role)))

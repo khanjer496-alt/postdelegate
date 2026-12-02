@@ -157,7 +157,8 @@ export function RegisterAfter({
   const [datafast_visitor_id] = useCookie('datafast_visitor_id');
   // the affiliate code of the link, used when the referral cookie was declined
   const searchParams = useSearchParams();
-  const ref = parseReferralCode(searchParams?.get('ref'));
+  const ref =
+    androidTwa === false ? parseReferralCode(searchParams?.get('ref')) : undefined;
   const isAfterProvider = useMemo(() => {
     return !!token && !!provider;
   }, [token, provider]);

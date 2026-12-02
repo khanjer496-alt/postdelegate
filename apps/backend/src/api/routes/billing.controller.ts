@@ -30,7 +30,7 @@ import {
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import {
   ANDROID_TWA_MANAGE_PLAN_MESSAGE,
-  isAndroidTwaRequest,
+  isAndroidAppRequest,
 } from '@gitroom/helpers/utils/android.twa';
 
 // Whether this checkout gets the free trial. Deliberately one-way: a request
@@ -60,10 +60,10 @@ export class BillingController {
     return this._paymentService.getProviderForOrganization(org.id, 'web');
   }
 
-  // Play policy: the Android TWA must not start Stripe checkout, portal,
+  // Play policy: the Android app cannot start Stripe checkout, portal,
   // or subscription changes. The web app stays the place to manage a plan.
-  private assertNotAndroidTwa(req: Request) {
-    if (isAndroidTwaRequest(req)) {
+  private assertNotAndroidApp(req: Request) {
+    if (isAndroidAppRequest(req)) {
       throw new HttpException(ANDROID_TWA_MANAGE_PLAN_MESSAGE, 403);
     }
   }
@@ -99,7 +99,7 @@ export class BillingController {
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async applyDiscount(@GetOrgFromRequest() org: Organization,
     @Req() req: Request) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     return {
       applied: !!(await (await this.provider(org)).applyDiscount(org)),
     };
@@ -109,7 +109,7 @@ export class BillingController {
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async finishTrial(@GetOrgFromRequest() org: Organization,
     @Req() req: Request) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     await this._paymentService.assertCanFinishTrial(org.id);
     const provider = await this.provider(org);
     try {
@@ -147,7 +147,7 @@ export class BillingController {
     @Body('skipTrial') skipTrial: unknown,
     @Req() req: Request
   ) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     if (await this.assertNoOtherSubscribedAccount(user)) {
       return { blocked: true };
     }
@@ -173,7 +173,7 @@ export class BillingController {
     @Body('skipTrial') skipTrial: unknown,
     @Req() req: Request
   ) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     if (await this.assertNoOtherSubscribedAccount(user)) {
       return { blocked: true };
     }
@@ -199,7 +199,7 @@ export class BillingController {
     @Body('skipTrial') skipTrial: unknown,
     @Req() req: Request
   ) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     if (await this.assertNoOtherSubscribedAccount(user)) {
       return { blocked: true };
     }
@@ -242,7 +242,7 @@ export class BillingController {
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async modifyPayment(@GetOrgFromRequest() org: Organization,
     @Req() req: Request) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     const { url } = await (await this.provider(org)).portalLink(org.id);
     return {
       portal: url,
@@ -253,7 +253,7 @@ export class BillingController {
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async addPaymentMethod(@GetOrgFromRequest() org: Organization,
     @Req() req: Request) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     const { url } = await (
       await this.provider(org)
     ).addPaymentMethodLink(org.id);
@@ -286,7 +286,7 @@ export class BillingController {
     @Body() body: BillingCancelDto,
     @Req() req: Request
   ) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     const result = await (
       await this.provider(org)
     ).setToCancel(org.id, body.intent);
@@ -316,7 +316,7 @@ export class BillingController {
     @Body() body: BillingSubscribeDto,
     @Req() req: Request
   ) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     return (await this.provider(org)).prorate(org.id, body);
   }
 
@@ -333,7 +333,7 @@ export class BillingController {
     @Body() body: BillingExtraChannelsDto,
     @Req() req: Request
   ) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     return (await this.provider(org)).setExtraChannels(
       org.id,
       body.extraChannels
@@ -371,7 +371,7 @@ export class BillingController {
     @GetOrgFromRequest() org: Organization,
     @Req() req: Request
   ) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     if (!user.isSuperAdmin) {
       throw new HttpException('Unauthorized', 400);
     }
@@ -398,7 +398,7 @@ export class BillingController {
     @Body() body: AdminApplyCouponDto,
     @Req() req: Request
   ) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     if (!user.isSuperAdmin) {
       throw new HttpException('Unauthorized', 400);
     }
@@ -412,7 +412,7 @@ export class BillingController {
     @GetOrgFromRequest() org: Organization,
     @Req() req: Request
   ) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     if (!user.isSuperAdmin) {
       throw new HttpException('Unauthorized', 400);
     }
@@ -427,7 +427,7 @@ export class BillingController {
     @GetOrgFromRequest() org: Organization,
     @Req() req: Request
   ) {
-    this.assertNotAndroidTwa(req);
+    this.assertNotAndroidApp(req);
     if (!user.isSuperAdmin) {
       throw new Error('Unauthorized');
     }

@@ -17,6 +17,11 @@ import { NewsletterService } from '@gitroom/nestjs-libraries/newsletter/newslett
 import { AffiliateService } from '@gitroom/nestjs-libraries/database/prisma/affiliates/affiliate.service';
 import { LoginLockoutService } from '@gitroom/nestjs-libraries/services/login.lockout.service';
 
+type AffiliateReferral = {
+  cookie?: string;
+  code?: string;
+};
+
 type InviteCookie = {
   orgId: string;
   role: 'USER' | 'ADMIN';
@@ -64,11 +69,14 @@ export class AuthService {
     ip: string,
     userAgent: string,
     addToOrg?: boolean | InviteCookie,
-    affiliateCookie?: string
+    affiliateCookie?: string,
+    allowAffiliateAttribution = true
   ) {
     // without referral consent there is no pd_ref cookie, the sign-up form
     // then sends the ?ref= code of the link it was opened from, this visit only
-    const referralCode = (body as CreateOrgUserDto).ref;
+    const affiliateReferral = allowAffiliateAttribution
+      ? { cookie: affiliateCookie, code: (body as CreateOrgUserDto).ref }
+      : undefined;
 
     if (provider === Provider.LOCAL) {
       if (process.env.DISALLOW_PLUS && body.email.includes('+')) {
@@ -93,13 +101,14 @@ export class AuthService {
           userAgent
         );
 
-        await this._affiliateService.attributeOrganization({
-          organizationId: create.id,
-          userId: create.users[0].user.id,
-          email: body.email,
-          cookie: affiliateCookie,
-          code: referralCode,
-        });
+        if (affiliateReferral) {
+          await this._affiliateService.attributeOrganization({
+            organizationId: create.id,
+            userId: create.users[0].user.id,
+            email: body.email,
+            ...affiliateReferral,
+          });
+        }
 
         const addedOrg = await this.acceptInvite(
           create.users[0].user.id,
@@ -144,8 +153,7 @@ export class AuthService {
       body as CreateOrgUserDto,
       ip,
       userAgent,
-      affiliateCookie,
-      referralCode
+      affiliateReferral
     );
 
     const addedOrg = await this.acceptInvite(user.id, addToOrg);
@@ -221,8 +229,7 @@ export class AuthService {
     body: CreateOrgUserDto,
     ip: string,
     userAgent: string,
-    affiliateCookie?: string,
-    referralCode?: string
+    affiliateReferral?: AffiliateReferral
   ) {
     const providerInstance = this._providerManager.getProvider(provider);
     const providerUser = await providerInstance.getUser(body.providerToken);
@@ -259,13 +266,14 @@ export class AuthService {
       userAgent
     );
 
-    await this._affiliateService.attributeOrganization({
-      organizationId: create.id,
-      userId: create.users[0].user.id,
-      email: providerUser.email,
-      cookie: affiliateCookie,
-      code: referralCode,
-    });
+    if (affiliateReferral) {
+      await this._affiliateService.attributeOrganization({
+        organizationId: create.id,
+        userId: create.users[0].user.id,
+        email: providerUser.email,
+        ...affiliateReferral,
+      });
+    }
 
     this._track('register', providerUser.email, body.datafast_visitor_id).catch(
       (err) => {}

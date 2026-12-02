@@ -15,6 +15,22 @@ const run = async (url: string, cookie?: string) => {
 };
 
 describe('proxy (signed out)', () => {
+  it.each(['/affiliates', '/admin/affiliates', '/settings?tab=affiliates'])(
+    'redirects an Android app link away from %s', async (path) => {
+      const url = new URL(path, 'https://app.test');
+      url.searchParams.set('source', 'android-twa');
+      const location = new URL((await run(url.href))!);
+      expect(location.pathname).toBe('/settings');
+      expect(location.searchParams.get('source')).toBe('android-twa');
+      expect(location.searchParams.has('tab')).toBe(false);
+    }
+  );
+
+  it('keeps the Affiliates Settings deep link for ordinary web sign-in', async () => {
+    const location = new URL((await run('https://app.test/settings?tab=affiliates'))!);
+    expect(location.pathname).toBe('/auth/login');
+    expect(location.searchParams.get('returnUrl')).toBe('/settings?tab=affiliates');
+  });
   it('sends an email link to the login page and back to it after', async () => {
     const location = new URL(
       (await run('https://app.test/settings?tab=team'))!

@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { WebAffiliatesGuard } from '@gitroom/backend/services/auth/permissions/web-affiliates.guard';
 import { ApiTags } from '@nestjs/swagger';
 import { User } from '@prisma/client';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
@@ -8,6 +9,7 @@ import { AffiliatePayoutDto } from '@gitroom/nestjs-libraries/dtos/affiliates/af
 
 @ApiTags('Affiliates')
 @Controller('/affiliates')
+@UseGuards(WebAffiliatesGuard)
 export class AffiliatesController {
   constructor(private _affiliateService: AffiliateService) {}
 

@@ -4,6 +4,8 @@ jest.mock('@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.ser
 jest.mock('@gitroom/nestjs-libraries/database/prisma/waitlist/waitlist.service', () => ({ WaitlistService: class {} }));
 jest.mock('@gitroom/nestjs-libraries/database/prisma/affiliates/affiliate.service', () => ({ AffiliateService: class {} }));
 
+import type { ExecutionContext } from '@nestjs/common';
+import { WebAffiliatesGuard } from '@gitroom/backend/services/auth/permissions/web-affiliates.guard';
 import { AdminController } from './admin.controller';
 import { AffiliatesController } from './affiliates.controller';
 
@@ -14,6 +16,31 @@ const affiliateService = {
   listPayouts: jest.fn().mockResolvedValue([{ affiliateId: 'p1' }]),
   markPaid: jest.fn().mockResolvedValue({ paid: 1, totalCents: 5000 }),
 };
+
+describe('Android affiliate access', () => {
+  const guard = new WebAffiliatesGuard();
+  const context = (headers: Record<string, string>) => ({
+    switchToHttp: () => ({ getRequest: () => ({ headers }) }),
+  }) as ExecutionContext;
+
+  it.each(['android-twa', 'android-native'])('refuses %s', (client) => {
+    expect(guard.canActivate(context({ 'x-postdelegate-client': client }))).toBe(false);
+  });
+
+  it('allows ordinary web requests', () => {
+    expect(guard.canActivate(context({}))).toBe(true);
+  });
+
+  it('covers the affiliate controller and both administrative payout routes', () => {
+    for (const route of [
+      AffiliatesController,
+      AdminController.prototype.listAffiliatePayouts,
+      AdminController.prototype.markAffiliatePaid,
+    ]) {
+      expect(Reflect.getMetadata('__guards__', route)).toContain(WebAffiliatesGuard);
+    }
+  });
+});
 
 describe('AffiliatesController', () => {
   const controller = new AffiliatesController(affiliateService as any);

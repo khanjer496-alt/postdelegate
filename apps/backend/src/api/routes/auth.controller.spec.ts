@@ -123,10 +123,38 @@ describe('AuthController referral cookie', () => {
         '1.1.1.1',
         'agent',
         false,
-        'friend.1790000000000'
+        'friend.1790000000000',
+        true
       );
     }
   );
+  it.each([
+    ['register', 'android-twa'],
+    ['register', 'android-native'],
+    ['login', 'android-twa'],
+    ['login', 'android-native'],
+  ] as const)('%s declines affiliate attribution for %s and keeps the invite', async (name, client) => {
+    const invite = { id: 'invite', orgId: 'workspace', role: 'USER' };
+    const routeAuth = jest.fn().mockResolvedValue({ jwt: 'jwt', addedOrg: false });
+    const controller = new AuthController(
+      { routeAuth, getOrgFromCookie: jest.fn().mockReturnValue(invite) } as any,
+      { hasProvider: () => false } as any,
+      {} as any,
+      measurement as any
+    );
+
+    await (controller as any)[name](
+      { headers: { 'x-postdelegate-client': client }, cookies: { pd_ref: 'friend.1790000000000' } },
+      { provider: 'LOCAL', email: 'a@b.c', password: 'secret', ref: 'friend' },
+      response(),
+      '1.1.1.1',
+      'agent'
+    );
+
+    expect(routeAuth).toHaveBeenCalledWith(
+      'LOCAL', expect.anything(), '1.1.1.1', 'agent', invite, undefined, false
+    );
+  });
 });
 
 describe('AuthController invite cookie', () => {
