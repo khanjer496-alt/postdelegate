@@ -18,6 +18,7 @@ import { useClickOutside } from '@mantine/hooks';
 import { Icon } from '@gitroom/frontend/components/new-layout/v2/icons.v2';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
 import { Select } from '@gitroom/react/form/select';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
@@ -1063,6 +1064,7 @@ const MenuSection: FC<{ title: string; children: ReactNode }> = ({
 // sheet from the bottom on phones
 export const AdminMenu = () => {
   const t = useT();
+  const showAffiliates = useAndroidTwa() === false;
   const user = useUser();
   const pathname = usePathname();
   const { billingEnabled } = useVariables();
@@ -1087,10 +1089,9 @@ export const AdminMenu = () => {
     { href: '/admin/users', label: t('admin_menu_users', 'Users') },
     { href: '/admin/stats', label: t('admin_menu_stats', 'Stats') },
     { href: '/admin/errors', label: t('admin_menu_errors', 'Errors') },
-    {
-      href: '/admin/affiliates',
-      label: t('admin_menu_affiliates', 'Affiliates'),
-    },
+    ...(showAffiliates
+      ? [{ href: '/admin/affiliates', label: t('admin_menu_affiliates', 'Affiliates') }]
+      : []),
     { href: '/admin/reviews', label: t('admin_menu_reviews', 'Reviews') },
     { href: '/admin/content-reports', label: t('content_reports_admin_title', 'Content reports') },
   ];

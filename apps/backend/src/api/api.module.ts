@@ -1,5 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { AuthController } from '@gitroom/backend/api/routes/auth.controller';
+import { AndroidAuthController } from '@gitroom/backend/api/routes/android-auth.controller';
+import { AndroidAuthHandoffService } from '@gitroom/backend/services/auth/android-auth-handoff.service';
 import { AuthService } from '@gitroom/backend/services/auth/auth.service';
 import { UsersController } from '@gitroom/backend/api/routes/users.controller';
 import { AuthMiddleware } from '@gitroom/backend/services/auth/auth.middleware';
@@ -137,6 +139,7 @@ const authenticatedController = [
         PaymentController,
         StripeController,
         AuthController,
+        AndroidAuthController,
         PublicController,
         PublicContentReportsController,
         PublicReviewsController,
@@ -153,6 +156,7 @@ const authenticatedController = [
       ],
   providers: [
     AuthService,
+    AndroidAuthHandoffService,
     StripeService,
     PaymentService,
     PaymentProviderManager,

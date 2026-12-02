@@ -3,6 +3,11 @@ import type { NextRequest } from 'next/server';
 import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.management';
 import { internalFetch } from '@gitroom/helpers/utils/internal.fetch';
 import {
+  ANDROID_CALLBACK_PATH,
+  ANDROID_SIGN_IN_PATH,
+  validatedAndroidSignInReturnPath,
+} from '@gitroom/frontend/components/auth/android.sign-in.params';
+import {
   ANDROID_TWA_QUERY,
   ANDROID_TWA_QUERY_VALUE,
   isAndroidTwaQuery,
@@ -32,6 +37,14 @@ acceptLanguage.languages(languages);
 // This function can be marked `async` if using `await` inside
 export async function proxy(request: NextRequest) {
   const nextUrl = request.nextUrl;
+  // The Android sign-in page checks the browser session and its own parameters.
+  // The App Link fallback page is public and only displays return instructions.
+  if (
+    nextUrl.pathname === ANDROID_SIGN_IN_PATH ||
+    nextUrl.pathname === ANDROID_CALLBACK_PATH
+  ) {
+    return NextResponse.next();
+  }
   const androidTwaLaunch =
     isAndroidTwaQuery(nextUrl.searchParams) ||
     isAndroidTwaReferrer(request.headers.get('referer'));
@@ -41,6 +54,14 @@ export async function proxy(request: NextRequest) {
     }
     return NextResponse.redirect(target);
   };
+  if (
+    androidTwaLaunch &&
+    (/^\/(?:admin\/)?affiliates\/?$/.test(nextUrl.pathname) ||
+      (/^\/settings\/?$/.test(nextUrl.pathname) &&
+        nextUrl.searchParams.get('tab') === 'affiliates'))
+  ) {
+    return redirectTo(new URL('/settings', nextUrl.href));
+  }
   const authCookie =
     request.cookies.get('auth') ||
     request.headers.get('auth') ||
@@ -102,9 +123,12 @@ export async function proxy(request: NextRequest) {
 
   // If the URL is logout, delete the cookie and redirect to login
   if (nextUrl.href.indexOf('/auth/logout') > -1) {
-    const response = redirectTo(
-      new URL('/auth/login', nextUrl.href)
-    );
+    const login = new URL('/auth/login', nextUrl.href);
+    if (nextUrl.pathname === '/auth/logout' && nextUrl.searchParams.getAll('returnUrl').length === 1) {
+      const returnUrl = validatedAndroidSignInReturnPath(nextUrl.searchParams.get('returnUrl'));
+      if (returnUrl) login.searchParams.set('returnUrl', returnUrl);
+    }
+    const response = redirectTo(login);
     response.cookies.set('auth', '', {
       path: '/',
       ...(!process.env.NOT_SECURED

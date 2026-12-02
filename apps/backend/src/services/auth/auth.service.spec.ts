@@ -279,6 +279,7 @@ describe('AuthService affiliate attribution at registration', () => {
     };
     const organizations = {
       createOrgAndUser: jest.fn(async (body: any) => created(body.email)),
+      addUserToOrg: jest.fn(async () => ({ organizationId: 'org-invited' })),
     };
     const emails = { sendEmailSync: jest.fn(async () => undefined) };
     const providers = {
@@ -394,6 +395,31 @@ describe('AuthService affiliate attribution at registration', () => {
       code: undefined,
     });
   });
+
+  it.each(['LOCAL', 'GOOGLE'] as const)(
+    'skips affiliate attribution and accepts a team invite for %s registration', async (provider) => {
+      const { service, affiliates } = setupRegistration();
+      const result = await service.routeAuth(
+        provider,
+        Object.assign(new CreateOrgUserDto(), {
+          email: 'new@example.com',
+          password: 'secret',
+          provider,
+          providerToken: 'token',
+          company: 'Acme',
+          ref: 'friend',
+        }),
+        '1.1.1.1',
+        'agent',
+        { id: 'invite', orgId: 'org-invited', role: 'USER' },
+        'friend.1790000000000',
+        false
+      );
+
+      expect(result.addedOrg).toEqual({ organizationId: 'org-invited' });
+      expect(affiliates.attributeOrganization).not.toHaveBeenCalled();
+    }
+  );
 
   it('does not attribute when an existing OAuth user signs in', async () => {
     const { service, affiliates } = setupRegistration();

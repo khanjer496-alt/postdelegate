@@ -82,7 +82,7 @@ describe('allowTrialFor', () => {
   });
 });
 
-describe('BillingController Android TWA guard', () => {
+describe('BillingController Android app guard', () => {
   const { BillingController } = require('./billing.controller');
   const { HttpException } = require('@nestjs/common');
   const { ANDROID_TWA_MANAGE_PLAN_MESSAGE } = require('@gitroom/helpers/utils/android.twa');
@@ -90,18 +90,18 @@ describe('BillingController Android TWA guard', () => {
 
   it('allows Stripe checkout in a browser with the old shared cookie', () => {
     expect(() =>
-      controller.assertNotAndroidTwa({
+      controller.assertNotAndroidApp({
         cookies: { pd_android_twa: '1' },
         headers: {},
       })
     ).not.toThrow();
   });
 
-  it('blocks Stripe checkout when the TWA client header is present', () => {
+  it.each(['android-twa', 'android-native'])('blocks Stripe checkout for %s', (client) => {
     try {
-      controller.assertNotAndroidTwa({
+      controller.assertNotAndroidApp({
         cookies: {},
-        headers: { 'x-postdelegate-client': 'android-twa' },
+        headers: { 'x-postdelegate-client': client },
       });
       throw new Error('expected to throw');
     } catch (err) {
@@ -113,7 +113,7 @@ describe('BillingController Android TWA guard', () => {
 
   it('allows billing routes for ordinary web requests', () => {
     expect(() =>
-      controller.assertNotAndroidTwa({ cookies: {}, headers: {} })
+      controller.assertNotAndroidApp({ cookies: {}, headers: {} })
     ).not.toThrow();
   });
 });

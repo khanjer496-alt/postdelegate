@@ -3,6 +3,7 @@
 import { FC, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
+import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
 import { useConsent } from '@gitroom/helpers/consent/use.consent';
 import { readCookieValue } from '@gitroom/helpers/consent/consent.cookie';
 import {
@@ -19,11 +20,15 @@ import {
 // Without it the sign-up form sends the ?ref= code of the address instead.
 export const AffiliateSaver: FC = () => {
   const query = useSearchParams();
+  const showAffiliates = useAndroidTwa() === false;
   const { affiliateCookieDays, consentCookieDomain } = useVariables();
   const consent = useConsent();
   const ref = parseReferralCode(query.get('ref'));
 
   useEffect(() => {
+    if (!showAffiliates) {
+      return;
+    }
     if (consent && !consent.ref) {
       // the marketing site writes it for the shared domain
       document.cookie = `${AFFILIATE_COOKIE_NAME}=; max-age=0; path=/`;
@@ -52,7 +57,7 @@ export const AffiliateSaver: FC = () => {
     )}; max-age=${days * 24 * 60 * 60}; path=/; samesite=lax${
       window.location.protocol === 'https:' ? '; secure' : ''
     }`;
-  }, [ref, consent, affiliateCookieDays, consentCookieDomain]);
+  }, [showAffiliates, ref, consent, affiliateCookieDays, consentCookieDomain]);
 
   return null;
 };

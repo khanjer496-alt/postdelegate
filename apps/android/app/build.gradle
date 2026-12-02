@@ -1,5 +1,7 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
 }
 
 android {
@@ -10,16 +12,29 @@ android {
         applicationId 'com.postdelegate.app'
         minSdk 24
         targetSdk 36
-        versionCode providers.gradleProperty('postdelegateVersionCode').orElse('2').get().toInteger()
-        versionName providers.gradleProperty('postdelegateVersionName').orElse('1.0.1').get()
+        versionCode providers.gradleProperty('postdelegateVersionCode').orElse('3').get().toInteger()
+        versionName providers.gradleProperty('postdelegateVersionName').orElse('1.1.0').get()
     }
 
+    buildFeatures { compose true }
+
     compileOptions {
+        coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
 }
 
+kotlin {
+    jvmToolchain(17)
+}
+
 dependencies {
-    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+    implementation platform('androidx.compose:compose-bom:2025.10.01')
+    implementation 'androidx.activity:activity-compose:1.11.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.4'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-core'
+    implementation 'androidx.compose.ui:ui'
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }

@@ -7,7 +7,9 @@ import {
   Param,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { WebAffiliatesGuard } from '@gitroom/backend/services/auth/permissions/web-affiliates.guard';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { User } from '@prisma/client';
 import { ApiTags } from '@nestjs/swagger';
@@ -170,12 +172,14 @@ export class AdminController {
     });
   }
 
+  @UseGuards(WebAffiliatesGuard)
   @Get('/affiliates/payouts')
   async listAffiliatePayouts(@GetUserFromRequest() user: User) {
     this.assertSuperAdmin(user);
     return this._affiliateService.listPayouts();
   }
 
+  @UseGuards(WebAffiliatesGuard)
   @Post('/affiliates/payouts/:affiliateId/paid')
   async markAffiliatePaid(
     @GetUserFromRequest() user: User,

@@ -38,6 +38,7 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import * as Sentry from '@sentry/nestjs';
 import { FarcasterProvider } from '@gitroom/nestjs-libraries/integrations/social/farcaster.provider';
 import { AFFILIATE_COOKIE_NAME } from '@gitroom/helpers/affiliate/affiliate.cookie';
+import { isAndroidAppRequest } from '@gitroom/helpers/utils/android.twa';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { getSessionUser } from '@gitroom/backend/services/auth/auth.middleware';
 
@@ -135,13 +136,17 @@ export class AuthController {
         req?.cookies?.org
       );
 
+      const allowAffiliateAttribution = !isAndroidAppRequest(req);
       const { jwt, addedOrg } = await this._authService.routeAuth(
         body.provider,
         body,
         ip,
         userAgent,
         getOrgFromCookie,
-        req?.cookies?.[AFFILIATE_COOKIE_NAME]
+        allowAffiliateAttribution
+          ? req?.cookies?.[AFFILIATE_COOKIE_NAME]
+          : undefined,
+        allowAffiliateAttribution
       );
 
       this.clearInviteCookie(req, response);
@@ -191,13 +196,17 @@ export class AuthController {
         req?.cookies?.org
       );
 
+      const allowAffiliateAttribution = !isAndroidAppRequest(req);
       const { jwt, addedOrg } = await this._authService.routeAuth(
         body.provider,
         body,
         ip,
         userAgent,
         getOrgFromCookie,
-        req?.cookies?.[AFFILIATE_COOKIE_NAME]
+        allowAffiliateAttribution
+          ? req?.cookies?.[AFFILIATE_COOKIE_NAME]
+          : undefined,
+        allowAffiliateAttribution
       );
 
       this.clearInviteCookie(req, response);
