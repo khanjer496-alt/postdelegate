@@ -1138,8 +1138,8 @@ export class OAuthService {
     };
   }
 
-  async getApprovedApps(userId: string) {
-    return this._oauthRepository.getApprovedApps(userId);
+  async getApprovedApps(userId: string, organizationId?: string) {
+    return this._oauthRepository.getApprovedApps(userId, organizationId);
   }
 
   async revokeApp(userId: string, authId: string) {

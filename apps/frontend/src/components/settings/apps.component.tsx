@@ -6,11 +6,15 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { DeveloperComponent } from '@gitroom/frontend/components/developer/developer.component';
 import { ApprovedAppsComponent } from '@gitroom/frontend/components/approved-apps/approved-apps.component';
 
-export const AppsComponent: FC<{ canManageApps: boolean }> = ({
+export const AppsComponent: FC<{
+  canManageApps: boolean;
+  initialTab?: 'apps' | 'approved_apps';
+}> = ({
   canManageApps,
+  initialTab = 'apps',
 }) => {
   const t = useT();
-  const [subTab, setSubTab] = useState<'apps' | 'approved_apps'>('apps');
+  const [subTab, setSubTab] = useState(initialTab);
   const current = canManageApps ? subTab : 'approved_apps';
 
   return (

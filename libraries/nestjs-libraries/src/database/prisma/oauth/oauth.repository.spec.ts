@@ -13,13 +13,14 @@ const authorization = (memberships: Array<{ organizationId: string; disabled: bo
 
 const make = (found: any) => {
   const findFirst = jest.fn(async () => found);
+  const findMany = jest.fn(async () => []);
   const repository = new OAuthRepository(
     {} as any,
-    { model: { oAuthAuthorization: { findFirst } } } as any,
+    { model: { oAuthAuthorization: { findFirst, findMany } } } as any,
     {} as any,
     {} as any
   );
-  return { repository, findFirst };
+  return { repository, findFirst, findMany };
 };
 
 describe('OAuthRepository.findByAccessToken', () => {
@@ -61,6 +62,50 @@ describe('OAuthRepository.findByAccessToken', () => {
       user: { deletedAt: null, activated: true },
       organization: { deletedAt: null },
     });
+  });
+});
+
+describe('OAuthRepository.getApprovedApps', () => {
+  it('selects display data only for live approvals in the requested workspace', async () => {
+    const { repository, findMany } = make(null);
+    await repository.getApprovedApps('u1', 'org-1');
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        userId: 'u1',
+        organizationId: 'org-1',
+        revokedAt: null,
+        accessToken: { not: null },
+        oauthApp: { deletedAt: null },
+      },
+      select: {
+        id: true,
+        createdAt: true,
+        oauthApp: {
+          select: {
+            name: true,
+            description: true,
+            picture: { select: { path: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  });
+
+  it('keeps the settings list account-wide for the same user', async () => {
+    const { repository, findMany } = make(null);
+    await repository.getApprovedApps('u1');
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId: 'u1',
+          revokedAt: null,
+          accessToken: { not: null },
+        },
+      })
+    );
   });
 });
 

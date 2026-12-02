@@ -3,6 +3,8 @@
 import { useId, type FC } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
+import useSWR from 'swr';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
@@ -16,6 +18,94 @@ const setupAction =
   'flex min-h-[44px] min-w-0 w-full items-center justify-center rounded-[10px] px-4 py-2 text-center text-sm font-[600] whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-btnPrimary';
 const primary = 'bg-btnCta text-btnCtaText hover:bg-btnCtaHover';
 const secondary = 'bg-btnSimple text-btnText hover:bg-boxHover';
+
+type WorkspaceApproval = {
+  oauthApp: { name: string };
+};
+
+const useWorkspaceApprovedApps = (userId: string, orgId: string) => {
+  const fetch = useFetch();
+  return useSWR<WorkspaceApproval[]>(
+    ['workspace-approved-apps', userId, orgId],
+    async () => {
+      const params = new URLSearchParams({
+        expectedWorkspaceId: orgId,
+        expectedUserId: userId,
+      });
+      const response = await fetch(`/user/approved-apps/workspace?${params}`);
+      if (!response.ok) throw new Error('Could not load workspace approvals');
+      return response.json();
+    }
+  );
+};
+
+const WorkspaceConnections: FC<{ userId: string; orgId: string }> = ({
+  userId,
+  orgId,
+}) => {
+  const t = useT();
+  const headingId = useId();
+  const { data, isLoading, error } = useWorkspaceApprovedApps(userId, orgId);
+  const appCounts = new Map<string, number>();
+  for (const { oauthApp } of data || []) {
+    appCounts.set(oauthApp.name, (appCounts.get(oauthApp.name) || 0) + 1);
+  }
+
+  return (
+    <section className={setupRow} aria-labelledby={headingId}>
+      <div className="min-w-0">
+        <h2 id={headingId} className="text-[16px] font-[600] leading-snug">
+          {t(
+            'agent_workspace_approved_apps',
+            'Apps you approved for this workspace'
+          )}
+        </h2>
+        {isLoading || error || !appCounts.size ? (
+          <p role="status" className="mt-1 text-sm text-textItemBlur">
+            {isLoading
+              ? t('agent_workspace_apps_loading', 'Checking app approvals…')
+              : error
+                ? t('agent_workspace_apps_error', 'Couldn’t load app approvals.')
+                : t('no_approved_apps', 'No approved apps yet.')}
+          </p>
+        ) : (
+          <ul className="mt-2 flex min-w-0 flex-wrap gap-2">
+            {Array.from(appCounts, ([name, count]) => (
+              <li
+                key={name}
+                className="flex max-w-full flex-wrap items-baseline gap-x-2 rounded-lg border border-newBorder px-2.5 py-1 text-sm"
+              >
+                <span className="min-w-0 font-[600] [overflow-wrap:anywhere]">
+                  {name}
+                </span>
+                <span className="text-textItemBlur">
+                  {count > 1
+                    ? t(
+                        'agent_workspace_apps_count',
+                        '{{count}} authorizations',
+                        { count }
+                      )
+                    : t('agent_workspace_app_authorized', 'Authorized')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-col gap-2">
+        <Link
+          href="/settings?tab=apps&view=approved_apps"
+          className={`${setupAction} ${secondary}`}
+        >
+          {t('agent_manage_approved_apps', 'Manage approved apps')}
+        </Link>
+        <Link href="/channels" className={`${setupAction} ${secondary}`}>
+          {t('agent_view_social_channels', 'View social channels')}
+        </Link>
+      </div>
+    </section>
+  );
+};
 
 export const ConnectAiKey: FC<{
   title?: string;
@@ -131,6 +221,9 @@ export const ConnectAiKey: FC<{
               'mx-auto w-full max-w-[760px] rounded-[12px] border border-newBorder'
           )}
         >
+          {!title && user?.id && user.orgId && (
+            <WorkspaceConnections userId={user.id} orgId={user.orgId} />
+          )}
           <section className={setupRow} aria-labelledby={sectionId + '-chat'}>
             <div className="min-w-0">
               <h2
