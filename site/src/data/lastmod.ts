@@ -4,13 +4,16 @@
 const DEFAULT_LASTMOD = '2026-11-26';
 
 const LASTMOD: Record<string, string> = {
-  '/': '2026-11-30',
+  '/': '2026-12-02',
+  '/agents': '2026-12-02',
+  '/free-trial': '2026-12-02',
+  '/login': '2026-12-02',
   '/about': '2026-11-30',
   '/support': '2026-11-30',
   '/press': '2026-11-30',
   '/pricing': '2026-11-30',
-  '/docs': '2026-11-30',
-  '/docs/getting-started': '2026-11-30',
+  '/docs': '2026-12-02',
+  '/docs/getting-started': '2026-12-02',
   '/docs/channels': '2026-11-30',
   '/docs/api/channels': '2026-11-30',
   '/tools': '2026-12-01',

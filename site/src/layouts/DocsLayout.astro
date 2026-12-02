@@ -28,7 +28,7 @@ const jsonLd = [
   ...(isHome ? [] : [{ '@context': 'https://schema.org', '@type': 'TechArticle', headline: title, description, url, inLanguage: 'en', publisher: { '@type': 'Organization', name: 'PostDelegate', url: SITE.url } }]),
 ];
 ---
-<Base title={`${title} — PostDelegate Docs`} description={description} jsonLd={jsonLd} markdown={markdown}>
+<Base title={isHome ? title : `${title} — PostDelegate Docs`} description={description} jsonLd={jsonLd} markdown={markdown}>
   <div class="docs-shell">
     <div class="docs-grid">
       <div class="docs-main">

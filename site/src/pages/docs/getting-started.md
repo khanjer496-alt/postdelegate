@@ -22,7 +22,7 @@ After signing up, pick a plan and start your 7-day free trial. No credit card is
 
 Signing in with Google gives you access to PostDelegate. It does not connect a YouTube channel. Each publishing destination has its own connection step.
 
-If anything goes wrong while signing up, email [support@postdelegate.com](mailto:support@postdelegate.com).
+See [how the free trial works](/free-trial) or get [help signing in](/login) if you already have an account.
 
 ## 2. Connect a channel
 

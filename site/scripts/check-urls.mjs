@@ -12,7 +12,7 @@ const USER_AGENT = 'PostDelegate-Site-QA/1.0 (public links and assets; no authen
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const MAX_REDIRECTS = 5;
 const legacyPaths = [
-  '/', '/about', '/terms', '/privacy', '/licenses', '/support', '/data-deletion',
+  '/', '/about', '/login', '/free-trial', '/terms', '/privacy', '/licenses', '/support', '/data-deletion',
   '/status', '/agents', '/mcp', '/api', '/claude-cowork', '/codex', '/platforms',
   '/instagram-scheduler', '/linkedin-scheduler', '/facebook-scheduler',
   '/tiktok-scheduler', '/youtube-scheduler', '/bluesky-scheduler',
