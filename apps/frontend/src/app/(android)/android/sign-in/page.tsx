@@ -6,6 +6,7 @@ import {
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { AndroidSignInApproval } from './approval';
+import { AndroidGoogleSignIn } from './google-sign-in';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,9 +16,10 @@ export default async function AndroidSignInPage({
   searchParams: Promise<{
     challenge?: string | string[];
     state?: string | string[];
+    provider?: string | string[];
   }>;
 }) {
-  const { challenge, state } = await searchParams;
+  const { challenge, state, provider } = await searchParams;
   if (!isAndroidSignInValue(challenge) || !isAndroidSignInValue(state)) {
     return (
       <>
@@ -26,6 +28,15 @@ export default async function AndroidSignInPage({
           Open the PostDelegate Android app and start a fresh sign-in request.
         </p>
       </>
+    );
+  }
+
+  if (provider === 'google') {
+    return (
+      <AndroidGoogleSignIn
+        returnPath={androidSignInReturnPath(challenge, state)}
+        hasBrowserSession={(await cookies()).has('auth')}
+      />
     );
   }
 

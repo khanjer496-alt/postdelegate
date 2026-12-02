@@ -40,7 +40,7 @@ internal class PostDelegateApi(context: Context) {
         acceptSession(result)
     }
 
-    suspend fun beginBrowserSignIn(): Uri = withContext(Dispatchers.IO) {
+    suspend fun beginBrowserSignIn(preferGoogle: Boolean = false): Uri = withContext(Dispatchers.IO) {
         val state = newNonce()
         val verifier = newNonce()
         val started = System.currentTimeMillis()
@@ -48,7 +48,9 @@ internal class PostDelegateApi(context: Context) {
         sessions.writePendingSignIn(JSONObject().put("state", state).put("verifier", verifier).put("started", started).toString())
         Uri.Builder().scheme("https").authority(API_HOST).path("/android/sign-in")
             .appendQueryParameter("challenge", challenge)
-            .appendQueryParameter("state", state).build()
+            .appendQueryParameter("state", state)
+            .apply { if (preferGoogle) appendQueryParameter("provider", "google") }
+            .build()
     }
 
     suspend fun finishBrowserSignIn(link: Uri) = withContext(Dispatchers.IO) {

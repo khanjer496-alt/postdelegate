@@ -2,20 +2,27 @@ package com.postdelegate.app
 
 import android.net.Uri
 import android.util.Base64
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -44,6 +52,7 @@ internal data class ConnectedChannel(
     val internalId: String,
     val state: String,
     val planLocked: Boolean,
+    val picture: String? = null,
 ) {
     val usableInDraft: Boolean get() = state == "ready" || state == "reconnect"
     val ready: Boolean get() = state == "ready"
@@ -76,30 +85,18 @@ internal suspend fun PostDelegateApi.connectedChannels(): List<ConnectedChannel>
                 ConnectedChannel(
                     id = value.getString("id"),
                     provider = provider,
-                    name = value.optString("name").ifBlank { providerName(provider) },
+                    name = value.optString("name").ifBlank { providerTitle(provider) },
                     internalId = value.optString("internalId"),
                     state = state,
                     planLocked = value.optBoolean("planLocked") ||
                         value.optString("disabledReason") == "PLAN_LIMIT",
+                    picture = value.optString("picture").takeUnless {
+                        it.isBlank() || it == "null" || it == "/no-picture.jpg"
+                    },
                 ),
             )
         }
     }
-}
-
-internal fun providerName(provider: String): String = when (provider) {
-    "bluesky" -> "Bluesky"
-    "facebook" -> "Facebook Page"
-    "gmb" -> "Google Business Profile"
-    "instagram", "instagram-standalone" -> "Instagram"
-    "linkedin" -> "LinkedIn"
-    "linkedin-page" -> "LinkedIn Page"
-    "tiktok" -> "TikTok"
-    "tiktok-business" -> "TikTok Business"
-    "youtube" -> "YouTube"
-    "nostr" -> "Nostr"
-    "vk" -> "VK"
-    else -> provider.replace('-', ' ').replaceFirstChar { it.uppercase() }
 }
 
 @Composable
@@ -140,17 +137,28 @@ internal fun ChannelsScreen(api: PostDelegateApi, onSignIn: () -> Unit) {
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Channels", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-            TextButton(onClick = { refresh++ }, enabled = !loading) { Text("Refresh") }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Channels", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "Manage the accounts you publish to.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = { refresh++ }, enabled = !loading) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Refresh channels")
+            }
         }
-        Text(
-            "Social accounts connected to this workspace.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error) {
             Text("Couldn't load channels. Try refreshing.", color = MaterialTheme.colorScheme.error)
@@ -159,37 +167,62 @@ internal fun ChannelsScreen(api: PostDelegateApi, onSignIn: () -> Unit) {
             Text("Couldn't check which channels can be added. Try refreshing.", color = MaterialTheme.colorScheme.error)
         }
         notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        if (channels?.isEmpty() == true) {
-            Text("No channels are connected to this workspace yet.")
-        }
-        channels?.forEach { channel ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+        channels?.let { accounts ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Workspace accounts", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text(accounts.size.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(channel.name, style = MaterialTheme.typography.titleMedium)
+                    if (accounts.isEmpty()) {
                         Text(
-                            "${providerName(channel.provider)} · ${channel.stateLabel}",
-                            style = MaterialTheme.typography.bodySmall,
+                            "Connect an account to draft and schedule posts.",
+                            Modifier.padding(16.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                    if (channel.provider == "bluesky" && channel.state == "reconnect" && channel.internalId.isNotBlank()) {
-                        TextButton(onClick = { reconnectChannel = channel }) { Text("Reconnect") }
+                    } else {
+                        Column {
+                            accounts.forEachIndexed { index, channel ->
+                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                ConnectedChannelRow(channel) { reconnectChannel = channel }
+                            }
+                        }
                     }
                 }
             }
         }
         if (blueskyAvailable) {
-            Button(onClick = { connect = true }, enabled = !loading) { Text("Connect Bluesky") }
-            Text(
-                "Channel setup on Android currently supports Bluesky.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Add a channel", style = MaterialTheme.typography.titleMedium)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ProviderLogo("bluesky", size = 40.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Bluesky", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Use a Bluesky app password.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Button(onClick = { connect = true }, enabled = !loading) { Text("Connect") }
+                    }
+                }
+            }
         }
     }
 
@@ -213,6 +246,39 @@ internal fun ChannelsScreen(api: PostDelegateApi, onSignIn: () -> Unit) {
 }
 
 @Composable
+private fun ConnectedChannelRow(channel: ConnectedChannel, onReconnect: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ChannelAvatar(channel.provider, channel.name, channel.picture, size = 40.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val platform = providerTitle(channel.provider)
+            Text(
+                channel.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val statusColor = when (channel.state) {
+                "ready" -> MaterialTheme.colorScheme.primary
+                "reconnect", "incomplete" -> MaterialTheme.colorScheme.tertiary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Text(
+                (if (channel.name.equals(platform, ignoreCase = true)) "" else "$platform · ") + channel.stateLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = statusColor,
+            )
+        }
+        if (channel.provider == "bluesky" && channel.state == "reconnect" && channel.internalId.isNotBlank()) {
+            TextButton(onClick = onReconnect) { Text("Reconnect") }
+        }
+    }
+}
+
+@Composable
 private fun BlueskyConnectDialog(
     api: PostDelegateApi,
     channel: ConnectedChannel?,
@@ -229,7 +295,12 @@ private fun BlueskyConnectDialog(
 
     AlertDialog(
         onDismissRequest = { if (!connecting) onDismiss() },
-        title = { Text(if (channel == null) "Connect Bluesky" else "Reconnect Bluesky") },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ProviderLogo("bluesky", size = 32.dp)
+                Text(if (channel == null) "Connect Bluesky" else "Reconnect Bluesky")
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text("Use an app password from your Bluesky settings.")

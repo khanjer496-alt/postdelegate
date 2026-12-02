@@ -10,7 +10,7 @@ Use JDK 17 with Android SDK platform 36. Set `JAVA_HOME` and `ANDROID_HOME`, the
 ./gradlew --no-daemon :app:assembleDebug :app:bundleRelease :app:lintRelease
 ```
 
-The unsigned bundle is `app/build/outputs/bundle/release/app-release.aab`. The initial native build is version `1.1.0` (code `3`). The Gradle properties `postdelegateVersionCode` and `postdelegateVersionName` override these values.
+The unsigned bundle is `app/build/outputs/bundle/release/app-release.aab`. The default build is version `1.1.1` (code `4`). The Gradle properties `postdelegateVersionCode` and `postdelegateVersionName` override these values.
 
 ## Internal test
 

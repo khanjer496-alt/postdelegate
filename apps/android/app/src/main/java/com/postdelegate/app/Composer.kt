@@ -7,25 +7,37 @@ import android.net.Uri
 import android.text.TextUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,17 +53,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
 
@@ -91,9 +109,17 @@ private data class ProviderSettings(
     }
 }
 
-private data class Attachment(val id: String, val path: String, val name: String, val status: String) {
-    val attachable: Boolean get() = status == "ready" &&
-        Uri.parse(path).path.orEmpty().substringAfterLast('.', "").lowercase(Locale.ROOT) in attachableExtensions
+private data class Attachment(
+    val id: String,
+    val path: String,
+    val name: String,
+    val status: String,
+    val thumbnail: String?,
+) {
+    private val extension get() = Uri.parse(path).path.orEmpty().substringAfterLast('.', "").lowercase(Locale.ROOT)
+    val attachable: Boolean get() = status == "ready" && extension in attachableExtensions
+    val isVideo: Boolean get() = extension == "mp4"
+    val preview: String? get() = thumbnail ?: path.takeUnless { isVideo }
 }
 
 private fun JSONObject.attachment() = Attachment(
@@ -102,6 +128,7 @@ private fun JSONObject.attachment() = Attachment(
     name = optString("originalName").takeUnless { it.isBlank() || it == "null" }
         ?: optString("name").ifBlank { "Media file" },
     status = optString("status", "ready"),
+    thumbnail = optString("thumbnail").takeUnless { it.isBlank() || it == "null" },
 )
 
 private fun contentHtml(text: String): String = text.trim().takeIf { it.isNotEmpty() }
@@ -114,6 +141,7 @@ internal fun ComposerScreen(
     onSaved: () -> Unit,
     onSignIn: () -> Unit,
     onChannels: () -> Unit,
+    initialDate: LocalDate? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -122,7 +150,9 @@ internal fun ComposerScreen(
     var selectedIds by rememberSaveable(stateSaver = selectedChannelSaver) {
         mutableStateOf(emptyList<String>())
     }
-    var publishAtMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    var publishAtMillis by rememberSaveable(initialDate?.toString()) {
+        mutableStateOf(suggestedPublishTime(initialDate, ZonedDateTime.now(zone))?.toEpochMilli())
+    }
     val group = rememberSaveable { UUID.randomUUID().toString() }
     val settings = remember { mutableStateMapOf<String, ProviderSettings>() }
     var channels by remember(api) { mutableStateOf<List<ConnectedChannel>?>(null) }
@@ -273,103 +303,163 @@ internal fun ComposerScreen(
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Create post", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-            TextButton(onClick = onBack, enabled = !saving) { Text("Back") }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack, enabled = !saving) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Text("Create post", style = MaterialTheme.typography.headlineMedium)
         }
-        Text("Channels", style = MaterialTheme.typography.titleMedium)
-        if (loadingChannels) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (channelFailure) {
-            Text("Couldn't load channels.", color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { generation++ }) { Text("Retry") }
-        }
-        if (channels?.isEmpty() == true && !channelFailure) {
-            Text("Connect a channel to save a post.")
-            OutlinedButton(onClick = onChannels) { Text("View channels") }
-        }
-        channels?.forEach { channel ->
-            val checked = channel.id in selectedIds
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().toggleable(
-                        value = checked,
-                        enabled = !saving,
-                        role = Role.Checkbox,
-                        onValueChange = { checkedNow ->
-                            selectedIds = if (checkedNow) selectedIds + channel.id else selectedIds - channel.id
-                        },
-                    ).padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Checkbox(checked = checked, onCheckedChange = null)
-                    Column(Modifier.weight(1f)) {
-                        Text(channel.name, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "${providerName(channel.provider)} · ${channel.stateLabel}",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text("Caption") },
+                placeholder = { Text("Write your post…") },
+                minLines = 4,
+                enabled = !saving,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Channels", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (selected.isNotEmpty()) {
+                        Text("${selected.size} selected", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                if (loadingChannels) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (channelFailure) {
+                    Text("Couldn't load channels.", color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { generation++ }) { Text("Retry") }
+                }
+                if (channels?.isEmpty() == true && !channelFailure) {
+                    Text("Connect a channel to save a post.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = onChannels) { Text("View channels") }
+                }
+                channels?.takeIf { it.isNotEmpty() }?.let { available ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Column {
+                            available.forEachIndexed { index, channel ->
+                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                val checked = channel.id in selectedIds
+                                ComposerChannelRow(channel, checked, enabled = !saving) { checkedNow ->
+                                    selectedIds = if (checkedNow) selectedIds + channel.id else selectedIds - channel.id
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            label = { Text("Caption") },
-            minLines = 4,
-            enabled = !saving,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text("Media", style = MaterialTheme.typography.titleMedium)
-        if (uploading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        attachments.forEach { attachment ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(attachment.name, Modifier.weight(1f))
-                TextButton(onClick = { attachments = attachments.filterNot { it.id == attachment.id } }, enabled = !saving) {
-                    Text("Remove")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Media", style = MaterialTheme.typography.titleMedium)
+                if (uploading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                attachments.forEach { attachment ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        AttachmentThumbnail(attachment)
+                        Text(attachment.name, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        TextButton(
+                            onClick = { attachments = attachments.filterNot { it.id == attachment.id } },
+                            enabled = !saving,
+                        ) { Text("Remove") }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { pickingLibrary = true },
+                        enabled = !saving && !uploading,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) { Text("Media Library") }
+                    OutlinedButton(
+                        onClick = { chooseFile.launch(arrayOf("image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4")) },
+                        enabled = !saving && !uploading,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) { Text("Upload file") }
                 }
             }
-        }
-        OutlinedButton(onClick = { pickingLibrary = true }, enabled = !saving && !uploading, modifier = Modifier.fillMaxWidth()) {
-            Text("Choose from Media Library")
-        }
-        TextButton(
-            onClick = { chooseFile.launch(arrayOf("image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4")) },
-            enabled = !saving && !uploading,
-        ) { Text("Upload from device") }
 
-        selected.forEach { channel ->
-            ChannelComposerSettings(
-                channel = channel,
-                settings = settings[channel.id] ?: ProviderSettings(),
-                onChange = { settings[channel.id] = it },
-                enabled = !saving,
-            )
+            selected.filter { !it.ready || it.provider !in noSettingsProviders }.forEach { channel ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProviderLogo(channel.provider, size = 24.dp)
+                        Text(
+                            "${providerTitle(channel.provider)} settings",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    ChannelComposerSettings(
+                        channel = channel,
+                        settings = settings[channel.id] ?: ProviderSettings(),
+                        onChange = { settings[channel.id] = it },
+                        enabled = !saving,
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Publish time", style = MaterialTheme.typography.titleMedium)
+                val formatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(zone)
+                OutlinedButton(
+                    onClick = { showPublishTimePicker(context, zone, publishAt) { publishAtMillis = it.toEpochMilli() } },
+                    enabled = !saving,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(publishAt?.let(formatter::format) ?: "Choose date and time")
+                    }
+                }
+                Text("Times use ${zone.id}.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
 
-        HorizontalDivider()
-        Text("Publish time", style = MaterialTheme.typography.titleMedium)
-        val formatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(zone)
-        OutlinedButton(onClick = {
-            showPublishTimePicker(context, zone, publishAt) { publishAtMillis = it.toEpochMilli() }
-        }, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
-            Text(publishAt?.let(formatter::format) ?: "Choose date and time")
-        }
-        Text("Times use ${zone.id}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Button(onClick = { submit("schedule") }, enabled = canSave && readyToSchedule && publishAt != null, modifier = Modifier.fillMaxWidth()) {
-            Text("Schedule post")
-        }
-        OutlinedButton(onClick = { submit("draft") }, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
-            Text("Save as draft")
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                error?.let {
+                    Text(it, Modifier.heightIn(max = 112.dp).verticalScroll(rememberScrollState()),
+                        color = MaterialTheme.colorScheme.error)
+                }
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { submit("draft") },
+                        enabled = canSave,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) { Text("Save as draft") }
+                    Button(
+                        onClick = { submit("schedule") },
+                        enabled = canSave && readyToSchedule && publishAt != null,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) { Text("Schedule post") }
+                }
+            }
         }
     }
 
@@ -389,6 +479,52 @@ internal fun ComposerScreen(
 }
 
 @Composable
+private fun ComposerChannelRow(
+    channel: ConnectedChannel,
+    checked: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Surface(
+        color = if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+        else MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().toggleable(checked, enabled, Role.Checkbox, onValueChange = onChange)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ChannelAvatar(channel.provider, channel.name, channel.picture, size = 36.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(channel.name, style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val platform = providerTitle(channel.provider)
+                val subtitle = if (channel.ready) platform else "$platform · ${channel.stateLabel}"
+                if (!channel.name.equals(subtitle, ignoreCase = true)) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        }
+    }
+}
+
+@Composable
+private fun AttachmentThumbnail(attachment: Attachment) {
+    LibraryImage(
+        source = attachment.preview,
+        description = null,
+        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
+        scale = ContentScale.Crop,
+        placeholder = if (attachment.isVideo) "Video" else "Image",
+        desiredSize = 96,
+    )
+}
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun ChannelComposerSettings(
     channel: ConnectedChannel,
     settings: ProviderSettings,
@@ -400,7 +536,8 @@ private fun ChannelComposerSettings(
     }
     when (channel.provider) {
         "youtube" -> {
-            Text("YouTube settings · ${channel.name}", style = MaterialTheme.typography.titleMedium)
+            Text(channel.name, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
                 value = settings.title,
                 onValueChange = { if (it.length <= 100) onChange(settings.copy(title = it)) },
@@ -410,7 +547,7 @@ private fun ChannelComposerSettings(
                 modifier = Modifier.fillMaxWidth(),
             )
             Text("Visibility")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("public", "private", "unlisted").forEach { value ->
                     FilterChip(selected = settings.visibility == value, enabled = enabled,
                         onClick = { onChange(settings.copy(visibility = value)) },
@@ -453,10 +590,11 @@ private fun CheckOption(label: String, checked: Boolean, enabled: Boolean, onCha
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun ChoiceToggle(label: String, value: String?, enabled: Boolean, onChange: (String?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(null to "Unspecified", "yes" to "Yes", "no" to "No").forEach { (choice, name) ->
                 FilterChip(selected = value == choice, onClick = { onChange(choice) }, enabled = enabled,
                     label = { Text(name) })
@@ -508,7 +646,20 @@ private fun MediaLibraryPicker(
                     Text("No files ready to attach on this page.")
                 } else {
                     attachments.forEach { file ->
-                        TextButton(onClick = { choose(file) }, enabled = file.id !in selected) { Text(file.name) }
+                        TextButton(
+                            onClick = { choose(file) },
+                            enabled = file.id !in selected,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                AttachmentThumbnail(file)
+                                Text(file.name, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
                 if (page > 1 || pages > 1) {
@@ -532,6 +683,16 @@ private fun showPublishTimePicker(context: Context, zone: ZoneId, current: Insta
     }, initial.year, initial.monthValue - 1, initial.dayOfMonth).apply {
         datePicker.minDate = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
     }.show()
+}
+
+private fun suggestedPublishTime(date: LocalDate?, now: ZonedDateTime): Instant? {
+    val today = now.toLocalDate()
+    if (date == null || date.isBefore(today)) return null
+    if (date.isAfter(today)) return date.atTime(9, 0).atZone(now.zone).toInstant()
+    val nextHour = now.plusHours(1).truncatedTo(ChronoUnit.MINUTES)
+    val candidate = if (nextHour.toLocalDate() == today) nextHour
+    else now.plusMinutes(1).truncatedTo(ChronoUnit.MINUTES)
+    return candidate.takeIf { it.toLocalDate() == today && it.isAfter(now) }?.toInstant()
 }
 
 private fun requestMessage(failure: Exception, fallback: String): String {
