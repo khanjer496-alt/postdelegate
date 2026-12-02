@@ -1,0 +1,21 @@
+---
+import Doc from '../layouts/Doc.astro';
+import { SITE, CTA_SHORT } from '../data/site';
+import { TRIAL_DAYS } from '../data/plans';
+---
+<Doc title={`PostDelegate ${TRIAL_DAYS}-day free trial`} description={`Create a PostDelegate account and try social media scheduling free for ${TRIAL_DAYS} days. Connect your channels and schedule your first post. No credit card required.`} h1={`Start your ${TRIAL_DAYS}-day PostDelegate trial`} lead="Plan, review and schedule social posts from one calendar. You can start without a credit card." cta={false}>
+  <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_SHORT}</a>
+  <a slot="actions" href="/pricing" class="button button-outline">Compare plans</a>
+
+  <h2>Set up your first workspace</h2>
+  <ol>
+    <li>Create an account, then choose a plan to start your trial.</li>
+    <li><a href="/platforms">Check which channels you can connect</a> and add one to your calendar.</li>
+    <li>Write your first post and save it as a draft or pick a time to publish it.</li>
+  </ol>
+  <p>The <a href="/docs/getting-started">getting started guide</a> walks you through the first post.</p>
+
+  <h2>When the trial ends</h2>
+  <p>Add a payment method before the trial ends to keep publishing on your chosen plan. If you don’t, publishing pauses and your workspace and posts are kept. See <a href="/docs/billing">plans and billing</a> for details.</p>
+  <p>Already have an account? <a href="/login">Sign in to PostDelegate</a>.</p>
+</Doc>

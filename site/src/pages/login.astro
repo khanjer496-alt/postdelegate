@@ -1,0 +1,17 @@
+---
+import Doc from '../layouts/Doc.astro';
+import { SITE } from '../data/site';
+---
+<Doc title="Sign in to PostDelegate" description="Sign in to your PostDelegate workspace. Find the right sign-in method, reset your password, or get help accessing your calendar and connected channels." h1="Sign in to PostDelegate" lead="Open your workspace to find your calendar, drafts and connected social channels." cta={false}>
+  <a slot="actions" href={SITE.login} class="button">Sign in</a>
+  <a slot="actions" href={`${SITE.app}/auth/forgot`} class="button button-outline">Reset password</a>
+
+  <h2>Choose your sign-in method</h2>
+  <p>Use the email address and password you used to create your account. If you registered with Google, choose the Google sign-in option and select the same Google account.</p>
+
+  <h2>Can’t find your workspace?</h2>
+  <p>If someone invited you to a workspace, sign in with the address that received the invitation. If you can sign in and see a different calendar, use the workspace switcher to choose the right workspace.</p>
+
+  <h2>Need help signing in?</h2>
+  <p>Visit <a href="/support">PostDelegate support</a> if you’ve lost access to your email or still can’t get in. New to PostDelegate? See <a href="/free-trial">how the free trial works</a>.</p>
+</Doc>
