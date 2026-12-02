@@ -36,7 +36,7 @@ export default async function AndroidSignInPage({
     const path = cookie ? '/auth/logout' : '/auth/login';
     redirect(path + '?' + new URLSearchParams({ returnUrl }).toString());
   }
-  const user = response?.ok ? await response.json().catch(() => null) : null;
+  const user = response?.ok ? await response.json().catch((): null => null) : null;
   const account =
     typeof user?.email === 'string' && user.email.trim()
       ? user.email

@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 
-export function ClearAndroidCallbackFragment() {
+export function ClearAndroidCallbackFragment(): null {
   useEffect(() => {
     if (window.location.hash) {
       window.history.replaceState(
