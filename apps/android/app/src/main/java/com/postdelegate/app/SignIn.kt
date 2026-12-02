@@ -13,16 +13,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -47,11 +50,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -59,6 +66,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -76,6 +84,9 @@ internal fun SignInScreen(
     onSignedIn: () -> Unit,
 ) {
     val context = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val passwordFocus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     var email by rememberSaveable { mutableStateOf("") }
@@ -94,6 +105,27 @@ internal fun SignInScreen(
         focusedContainerColor = colors.surfaceContainerLowest,
         unfocusedContainerColor = colors.surfaceContainerLowest,
     )
+
+    fun submitEmail() {
+        if (action != null || !validEmail || password.length < 3) return
+        keyboard?.hide()
+        action = SignInAction.EMAIL
+        error = null
+        notice = null
+        scope.launch {
+            try {
+                api.signIn(email.trim(), password)
+                password = ""
+                onSignedIn()
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: ApiException) {
+                error = failure.message
+            } finally {
+                action = null
+            }
+        }
+    }
 
     fun openBrowser(preferGoogle: Boolean) {
         action = SignInAction.BROWSER
@@ -141,33 +173,35 @@ internal fun SignInScreen(
                 .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(
-                    painterResource(R.mipmap.ic_launcher),
-                    contentDescription = null,
-                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)),
-                )
-                Text(
-                    "PostDelegate",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "Sign in",
-                    Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.displaySmall.copy(letterSpacing = (-1).sp),
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "Open your calendar, media, and scheduled posts.",
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+            if (!keyboardVisible) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painterResource(R.mipmap.ic_launcher),
+                        contentDescription = null,
+                        modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)),
+                    )
+                    Text(
+                        "PostDelegate",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Sign in",
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.displaySmall.copy(letterSpacing = (-1).sp),
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "Open your calendar, media, and scheduled posts.",
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -176,23 +210,25 @@ internal fun SignInScreen(
                 border = BorderStroke(1.dp, colors.outlineVariant),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_google_signin_light),
-                        contentDescription = "Sign in with Google",
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                            .widthIn(max = 216.dp).fillMaxWidth().height(48.dp)
-                            .alpha(if (pending) 0.54f else 1f)
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(enabled = !pending, role = Role.Button) { openBrowser(preferGoogle = true) },
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
-                        Text("or use email", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+                    if (!keyboardVisible) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_google_signin_light),
+                            contentDescription = "Sign in with Google",
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                                .widthIn(max = 216.dp).fillMaxWidth().height(48.dp)
+                                .alpha(if (pending) 0.54f else 1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(enabled = !pending, role = Role.Button) { openBrowser(preferGoogle = true) },
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+                            Text("or use email", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+                        }
                     }
                     OutlinedTextField(
                         value = email,
@@ -201,7 +237,8 @@ internal fun SignInScreen(
                         singleLine = true,
                         enabled = !pending,
                         modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
                         shape = fieldShape,
                         colors = fieldColors,
                     )
@@ -211,8 +248,9 @@ internal fun SignInScreen(
                         label = { Text("Password") },
                         singleLine = true,
                         enabled = !pending,
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth().focusRequester(passwordFocus),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submitEmail() }),
                         visualTransformation = PasswordVisualTransformation(),
                         shape = fieldShape,
                         colors = fieldColors,
@@ -242,24 +280,7 @@ internal fun SignInScreen(
                             disabledContainerColor = colors.primaryContainer,
                             disabledContentColor = colors.onPrimaryContainer.copy(alpha = 0.72f),
                         ),
-                        onClick = {
-                            action = SignInAction.EMAIL
-                            error = null
-                            notice = null
-                            scope.launch {
-                                try {
-                                    api.signIn(email.trim(), password)
-                                    password = ""
-                                    onSignedIn()
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: ApiException) {
-                                    error = failure.message
-                                } finally {
-                                    action = null
-                                }
-                            }
-                        },
+                        onClick = ::submitEmail,
                     ) {
                         Text(if (action == SignInAction.EMAIL) "Signing in…" else "Sign in", fontWeight = FontWeight.Bold)
                     }
