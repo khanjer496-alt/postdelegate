@@ -54,6 +54,7 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 <h3>ChatGPT</h3>
 <p>ChatGPT also uses a custom connector. Open Settings, then Connectors, and choose Create. If you do not see a way to create a connector, look under advanced settings for a developer mode switch, or ask your workspace admin. Enter a name, paste the server address, choose OAuth for authentication and then Connect. ChatGPT registers itself with PostDelegate automatically. The <a href="/docs/mcp/chatgpt">ChatGPT setup guide</a> has the steps.</p>
 <h3>Claude Code, Cursor and other clients</h3>
+<p><a href="/docs/mcp/clients#claude-code">Install the PostDelegate plugin in Claude Code</a> to connect your workspace and add a skill that guides you through drafting and reviewing posts.</p>
 <p>For Claude Code, add the server with one command, then run <code>/mcp</code> inside Claude Code to authenticate it:</p>
 <pre><code>claude mcp add postdelegate --transport http "https://app.postdelegate.com/mcp-oauth-dynamic"</code></pre>
 <p>Cursor takes the same address in <code>.cursor/mcp.json</code> under <code>mcpServers</code>, or through a one-click install link on the <a href="/docs/mcp/clients">clients page</a>. That page also has copy-paste configuration for Claude Desktop, VS Code, Codex, Windsurf and other clients, using either sign in with PostDelegate or an API key.</p>

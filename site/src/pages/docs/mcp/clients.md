@@ -32,7 +32,20 @@ In [OpenBot](https://openbot.run/), open **Marketplace > Apps > Add custom**, ad
 
 ## Claude Code
 
-Sign in with PostDelegate:
+### Install the PostDelegate plugin
+
+The [PostDelegate plugin](https://github.com/khanjer496-alt/postdelegate-plugin) adds the MCP connection and a skill for drafting and reviewing posts. Run these commands in your terminal.
+
+```bash
+claude plugin marketplace add khanjer496-alt/postdelegate-plugin
+claude plugin install postdelegate@postdelegate
+```
+
+Open Claude Code, run `/mcp`, and select the PostDelegate server to sign in.
+
+### Add the MCP server directly
+
+Run this command to add PostDelegate as a standalone MCP server.
 
 ```bash
 claude mcp add postdelegate --transport http "https://app.postdelegate.com/api/mcp"
