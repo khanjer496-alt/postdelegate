@@ -38,6 +38,7 @@ export class PostsListTool implements AgentToolInterface {
 Lists the workspace's posts whose publish date is between two dates (the same data as the "List Posts" API endpoint), whatever their state (scheduled, draft, published or errored).
 startDate and endDate are required, in UTC; a window from now to a year ahead covers all upcoming posts. Optional customer limits the list to one group's channels.
 Each item has the post id, its publish date, state, error (for errored posts), content, channel and current platform settings, plus a follow-up warning and the publishing dispatch status when they exist.
+When completionLabel is present, use it to describe the outcome. For example, "Sent to TikTok inbox" means the creator can finish the post in TikTok.
 `,
       inputSchema: z.object({
         startDate: z
@@ -60,6 +61,7 @@ Each item has the post id, its publish date, state, error (for errored posts), c
                 .describe('The post id'),
               publishDate: z.string().describe('UTC time'),
               state: z.string().describe('QUEUE, DRAFT, PUBLISHED or ERROR'),
+              completionLabel: z.string().optional().describe('Provider-specific completion such as Sent to TikTok inbox'),
               error: z
                 .string()
                 .nullable()
@@ -98,22 +100,28 @@ Each item has the post id, its publish date, state, error (for errored posts), c
         const warningByPost = new Map(warnings.map(warning => [warning.segmentPostId, warning.followUpWarning]));
         return {
           output: {
-            posts: (posts || []).map((p: any) => ({
-              id: p.id,
-              publishDate: dayjs(p.publishDate)
-                .utc()
-                .format('YYYY-MM-DDTHH:mm:ss'),
-              state: p.state,
-              error: p.error ?? null,
-              ...(warningByPost.has(p.id) ? { warning: warningByPost.get(p.id) } : {}),
-              ...(dispatchByPost.has(p.id) ? { dispatch: dispatchByPost.get(p.id) } : {}),
-              content: p.content || '',
-              settings: parseSettings(p.settings),
-              group: p.group,
-              integrationId: p.integration?.id,
-              platform: p.integration?.providerIdentifier,
-              integrationName: p.integration?.name,
-            })),
+            posts: (posts || []).map((p: any) => {
+              const completionLabel = p.state === 'PUBLISHED'
+                ? this._postsService.publishedLabel(p, p.settings)
+                : undefined;
+              return {
+                id: p.id,
+                publishDate: dayjs(p.publishDate)
+                  .utc()
+                  .format('YYYY-MM-DDTHH:mm:ss'),
+                state: p.state,
+                ...(completionLabel ? { completionLabel } : {}),
+                error: p.error ?? null,
+                ...(warningByPost.has(p.id) ? { warning: warningByPost.get(p.id) } : {}),
+                ...(dispatchByPost.has(p.id) ? { dispatch: dispatchByPost.get(p.id) } : {}),
+                content: p.content || '',
+                settings: parseSettings(p.settings),
+                group: p.group,
+                integrationId: p.integration?.id,
+                platform: p.integration?.providerIdentifier,
+                integrationName: p.integration?.name,
+              };
+            }),
           },
         };
       },

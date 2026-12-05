@@ -298,6 +298,11 @@ export interface ISocialMediaIntegration {
   ): Promise<PostResponse[]>; // Schedules a new post
 }
 
+export type InboxDeliveryReceipt = {
+  provider: 'tiktok' | 'tiktok-business';
+  publishId: string;
+};
+
 export type PostResponse = {
   id: string; // The db internal id of the post
   postId: string; // The ID of the scheduled post returned by the platform
@@ -305,12 +310,13 @@ export type PostResponse = {
   status: string; // Status of the operation or initial post status, 'pending' means the workflow must poll checkPostStatus
   warning?: string; // Confirmed publication with an ancillary follow-up warning
   pendingData?: any; // Opaque provider state used by checkPostStatus / finalizePost, never inspected by generic code
+  inboxDelivery?: InboxDeliveryReceipt; // Verified handoff to a creator inbox before a public post exists
 };
 
 // Returned by checkPostStatus / finalizePost:
 // 'pending' - the platform is still processing, poll again later
 // 'ready' - processing is done, the workflow must call finalizePost to run the remaining mutations
-// 'completed' - the post is fully published
+// 'completed' - the provider confirmed publication or delivery to a creator inbox
 //
 // Contract: once finalizePost's mutations have actually gone through on the
 // platform, checkPostStatus must return 'completed' - never 'ready' again -
@@ -321,7 +327,7 @@ export type PostResponse = {
 export type PendingCheckResponse =
   | { status: 'pending'; pendingData: any }
   | { status: 'ready'; pendingData: any }
-  | { status: 'completed'; postId: string; releaseURL: string };
+  | { status: 'completed'; postId: string; releaseURL: string; inboxDelivery?: InboxDeliveryReceipt };
 
 export type PostDetails<T = any> = {
   // Server-owned identity for adapters that explicitly support safe reconciliation.

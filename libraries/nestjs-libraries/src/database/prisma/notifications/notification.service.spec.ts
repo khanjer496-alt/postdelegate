@@ -276,8 +276,14 @@ describe('NotificationService digest queue', () => {
         tiktok: {
           identifier: 'tiktok',
           name: 'TikTok',
-          publishedLabel: () => 'Sent to TikTok inbox',
-          publishedLinkLabel: () => 'Open TikTok inbox',
+          publishedLabel: (settings: { content_posting_method?: string }) =>
+            settings.content_posting_method === 'UPLOAD'
+              ? 'Sent to TikTok inbox'
+              : undefined,
+          publishedLinkLabel: (settings: { content_posting_method?: string }) =>
+            settings.content_posting_method === 'UPLOAD'
+              ? 'Open TikTok inbox'
+              : undefined,
         },
         youtube: {
           identifier: 'youtube',
@@ -303,7 +309,7 @@ describe('NotificationService digest queue', () => {
 
   beforeEach(() => jest.clearAllMocks());
 
-  it('queues the provider labels on the v3 digest', async () => {
+  it('labels inbox delivery in the app and the v3 digest', async () => {
     queueRepository.getPostNotificationContext.mockResolvedValue(post('tiktok'));
     await queueService.inAppNotification(
       'org1',
@@ -313,6 +319,12 @@ describe('NotificationService digest queue', () => {
       true
     );
 
+    expect(queueRepository.createScopedNotification).toHaveBeenCalledWith(
+      'org1',
+      'i1',
+      'Sent to TikTok inbox. https://www.tiktok.com/messages',
+      'p1'
+    );
     const [workflow, options] = signalWithStart.mock.calls[0];
     expect(workflow).toBe('digestEmailWorkflowV3');
     expect(options.workflowId).toBe('digest_email_workflow_v3_org1');
@@ -321,8 +333,28 @@ describe('NotificationService digest queue', () => {
       provider: 'tiktok',
       publishedLabel: 'Sent to TikTok inbox',
       publishedLinkLabel: 'Open TikTok inbox',
+      message:
+        'Your post has been published on Tiktok at https://www.tiktok.com/messages',
     });
     expect(options.signalArgs[0][0].createdAt).toEqual(expect.any(String));
+  });
+
+  it('retains regular published wording for a TikTok direct post', async () => {
+    queueRepository.getPostNotificationContext.mockResolvedValue({
+      ...post('tiktok'),
+      settings: '{"content_posting_method":"DIRECT_POST"}',
+    });
+    const message =
+      'Your post has been published on Tiktok at https://www.tiktok.com/@creator/video/123';
+
+    await queueService.inAppNotification('org1', 'Published', message, true, true);
+
+    expect(queueRepository.createScopedNotification).toHaveBeenCalledWith(
+      'org1',
+      'i1',
+      message,
+      'p1'
+    );
   });
 
   it('adds nothing about the channel for a provider with an authorization policy', async () => {

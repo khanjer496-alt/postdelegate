@@ -45,6 +45,7 @@ const makeService = (
     mcpWorkflowVersion: jest.fn().mockResolvedValue(null),
     getPost: jest.fn(),
     getPosts: jest.fn(),
+    getPostsList: jest.fn(),
     getPostStatusTimeline: jest.fn(),
     getConfirmedMcpPublication: jest.fn().mockResolvedValue(null),
     createComment: jest.fn().mockResolvedValue({ id: 'c-1' }),
@@ -185,7 +186,7 @@ describe('PostsService.updateMedia organization scoping', () => {
   });
 });
 
-describe('PostsService.getPostsMinified published label', () => {
+describe('PostsService calendar completion labels', () => {
   const calendarPost = (overrides: Record<string, unknown>) => ({
     id: 'p-1',
     state: 'PUBLISHED',
@@ -206,30 +207,41 @@ describe('PostsService.getPostsMinified published label', () => {
         : {},
   };
 
-  it('labels published posts from the provider and never sends the settings', async () => {
-    const { service, postRepository } = makeService(integrationManager);
-    postRepository.getPosts.mockResolvedValue([
-      calendarPost({ id: 'inbox' }),
-      calendarPost({ id: 'queued', state: 'QUEUE' }),
-      calendarPost({
-        id: 'direct',
-        settings: JSON.stringify({ content_posting_method: 'DIRECT_POST' }),
-      }),
-      calendarPost({ id: 'broken', settings: '{not json' }),
-      calendarPost({ id: 'other', integration: { providerIdentifier: 'x' } }),
-    ]);
+  it.each(['getPostsMinified', 'getPostsList'] as const)(
+    '%s labels published posts from the provider and omits their settings',
+    async (view) => {
+      const { service, postRepository } = makeService(integrationManager);
+      const rows = [
+        calendarPost({ id: 'inbox' }),
+        calendarPost({ id: 'queued', state: 'QUEUE' }),
+        calendarPost({
+          id: 'direct',
+          settings: JSON.stringify({ content_posting_method: 'DIRECT_POST' }),
+        }),
+        calendarPost({ id: 'broken', settings: '{not json' }),
+        calendarPost({ id: 'other', integration: { providerIdentifier: 'x' } }),
+      ];
+      postRepository.getPosts.mockResolvedValue(rows);
+      postRepository.getPostsList.mockResolvedValue({
+        posts: rows,
+        total: rows.length,
+        page: 0,
+        limit: 20,
+        hasMore: false,
+      });
 
-    const { p: posts } = await service.getPostsMinified('org-A', {} as any);
+      const { p: posts } = await service[view]('org-A', {} as any);
 
-    expect(posts.map((post: any) => [post.i, post.pl])).toEqual([
-      ['inbox', 'Sent to TikTok inbox'],
-      ['queued', undefined],
-      ['direct', undefined],
-      ['broken', undefined],
-      ['other', undefined],
-    ]);
-    expect(posts.some((post: any) => 'settings' in post)).toBe(false);
-  });
+      expect(posts.map((post: any) => [post.i, post.pl])).toEqual([
+        ['inbox', 'Sent to TikTok inbox'],
+        ['queued', undefined],
+        ['direct', undefined],
+        ['broken', undefined],
+        ['other', undefined],
+      ]);
+      expect(posts.some((post: any) => 'settings' in post)).toBe(false);
+    }
+  );
 });
 
 describe('PostsService.getPostStatusTimeline', () => {
@@ -2734,6 +2746,93 @@ describe('tracked MCP publication admission', () => {
     const receipt = [{ id: 'root', postId: 'remote', releaseURL: 'https://test/remote', status: 'published' }];
     return { service, root, repo, hash, receipt };
   };
+
+  const inboxDelivery = { provider: 'tiktok', publishId: 'p_inbox_url~v2.123' } as const;
+  const inboxReceipt = {
+    id: 'root',
+    postId: 'missing',
+    releaseURL: `https://www.tiktok.com/messages?lang=en#${inboxDelivery.publishId}`,
+    status: 'success',
+    inboxDelivery,
+  };
+  const businessInboxReceipt = {
+    ...inboxReceipt,
+    inboxDelivery: { ...inboxDelivery, provider: 'tiktok-business' as const },
+  };
+  const inboxFixture = (providerIdentifier = 'tiktok', contentPostingMethod = 'UPLOAD') => {
+    const { service, root, repo } = fixture();
+    root.integration.providerIdentifier = providerIdentifier;
+    root.settings = JSON.stringify({ content_posting_method: contentPostingMethod });
+    return { service, root, repo, hash: (service as any).mcpRevision([root]) };
+  };
+
+  it.each([
+    { provider: 'tiktok', providerReceipt: inboxReceipt },
+    { provider: 'tiktok-business', providerReceipt: businessInboxReceipt },
+  ])('stores verified $provider inbox delivery and replays without resending', async ({ provider, providerReceipt }) => {
+    const { service, root, repo, hash } = inboxFixture(provider);
+    const send = jest.fn().mockResolvedValue([providerReceipt]);
+
+    const receipt = await service.runMcpSegment('org', 'root', 'root', 0, hash, send);
+    expect(receipt).toEqual([providerReceipt]);
+    expect(repo.finishMcpSegment).toHaveBeenCalledWith('org', 'attempt', receipt);
+
+    root.state = 'PUBLISHED';
+    repo.mcpAttempts.mockResolvedValue([{ segmentPostId: 'root', status: 'CONFIRMED', revisionHash: hash }]);
+    repo.claimMcpSegment.mockResolvedValue({ replay: true, receipt, id: 'attempt' });
+    await expect(service.runMcpSegment('org', 'root', 'root', 0, hash, send)).resolves.toEqual(receipt);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(repo.finishMcpSegment).toHaveBeenCalledTimes(1);
+    expect(repo.markMcpUnfinished).not.toHaveBeenCalled();
+  });
+
+  it('returns the inbox delivery label when resuming a confirmed upload', async () => {
+    const { service, root, repo } = inboxFixture();
+    root.state = 'PUBLISHED';
+    const publishedLabel = jest.fn().mockReturnValue('Sent to TikTok inbox');
+    (service as any)._integrationManager = { getSocialIntegration: () => ({ publishedLabel }) };
+    repo.mcpAttempts.mockResolvedValue([
+      { segmentPostId: 'root', status: 'CONFIRMED', receipt: [inboxReceipt] },
+    ]);
+    const startWorkflow = jest.spyOn(service, 'startWorkflow').mockResolvedValue(undefined);
+
+    await expect(service.resumeMcp('org', 'root')).resolves.toEqual({
+      status: 'ALREADY_PUBLISHED',
+      warnings: [],
+      completionLabel: 'Sent to TikTok inbox',
+    });
+    expect(publishedLabel).toHaveBeenCalledWith({ content_posting_method: 'UPLOAD' });
+    expect(repo.resumeMcp).not.toHaveBeenCalled();
+    expect(startWorkflow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: 'an unrelated provider', providerIdentifier: 'test', receipt: inboxReceipt },
+    { name: 'a mismatched TikTok provider', providerIdentifier: 'tiktok-business', receipt: inboxReceipt },
+    { name: 'direct posting', postingMethod: 'DIRECT_POST', receipt: inboxReceipt },
+    { name: 'no delivery evidence', receipt: { ...inboxReceipt, inboxDelivery: undefined } },
+    {
+      name: 'a malformed publish ID',
+      receipt: {
+        ...inboxReceipt,
+        releaseURL: 'https://www.tiktok.com/messages?lang=en#invalid/id',
+        inboxDelivery: { ...inboxDelivery, publishId: 'invalid/id' },
+      },
+    },
+    {
+      name: 'an unrelated inbox link',
+      receipt: { ...inboxReceipt, releaseURL: 'https://www.tiktok.com/messages?lang=en#p_inbox_url~v2.456' },
+    },
+    { name: 'a pending response', receipt: { ...inboxReceipt, status: 'pending' } },
+  ])('keeps a missing post ID unresolved with $name', async ({ providerIdentifier, postingMethod, receipt }) => {
+    const { service, repo, hash } = inboxFixture(providerIdentifier, postingMethod);
+    const send = jest.fn().mockResolvedValue([receipt]);
+
+    await expect(service.runMcpSegment('org', 'root', 'root', 0, hash, send)).rejects.toThrow('OUTCOME_UNKNOWN');
+    expect(repo.finishMcpSegment).not.toHaveBeenCalled();
+    expect(repo.markMcpUnfinished).toHaveBeenCalledWith('org', 'attempt');
+  });
+
   it.each([null, 'not-an-array', [], [{ id: 'foreign', postId: 'remote', releaseURL: '', status: 'published' }], [{ id: 'root', postId: 'remote', releaseURL: '', status: 'processing' }], [{ id: 'root', postId: 'remote' }]].map(stored => [stored]))('refuses malformed recorded receipt replay without a provider call or ledger rewrite: %j', async (stored) => {
     const { service, repo, hash } = fixture();
     repo.mcpAttempts.mockResolvedValue([{ segmentPostId: 'root', status: 'CONFIRMED', revisionHash: hash }]);

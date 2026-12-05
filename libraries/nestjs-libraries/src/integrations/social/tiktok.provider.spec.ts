@@ -584,6 +584,44 @@ describe('TiktokProvider.publishedLinkLabel', () => {
   });
 });
 
+describe('TiktokProvider inbox delivery evidence', () => {
+  it('preserves verified inbox delivery through the blocking post response', async () => {
+    const provider = new TiktokProvider();
+    const publishId = 'p_inbox_url~v2.123';
+    const integration = { id: 'integration', organizationId: 'org' } as any;
+    jest.spyOn(provider, 'postPending').mockResolvedValueOnce([
+      {
+        id: 'post',
+        postId: '',
+        releaseURL: '',
+        status: 'pending',
+        pendingData: { publishId },
+      },
+    ]);
+    const fetchStatus = jest.spyOn(provider, 'fetch').mockResolvedValueOnce(
+      Response.json({ data: { status: 'SEND_TO_USER_INBOX' }, error: { code: 'ok' } })
+    );
+
+    await expect(provider.post('open-id', 'token', [], integration)).resolves.toEqual([
+      {
+        id: 'post',
+        postId: 'missing',
+        releaseURL: `https://www.tiktok.com/messages?lang=en#${publishId}`,
+        status: 'success',
+        inboxDelivery: { provider: 'tiktok', publishId },
+      },
+    ]);
+    expect(fetchStatus).toHaveBeenCalledTimes(1);
+    expect(fetchStatus).toHaveBeenCalledWith(
+      'https://open.tiktokapis.com/v2/post/publish/status/fetch/',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ publish_id: publishId }) }),
+      '',
+      0,
+      true
+    );
+  });
+});
+
 describe('TiktokProvider.profileInfo (user.info.profile)', () => {
   const realFetch = global.fetch;
   afterEach(() => {

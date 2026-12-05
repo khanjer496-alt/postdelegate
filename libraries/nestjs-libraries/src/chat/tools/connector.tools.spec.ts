@@ -546,6 +546,28 @@ describe('tracked dispatch read receipt', () => {
     expect(result.output.posts[0].dispatch).toEqual({ generation: 2, status: 'UNKNOWN', code: 'START_UNCONFIRMED' });
     expect(result.output.posts[1]).not.toHaveProperty('dispatch');
   });
+
+  it('reports the provider completion label for a confirmed TikTok inbox upload', async () => {
+    const upload = {
+      id: 'inbox-upload',
+      state: 'PUBLISHED',
+      group: 'group',
+      publishDate: new Date(),
+      integration: { id: 'channel', providerIdentifier: 'tiktok', name: 'TikTok' },
+      settings: '{"content_posting_method":"UPLOAD"}',
+    };
+    const posts = {
+      getPosts: jest.fn().mockResolvedValue([upload]),
+      getMcpWarnings: jest.fn().mockResolvedValue([]),
+      getMcpDispatchStatuses: jest.fn().mockResolvedValue([]),
+      publishedLabel: jest.fn().mockReturnValue('Sent to TikTok inbox'),
+    };
+
+    const result = await call(new PostsListTool(posts as any), { startDate: '2026-01-01', endDate: '2027-01-01' });
+
+    expect(posts.publishedLabel).toHaveBeenCalledWith(upload, upload.settings);
+    expect(result.output.posts[0].completionLabel).toBe('Sent to TikTok inbox');
+  });
 });
 
 
