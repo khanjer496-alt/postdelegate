@@ -60,6 +60,14 @@ describe('FeedbackService.pending', () => {
 });
 
 describe('FeedbackService.answer', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('stores the answer and tells the owner', async () => {
     const { service, repo, alerts } = make({ getEnded: jest.fn(async () => ({ key: 'k' })) });
     expect(
