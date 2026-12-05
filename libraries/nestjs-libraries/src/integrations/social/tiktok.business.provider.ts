@@ -550,6 +550,7 @@ export class TiktokBusinessProvider
         status: 'completed',
         releaseURL: `https://www.tiktok.com/messages?lang=en#${pendingData.publishId}`,
         postId: 'missing',
+        inboxDelivery: { provider: 'tiktok-business', publishId: pendingData.publishId },
       };
     }
 
@@ -845,6 +846,7 @@ export class TiktokBusinessProvider
             releaseURL: check.releaseURL,
             postId: String(check.postId),
             status: 'success',
+            ...(check.inboxDelivery ? { inboxDelivery: check.inboxDelivery } : {}),
           },
         ];
       }

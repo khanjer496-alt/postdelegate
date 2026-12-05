@@ -756,6 +756,7 @@ export class PostsRepository {
           creationMethod: true,
           approvalStatus: true,
           agentSource: true,
+          settings: true,
           tags: {
             where: {
               tag: {

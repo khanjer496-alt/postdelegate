@@ -113,6 +113,7 @@ export class NotificationService {
 
     if (integrationId && providerIdentifier) {
       const provider = this._integrationManager.getSocialIntegration(providerIdentifier);
+      let completionMessage: string | undefined;
       if (provider?.authorizationPolicy) {
         // Do not copy provider URLs, channel identities or raw error messages
         // into notifications, email queues or a shared digest's history.
@@ -124,10 +125,32 @@ export class NotificationService {
           : type === 'info'
           ? 'A post needs your attention. Open the calendar to review its status.'
           : 'Your post was published. Open the calendar to review it.';
-      } else if (sendEmail && digest) {
-        digestContext = this.digestContext(provider, providerIdentifier, type, settings);
+      } else {
+        const providerContext = this.providerNotificationContext(
+          provider,
+          providerIdentifier,
+          type,
+          settings
+        );
+        if (sendEmail && digest) {
+          digestContext = providerContext;
+        }
+        if (providerContext.publishedLabel) {
+          const published = PUBLISHED_MESSAGE.exec(message);
+          if (published) {
+            const link = this.digestLink(published[2]);
+            completionMessage = link
+              ? `${providerContext.publishedLabel}. ${link}`
+              : providerContext.publishedLabel;
+          }
+        }
       }
-      const stored = await this._notificationRepository.createScopedNotification(orgId, integrationId, message, postId);
+      const stored = await this._notificationRepository.createScopedNotification(
+        orgId,
+        integrationId,
+        completionMessage ?? message,
+        postId
+      );
       if (!stored) return;
     } else {
       await this._notificationRepository.createNotification(orgId, message);
@@ -179,9 +202,8 @@ export class NotificationService {
     await this.sendEmailsToOrg(orgId, subject, message, type);
   }
 
-  // the provider describes its channel in the digest, e.g. an inbox upload is
-  // not called published
-  private digestContext(
+  // Providers can supply more specific completion wording for notifications.
+  private providerNotificationContext(
     provider: SocialProvider | undefined,
     identifier: string,
     type: NotificationType,

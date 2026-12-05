@@ -268,11 +268,15 @@ export const MonthViewV2: FC = () => {
   );
 };
 
-const statusText = (status: PdStatus, t: ReturnType<typeof useT>) =>
+const statusText = (
+  status: PdStatus,
+  t: ReturnType<typeof useT>,
+  publishedLabel?: string
+) =>
   ({
     scheduled: t('scheduled', 'Scheduled'),
     draft: t('draft', 'Draft'),
-    published: t('published', 'Published'),
+    published: publishedLabel || t('published', 'Published'),
     failed: t('failed', 'Failed'),
     review: t('in_review', 'In review'),
   }[status]);
@@ -436,7 +440,14 @@ export const ListViewV2: FC = () => {
                           {integration.customer?.name || '—'}
                         </span>
                         <span className="mobile:order-3">
-                          <Pill className={statusPill[status]}>{statusText(status, t)}</Pill>
+                          <Pill
+                            className={clsx(
+                              statusPill[status],
+                              post.publishedLabel && 'max-w-full !whitespace-normal'
+                            )}
+                          >
+                            {statusText(status, t, post.publishedLabel)}
+                          </Pill>
                         </span>
                         <span className={clsx('text-[12.5px] mobile:text-[13px] font-[600] mobile:order-5 mobile:col-span-2', approval.className)}>
                           {approval.label}

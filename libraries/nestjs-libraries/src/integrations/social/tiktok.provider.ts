@@ -852,6 +852,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         status: 'completed',
         releaseURL: `https://www.tiktok.com/messages?lang=en#${pendingData.publishId}`,
         postId: 'missing',
+        inboxDelivery: { provider: 'tiktok', publishId: pendingData.publishId },
       };
     }
 
@@ -1367,6 +1368,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
             releaseURL: check.releaseURL,
             postId: String(check.postId),
             status: 'success',
+            ...(check.inboxDelivery ? { inboxDelivery: check.inboxDelivery } : {}),
           },
         ];
       }

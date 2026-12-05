@@ -57,7 +57,11 @@ import {
   organizationId,
   postId as postIdSearchParam,
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
-import { AnalyticsData } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import {
+  AnalyticsData,
+  InboxDeliveryReceipt,
+  PostResponse,
+} from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { BadBody, providerCause, RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -696,21 +700,33 @@ export class PostsService {
     return this._postRepository.getPosts(orgId, query);
   }
 
-  // the calendar gets a label per published post instead of its settings
   async getPostsMinified(orgId: string, query: GetPostsDto) {
     return minifyPosts({
-      posts: this.firstMediaOnly(
+      posts: this.calendarPosts(
         await this._postRepository.getPosts(orgId, query, true)
-      ).map(({ settings, ...post }) => {
-        const publishedLabel = this.publishedLabel(post, settings);
-        return publishedLabel ? { ...post, publishedLabel } : post;
-      }),
+      ),
+    });
+  }
+
+  // Calendar views get a provider completion label instead of the settings.
+  private calendarPosts<
+    T extends {
+      image?: string | null;
+      settings?: string | null;
+      state: State;
+      integration?: { providerIdentifier: string };
+    }
+  >(posts: T[]) {
+    return this.firstMediaOnly(posts).map((item) => {
+      const { settings, ...post } = item;
+      const publishedLabel = this.publishedLabel(item, settings);
+      return publishedLabel ? { ...post, publishedLabel } : post;
     });
   }
 
   // a provider can name the published state for some settings, like media
   // that was only sent to an inbox
-  private publishedLabel(
+  publishedLabel(
     post: { state: State; integration?: { providerIdentifier: string } },
     settings?: string | null
   ) {
@@ -821,7 +837,7 @@ export class PostsService {
     const list = await this._postRepository.getPostsList(orgId, query);
     return minifyPostsList({
       ...list,
-      posts: this.firstMediaOnly(list.posts),
+      posts: this.calendarPosts(list.posts),
     });
   }
 
@@ -1480,7 +1496,20 @@ export class PostsService {
     }
     const materialized = await this.mcpThread(orgId, postId);
     const confirmed = await this._postRepository.mcpAttempts(orgId, postId);
-    if (materialized.every(post => post.state === 'PUBLISHED' && confirmed.some(attempt => attempt.segmentPostId === post.id && attempt.status === 'CONFIRMED' && (attempt.receipt as any)?.[0]?.postId))) return { status: 'ALREADY_PUBLISHED', warnings: confirmed.filter(attempt => attempt.followUpWarning).map(attempt => ({ segmentId: attempt.segmentPostId, message: attempt.followUpWarning })) };
+    if (materialized.every(post => post.state === 'PUBLISHED' && confirmed.some(attempt => attempt.segmentPostId === post.id && attempt.status === 'CONFIRMED' && (attempt.receipt as any)?.[0]?.postId))) {
+      const rootAttempt = confirmed.find(
+        attempt => attempt.segmentPostId === root.id && attempt.status === 'CONFIRMED'
+      );
+      const rootReceipt = (rootAttempt?.receipt as PostResponse[] | undefined)?.[0];
+      const completionLabel = rootReceipt?.id === root.id && this.mcpInboxDelivery(rootReceipt, this.tiktokInboxProvider(root))
+        ? this.publishedLabel(root, root.settings)
+        : undefined;
+      return {
+        status: 'ALREADY_PUBLISHED',
+        warnings: confirmed.filter(attempt => attempt.followUpWarning).map(attempt => ({ segmentId: attempt.segmentPostId, message: attempt.followUpWarning })),
+        ...(completionLabel ? { completionLabel } : {}),
+      };
+    }
     const execution = await this.mcpExecutionState(orgId, postId);
     if (execution.closed === undefined) return { status: 'OUTCOME_UNKNOWN', reason: 'Current workflow execution could not be confirmed.' };
     const result = await this._postRepository.resumeMcp(orgId, postId, this.mcpRevision(rows), execution.closed ? execution.generation : undefined);
@@ -1525,14 +1554,53 @@ export class PostsService {
     return rows;
   }
 
-  private mcpReplayReceipt(value: unknown, segmentId: string) {
+  private tiktokInboxProvider(
+    root: Post & { integration?: Integration | null }
+  ): InboxDeliveryReceipt['provider'] | undefined {
+    const provider = root.integration?.providerIdentifier;
+    if (provider !== 'tiktok' && provider !== 'tiktok-business') return undefined;
+    try {
+      return JSON.parse(root.settings || '{}')?.content_posting_method === 'UPLOAD' ? provider : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private mcpInboxDelivery(
+    receipt: PostResponse | undefined,
+    provider: InboxDeliveryReceipt['provider'] | undefined
+  ): InboxDeliveryReceipt | undefined {
+    const delivery = receipt?.inboxDelivery;
+    // TikTok confirms inbox delivery before a public post ID exists. Only the
+    // matching TikTok root upload can settle with this provider receipt.
+    if (
+      !provider ||
+      receipt?.postId !== 'missing' ||
+      receipt.status !== 'success' ||
+      delivery?.provider !== provider ||
+      typeof delivery.publishId !== 'string' ||
+      !/^[a-zA-Z0-9_.~-]{1,64}$/.test(delivery.publishId) ||
+      receipt.releaseURL !== `https://www.tiktok.com/messages?lang=en#${delivery.publishId}`
+    ) {
+      return undefined;
+    }
+    return { provider, publishId: delivery.publishId };
+  }
+
+  private mcpReplayReceipt(
+    value: unknown,
+    segmentId: string,
+    inboxProvider: InboxDeliveryReceipt['provider'] | undefined
+  ) {
     const receipt = Array.isArray(value) && value.length === 1 ? value[0] : undefined;
+    const inboxDelivery = this.mcpInboxDelivery(receipt, inboxProvider);
     if (!receipt || typeof receipt !== 'object' || receipt.id !== segmentId ||
-      typeof receipt.postId !== 'string' || !receipt.postId || receipt.postId === 'missing' ||
+      typeof receipt.postId !== 'string' || !receipt.postId || (receipt.postId === 'missing' && !inboxDelivery) ||
       typeof receipt.releaseURL !== 'string' || typeof receipt.status !== 'string' ||
       ['pending', 'unknown', 'error', 'failed', 'processing'].includes(receipt.status))
       throw new BadRequestException('OUTCOME_UNKNOWN: stored publication receipt is not valid for this segment.');
     return [{ id: segmentId, postId: receipt.postId, releaseURL: receipt.releaseURL, status: receipt.status,
+      ...(inboxDelivery ? { inboxDelivery } : {}),
       ...(typeof receipt.warning === 'string' ? { warning: receipt.warning } : {}) }];
   }
 
@@ -1541,6 +1609,7 @@ export class PostsService {
     const root = rows[0];
     const segment = rows.find(p => p.id === segmentId);
     if (!segment || !root.integration || root.mcpWorkflowVersion !== 114) throw new BadRequestException('Legacy or missing publication fence.');
+    const inboxProvider = segmentId === rootId ? this.tiktokInboxProvider(root) : undefined;
     const actor = { type: 'agent' as const, source: root.agentSource || 'MCP' };
     await this._approvalPolicyService.assertAgentGuardrails(orgId, actor, [root.integrationId], { countsTowardLimit: false });
     const policy = await this._approvalPolicyService.getSettings(orgId);
@@ -1552,7 +1621,7 @@ export class PostsService {
     if (storedAttempts.some(a => a.segmentPostId === segmentId && a.status === 'CONFIRMED' && a.revisionHash === actualRevision)) {
       const replay = await this._postRepository.claimMcpSegment(orgId, rootId, segmentId, actualRevision, generation);
       if (!replay.replay) throw new BadRequestException('Confirmed receipt changed unexpectedly.');
-      return this.mcpReplayReceipt(replay.receipt, segmentId);
+      return this.mcpReplayReceipt(replay.receipt, segmentId, inboxProvider);
     }
     const predecessors: { parent?: string; previous?: string } = {};
     const priorSegments = rows.slice(0, rows.findIndex(p => p.id === segmentId));
@@ -1561,7 +1630,7 @@ export class PostsService {
       for (const previous of priorSegments) {
         const attempt = attempts.find(a => a.segmentPostId === previous.id && a.status === 'CONFIRMED' && a.revisionHash === expectedRevision);
         const receipt = (attempt?.receipt as any)?.[0];
-        if (!receipt?.postId) throw new BadRequestException('A confirmed predecessor receipt is required.');
+        if (!receipt?.postId || receipt.postId === 'missing') throw new BadRequestException('A confirmed predecessor receipt is required.');
         predecessors.parent ||= receipt.postId;
         predecessors.previous = receipt.postId;
       }
@@ -1572,14 +1641,30 @@ export class PostsService {
         const revision = this.mcpRevision(rows);
     if (revision !== expectedRevision) throw new BadRequestException('Workflow payload revision changed.');
     const admission = await this._postRepository.claimMcpSegment(orgId, rootId, segmentId, revision, generation);
-    if (admission.replay) return this.mcpReplayReceipt(admission.receipt, segmentId);
+    if (admission.replay) return this.mcpReplayReceipt(admission.receipt, segmentId, inboxProvider);
     try {
       const result = await send(root.integration, segment, predecessors, admission.id);
-      if (!Array.isArray(result) || result.length !== 1 || !result[0]?.postId || result[0].postId === 'missing' || result[0].id !== segmentId || ['pending', 'unknown', 'error', 'failed', 'processing'].includes(result[0].status)) throw new BadRequestException('OUTCOME_UNKNOWN: provider did not return a final receipt.');
+      const response = Array.isArray(result) && result.length === 1 ? result[0] : undefined;
+      const inboxDelivery = this.mcpInboxDelivery(response, inboxProvider);
+      if (
+        !response?.postId ||
+        (response.postId === 'missing' && !inboxDelivery) ||
+        response.id !== segmentId ||
+        ['pending', 'unknown', 'error', 'failed', 'processing'].includes(response.status)
+      ) {
+        throw new BadRequestException('OUTCOME_UNKNOWN: provider did not return a final receipt.');
+      }
       // Persist before reporting success. A failure here keeps the durable
       // STARTED/UNKNOWN marker and may never be converted into a fresh send.
-      const receipt = result.map(r => ({ id: r.id, postId: String(r.postId), releaseURL: String(r.releaseURL || ''), status: String(r.status || 'published'), ...(r.warning ? { warning: 'Published successfully, but a follow-up change failed. Inspect the post in the provider.' } : {}) }));
-      if (result[0].publicationAccountingPending) await this.recordProviderPublish(orgId, root.integration.providerIdentifier, [segmentId]).catch(() => undefined);
+      const receipt = [{
+        id: response.id,
+        postId: String(response.postId),
+        releaseURL: String(response.releaseURL || ''),
+        status: String(response.status || 'published'),
+        ...(inboxDelivery ? { inboxDelivery } : {}),
+        ...(response.warning ? { warning: 'Published successfully, but a follow-up change failed. Inspect the post in the provider.' } : {}),
+      }];
+      if (response.publicationAccountingPending) await this.recordProviderPublish(orgId, root.integration.providerIdentifier, [segmentId]).catch(() => undefined);
       await this._postRepository.finishMcpSegment(orgId, admission.id, receipt);
       return receipt;
     } catch (err) {
