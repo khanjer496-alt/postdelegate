@@ -90,6 +90,25 @@ describe('postPreflightTool', () => {
     expect(posts.preflightPosts).toHaveBeenCalledTimes(1);
   });
 
+  it('ignores a passed __type, the channel decides the network', async () => {
+    const posts = {
+      applyOutsideComposerRules: jest.fn().mockImplementation(async (_org: string, list: any[]) => list),
+      preflightPosts: jest.fn().mockResolvedValue([{ channel: 'tiktok-1', status: 'UNKNOWN', checks: [] }]),
+    };
+    await run(posts, {
+      socialPost: [
+        channel([
+          { key: '__type', value: 'x' },
+          { key: 'content_posting_method', value: 'DIRECT_POST' },
+        ]),
+      ],
+    });
+
+    expect(posts.applyOutsideComposerRules).toHaveBeenCalledWith('org-1', [
+      { integration: { id: 'tiktok-1' }, settings: { content_posting_method: 'DIRECT_POST' } },
+    ]);
+  });
+
   it('lets other errors through', async () => {
     const posts = {
       applyOutsideComposerRules: jest.fn().mockRejectedValue(new Error('database down')),

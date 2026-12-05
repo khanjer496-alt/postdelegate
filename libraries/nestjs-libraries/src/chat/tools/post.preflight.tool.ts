@@ -42,16 +42,21 @@ Returns one result per channel post with index (its socialPost item), channel, c
           // the settings the save would use: integrationSchedulePostTool and
           // createPost refuse or replace composer-only settings (TikTok
           // Direct Post) before validating, so the check does the same
-          let settings: any = Object.fromEntries(
+          // (a passed __type is dropped: the rules look up the channel's
+          // network, like the schedule tool that sets it from the channel)
+          const { __type: _passed, ...passed }: any = Object.fromEntries(
             channel.settings.map((s) => [s.key, s.value])
           );
+          let settings: any = passed;
           try {
             [{ settings }] = await this.posts.applyOutsideComposerRules(
               orgId,
               [{ integration: { id: channel.integrationId }, settings }]
             );
           } catch (err) {
-            if (!(err instanceof BadRequestException)) throw err;
+            if (!(err instanceof BadRequestException)) {
+              throw err;
+            }
             output.push({
               index,
               channel: channel.integrationId,
