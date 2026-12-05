@@ -52,7 +52,8 @@ export class PostResumeTool implements AgentToolInterface {
       description: `
 Resumes publishing a tracked MCP post whose publication stopped or was cancelled by postUnscheduleTool. Only the segments (post and comments) not confirmed as published are sent to the social network; confirmed segments are never sent again. The workspace's current approval and channel rules apply.
 Input: postId, the id of the main post.
-Returns { status, reason?, warnings? }: RESUMED when publishing restarted, ALREADY_PUBLISHED when every segment is confirmed (with any follow-up warnings), ALREADY_ACTIVE when publishing is already running, BLOCKED when the post needs human approval, predates publication tracking or saving is temporarily unavailable, and OUTCOME_UNKNOWN when the outcome of an earlier attempt or the state of the current publishing run cannot be confirmed, in which case no retry is made. Not every network can confirm an earlier attempt's outcome.
+Returns { status, reason?, warnings?, completionLabel? }: RESUMED when publishing restarted, ALREADY_PUBLISHED when every segment is confirmed (with any follow-up warnings), ALREADY_ACTIVE when publishing is already running, BLOCKED when the post needs human approval, predates publication tracking or saving is temporarily unavailable, and OUTCOME_UNKNOWN when the outcome of an earlier attempt or the state of the current publishing run cannot be confirmed, in which case no retry is made. Not every network can confirm an earlier attempt's outcome.
+Use completionLabel when present. "Sent to TikTok inbox" means the creator can finish the post in TikTok.
 Requires a credential with the Publisher permission.
 `,
       mcp: {
