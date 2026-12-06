@@ -1,5 +1,6 @@
 package com.postdelegate.app
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -64,11 +65,20 @@ import java.util.Locale
 
 internal enum class WorkspaceDestination { Analytics, Notifications }
 
+// The zone analytics groups days and hours in, like the web: the user's
+// setting, else the device's. The server takes region names only; without
+// one it uses UTC.
+internal fun analyticsTimezone(preferred: String?, device: String = ZoneId.systemDefault().id): String? {
+    val regions = ZoneId.getAvailableZoneIds()
+    return listOf(preferred, device).firstOrNull { it != null && it in regions }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WorkspaceActivityScreen(
     destination: WorkspaceDestination,
     api: PostDelegateApi,
+    timezone: String?,
     onBack: () -> Unit,
     onSignIn: () -> Unit,
 ) {
@@ -79,7 +89,9 @@ internal fun WorkspaceActivityScreen(
     LaunchedEffect(destination, days, refresh) {
         try {
             result = api.get(
-                if (destination == WorkspaceDestination.Analytics) "/analytics/overview?days=$days"
+                if (destination == WorkspaceDestination.Analytics) {
+                    "/analytics/overview?days=$days" + timezone?.let { "&timezone=${Uri.encode(it)}" }.orEmpty()
+                }
                 else "/notifications/list",
             )
         } catch (error: CancellationException) {

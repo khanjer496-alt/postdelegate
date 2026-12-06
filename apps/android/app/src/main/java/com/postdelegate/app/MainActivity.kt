@@ -28,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +58,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -106,6 +110,10 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
     var tab by rememberSaveable { mutableStateOf(AppTab.Calendar) }
     var composer by rememberSaveable { mutableStateOf(false) }
     var composerDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    // a saved post the composer edits or duplicates
+    var composerGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var composerDuplicate by rememberSaveable { mutableStateOf(false) }
+    var unreadNotifications by remember { mutableIntStateOf(0) }
     var workspaceDestination by rememberSaveable { mutableStateOf<WorkspaceDestination?>(null) }
     var identity by remember { mutableStateOf<JSONObject?>(null) }
     var signingIn by remember { mutableStateOf(!api.hasSession) }
@@ -123,6 +131,7 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
         identity = null
         composer = false
         composerDay = null
+        composerGroup = null
         workspaceDestination = null
         tab = AppTab.Calendar
         scope.launch { api.signOut() }
@@ -139,7 +148,7 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
         try {
             val result = api.get("/user/self")
             val workspaceId = result.optString("orgId")
-            if (!workspaceId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) {
+            if (!WorkspaceChoice.valid(workspaceId)) {
                 throw ApiException(0, "PostDelegate could not determine the workspace.")
             }
             api.selectWorkspace(workspaceId)
@@ -156,6 +165,18 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
         }
     }
 
+    // the unread count, read again whenever the app comes back to its main screens
+    LaunchedEffect(identity, workspaceDestination) {
+        if (identity == null || workspaceDestination != null) return@LaunchedEffect
+        try {
+            unreadNotifications = api.get("/notifications").optInt("total").coerceAtLeast(0)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: ApiException) {
+            // the badge is a hint; the screens report a lost session or connection
+        }
+    }
+
     BackHandler(enabled = !signingIn && (composer || workspaceDestination != null || tab != AppTab.Calendar)) {
         when {
             composer -> composer = false
@@ -168,7 +189,10 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (showAppChrome) {
-                NativeAppHeader(onNotifications = { workspaceDestination = WorkspaceDestination.Notifications })
+                NativeAppHeader(unreadNotifications) {
+                    unreadNotifications = 0
+                    workspaceDestination = WorkspaceDestination.Notifications
+                }
             }
         },
         bottomBar = {
@@ -227,16 +251,27 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                                     tab = AppTab.Channels
                                 },
                                 initialDate = composerDay?.let(LocalDate::ofEpochDay),
+                                source = composerGroup?.let { ComposerSource(it, composerDuplicate) },
                             )
                         } else if (workspaceDestination != null) {
                             workspaceDestination?.let { destination ->
-                                WorkspaceActivityScreen(destination, api, { workspaceDestination = null }, ::clearSession)
+                                WorkspaceActivityScreen(
+                                    destination, api, analyticsTimezone(current.optString("timezoneName")),
+                                    { workspaceDestination = null }, ::clearSession,
+                                )
                             }
                         } else when (tab) {
                             AppTab.Calendar -> PlannerScreen(
                                 api, calendarReload,
                                 onCompose = { day ->
                                     composerDay = day.toEpochDay()
+                                    composerGroup = null
+                                    composer = true
+                                },
+                                onOpenComposer = { source ->
+                                    composerDay = null
+                                    composerGroup = source.group
+                                    composerDuplicate = source.duplicate
                                     composer = true
                                 },
                                 onSignIn = ::clearSession,
@@ -259,7 +294,7 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
 }
 
 @Composable
-internal fun NativeAppHeader(onNotifications: () -> Unit) {
+internal fun NativeAppHeader(unread: Int, onNotifications: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxWidth()
@@ -282,8 +317,24 @@ internal fun NativeAppHeader(onNotifications: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                IconButton(onClick = onNotifications) {
-                    Icon(Icons.Filled.Notifications, "Notifications", tint = MaterialTheme.colorScheme.secondary)
+                IconButton(
+                    onClick = onNotifications,
+                    modifier = Modifier.semantics {
+                        contentDescription = if (unread > 0) "Notifications, $unread unread" else "Notifications"
+                    },
+                ) {
+                    BadgedBox(
+                        badge = {
+                            if (unread > 0) {
+                                Badge(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ) { Text(if (unread > 99) "99+" else unread.toString()) }
+                            }
+                        },
+                    ) {
+                        Icon(Icons.Filled.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                    }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))

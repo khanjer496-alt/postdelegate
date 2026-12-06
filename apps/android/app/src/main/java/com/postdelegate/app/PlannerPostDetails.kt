@@ -17,25 +17,35 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +54,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -68,7 +79,43 @@ private data class PostDetails(
     val status: String,
     val entries: List<PostDetailEntry>,
     val siblingChannels: List<String>,
+    val saved: ExistingPost?,
+    val zone: ZoneId,
 )
+
+// What the server lets the app do with a saved post. A published post, or one
+// going out now, is never sent again from here, and a post an approver is
+// reviewing stays as it is until they decide.
+internal data class PostActions(
+    val edit: Boolean,
+    val reschedule: Boolean,
+    val postNow: Boolean,
+    val duplicate: Boolean,
+    val delete: Boolean,
+    val note: String?,
+)
+
+internal fun postActions(post: ExistingPost?, now: Instant): PostActions {
+    if (post == null) {
+        return PostActions(false, false, false, false, false, "Open this post in PostDelegate on the web to change it.")
+    }
+    val published = post.published(now)
+    val inReview = post.approval == "IN_REVIEW"
+    val reviewFlow = post.approval in setOf("IN_REVIEW", "CHANGES_REQUESTED", "REJECTED")
+    return PostActions(
+        edit = !inReview,
+        reschedule = !published && !reviewFlow,
+        postNow = !published && !reviewFlow,
+        duplicate = true,
+        delete = true,
+        note = when {
+            inReview -> "This post is waiting for approval. An approver reviews it in PostDelegate."
+            post.state == "PUBLISHED" -> "This post was published. You can update its details here; it isn't published again."
+            published -> "This post is being published now. You can update its details; its time can't change."
+            else -> null
+        },
+    )
+}
 
 private fun JSONObject.valueOrNull(key: String): String? =
     optString(key).takeUnless { it.isBlank() || it == "null" }
@@ -151,6 +198,8 @@ private suspend fun loadPlannerPostDetails(
             status = status,
             entries = entries,
             siblingChannels = siblings,
+            saved = ExistingPost.parse(result),
+            zone = zone,
         )
     }
 }
@@ -162,10 +211,19 @@ internal fun PlannerPostDetails(
     group: String,
     onSignIn: () -> Unit,
     onDismiss: () -> Unit,
+    onOpenComposer: (ComposerSource) -> Unit,
+    onChanged: () -> Unit,
 ) {
     var details by remember(postId, group) { mutableStateOf<PostDetails?>(null) }
     var error by remember(postId, group) { mutableStateOf<String?>(null) }
     var retry by remember(postId, group) { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var busy by remember(postId, group) { mutableStateOf(false) }
+    var actionError by remember(postId, group) { mutableStateOf<String?>(null) }
+    var confirming by remember(postId, group) { mutableStateOf<PostConfirmation?>(null) }
+    var showActions by remember(postId, group) { mutableStateOf(false) }
+    var done by remember(postId, group) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(api, postId, group, retry) {
         error = null
@@ -181,9 +239,67 @@ internal fun PlannerPostDetails(
         }
     }
 
+    // one change at a time; the server's refusal is shown as it explains it
+    fun change(fallback: String, call: suspend () -> String) {
+        if (busy) return
+        busy = true
+        actionError = null
+        scope.launch {
+            try {
+                done = call()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (failure is ApiException && failure.status == 401) onSignIn()
+                else actionError = requestMessage(failure, fallback)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun confirmed(action: PostConfirmation, saved: ExistingPost) {
+        confirming = null
+        when (action) {
+            PostConfirmation.Delete -> change("Couldn’t delete the post. Try again.") {
+                val deleted = api.delete("/posts/${Uri.encode(saved.group)}")
+                if (deleted.optBoolean("error")) throw ApiException(404, "This post is no longer available.")
+                "Post deleted."
+            }
+            PostConfirmation.PostNow -> change("Couldn’t publish the post. Check your calendar before retrying.") {
+                val accepted = api.postArray("/posts", saved.request("now", Instant.now()))
+                val rows = (0 until accepted.length()).mapNotNull(accepted::optJSONObject)
+                if (rows.none { it.optString("integration") == saved.channelId }) {
+                    throw ApiException(0, "The server did not confirm the post. Check your calendar before retrying.")
+                }
+                if (rows.any { it.optString("approvalStatus") == "IN_REVIEW" }) {
+                    "Sent for review. It publishes once an approver approves it."
+                } else "Publishing now."
+            }
+        }
+    }
+
+    fun reschedule(saved: ExistingPost, zone: ZoneId) {
+        showPublishTimePicker(context, zone, saved.publishDate?.takeIf { it.isAfter(Instant.now()) }) { picked ->
+            if (!picked.isAfter(Instant.now())) {
+                actionError = "Choose a future date and time."
+                return@showPublishTimePicker
+            }
+            change("Couldn’t move the post. Try again.") {
+                api.put(
+                    "/posts/${Uri.encode(postId)}/date",
+                    JSONObject().put("date", picked.toString()).put("action", "schedule"),
+                )
+                "Post rescheduled."
+            }
+        }
+    }
+
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
+                val loaded = details
+                val actions = postActions(loaded?.saved, Instant.now())
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -191,9 +307,40 @@ internal fun PlannerPostDetails(
                     IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to calendar")
                     }
-                    Text("Post details", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Post details",
+                        Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    val saved = loaded?.saved
+                    if (saved != null && (actions.reschedule || actions.postNow || actions.delete)) {
+                        Box {
+                            IconButton(onClick = { showActions = true }, enabled = !busy, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Filled.MoreVert, "Post actions")
+                            }
+                            DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
+                                if (actions.reschedule) {
+                                    DropdownMenuItem(
+                                        text = { Text("Reschedule") },
+                                        onClick = { showActions = false; reschedule(saved, loaded.zone) },
+                                    )
+                                }
+                                if (actions.postNow) {
+                                    DropdownMenuItem(
+                                        text = { Text("Post now") },
+                                        onClick = { showActions = false; confirming = PostConfirmation.PostNow },
+                                    )
+                                }
+                                if (actions.delete) {
+                                    DropdownMenuItem(
+                                        text = { Text("Delete post", color = MaterialTheme.colorScheme.error) },
+                                        onClick = { showActions = false; confirming = PostConfirmation.Delete },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-                val loaded = details
                 when {
                     error != null -> Column(
                         Modifier.fillMaxWidth().padding(16.dp),
@@ -206,7 +353,7 @@ internal fun PlannerPostDetails(
                         CircularProgressIndicator()
                     }
                     else -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -273,7 +420,77 @@ internal fun PlannerPostDetails(
                         }
                     }
                 }
+                val saved = loaded?.saved
+                if (loaded != null && error == null) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            actions.note?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            if (saved != null && (actions.duplicate || actions.edit)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (actions.duplicate) {
+                                        OutlinedButton(
+                                            onClick = { onOpenComposer(ComposerSource(saved.group, duplicate = true)) },
+                                            enabled = !busy,
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                        ) { Text("Duplicate") }
+                                    }
+                                    if (actions.edit) {
+                                        Button(
+                                            onClick = { onOpenComposer(ComposerSource(saved.group, duplicate = false)) },
+                                            enabled = !busy,
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                        ) { Text("Edit post") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
+
+    val saved = details?.saved
+    if (saved != null) {
+        confirming?.let { action ->
+            AlertDialog(
+                onDismissRequest = { confirming = null },
+                title = { Text(if (action == PostConfirmation.Delete) "Delete this post?" else "Publish this post now?") },
+                text = {
+                    Text(
+                        if (action == PostConfirmation.Delete) {
+                            "It's removed from PostDelegate for ${details?.channelName}, with the replies of its thread. " +
+                                "A post that was already published stays on the network."
+                        } else {
+                            "PostDelegate publishes it to ${details?.channelName} right away instead of at its scheduled time."
+                        },
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { confirmed(action, saved) }) {
+                        if (action == PostConfirmation.Delete) Text("Delete post", color = MaterialTheme.colorScheme.error)
+                        else Text("Post now")
+                    }
+                },
+                dismissButton = { TextButton(onClick = { confirming = null }) { Text("Cancel") } },
+            )
+        }
+    }
+    done?.let { message ->
+        AlertDialog(
+            onDismissRequest = onChanged,
+            title = { Text(message) },
+            confirmButton = { Button(onClick = onChanged) { Text("Done") } },
+        )
+    }
 }
+
+private enum class PostConfirmation { Delete, PostNow }
