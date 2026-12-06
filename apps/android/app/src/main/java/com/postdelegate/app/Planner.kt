@@ -116,6 +116,25 @@ internal data class PlannerPost(
     val publishedLabel: String?,
 )
 
+// What a post's status reads: its review step, else its state. A provider can
+// name the published state (media only sent to an inbox, for one), and the
+// server sends that name
+internal fun postStatusText(state: String, approval: String, publishedLabel: String? = null): String = when {
+    approval == "IN_REVIEW" -> "In review"
+    approval == "CHANGES_REQUESTED" -> "Needs changes"
+    approval == "REJECTED" -> "Rejected"
+    else -> when (state) {
+        "DRAFT" -> "Draft"
+        "QUEUE" -> "Scheduled"
+        "PUBLISHED" -> publishedLabel ?: "Published"
+        "ERROR" -> "Failed"
+        else -> "Post"
+    }
+}
+
+// the server's name for a calendar post's published state (minified "pl"), when it has one
+internal fun publishedLabel(row: JSONObject): String? = cleanString(row.optString("pl", row.optString("publishedLabel")))
+
 private fun cleanString(value: String?): String? = value?.takeUnless { it.isBlank() || it == "null" }
 
 internal fun parsePlannerMedia(value: Any?): PlannerMedia? {
@@ -155,8 +174,7 @@ private fun parsePlannerPosts(response: JSONObject): List<PlannerPost> {
                     media = parsePlannerMedia(row.opt("im") ?: row.opt("image")),
                     state = row.optString("s", row.optString("state")),
                     approval = row.optString("as", row.optString("approvalStatus")),
-                    publishedLabel = row.optString("pl", row.optString("publishedLabel"))
-                        .takeUnless { it.isBlank() || it == "null" },
+                    publishedLabel = publishedLabel(row),
                 )
             )
         }
@@ -416,7 +434,7 @@ internal fun PlannerScreen(
     }
     openedPost?.let { post ->
         PlannerPostDetails(
-            api, post.id, post.group,
+            api, post.id, post.group, post.publishedLabel,
             onSignIn = onSignIn,
             onDismiss = { openedPost = null },
             onOpenComposer = onOpenComposer,

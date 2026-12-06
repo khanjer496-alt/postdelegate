@@ -223,7 +223,7 @@ internal fun parseConnectReturn(link: String, pending: PendingConnect?, now: Lon
     val unmatched = ConnectReturn(
         matched = false,
         success = false,
-        message = "Your channels were refreshed. If a channel is missing, connect it again from Channels.",
+        message = "Your channels were refreshed. If a channel is missing, connect it again.",
     )
     val parsed = runCatching { URI(link) }.getOrNull() ?: return unmatched
     if (parsed.rawUserInfo != null || parsed.port != -1 || parsed.rawFragment != null ||

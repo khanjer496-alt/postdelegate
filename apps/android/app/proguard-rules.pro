@@ -5,10 +5,11 @@
 # org.json by key, never by reflection, and has no Gson/Moshi/kotlinx
 # serialization, so its data classes need no field rules for that.
 
-# The app's own classes keep their names. Saved instance state stores enums and
-# Serializable values (rememberSaveable, the composer's provider forms) and reads
-# them back by class name, and crash stack traces stay readable. Unused code is
-# still removed and the rest is still optimized.
+# The app's own classes keep their names, a conservative choice for the first
+# R8 release: anything that turns a name into a class or member (saved instance
+# state of enums and Serializable values, a later reflective use) keeps working,
+# and stack traces stay readable without the mapping. Unused code is still
+# removed and the rest is still optimized and inlined.
 -keepnames class com.postdelegate.app.** { *; }
 
 # Java serialization of saved state (the composer's provider forms and their

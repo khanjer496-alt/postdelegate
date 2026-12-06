@@ -97,7 +97,13 @@ internal data class PostActions(
     val note: String?,
 )
 
-internal fun postActions(post: ExistingPost?, now: Instant, margin: Duration = Duration.ZERO): PostActions {
+internal fun postActions(
+    post: ExistingPost?,
+    now: Instant,
+    margin: Duration = Duration.ZERO,
+    // the server's name for this post's published state, when it has one
+    publishedLabel: String? = null,
+): PostActions {
     if (post == null) {
         return PostActions(false, false, false, false, false, "Open this post in PostDelegate on the web to change it.")
     }
@@ -112,6 +118,8 @@ internal fun postActions(post: ExistingPost?, now: Instant, margin: Duration = D
         delete = true,
         note = when {
             inReview -> "This post is waiting for approval. An approver reviews it in PostDelegate."
+            post.state == "PUBLISHED" && publishedLabel != null ->
+                "$publishedLabel. You can update its details here; it isn't sent again."
             post.state == "PUBLISHED" -> "This post was published. You can update its details here; it isn't published again."
             published -> "This post is being published now. You can update its details; its time can't change."
             else -> null
@@ -153,6 +161,7 @@ private suspend fun loadPlannerPostDetails(
     api: PostDelegateApi,
     postId: String,
     group: String,
+    publishedLabel: String?,
 ): PostDetails {
     val grouped = if (group.isBlank()) null else try {
         api.get("/posts/group/${Uri.encode(group)}")
@@ -176,18 +185,7 @@ private suspend fun loadPlannerPostDetails(
         val root = rows.first()
         val channel = root.optJSONObject("integration")
         val provider = channel?.valueOrNull("providerIdentifier").orEmpty()
-        val status = when (root.optString("approvalStatus")) {
-            "IN_REVIEW" -> "In review"
-            "CHANGES_REQUESTED" -> "Needs changes"
-            "REJECTED" -> "Rejected"
-            else -> when (root.optString("state")) {
-                "DRAFT" -> "Draft"
-                "QUEUE" -> "Scheduled"
-                "PUBLISHED" -> "Published"
-                "ERROR" -> "Failed"
-                else -> "Post"
-            }
-        }
+        val status = postStatusText(root.optString("state"), root.optString("approvalStatus"), publishedLabel)
         val date = root.valueOrNull("publishDate")?.let {
             runCatching {
                 Instant.parse(it).atZone(zone).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))
@@ -236,6 +234,8 @@ internal fun PlannerPostDetails(
     api: PostDelegateApi,
     postId: String,
     group: String,
+    // the calendar's name for the post's published state, from the server
+    publishedLabel: String?,
     onSignIn: () -> Unit,
     onDismiss: () -> Unit,
     onOpenComposer: (ComposerSource) -> Unit,
@@ -258,7 +258,7 @@ internal fun PlannerPostDetails(
     LaunchedEffect(api, postId, group, retry) {
         error = null
         try {
-            details = loadPlannerPostDetails(api, postId, group)
+            details = loadPlannerPostDetails(api, postId, group, publishedLabel)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: ApiException) {
@@ -335,7 +335,7 @@ internal fun PlannerPostDetails(
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 val loaded = details
-                val actions = postActions(loaded?.saved, Instant.now())
+                val actions = postActions(loaded?.saved, Instant.now(), publishedLabel = publishedLabel)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,

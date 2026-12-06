@@ -117,6 +117,8 @@ class MainActivity : ComponentActivity() {
 
     private fun readIntentLink(intent: Intent) {
         if (intent.action != Intent.ACTION_VIEW) return
+        // reopened from Recents: a task a link started gets that link again
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val link = intent.data ?: return
         if (isConnectReturnLink(link.toString())) {
             connectCallback = link.toString()
@@ -241,13 +243,9 @@ private fun PostDelegateApp(
         try {
             val result = api.finishChannelConnect(link)
             channelsReload++
-            when (connectReturnTarget(composer, workspaceDestination != null)) {
-                ConnectReturnTarget.Composer -> connectReturn = result
-                ConnectReturnTarget.Channels -> {
-                    connectReturn = result
-                    tab = AppTab.Channels
-                }
-                null -> Unit
+            connectReturnTarget(composer, workspaceDestination != null)?.let { target ->
+                connectReturn = result
+                if (target == ConnectReturnTarget.Channels) tab = AppTab.Channels
             }
         } finally {
             clearConnectCallback()

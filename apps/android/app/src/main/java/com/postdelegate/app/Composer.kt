@@ -402,6 +402,7 @@ internal fun ComposerScreen(
 
     fun reconnect(channel: ConnectedChannel) {
         findingReconnect = true
+        connectNotice = null
         scope.launch {
             // the network list only says how the channel's network connects
             val networks = try {
