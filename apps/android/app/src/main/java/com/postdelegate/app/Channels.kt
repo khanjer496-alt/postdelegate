@@ -1,21 +1,31 @@
 package com.postdelegate.app
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Base64
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,15 +46,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import java.net.URI
-import java.time.ZonedDateTime
+import java.time.Instant
+import java.time.ZoneId
 
 internal data class ConnectedChannel(
     val id: String,
@@ -55,6 +70,17 @@ internal data class ConnectedChannel(
     val picture: String? = null,
     // false while the optional permission replies need is not granted
     val repliesAvailable: Boolean = true,
+    // the name the network gave it, before a rename in PostDelegate
+    val originalName: String = name,
+    val customer: String? = null,
+    // its time slots, minutes after midnight UTC
+    val times: List<Int> = emptyList(),
+    // the credentials its network reconnects with, when they are typed
+    val fields: List<ConnectField> = emptyList(),
+    // the network's on/off preferences (additionalSettings), as saved
+    val preferences: String = "[]",
+    // what deleting it does on the network's side, when the network says
+    val deletionNotice: String? = null,
 ) {
     val usableInDraft: Boolean get() = state == "ready" || state == "reconnect"
     val ready: Boolean get() = state == "ready"
@@ -68,8 +94,11 @@ internal data class ConnectedChannel(
     }
 }
 
-internal suspend fun PostDelegateApi.connectedChannels(): List<ConnectedChannel> {
-    val values = get("/integrations/list").getJSONArray("integrations")
+internal suspend fun PostDelegateApi.connectedChannels(): List<ConnectedChannel> =
+    parseConnectedChannels(get("/integrations/list"))
+
+internal fun parseConnectedChannels(response: JSONObject): List<ConnectedChannel> {
+    val values = response.getJSONArray("integrations")
     return buildList {
         for (index in 0 until values.length()) {
             val value = values.getJSONObject(index)
@@ -83,11 +112,13 @@ internal suspend fun PostDelegateApi.connectedChannels(): List<ConnectedChannel>
                 }
             }
             if (state == "removed") continue
+            val name = value.optString("name").ifBlank { providerTitle(provider) }
+            val times = value.optJSONArray("time")
             add(
                 ConnectedChannel(
                     id = value.getString("id"),
                     provider = provider,
-                    name = value.optString("name").ifBlank { providerTitle(provider) },
+                    name = name,
                     internalId = value.optString("internalId"),
                     state = state,
                     planLocked = value.optBoolean("planLocked") ||
@@ -96,34 +127,57 @@ internal suspend fun PostDelegateApi.connectedChannels(): List<ConnectedChannel>
                         it.isBlank() || it == "null" || it == "/no-picture.jpg"
                     },
                     repliesAvailable = value.optBoolean("commentsAvailable", true),
+                    originalName = value.optString("originalName").takeUnless { it.isBlank() || it == "null" } ?: name,
+                    customer = value.optJSONObject("customer")?.optString("name")?.trim()?.takeIf(String::isNotEmpty),
+                    times = if (times == null) emptyList() else (0 until times.length()).mapNotNull { slot ->
+                        (times.optJSONObject(slot)?.opt("time") as? Number)?.toInt()
+                    },
+                    fields = ConnectField.list(value.optJSONArray("customFields")),
+                    preferences = value.optString("additionalSettings").takeUnless { it.isBlank() || it == "null" } ?: "[]",
+                    deletionNotice = value.optString("dataDeletionNotice").trim().takeUnless { it.isEmpty() || it == "null" },
                 ),
             )
         }
     }
 }
 
+// What the person asked to connect: a network to add, or the channel to
+// reconnect with its network
+internal data class ConnectRequest(val network: ConnectableNetwork, val channel: ConnectedChannel? = null)
+
 @Composable
-internal fun ChannelsScreen(api: PostDelegateApi, onSignIn: () -> Unit) {
+internal fun ChannelsScreen(
+    api: PostDelegateApi,
+    zone: ZoneId,
+    reload: Int,
+    returned: ConnectReturn?,
+    onReturnShown: () -> Unit,
+    onSignIn: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var channels by remember(api) { mutableStateOf<List<ConnectedChannel>?>(null) }
-    var blueskyAvailable by remember(api) { mutableStateOf(false) }
+    var networks by remember(api) { mutableStateOf<List<ConnectableNetwork>>(emptyList()) }
     var catalogError by remember(api) { mutableStateOf(false) }
     var loading by remember(api) { mutableStateOf(true) }
     var error by remember(api) { mutableStateOf(false) }
     var refresh by remember(api) { mutableIntStateOf(0) }
-    var connect by remember(api) { mutableStateOf(false) }
-    var reconnectChannel by remember(api) { mutableStateOf<ConnectedChannel?>(null) }
+    var connect by remember(api) { mutableStateOf<ConnectRequest?>(null) }
+    var action by remember(api) { mutableStateOf<Pair<ConnectedChannel, ChannelAction>?>(null) }
     var notice by remember(api) { mutableStateOf<String?>(null) }
+    var noticeIsError by remember(api) { mutableStateOf(false) }
+    var pending by remember(api) { mutableStateOf<PendingConnect?>(null) }
+    // the browser was opened for a connect; the list is read again on return
+    var leftForBrowser by remember(api) { mutableStateOf(false) }
 
-    LaunchedEffect(api, refresh) {
+    LaunchedEffect(api, refresh, reload) {
         loading = true
         error = false
         catalogError = false
         try {
+            pending = api.pendingChannelConnect()
             channels = api.connectedChannels()
-            val entries = api.get("/integrations/available").getJSONArray("social")
-            blueskyAvailable = (0 until entries.length()).any { index ->
-                entries.getJSONObject(index).optString("identifier") == "bluesky"
-            }
+            networks = ConnectableNetwork.list(api.get("/integrations/available"))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -136,6 +190,38 @@ internal fun ChannelsScreen(api: PostDelegateApi, onSignIn: () -> Unit) {
             }
         } finally {
             loading = false
+        }
+    }
+
+    LaunchedEffect(returned) {
+        val result = returned ?: return@LaunchedEffect
+        notice = result.message
+        noticeIsError = result.matched && !result.success
+        onReturnShown()
+    }
+
+    LifecycleResumeEffect(api) {
+        if (leftForBrowser) {
+            leftForBrowser = false
+            refresh++
+        }
+        onPauseOrDispose { }
+    }
+
+    fun done(message: String) {
+        notice = message
+        noticeIsError = false
+        connect = null
+        action = null
+        refresh++
+    }
+
+    fun choose(channel: ConnectedChannel, picked: ChannelAction) {
+        notice = null
+        when (picked) {
+            ChannelAction.Reconnect, ChannelAction.UpdateCredentials ->
+                connect = ConnectRequest(ConnectableNetwork.forChannel(channel, networks), channel)
+            else -> action = channel to picked
         }
     }
 
@@ -169,7 +255,37 @@ internal fun ChannelsScreen(api: PostDelegateApi, onSignIn: () -> Unit) {
         if (catalogError) {
             Text("Couldn't check which channels can be added. Try refreshing.", color = MaterialTheme.colorScheme.error)
         }
-        notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        pending?.let { waiting ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        if (waiting.refresh != null) "Reconnecting ${waiting.name}" else "Connecting ${waiting.name}",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        "Finish in your browser, then return to PostDelegate. The list below refreshes when you come back.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(
+                        modifier = Modifier.align(Alignment.End),
+                        onClick = {
+                            scope.launch {
+                                api.cancelChannelConnect()
+                                pending = null
+                            }
+                        },
+                    ) { Text("Dismiss") }
+                }
+            }
+        }
+        notice?.let {
+            Text(it, color = if (noticeIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        }
         channels?.let { accounts ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -191,15 +307,17 @@ internal fun ChannelsScreen(api: PostDelegateApi, onSignIn: () -> Unit) {
                     } else {
                         Column {
                             accounts.forEachIndexed { index, channel ->
-                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                ConnectedChannelRow(channel) { reconnectChannel = channel }
+                                key(channel.id) {
+                                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    ConnectedChannelRow(channel, enabled = !loading) { choose(channel, it) }
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        if (blueskyAvailable) {
+        if (networks.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Add a channel", style = MaterialTheme.typography.titleMedium)
                 Surface(
@@ -208,50 +326,69 @@ internal fun ChannelsScreen(api: PostDelegateApi, onSignIn: () -> Unit) {
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ProviderLogo("bluesky", size = 40.dp)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Bluesky", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "Use a Bluesky app password.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    Column {
+                        networks.forEachIndexed { index, network ->
+                            key(network.identifier) {
+                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                NetworkRow(network, enabled = !loading) {
+                                    notice = null
+                                    connect = ConnectRequest(network)
+                                }
+                            }
                         }
-                        Button(onClick = { connect = true }, enabled = !loading) { Text("Connect") }
                     }
                 }
             }
         }
     }
 
-    if (connect || reconnectChannel != null) {
-        BlueskyConnectDialog(
+    connect?.let { request ->
+        ChannelConnectDialog(
             api = api,
-            channel = reconnectChannel,
-            onDismiss = {
-                connect = false
-                reconnectChannel = null
+            request = request,
+            zone = zone,
+            onDismiss = { connect = null },
+            onBrowserOpened = {
+                connect = null
+                leftForBrowser = true
+                scope.launch { pending = api.pendingChannelConnect() }
             },
-            onConnected = {
-                connect = false
-                reconnectChannel = null
-                notice = "Bluesky channel connected."
-                refresh++
-            },
+            onConnected = ::done,
             onSignIn = onSignIn,
         )
+    }
+    action?.let { (channel, picked) ->
+        if (picked == ChannelAction.FinishOnWeb) {
+            WebStepDialog(
+                title = "Finish connecting ${channel.name}",
+                text = "Pick the page or account for this channel in PostDelegate on the web, then refresh this list.",
+                onDismiss = { action = null },
+                onOpen = {
+                    action = null
+                    leftForBrowser = true
+                    openPostDelegatePage(context, "/launches")
+                },
+            )
+        } else {
+            ChannelActionDialog(
+                api = api,
+                channel = channel,
+                action = picked,
+                zone = zone,
+                onDismiss = { action = null },
+                onDone = ::done,
+                onSignIn = onSignIn,
+            )
+        }
     }
 }
 
 @Composable
-private fun ConnectedChannelRow(channel: ConnectedChannel, onReconnect: () -> Unit) {
+private fun ConnectedChannelRow(channel: ConnectedChannel, enabled: Boolean, onAction: (ChannelAction) -> Unit) {
+    var menu by remember(channel.id) { mutableStateOf(false) }
+    val actions = remember(channel) { channelActions(channel) }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -270,130 +407,322 @@ private fun ConnectedChannelRow(channel: ConnectedChannel, onReconnect: () -> Un
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             }
             Text(
-                (if (channel.name.equals(platform, ignoreCase = true)) "" else "$platform · ") + channel.stateLabel,
+                listOfNotNull(
+                    platform.takeUnless { channel.name.equals(it, ignoreCase = true) },
+                    channel.customer,
+                    channel.stateLabel,
+                ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = statusColor,
             )
         }
-        if (channel.provider == "bluesky" && channel.state == "reconnect" && channel.internalId.isNotBlank()) {
-            TextButton(onClick = onReconnect) { Text("Reconnect") }
+        // the step the channel is waiting for, one tap away
+        val primary = when (channel.state) {
+            "reconnect" -> actions.firstOrNull { it == ChannelAction.Reconnect || it == ChannelAction.UpdateCredentials }
+            "incomplete" -> ChannelAction.FinishOnWeb
+            else -> null
+        }
+        primary?.let { step ->
+            TextButton(onClick = { onAction(step) }, enabled = enabled) {
+                Text(if (step == ChannelAction.FinishOnWeb) "Finish" else "Reconnect")
+            }
+        }
+        Box {
+            IconButton(onClick = { menu = true }, enabled = enabled, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Filled.MoreVert, "Actions for ${channel.name}", modifier = Modifier.size(20.dp))
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                actions.forEach { item ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                item.label,
+                                color = if (item == ChannelAction.Delete) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurface,
+                            )
+                        },
+                        onClick = {
+                            menu = false
+                            onAction(item)
+                        },
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun BlueskyConnectDialog(
+private fun NetworkRow(network: ConnectableNetwork, enabled: Boolean, onConnect: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onConnect)
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ProviderLogo(network.identifier, size = 40.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(network.name, style = MaterialTheme.typography.titleSmall)
+            Text(
+                when (network.method) {
+                    ConnectMethod.Browser -> "Sign in with ${network.name} in your browser."
+                    ConnectMethod.InstanceAddress -> "Sign in on your ${network.name} server in your browser."
+                    ConnectMethod.Credentials -> "Enter your ${network.name} details."
+                    ConnectMethod.WebOnly -> if (network.needsComputer) "Connect it on a computer."
+                    else "Connect it in PostDelegate on the web."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            "Connect",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (enabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+// Connects a network or reconnects a channel, the way its network connects
+// (see ConnectMethod). Used by the channel list and by the composer
+@Composable
+internal fun ChannelConnectDialog(
     api: PostDelegateApi,
-    channel: ConnectedChannel?,
+    request: ConnectRequest,
+    zone: ZoneId,
     onDismiss: () -> Unit,
-    onConnected: () -> Unit,
+    onBrowserOpened: () -> Unit,
+    onConnected: (String) -> Unit,
     onSignIn: () -> Unit,
 ) {
-    var handle by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var service by remember { mutableStateOf("https://bsky.social") }
-    var connecting by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val network = request.network
+    val channel = request.channel
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var values by remember(request) {
+        mutableStateOf(network.fields.associate { it.key to it.defaultValue })
+    }
+    var address by remember(request) { mutableStateOf("") }
+    var working by remember(request) { mutableStateOf(false) }
+    var error by remember(request) { mutableStateOf<String?>(null) }
+    val title = if (channel == null) "Connect ${network.name}" else "Reconnect ${channel.name}"
+
+    if (network.method == ConnectMethod.WebOnly) {
+        WebStepDialog(
+            title = title,
+            text = if (network.needsComputer) {
+                "${network.name} connects through the PostDelegate browser extension, which runs on a computer. " +
+                    "Connect it from PostDelegate on the web on your computer."
+            } else {
+                "${network.name} needs a step the app doesn't have. Connect it in PostDelegate on the web, " +
+                    "then refresh your channels here."
+            },
+            onDismiss = onDismiss,
+            onOpen = if (network.needsComputer) null else ({
+                onDismiss()
+                openPostDelegatePage(context, "/launches")
+            }),
+        )
+        return
+    }
+
+    fun failed(failure: Exception, fallback: String) {
+        if (failure is ApiException && failure.status == 401) return onSignIn()
+        // the app's own reasons (status 0) are written for the person too
+        error = if (failure is ApiException && failure.status == 0 && !failure.message.isNullOrBlank()) failure.message
+        else requestMessage(failure, fallback)
+    }
+
+    fun openBrowser(externalUrl: String?) {
+        working = true
+        error = null
+        scope.launch {
+            try {
+                val consent = api.beginChannelConnect(network.identifier, network.name, channel?.internalId, externalUrl)
+                if (!openInBrowser(context, consent)) {
+                    api.cancelChannelConnect()
+                    error = "Install a browser to connect ${network.name}."
+                    return@launch
+                }
+                onBrowserOpened()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                failed(failure, "Couldn't start the ${network.name} connection. Try again.")
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    fun sendCredentials() {
+        val invalid = network.fields.firstOrNull { !it.accepts(values[it.key].orEmpty().trim()) }
+        if (invalid != null) {
+            error = "Check ${invalid.label}."
+            return
+        }
+        working = true
+        error = null
+        scope.launch {
+            try {
+                val state = credentialsState(api.get(connectStartPath(network.identifier, refresh = channel?.internalId)))
+                    ?: throw ApiException(0, "Couldn't start the ${network.name} connection. Try again.")
+                val code = Base64.encodeToString(
+                    credentialsJson(network.fields, values).toString().toByteArray(Charsets.UTF_8),
+                    Base64.NO_WRAP,
+                )
+                val offset = zone.rules.getOffset(Instant.now()).totalSeconds / 60
+                val result = api.post(
+                    "/integrations/social-connect/${network.identifier}",
+                    credentialsConnectBody(state, code, offset),
+                )
+                if (result.isNull("id") || result.optString("id").isBlank()) {
+                    error = "${network.name} didn't confirm the connection. Check your channels."
+                    return@launch
+                }
+                values = emptyMap()
+                onConnected(
+                    when {
+                        result.optBoolean("inBetweenSteps") && channel == null ->
+                            "${network.name} is connected. Pick its page or account in PostDelegate on the web."
+                        channel != null -> "${channel.name} reconnected."
+                        else -> "${network.name} connected."
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                failed(failure, "Couldn't connect. Check the details and try again.")
+            } finally {
+                working = false
+            }
+        }
+    }
 
     AlertDialog(
-        onDismissRequest = { if (!connecting) onDismiss() },
+        onDismissRequest = { if (!working) onDismiss() },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ProviderLogo("bluesky", size = 32.dp)
-                Text(if (channel == null) "Connect Bluesky" else "Reconnect Bluesky")
+                ProviderLogo(network.identifier, size = 32.dp)
+                Text(title)
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text("Use an app password from your Bluesky settings.")
-                OutlinedTextField(
-                    value = handle,
-                    onValueChange = { handle = it },
-                    label = { Text("Handle or email") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = !connecting,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("App password") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = !connecting,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    visualTransformation = PasswordVisualTransformation(),
-                )
-                OutlinedTextField(
-                    value = service,
-                    onValueChange = { service = it },
-                    label = { Text("Service address") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = !connecting,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                )
+                if (network.method == ConnectMethod.Credentials) {
+                    network.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    network.fields.forEach { field ->
+                        OutlinedTextField(
+                            value = values[field.key].orEmpty(),
+                            onValueChange = { values = values + (field.key to it); error = null },
+                            label = { Text(field.label) },
+                            supportingText = field.hint?.let { hint -> { Text(hint) } },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            enabled = !working,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = if (field.password) KeyboardType.Password else KeyboardType.Uri,
+                            ),
+                            visualTransformation = if (field.password) PasswordVisualTransformation() else VisualTransformation.None,
+                        )
+                    }
+                } else {
+                    Text(
+                        "PostDelegate opens ${network.name} in your browser. " +
+                            (if (channel != null) "Sign in with the account of ${channel.name} and allow access. "
+                            else "Sign in and allow access. ") +
+                            "Then confirm the workspace, pick the page or account if asked, and return to PostDelegate.",
+                    )
+                    network.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    if (network.method == ConnectMethod.InstanceAddress) {
+                        OutlinedTextField(
+                            value = address,
+                            onValueChange = { address = it.take(300); error = null },
+                            label = { Text("Server address") },
+                            placeholder = { Text("https://example.social") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            enabled = !working,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        )
+                    }
+                }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             Button(
-                enabled = !connecting && handle.isNotBlank() && password.isNotBlank(),
+                enabled = !working && when (network.method) {
+                    ConnectMethod.Credentials -> network.fields.all { values[it.key].orEmpty().isNotBlank() }
+                    ConnectMethod.InstanceAddress -> address.isNotBlank()
+                    else -> true
+                },
                 onClick = {
-                    val address = runCatching { URI(service.trim()) }.getOrNull()
-                    if (address == null || address.scheme != "https" || address.host == null || address.userInfo != null || address.fragment != null) {
-                        error = "Enter a public HTTPS service address."
-                        return@Button
-                    }
-                    connecting = true
-                    error = null
-                    scope.launch {
-                        try {
-                            val reconnect = channel?.internalId?.let { "?refresh=${Uri.encode(it)}" }.orEmpty()
-                            val started = api.get("/integrations/social/bluesky$reconnect")
-                            val state = started.optString("url")
-                            if (!state.matches(Regex("[A-Za-z0-9_-]{6,80}"))) {
-                                error = "Couldn't start the Bluesky connection."
-                                return@launch
-                            }
-                            val credentials = JSONObject()
-                                .put("service", address.toString())
-                                .put("identifier", handle.trim())
-                                .put("password", password)
-                            val code = Base64.encodeToString(credentials.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-                            val result = api.post(
-                                "/integrations/social-connect/bluesky",
-                                JSONObject()
-                                    .put("state", state)
-                                    .put("code", code)
-                                    .put("timezone", (ZonedDateTime.now().offset.totalSeconds / 60).toString()),
-                            )
-                            if (!result.isNull("id") && result.optString("id").isNotBlank()) {
-                                password = ""
-                                onConnected()
-                            } else {
-                                error = "Bluesky did not confirm the connection. Check your workspace channels."
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: Exception) {
-                            when ((failure as? ApiException)?.status) {
-                                401 -> onSignIn()
-                                402 -> error = "Your workspace has reached its channel limit."
-                                403 -> error = "This workspace couldn't start the connection. Try opening a new connection."
-                                else -> error = "Couldn't connect. Check the handle, app password and service address."
-                            }
-                        } finally {
-                            connecting = false
+                    when (network.method) {
+                        ConnectMethod.Credentials -> sendCredentials()
+                        ConnectMethod.InstanceAddress -> {
+                            val server = instanceAddress(address)
+                            if (server == null) error = "Enter the server's https address." else openBrowser(server)
                         }
+                        else -> openBrowser(null)
                     }
                 },
-            ) { Text(if (connecting) "Connecting…" else "Connect") }
+            ) {
+                Text(
+                    when {
+                        working -> "Connecting…"
+                        network.method == ConnectMethod.Credentials -> if (channel == null) "Connect" else "Reconnect"
+                        else -> "Continue in browser"
+                    },
+                )
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !connecting) { Text("Cancel") }
+            TextButton(onClick = onDismiss, enabled = !working) { Text("Cancel") }
         },
     )
+}
+
+@Composable
+internal fun WebStepDialog(title: String, text: String, onDismiss: () -> Unit, onOpen: (() -> Unit)?) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            if (onOpen != null) {
+                Button(onClick = onOpen) { Text("Open PostDelegate") }
+            } else {
+                Button(onClick = onDismiss) { Text("OK") }
+            }
+        },
+        dismissButton = if (onOpen != null) ({ TextButton(onClick = onDismiss) { Text("Cancel") } }) else null,
+    )
+}
+
+// The consent page opens in the person's browser, not in an app that claims
+// the network's links: the page it returns to finishes the connect, and the
+// browser hands the return link to PostDelegate. Without a default browser
+// Android asks which app to use
+internal fun openInBrowser(context: Context, uri: Uri): Boolean {
+    val view = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+    val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.example.com/")).addCategory(Intent.CATEGORY_BROWSABLE)
+    val browser = runCatching {
+        val manager = context.packageManager
+        val browsers = manager.queryIntentActivities(probe, 0).map { it.activityInfo.packageName }.toSet()
+        manager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+            ?.takeIf { it in browsers && it != context.packageName }
+    }.getOrNull()
+    return try {
+        context.startActivity(if (browser != null) Intent(view).setPackage(browser) else view)
+        true
+    } catch (_: ActivityNotFoundException) {
+        try {
+            context.startActivity(view)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+    }
 }

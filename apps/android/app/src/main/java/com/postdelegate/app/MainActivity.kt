@@ -72,6 +72,8 @@ import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
     private var browserCallback by mutableStateOf<Uri?>(null)
+    // the link the browser returns with after connecting a channel
+    private var connectCallback by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,7 +82,7 @@ class MainActivity : ComponentActivity() {
         readSignInCallback(intent)
         setContent {
             MaterialTheme(colorScheme = PostDelegateColors, typography = PostDelegateTypography) {
-                PostDelegateApp(api, browserCallback) { browserCallback = null }
+                PostDelegateApp(api, browserCallback, { browserCallback = null }, connectCallback) { connectCallback = null }
             }
         }
     }
@@ -93,6 +95,11 @@ class MainActivity : ComponentActivity() {
     private fun readSignInCallback(intent: Intent) {
         if (intent.action != Intent.ACTION_VIEW) return
         val link = intent.data ?: return
+        if (isConnectReturnLink(link.toString())) {
+            connectCallback = link.toString()
+            intent.data = null
+            return
+        }
         if (link.scheme != "https" || link.encodedAuthority != "app.postdelegate.com" || link.path != "/android/callback") return
         browserCallback = link
         intent.data = null
@@ -107,7 +114,13 @@ private enum class AppTab(val label: String, val icon: ImageVector? = null, val 
 }
 
 @Composable
-private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBrowserCallback: () -> Unit) {
+private fun PostDelegateApp(
+    api: PostDelegateApi,
+    browserCallback: Uri?,
+    clearBrowserCallback: () -> Unit,
+    connectCallback: String?,
+    clearConnectCallback: () -> Unit,
+) {
     var tab by rememberSaveable { mutableStateOf(AppTab.Calendar) }
     var composer by rememberSaveable { mutableStateOf(false) }
     var composerDay by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -122,6 +135,8 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
     var failed by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var calendarReload by remember { mutableIntStateOf(0) }
+    var channelsReload by remember { mutableIntStateOf(0) }
+    var connectReturn by remember { mutableStateOf<ConnectReturn?>(null) }
     val scope = rememberCoroutineScope()
     val showAppChrome = !signingIn && !loading && !failed && identity != null &&
         !composer && workspaceDestination == null
@@ -163,6 +178,24 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                 failed = true
                 loading = false
             }
+        }
+    }
+
+    // back from connecting a channel in the browser: the channel list says
+    // how it went, unless the composer is open (it reads its channels again)
+    LaunchedEffect(connectCallback, identity, signingIn) {
+        val link = connectCallback ?: return@LaunchedEffect
+        if (signingIn) return@LaunchedEffect clearConnectCallback()
+        if (identity == null) return@LaunchedEffect
+        try {
+            val result = api.finishChannelConnect(link)
+            channelsReload++
+            if (!composer && workspaceDestination == null) {
+                connectReturn = result
+                tab = AppTab.Channels
+            }
+        } finally {
+            clearConnectCallback()
         }
     }
 
@@ -236,6 +269,11 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                 )
                 else -> identity?.let { current ->
                     val organizationId = current.optString("orgId")
+                    // the times the calendar and the post details show
+                    val zone = remember(current) {
+                        runCatching { ZoneId.of(current.optString("timezoneName")) }
+                            .getOrDefault(ZoneId.systemDefault())
+                    }
                     key(organizationId) {
                         if (composer) {
                             ComposerScreen(
@@ -253,11 +291,7 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                                 },
                                 initialDate = composerDay?.let(LocalDate::ofEpochDay),
                                 source = composerGroup?.let { ComposerSource(it, composerDuplicate) },
-                                // the times the calendar and the post details show
-                                zone = remember(current) {
-                                    runCatching { ZoneId.of(current.optString("timezoneName")) }
-                                        .getOrDefault(ZoneId.systemDefault())
-                                },
+                                zone = zone,
                             )
                         } else if (workspaceDestination != null) {
                             workspaceDestination?.let { destination ->
@@ -283,7 +317,11 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                                 onSignIn = ::clearSession,
                             )
                             AppTab.Media -> LibraryScreen(api, ::clearSession)
-                            AppTab.Channels -> ChannelsScreen(api, ::clearSession)
+                            AppTab.Channels -> ChannelsScreen(
+                                api, zone, channelsReload, connectReturn,
+                                onReturnShown = { connectReturn = null },
+                                onSignIn = ::clearSession,
+                            )
                             AppTab.Account -> AccountScreen(
                                 api = api,
                                 identity = current,

@@ -371,7 +371,7 @@ internal fun ConnectionFailure(onRetry: () -> Unit, onSignOut: () -> Unit) {
 }
 
 internal fun openPostDelegatePage(context: Context, path: String) {
-    require(path in setOf("/legal/privacy/", "/legal/terms/", "/legal/data-deletion/"))
+    require(path in setOf("/legal/privacy/", "/legal/terms/", "/legal/data-deletion/", "/launches"))
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://app.postdelegate.com$path")))
     } catch (_: ActivityNotFoundException) {
