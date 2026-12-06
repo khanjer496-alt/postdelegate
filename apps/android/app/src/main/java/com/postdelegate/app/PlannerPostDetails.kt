@@ -63,13 +63,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-private data class PostDetailAttachment(
+internal data class PostDetailAttachment(
     val label: String,
     val type: String,
     val preview: String?,
 )
 
-private data class PostDetailEntry(val caption: String, val attachments: List<PostDetailAttachment>)
+internal data class PostDetailEntry(val caption: String, val attachments: List<PostDetailAttachment>)
 
 private data class PostDetails(
     val channelName: String,
@@ -191,23 +191,7 @@ private suspend fun loadPlannerPostDetails(
                 Instant.parse(it).atZone(zone).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))
             }.getOrNull()
         }
-        val entries = rows.map { post ->
-            val caption = captionText(post.optString("content")).trim()
-            val files = post.optJSONArray("image")?.objects().orEmpty().map { media ->
-                val path = media.valueOrNull("path")
-                val type = when (path.orEmpty().substringBefore('?').substringAfterLast('.').lowercase()) {
-                    "mp4", "mov", "webm" -> "Video"
-                    "jpg", "jpeg", "png", "webp", "gif", "avif" -> "Image"
-                    else -> "Attachment"
-                }
-                PostDetailAttachment(
-                    media.valueOrNull("originalName") ?: media.valueOrNull("alt") ?: type,
-                    type,
-                    media.valueOrNull("thumbnail") ?: path?.takeIf { type == "Image" },
-                )
-            }
-            PostDetailEntry(caption, files)
-        }
+        val entries = postDetailEntries(rows)
         val siblings = result.optJSONArray("siblings")?.objects().orEmpty().mapNotNull { sibling ->
             sibling.optJSONArray("posts")?.optJSONObject(0)?.optJSONObject("integration")?.valueOrNull("name")
         }.distinct()
@@ -225,6 +209,25 @@ private suspend fun loadPlannerPostDetails(
     }
 }
 
+// The post and the replies of its thread, with what each one attaches
+internal fun postDetailEntries(rows: List<JSONObject>): List<PostDetailEntry> = rows.map { post ->
+    val caption = captionText(post.optString("content")).trim()
+    val files = post.optJSONArray("image")?.objects().orEmpty().map { media ->
+        val path = media.valueOrNull("path")
+        val type = when (path.orEmpty().substringBefore('?').substringAfterLast('.').lowercase()) {
+            "mp4", "mov", "webm" -> "Video"
+            "jpg", "jpeg", "png", "webp", "gif", "avif" -> "Image"
+            else -> "Attachment"
+        }
+        PostDetailAttachment(
+            media.valueOrNull("originalName") ?: media.valueOrNull("alt") ?: type,
+            type,
+            media.valueOrNull("thumbnail") ?: path?.takeIf { type == "Image" },
+        )
+    }
+    PostDetailEntry(caption, files)
+}
+
 @Composable
 internal fun PlannerPostDetails(
     api: PostDelegateApi,
@@ -234,6 +237,8 @@ internal fun PlannerPostDetails(
     onDismiss: () -> Unit,
     onOpenComposer: (ComposerSource) -> Unit,
     onChanged: () -> Unit,
+    // opens the post in the review details, for an approver
+    onReview: (() -> Unit)? = null,
 ) {
     var details by remember(postId, group) { mutableStateOf<PostDetails?>(null) }
     var error by remember(postId, group) { mutableStateOf<String?>(null) }
@@ -403,42 +408,7 @@ internal fun PlannerPostDetails(
                                 Text(loaded.status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             }
                         }
-                        itemsIndexed(loaded.entries) { index, entry ->
-                            OutlinedCard(Modifier.fillMaxWidth()) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (index > 0) Text("Reply $index", style = MaterialTheme.typography.labelLarge)
-                                    if (entry.caption.isNotBlank()) Text(entry.caption, style = MaterialTheme.typography.bodyLarge)
-                                    if (entry.attachments.isNotEmpty()) {
-                                        Text("Attachments", style = MaterialTheme.typography.labelLarge)
-                                        for (attachment in entry.attachments) {
-                                            Row(
-                                                Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                LibraryImage(
-                                                    source = attachment.preview,
-                                                    description = null,
-                                                    modifier = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)),
-                                                    scale = ContentScale.Crop,
-                                                    placeholder = attachment.type,
-                                                    desiredSize = 160,
-                                                )
-                                                Text(
-                                                    attachment.label,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    maxLines = 3,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    if (entry.caption.isBlank() && entry.attachments.isEmpty()) {
-                                        Text("No caption or attachments.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                        }
+                        itemsIndexed(loaded.entries) { index, entry -> PostEntryCard(index, entry) }
                         if (loaded.siblingChannels.isNotEmpty()) {
                             item {
                                 Text("Other channels", style = MaterialTheme.typography.labelLarge)
@@ -455,7 +425,18 @@ internal fun PlannerPostDetails(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            actions.note?.let {
+                            if (onReview != null) {
+                                Text(
+                                    "This post is waiting for review. You can approve it, ask for changes or reject it.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Button(
+                                    onClick = onReview,
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                ) { Text("Review post") }
+                            } else actions.note?.let {
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -517,6 +498,45 @@ internal fun PlannerPostDetails(
             title = { Text(message) },
             confirmButton = { Button(onClick = onChanged) { Text("Done") } },
         )
+    }
+}
+
+// One part of a post: the post itself or a reply of its thread
+@Composable
+internal fun PostEntryCard(index: Int, entry: PostDetailEntry) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (index > 0) Text("Reply $index", style = MaterialTheme.typography.labelLarge)
+            if (entry.caption.isNotBlank()) Text(entry.caption, style = MaterialTheme.typography.bodyLarge)
+            if (entry.attachments.isNotEmpty()) {
+                Text("Attachments", style = MaterialTheme.typography.labelLarge)
+                for (attachment in entry.attachments) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LibraryImage(
+                            source = attachment.preview,
+                            description = null,
+                            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)),
+                            scale = ContentScale.Crop,
+                            placeholder = attachment.type,
+                            desiredSize = 160,
+                        )
+                        Text(
+                            attachment.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            if (entry.caption.isBlank() && entry.attachments.isEmpty()) {
+                Text("No caption or attachments.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

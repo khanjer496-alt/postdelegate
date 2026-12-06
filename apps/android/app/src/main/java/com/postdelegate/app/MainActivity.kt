@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
 
 private enum class AppTab(val label: String, val icon: ImageVector? = null, val drawable: Int = 0) {
     Calendar("Calendar", icon = Icons.Filled.DateRange),
+    Review("Review", drawable = R.drawable.ic_review),
     Media("Media", drawable = R.drawable.ic_media),
     Channels("Channels", drawable = R.drawable.ic_channels),
     Account("Account", icon = Icons.Filled.AccountCircle),
@@ -115,6 +116,10 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
     var composerGroup by rememberSaveable { mutableStateOf<String?>(null) }
     var composerDuplicate by rememberSaveable { mutableStateOf(false) }
     var unreadNotifications by remember { mutableIntStateOf(0) }
+    // the posts waiting for review, and whether this member decides on them
+    var reviewCount by remember { mutableIntStateOf(0) }
+    var canApprove by remember { mutableStateOf(false) }
+    var reviewReload by remember { mutableIntStateOf(0) }
     var workspaceDestination by rememberSaveable { mutableStateOf<WorkspaceDestination?>(null) }
     var identity by remember { mutableStateOf<JSONObject?>(null) }
     var signingIn by remember { mutableStateOf(!api.hasSession) }
@@ -135,6 +140,8 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
         composerGroup = null
         workspaceDestination = null
         tab = AppTab.Calendar
+        reviewCount = 0
+        canApprove = false
         scope.launch { api.signOut() }
     }
 
@@ -178,6 +185,31 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
         }
     }
 
+    LaunchedEffect(identity) {
+        canApprove = false
+        if (identity == null) return@LaunchedEffect
+        canApprove = try {
+            ReviewAccess.parse(api.get("/approvals/settings")).canApprove
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: ApiException) {
+            // the server checks every decision; without the settings the app only shows the posts
+            false
+        }
+    }
+
+    // the review badge, like the web menu's: read again on the main screens and after a decision
+    LaunchedEffect(identity, workspaceDestination, composer, tab, reviewReload, calendarReload) {
+        if (identity == null || workspaceDestination != null || composer) return@LaunchedEffect
+        try {
+            reviewCount = api.get("/approvals/review/count").optInt("count").coerceAtLeast(0)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: ApiException) {
+            // the badge is a hint; the Review screen reports a lost session or connection
+        }
+    }
+
     BackHandler(enabled = !signingIn && (composer || workspaceDestination != null || tab != AppTab.Calendar)) {
         when {
             composer -> composer = false
@@ -204,8 +236,23 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                             selected = tab == item,
                             onClick = { tab = item },
                             icon = {
-                                if (item.icon == null) Icon(painterResource(item.drawable), contentDescription = null)
-                                else Icon(item.icon, contentDescription = null)
+                                val badge = if (item == AppTab.Review) reviewCount else 0
+                                BadgedBox(
+                                    badge = {
+                                        if (badge > 0) {
+                                            Badge(
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                            ) { Text(if (badge > 99) "99+" else badge.toString()) }
+                                        }
+                                    },
+                                    modifier = Modifier.semantics {
+                                        if (badge > 0) contentDescription = "${item.label}, $badge waiting"
+                                    },
+                                ) {
+                                    if (item.icon == null) Icon(painterResource(item.drawable), contentDescription = null)
+                                    else Icon(item.icon, contentDescription = null)
+                                }
                             },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -236,6 +283,11 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                 )
                 else -> identity?.let { current ->
                     val organizationId = current.optString("orgId")
+                    // the times the calendar and the post details show
+                    val zone = remember(current) {
+                        runCatching { ZoneId.of(current.optString("timezoneName")) }
+                            .getOrDefault(ZoneId.systemDefault())
+                    }
                     key(organizationId) {
                         if (composer) {
                             ComposerScreen(
@@ -253,11 +305,7 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                                 },
                                 initialDate = composerDay?.let(LocalDate::ofEpochDay),
                                 source = composerGroup?.let { ComposerSource(it, composerDuplicate) },
-                                // the times the calendar and the post details show
-                                zone = remember(current) {
-                                    runCatching { ZoneId.of(current.optString("timezoneName")) }
-                                        .getOrDefault(ZoneId.systemDefault())
-                                },
+                                zone = zone,
                             )
                         } else if (workspaceDestination != null) {
                             workspaceDestination?.let { destination ->
@@ -281,6 +329,20 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                                     composer = true
                                 },
                                 onSignIn = ::clearSession,
+                                canReview = canApprove,
+                                onOpenReview = { tab = AppTab.Review },
+                                onReviewed = { reviewReload++ },
+                            )
+                            AppTab.Review -> ReviewScreen(
+                                api, zone, canApprove, calendarReload,
+                                onSignIn = ::clearSession,
+                                onReviewed = { reviewReload++ },
+                                onOpenComposer = { source ->
+                                    composerDay = null
+                                    composerGroup = source.group
+                                    composerDuplicate = source.duplicate
+                                    composer = true
+                                },
                             )
                             AppTab.Media -> LibraryScreen(api, ::clearSession)
                             AppTab.Channels -> ChannelsScreen(api, ::clearSession)

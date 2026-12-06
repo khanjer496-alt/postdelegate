@@ -118,7 +118,7 @@ internal data class PlannerPost(
 
 private fun cleanString(value: String?): String? = value?.takeUnless { it.isBlank() || it == "null" }
 
-private fun parsePlannerMedia(value: Any?): PlannerMedia? {
+internal fun parsePlannerMedia(value: Any?): PlannerMedia? {
     val list = when (value) {
         is JSONArray -> value
         is String -> cleanString(value)?.let { runCatching { JSONArray(it) }.getOrNull() }
@@ -188,6 +188,10 @@ internal fun PlannerScreen(
     onCompose: (LocalDate) -> Unit,
     onOpenComposer: (ComposerSource) -> Unit,
     onSignIn: () -> Unit,
+    // an approver opens waiting posts in the review details
+    canReview: Boolean = false,
+    onOpenReview: () -> Unit = {},
+    onReviewed: () -> Unit = {},
 ) {
     var workspaceZone by remember(api) { mutableStateOf<ZoneId?>(null) }
     var dateKey by rememberSaveable { mutableStateOf(LocalDate.now().toEpochDay()) }
@@ -196,6 +200,7 @@ internal fun PlannerScreen(
     var retryKey by remember { mutableIntStateOf(0) }
     var report by remember { mutableStateOf<PlannerPost?>(null) }
     var openedPost by remember { mutableStateOf<PlannerPost?>(null) }
+    var reviewing by remember { mutableStateOf<PlannerPost?>(null) }
     val zone = workspaceZone ?: ZoneId.systemDefault()
     val date = LocalDate.ofEpochDay(dateKey)
     val period = PlannerPeriod.valueOf(periodName)
@@ -342,6 +347,24 @@ internal fun PlannerScreen(
                 }
             }
         }
+        if (filter == PlannerFilter.APPROVAL && canReview) {
+            item {
+                OutlinedCard(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Every post waiting for an approver, on any date, is in Review.",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = onOpenReview) { Text("Open Review") }
+                    }
+                }
+            }
+        }
         when {
             failed -> item {
                 OutlinedCard(Modifier.fillMaxWidth()) {
@@ -400,6 +423,25 @@ internal fun PlannerScreen(
             onChanged = {
                 openedPost = null
                 retryKey++
+            },
+            onReview = if (canReview && post.approval in REVIEW_QUEUE) {
+                {
+                    openedPost = null
+                    reviewing = post
+                }
+            } else null,
+        )
+    }
+    reviewing?.let { post ->
+        ReviewPostDetails(
+            api, post.id, zone, canApprove = canReview,
+            onSignIn = onSignIn,
+            onDismiss = { reviewing = null },
+            onOpenComposer = onOpenComposer,
+            onReviewed = {
+                reviewing = null
+                retryKey++
+                onReviewed()
             },
         )
     }
@@ -559,28 +601,32 @@ internal fun PlannerPostCard(post: PlannerPost, zone: ZoneId, onOpen: () -> Unit
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                post.media?.let { media ->
-                    Box(Modifier.size(width = 72.dp, height = 54.dp).clip(RoundedCornerShape(8.dp))) {
-                        LibraryImage(
-                            source = media.thumbnail ?: media.path?.takeUnless { media.video },
-                            description = if (media.video) "Attached video" else "Attached image",
-                            modifier = Modifier.fillMaxSize(),
-                            scale = ContentScale.Crop,
-                            placeholder = if (media.video) "" else "Image",
-                            desiredSize = 240,
-                        )
-                        if (media.video) {
-                            Surface(
-                                Modifier.align(Alignment.Center).size(26.dp),
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
+                post.media?.let { PostMediaThumbnail(it) }
+            }
+        }
+    }
+}
+
+// The first image or video of a post, as the calendar and the review list show it
+@Composable
+internal fun PostMediaThumbnail(media: PlannerMedia) {
+    Box(Modifier.size(width = 72.dp, height = 54.dp).clip(RoundedCornerShape(8.dp))) {
+        LibraryImage(
+            source = media.thumbnail ?: media.path?.takeUnless { media.video },
+            description = if (media.video) "Attached video" else "Attached image",
+            modifier = Modifier.fillMaxSize(),
+            scale = ContentScale.Crop,
+            placeholder = if (media.video) "" else "Image",
+            desiredSize = 240,
+        )
+        if (media.video) {
+            Surface(
+                Modifier.align(Alignment.Center).size(26.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -588,15 +634,18 @@ internal fun PlannerPostCard(post: PlannerPost, zone: ZoneId, onOpen: () -> Unit
 }
 
 @Composable
-private fun PlannerPostStatus(post: PlannerPost) {
+private fun PlannerPostStatus(post: PlannerPost) = PostStatusBadge(post.state, post.approval, post.publishedLabel)
+
+@Composable
+internal fun PostStatusBadge(state: String, approval: String, publishedLabel: String? = null) {
     val (status, tint) = when {
-        post.approval == "IN_REVIEW" -> "In review" to Color(0xFFF9CA71)
-        post.approval == "CHANGES_REQUESTED" -> "Needs changes" to Color(0xFFF9CA71)
-        post.approval == "REJECTED" -> "Rejected" to Color(0xFFFF9B9E)
-        post.state == "QUEUE" -> "Scheduled" to MaterialTheme.colorScheme.secondary
-        post.state == "PUBLISHED" -> (post.publishedLabel ?: "Published") to Color(0xFF82E2B1)
-        post.state == "ERROR" -> "Failed" to Color(0xFFFF9B9E)
-        post.state == "DRAFT" -> "Draft" to MaterialTheme.colorScheme.onSurfaceVariant
+        approval == "IN_REVIEW" -> "In review" to Color(0xFFF9CA71)
+        approval == "CHANGES_REQUESTED" -> "Needs changes" to Color(0xFFF9CA71)
+        approval == "REJECTED" -> "Rejected" to Color(0xFFFF9B9E)
+        state == "QUEUE" -> "Scheduled" to MaterialTheme.colorScheme.secondary
+        state == "PUBLISHED" -> (publishedLabel ?: "Published") to Color(0xFF82E2B1)
+        state == "ERROR" -> "Failed" to Color(0xFFFF9B9E)
+        state == "DRAFT" -> "Draft" to MaterialTheme.colorScheme.onSurfaceVariant
         else -> "Post" to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(
