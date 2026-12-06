@@ -189,8 +189,8 @@ internal fun LibraryScreen(
                     } else {
                         uploadError = when (error.status) {
                             413 -> "This file is too large to upload."
-                            415 -> "This file type is not supported."
-                            else -> "Upload could not finish. Check your connection and try again."
+                            415 -> requestMessage(error, "This file type is not supported.")
+                            else -> requestMessage(error, "Upload could not finish. Check your connection and try again.")
                         }
                     }
                 } catch (_: Exception) {
@@ -202,7 +202,8 @@ internal fun LibraryScreen(
         }
     }
 
-    val chooseMedia = { picker.launch(arrayOf("image/*", "video/mp4")) }
+    // only the types a post can attach: anything else would sit in the library unused
+    val chooseMedia = { picker.launch(attachableTypes) }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 136.dp),
         modifier = Modifier.fillMaxSize(),

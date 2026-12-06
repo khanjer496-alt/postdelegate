@@ -69,10 +69,9 @@ class ExistingPostTest {
     fun anUpdateKeepsTheGroupTheEntryIdsAndTheReplies() {
         val post = ExistingPost.parse(group())!!
         val first = postEntry("post-1", "<p>New text</p>", post.media)
-        val settings = ProviderSettings.from(post.provider, post.settings).copy(title = "New title")
-            .merge(post.provider, post.settings)
+        val settings = YoutubeForm.from(post.settings).copy(title = "New title").merge(post.settings)
         val request = postRequest(
-            "update", post.publishDate!!, post.group, listOf(post.channelId to settings), post.entries(first),
+            "update", post.publishDate!!, post.group, listOf(ChannelPost(post.channelId, settings, post.entries(first))),
             post.tags, post.repeatDays,
         )
 
@@ -173,7 +172,7 @@ class ExistingPostTest {
 
     @Test
     fun aNewPostSendsNoTagsAndNoRepeat() {
-        val request = postRequest("draft", now, "g-2", listOf("channel-1" to JSONObject()), JSONArray())
+        val request = postRequest("draft", now, "g-2", listOf(ChannelPost("channel-1", JSONObject(), JSONArray())))
         assertEquals(0, request.getJSONArray("tags").length())
         assertFalse(request.has("inter"))
     }
@@ -188,19 +187,12 @@ class ExistingPostTest {
     @Test
     fun aLinkedInFormDropsTheCarouselNameItTurnedOff() {
         val saved = JSONObject().put("post_as_images_carousel", true).put("carousel_name", "Deck").put("other", 1)
-        val form = ProviderSettings.from("linkedin", saved)
+        val form = network("linkedin").form(saved) as LinkedinForm
         assertTrue(form.carousel)
-        val merged = form.copy(carousel = false).merge("linkedin", saved)
+        val merged = form.copy(carousel = false).merge(saved)
         assertFalse(merged.getBoolean("post_as_images_carousel"))
         assertFalse(merged.has("carousel_name"))
         assertEquals(1, merged.getInt("other"))
-    }
-
-    @Test
-    fun savedSettingsLetAProviderWithoutAFormSchedule() {
-        assertFalse(ProviderSettings().canSchedule("instagram"))
-        assertTrue(ProviderSettings().canSchedule("instagram", savedSettings = true))
-        assertFalse(ProviderSettings().canSchedule("youtube", savedSettings = true))
     }
 
     @Test

@@ -53,6 +53,8 @@ internal data class ConnectedChannel(
     val state: String,
     val planLocked: Boolean,
     val picture: String? = null,
+    // false while the optional permission replies need is not granted
+    val repliesAvailable: Boolean = true,
 ) {
     val usableInDraft: Boolean get() = state == "ready" || state == "reconnect"
     val ready: Boolean get() = state == "ready"
@@ -93,6 +95,7 @@ internal suspend fun PostDelegateApi.connectedChannels(): List<ConnectedChannel>
                     picture = value.optString("picture").takeUnless {
                         it.isBlank() || it == "null" || it == "/no-picture.jpg"
                     },
+                    repliesAvailable = value.optBoolean("commentsAvailable", true),
                 ),
             )
         }

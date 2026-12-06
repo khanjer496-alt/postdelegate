@@ -5,7 +5,6 @@ import android.app.TimePickerDialog
 import android.content.Context
 import android.net.Uri
 import android.text.Html
-import android.text.TextUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -45,7 +44,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,6 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -75,7 +74,6 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
 
-private val noSettingsProviders = setOf("bluesky", "kick", "mastodon", "nostr", "telegram", "threads", "vk")
 private val attachableExtensions = setOf("png", "jpg", "jpeg", "webp", "gif", "mp4")
 private val selectedChannelSaver = listSaver<List<String>, String>(
     save = { it },
@@ -85,73 +83,22 @@ private val attachmentSaver = listSaver<List<Attachment>, String>(
     save = { files -> files.map { it.json().put("originalName", it.name).put("status", it.status).toString() } },
     restore = { saved -> saved.map { JSONObject(it).attachment() } },
 )
+// a text per channel: its settings form as JSON, or its own caption
+private val channelTextSaver = listSaver<Map<String, String>, String>(
+    save = { texts -> texts.flatMap { (channel, text) -> listOf(channel, text) } },
+    restore = { saved -> saved.chunked(2).associate { (channel, text) -> channel to text } },
+)
+private val followUpSaver = listSaver<List<FollowUp>, String>(
+    save = { entries -> entries.map { JSONObject().put("text", it.text).put("delay", it.delay).toString() } },
+    restore = { saved -> saved.map { JSONObject(it).let { entry -> FollowUp(entry.getString("text"), entry.getInt("delay")) } } },
+)
 
-internal data class ProviderSettings(
-    val title: String = "",
-    val visibility: String = "",
-    val madeForKids: String? = null,
-    val syntheticMedia: String? = null,
-    val carousel: Boolean = false,
-    val carouselName: String = "",
-    val story: Boolean = false,
-) {
-    fun json(provider: String): JSONObject = when (provider) {
-        "youtube" -> JSONObject().put("title", title.trim()).apply {
-            if (visibility.isNotEmpty()) put("type", visibility)
-            madeForKids?.let { put("selfDeclaredMadeForKids", it) }
-            syntheticMedia?.let { put("containsSyntheticMedia", it) }
-        }
-        "linkedin", "linkedin-page" -> JSONObject().put("post_as_images_carousel", carousel).apply {
-            if (carousel && carouselName.isNotBlank()) put("carousel_name", carouselName.trim())
-        }
-        "facebook" -> JSONObject().put("post_type", if (story) "story" else "post")
-        else -> JSONObject()
-    }
+// The delays the web composer offers before a follow-up goes out, in minutes
+private val followUpDelays = listOf(0 to "No delay", 1 to "1m", 2 to "2m", 5 to "5m", 10 to "10m", 15 to "15m",
+    30 to "30m", 60 to "1h", 120 to "2h")
 
-    // The settings of a saved post: the ones this form edits are replaced, the
-    // others (set on the web) are sent back as they were
-    fun merge(provider: String, saved: JSONObject): JSONObject {
-        val merged = JSONObject(saved.toString())
-        formKeys(provider).forEach(merged::remove)
-        val edited = json(provider)
-        edited.keys().forEach { merged.put(it, edited.get(it)) }
-        return merged
-    }
-
-    fun canSchedule(provider: String, savedSettings: Boolean = false): Boolean = when (provider) {
-        "youtube" -> title.trim().length in 2..100 && visibility in setOf("public", "private", "unlisted")
-        "linkedin", "linkedin-page", "facebook" -> true
-        // the server checks the settings a saved post brings along
-        else -> provider in noSettingsProviders || savedSettings
-    }
-
-    companion object {
-        fun formKeys(provider: String): List<String> = when (provider) {
-            "youtube" -> listOf("title", "type", "selfDeclaredMadeForKids", "containsSyntheticMedia")
-            "linkedin", "linkedin-page" -> listOf("post_as_images_carousel", "carousel_name")
-            "facebook" -> listOf("post_type")
-            else -> emptyList()
-        }
-
-        fun from(provider: String, saved: JSONObject): ProviderSettings {
-            fun choice(key: String) = saved.optString(key).takeIf { it == "yes" || it == "no" }
-            return when (provider) {
-                "youtube" -> ProviderSettings(
-                    title = saved.optString("title").takeUnless { it == "null" }.orEmpty(),
-                    visibility = saved.optString("type").takeIf { it in setOf("public", "private", "unlisted") }.orEmpty(),
-                    madeForKids = choice("selfDeclaredMadeForKids"),
-                    syntheticMedia = choice("containsSyntheticMedia"),
-                )
-                "linkedin", "linkedin-page" -> ProviderSettings(
-                    carousel = saved.optBoolean("post_as_images_carousel"),
-                    carouselName = saved.optString("carousel_name").takeUnless { it == "null" }.orEmpty(),
-                )
-                "facebook" -> ProviderSettings(story = saved.optString("post_type") == "story")
-                else -> ProviderSettings()
-            }
-        }
-    }
-}
+// An entry after the post: a reply of its thread, or a comment under it
+internal data class FollowUp(val text: String = "", val delay: Int = 0)
 
 internal data class Attachment(
     val id: String,
@@ -185,8 +132,22 @@ internal fun JSONObject.attachment() = Attachment(
     thumbnailTimestamp = if (has("thumbnailTimestamp") && !isNull("thumbnailTimestamp")) optLong("thumbnailTimestamp") else null,
 )
 
-private fun contentHtml(text: String): String = text.trim().takeIf { it.isNotEmpty() }
-    ?.lineSequence()?.joinToString("") { "<p>${TextUtils.htmlEncode(it)}</p>" }.orEmpty()
+internal fun contentHtml(text: String): String = text.trim().takeIf { it.isNotEmpty() }
+    ?.lineSequence()?.joinToString("") { "<p>${htmlEncode(it)}</p>" }.orEmpty()
+
+// the escaping of android.text.TextUtils.htmlEncode, which the JVM tests can run
+private fun htmlEncode(text: String): String = buildString {
+    text.forEach { character ->
+        append(when (character) {
+            '<' -> "&lt;"
+            '>' -> "&gt;"
+            '&' -> "&amp;"
+            '\'' -> "&#39;"
+            '"' -> "&quot;"
+            else -> character
+        })
+    }
+}
 
 // One entry of a post: the post itself or a reply of its thread. An entry with
 // an id updates the stored one.
@@ -196,13 +157,22 @@ internal fun postEntry(id: String?, html: String, images: List<Attachment>, dela
         .put("delay", delay)
         .put("image", JSONArray().apply { images.forEach { put(it.json()) } })
 
-// The body of POST /posts: one post per channel, each with its settings and the same entries
+// The post of one channel: its settings, and its entries (the post and the replies of its thread)
+internal data class ChannelPost(val channel: String, val settings: JSONObject, val entries: JSONArray)
+
+// The entries of a new post on a channel: its caption, then the follow-ups
+// when the channel takes them
+internal fun newEntries(html: String, images: List<Attachment>, followUps: List<FollowUp>): JSONArray =
+    JSONArray().put(postEntry(null, html, images)).apply {
+        followUps.forEach { put(postEntry(null, contentHtml(it.text), emptyList(), it.delay)) }
+    }
+
+// The body of POST /posts: one post per channel, each with its settings and entries
 internal fun postRequest(
     type: String,
     date: Instant,
     group: String,
-    channels: List<Pair<String, JSONObject>>,
-    entries: JSONArray,
+    channels: List<ChannelPost>,
     tags: JSONArray = JSONArray(),
     repeatDays: Int? = null,
 ): JSONObject = JSONObject()
@@ -212,12 +182,12 @@ internal fun postRequest(
     .put("tags", tags)
     .apply { repeatDays?.let { put("inter", it) } }
     .put("posts", JSONArray().apply {
-        channels.forEach { (channel, settings) ->
+        channels.forEach { post ->
             put(JSONObject()
-                .put("integration", JSONObject().put("id", channel))
+                .put("integration", JSONObject().put("id", post.channel))
                 .put("group", group)
-                .put("settings", settings)
-                .put("value", entries))
+                .put("settings", post.settings)
+                .put("value", post.entries))
         }
     })
 
@@ -255,7 +225,7 @@ internal data class ExistingPost(
     }
 
     fun request(type: String, date: Instant): JSONObject =
-        postRequest(type, date, group, listOf(channelId to settings), entries(), tags, repeatDays)
+        postRequest(type, date, group, listOf(ChannelPost(channelId, settings, entries())), tags, repeatDays)
 
     companion object {
         private val FORMATTING = Regex("<(?!/?(p|br)\\b)[a-zA-Z/]", RegexOption.IGNORE_CASE)
@@ -331,7 +301,10 @@ internal fun ComposerScreen(
         mutableStateOf(suggestedPublishTime(initialDate, ZonedDateTime.now(zone))?.toEpochMilli())
     }
     val newGroup = rememberSaveable { UUID.randomUUID().toString() }
-    val settings = remember { mutableStateMapOf<String, ProviderSettings>() }
+    // per channel: its settings form once edited (as JSON), and its own caption
+    var formJson by rememberSaveable(stateSaver = channelTextSaver) { mutableStateOf(emptyMap<String, String>()) }
+    var captions by rememberSaveable(stateSaver = channelTextSaver) { mutableStateOf(emptyMap<String, String>()) }
+    var followUps by rememberSaveable(stateSaver = followUpSaver) { mutableStateOf(emptyList<FollowUp>()) }
     var connected by remember(api) { mutableStateOf<List<ConnectedChannel>?>(null) }
     var loadingChannels by remember(api) { mutableStateOf(true) }
     var channelFailure by remember(api) { mutableStateOf(false) }
@@ -343,7 +316,7 @@ internal fun ComposerScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var result by rememberSaveable { mutableStateOf<String?>(null) }
     // the saved post this composer edits or copies; the form fills in once,
-    // the channel settings again whenever it reloads
+    // the channel settings follow the saved ones until they are edited
     var existing by remember(source) { mutableStateOf<ExistingPost?>(null) }
     var existingFailure by remember(source) { mutableStateOf<String?>(null) }
     var existingText by remember(source) { mutableStateOf("") }
@@ -379,7 +352,6 @@ internal fun ComposerScreen(
             }
             val plain = captionText(loaded.content)
             existingText = plain
-            settings[loaded.channelId] = ProviderSettings.from(loaded.provider, loaded.settings)
             if (!prefilled) {
                 text = plain
                 attachments = loaded.media
@@ -405,16 +377,14 @@ internal fun ComposerScreen(
         scope.launch {
             try {
                 val uploaded = api.upload(uri).attachment()
-                val latest = if (uploaded.status == "ready") uploaded else {
-                    api.get("/media/${Uri.encode(uploaded.id)}/status").attachment()
-                }
+                val latest = processed(uploaded) { api.get("/media/${Uri.encode(uploaded.id)}/status").attachment() }
                 if (latest.attachable) {
                     attachments = (attachments + latest).distinctBy(Attachment::id)
                 } else {
-                    error = if (latest.status == "processing") {
-                        "The file uploaded and is still processing. Attach it from the Media Library when it is ready."
-                    } else {
-                        "This file can't be attached to a post. Choose a PNG, JPEG, GIF, WebP, or MP4."
+                    error = when (latest.status) {
+                        "processing" -> "The file is still processing. It shows in the Media Library when it is ready; attach it from there."
+                        "ready" -> "This file can't be attached to a post. Choose a PNG, JPEG, GIF, WebP, or MP4."
+                        else -> "The file couldn't be processed. Upload it again, or choose a PNG, JPEG, GIF, WebP, or MP4."
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -436,13 +406,20 @@ internal fun ComposerScreen(
     // a published post, or one going out now, is only updated: its time stays
     val publishedPost = editing && existing?.published(Instant.now()) == true
     val savedSettingsOf = { channel: ConnectedChannel -> existing?.takeIf { it.channelId == channel.id }?.settings }
-    val readyToSchedule = selected.all {
-        it.ready && (settings[it.id] ?: ProviderSettings()).canSchedule(it.provider, savedSettingsOf(it) != null)
+    // a channel's form: as edited, or as its saved settings (the defaults on a new post)
+    val formOf = { channel: ConnectedChannel ->
+        network(channel.provider).form(
+            formJson[channel.id]?.let(::JSONObject) ?: savedSettingsOf(channel) ?: JSONObject(),
+        )
     }
+    val takesFollowUps = { channel: ConnectedChannel -> network(channel.provider).replies && channel.repliesAvailable }
+    // the server checks the rest of each channel's settings before saving
+    val readyToSchedule = selected.all { it.ready && formOf(it).missing() == null }
+    // follow-ups go with a new post; a saved one keeps its thread as it is
+    val followUpsShown = source == null && selected.any(takesFollowUps)
 
     fun submit(type: String) {
         if (saving || !canSave) return
-        val publishing = type == "schedule" || type == "now"
         val requiresFuture = type == "schedule" || (type == "update" && existing?.state == "QUEUE" && !publishedPost)
         val date = when {
             publishedPost -> existing?.publishDate
@@ -454,24 +431,36 @@ internal fun ComposerScreen(
             return
         }
         if (type == "schedule" && !readyToSchedule) return
+        if (followUpsShown && followUps.any { it.text.isBlank() }) {
+            error = "Write each follow-up or remove it."
+            return
+        }
         // an unchanged caption keeps the formatting it was saved with
         val html = existing?.takeIf { text == existingText }?.content ?: contentHtml(text)
         val savedFirst = existing?.entries?.first()
-        val first = postEntry(
-            id = if (editing) savedFirst?.optString("id") else null,
-            html = html,
-            images = attachments,
-            delay = savedFirst?.optInt("delay") ?: 0,
-        )
+        val entriesOf = { channel: ConnectedChannel ->
+            val caption = captions[channel.id]?.let(::contentHtml) ?: html
+            if (existing == null) newEntries(caption, attachments, if (takesFollowUps(channel)) followUps else emptyList())
+            else existing!!.entries(
+                postEntry(
+                    id = if (editing) savedFirst?.optString("id") else null,
+                    html = caption,
+                    images = attachments,
+                    delay = savedFirst?.optInt("delay") ?: 0,
+                ),
+                copy = !editing,
+            ).let { entries ->
+                // a copy's thread goes only to the channels that take one
+                if (editing || takesFollowUps(channel)) entries else JSONArray().put(entries.get(0))
+            }
+        }
         val request = postRequest(
             type = type,
             date = date,
             group = group,
             channels = selected.map { channel ->
-                val form = settings[channel.id] ?: ProviderSettings()
-                channel.id to (savedSettingsOf(channel)?.let { form.merge(channel.provider, it) } ?: form.json(channel.provider))
+                ChannelPost(channel.id, formOf(channel).settings(savedSettingsOf(channel)), entriesOf(channel))
             },
-            entries = existing?.entries(first, copy = !editing) ?: JSONArray().put(first),
             tags = existing?.takeIf { editing }?.tags ?: JSONArray(),
             repeatDays = existing?.takeIf { editing }?.repeatDays,
         )
@@ -485,17 +474,7 @@ internal fun ComposerScreen(
                 val byId = (0 until validated.length()).map { validated.getJSONObject(it) }
                     .associateBy { it.getString("id") }
                 for (channel in selected) {
-                    val check = byId[channel.id]
-                    val problem = when {
-                        check == null -> "The server couldn't validate this channel."
-                        check.optBoolean("emptyContent") -> "Add a caption or an attachment."
-                        type == "draft" -> null
-                        publishing && check.optBoolean("disabled") -> "This channel is off or unavailable."
-                        !check.optBoolean("valid") -> check.optString("settingsError").ifBlank { "Review the channel settings." }
-                        check.opt("errors") != true -> check.optString("errors").ifBlank { "The attached media doesn't meet this channel's requirements." }
-                        check.optBoolean("tooLong") -> "The caption is too long for this channel."
-                        else -> null
-                    }
+                    val problem = validationProblem(byId[channel.id], type, formOf(channel))
                     if (problem != null) {
                         error = "${channel.name}: $problem"
                         return@launch
@@ -652,37 +631,74 @@ internal fun ComposerScreen(
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         ) { Text("Media Library") }
                         OutlinedButton(
-                            onClick = { chooseFile.launch(arrayOf("image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4")) },
+                            onClick = { chooseFile.launch(attachableTypes) },
                             enabled = !saving && !uploading,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         ) { Text("Upload file") }
                     }
                 }
 
-                selected.filter { !it.ready || it.provider !in noSettingsProviders }.forEach { channel ->
+                // a caption per channel once several are picked, or one was written
+                val ownCaptions = selected.size > 1 || selected.any { it.id in captions }
+                selected.forEach { channel ->
+                    val form = formOf(channel)
+                    if (channel.ready && form == NoSettings && !ownCaptions) return@forEach
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ProviderLogo(channel.provider, size = 24.dp)
-                            Text(
-                                "${providerTitle(channel.provider)} settings",
-                                style = MaterialTheme.typography.titleMedium,
-                            )
+                            Column(Modifier.weight(1f)) {
+                                Text("${providerTitle(channel.provider)} settings", style = MaterialTheme.typography.titleMedium)
+                                Text(channel.name, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
-                        ChannelComposerSettings(
+                        if (!channel.ready) {
+                            Text("Reconnect ${channel.name} to schedule. You can save a draft.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        ProviderSettingsForm(
+                            api = api,
                             channel = channel,
-                            settings = settings[channel.id] ?: ProviderSettings(),
-                            onChange = { settings[channel.id] = it },
+                            form = form,
+                            saved = savedSettingsOf(channel),
                             enabled = !saving,
-                            savedSettings = savedSettingsOf(channel) != null,
+                            onSignIn = onSignIn,
+                            onChange = { formJson = formJson + (channel.id to it.json().toString()) },
                         )
+                        if (ownCaptions) {
+                            val own = captions[channel.id]
+                            CheckOption("Use a different caption for ${channel.name}", own != null, !saving) { on ->
+                                captions = if (on) captions + (channel.id to text) else captions - channel.id
+                            }
+                            if (own != null) {
+                                OutlinedTextField(
+                                    value = own,
+                                    onValueChange = { captions = captions + (channel.id to it) },
+                                    label = { Text("Caption for ${channel.name}") },
+                                    minLines = 3,
+                                    enabled = !saving,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
                     }
+                }
+
+                if (followUpsShown) {
+                    FollowUpsSection(
+                        followUps = followUps,
+                        onChange = { followUps = it },
+                        to = selected.filter(takesFollowUps),
+                        notTo = selected.filterNot(takesFollowUps),
+                        enabled = !saving,
+                    )
                 }
 
                 existing?.entries?.size?.minus(1)?.takeIf { it > 0 }?.let { replies ->
                     val count = if (replies == 1) "1 reply" else "$replies replies"
                     Text(
                         if (editing) "This post has $count in its thread. They stay as they are; edit them in PostDelegate on the web."
-                        else "The $count in its thread are copied too.",
+                        else "The $count in its thread are copied to the channels that take replies.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -823,85 +839,60 @@ private fun AttachmentThumbnail(attachment: Attachment) {
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun ChannelComposerSettings(
-    channel: ConnectedChannel,
-    settings: ProviderSettings,
-    onChange: (ProviderSettings) -> Unit,
+private fun FollowUpsSection(
+    followUps: List<FollowUp>,
+    onChange: (List<FollowUp>) -> Unit,
+    to: List<ConnectedChannel>,
+    notTo: List<ConnectedChannel>,
     enabled: Boolean,
-    savedSettings: Boolean,
 ) {
-    if (!channel.ready) {
-        Text("Reconnect ${channel.name} to schedule. You can save a draft.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    when (channel.provider) {
-        "youtube" -> {
-            Text(channel.name, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(
-                value = settings.title,
-                onValueChange = { if (it.length <= 100) onChange(settings.copy(title = it)) },
-                label = { Text("Video title") },
-                singleLine = true,
-                enabled = enabled,
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Thread and comments", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Follow-ups publish after the post, as thread replies or comments, on ${to.joinToString { it.name }}." +
+                if (notTo.isEmpty()) "" else " ${notTo.joinToString { it.name }} get the post only.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        followUps.forEachIndexed { index, followUp ->
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-            )
-            Text("Visibility")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("public", "private", "unlisted").forEach { value ->
-                    FilterChip(selected = settings.visibility == value, enabled = enabled,
-                        onClick = { onChange(settings.copy(visibility = value)) },
-                        label = { Text(value.replaceFirstChar { it.uppercase() }) })
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = followUp.text,
+                        onValueChange = { text -> onChange(followUps.mapIndexed { i, it -> if (i == index) it.copy(text = text) else it }) },
+                        label = { Text("Follow-up ${index + 1}") },
+                        minLines = 2,
+                        enabled = enabled,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text("Wait before posting it")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        followUpDelays.forEach { (minutes, name) ->
+                            FilterChip(
+                                selected = followUp.delay == minutes,
+                                enabled = enabled,
+                                onClick = { onChange(followUps.mapIndexed { i, it -> if (i == index) it.copy(delay = minutes) else it }) },
+                                label = { Text(name) },
+                            )
+                        }
+                    }
+                    TextButton(onClick = { onChange(followUps.filterIndexed { i, _ -> i != index }) }, enabled = enabled) {
+                        Text("Remove")
+                    }
                 }
             }
-            ChoiceToggle("Made for kids", settings.madeForKids, enabled) { onChange(settings.copy(madeForKids = it)) }
-            ChoiceToggle("Realistic altered or synthetic content", settings.syntheticMedia, enabled) { onChange(settings.copy(syntheticMedia = it)) }
         }
-        "linkedin", "linkedin-page" -> {
-            CheckOption("Publish as an image carousel on ${channel.name}", settings.carousel, enabled) {
-                onChange(settings.copy(carousel = it))
-            }
-            if (settings.carousel) {
-                OutlinedTextField(settings.carouselName, { onChange(settings.copy(carouselName = it)) },
-                    label = { Text("Carousel name (optional)") }, singleLine = true,
-                    enabled = enabled, modifier = Modifier.fillMaxWidth())
-            }
-        }
-        "facebook" -> CheckOption("Publish as a Facebook story on ${channel.name}", settings.story, enabled) {
-            onChange(settings.copy(story = it))
-        }
-        else -> if (channel.provider !in noSettingsProviders) {
-            Text(
-                if (savedSettings) "The settings saved with this post for ${channel.name} are kept. Change them in PostDelegate on the web."
-                else "You can save a draft for ${channel.name}. Its scheduling settings aren't available in this app yet.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CheckOption(label: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().toggleable(checked, enabled, Role.Checkbox, onValueChange = onChange).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Checkbox(checked, onCheckedChange = null, enabled = enabled)
-        Text(label)
-    }
-}
-
-@Composable
-@OptIn(ExperimentalLayoutApi::class)
-private fun ChoiceToggle(label: String, value: String?, enabled: Boolean, onChange: (String?) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(null to "Unspecified", "yes" to "Yes", "no" to "No").forEach { (choice, name) ->
-                FilterChip(selected = value == choice, onClick = { onChange(choice) }, enabled = enabled,
-                    label = { Text(name) })
-            }
-        }
+        OutlinedButton(
+            onClick = { onChange(followUps + FollowUp()) },
+            enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text("Add a follow-up") }
     }
 }
 
@@ -1012,6 +1003,23 @@ internal suspend fun <T> firstPageWithFiles(
         if (files.isNotEmpty() || page >= pages || page - from + 1 >= limit) return PickerPage(page, pages, files)
         page++
     }
+}
+
+// An upload the server is still converting: its status is read again until it
+// is done or the time runs out
+internal suspend fun processed(
+    uploaded: Attachment,
+    attempts: Int = 30,
+    pause: Long = 2_000,
+    read: suspend () -> Attachment,
+): Attachment {
+    var latest = uploaded
+    repeat(attempts) {
+        if (latest.status != "processing") return latest
+        delay(pause)
+        latest = read()
+    }
+    return latest
 }
 
 internal fun showPublishTimePicker(context: Context, zone: ZoneId, current: Instant?, save: (Instant) -> Unit) {

@@ -9,11 +9,13 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.IOException
 import java.net.CookieManager
 import java.net.CookiePolicy
 import java.net.HttpCookie
 import java.net.URI
+import java.util.Locale
 import java.util.UUID
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -54,6 +56,21 @@ internal class WorkspaceChoice(
         fun valid(id: String) = WORKSPACE_PATTERN.matches(id)
     }
 }
+
+// The types a post can attach, the ones the app lets the user pick to upload
+internal val attachableTypes = arrayOf("image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4")
+
+// Why the app refuses a file before uploading it: HEIC photos are stored but
+// no network takes them, so they couldn't be attached to a post
+internal fun unsupportedUpload(mime: String?, name: String?): String? {
+    val heic = mime?.lowercase(Locale.ROOT)?.substringBefore(';')?.trim() in HEIC_TYPES ||
+        name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT) in setOf("heic", "heif")
+    return if (heic) {
+        "HEIC photos can't be posted. Choose a JPEG or PNG, or set your camera to save photos as JPEG."
+    } else null
+}
+
+private val HEIC_TYPES = setOf("image/heic", "image/heif", "image/heic-sequence", "image/heif-sequence")
 
 internal class PostDelegateApi(context: Context) {
     private val resolver = context.applicationContext.contentResolver
@@ -134,6 +151,7 @@ internal class PostDelegateApi(context: Context) {
     suspend fun getArray(path: String): JSONArray = request(path).asArray()
     suspend fun post(path: String, body: JSONObject): JSONObject = request(path, "POST", body).asObject()
     suspend fun postArray(path: String, body: JSONObject): JSONArray = request(path, "POST", body).asArray()
+    suspend fun postValue(path: String, body: JSONObject): Any? = request(path, "POST", body).asValue()
     suspend fun put(path: String, body: JSONObject): JSONObject = request(path, "PUT", body).asObject()
     suspend fun putArray(path: String, body: JSONObject): JSONArray = request(path, "PUT", body).asArray()
     suspend fun delete(path: String): JSONObject = request(path, "DELETE").asObject()
@@ -141,6 +159,7 @@ internal class PostDelegateApi(context: Context) {
     suspend fun upload(uri: Uri): JSONObject {
         if (uri.scheme != "content") throw ApiException(0, "Choose an image or video from your device.")
         val workspaceId = workspaces.current ?: throw ApiException(0, "Reload your workspace before uploading.")
+        unsupportedUpload(resolver.getType(uri), displayName(uri))?.let { throw ApiException(415, it) }
         return request("/media/upload-server?expectedWorkspaceId=$workspaceId", "POST", upload = uri).asObject()
     }
 
@@ -214,9 +233,7 @@ internal class PostDelegateApi(context: Context) {
     private fun writeUpload(connection: HttpsURLConnection, uri: Uri) {
         val boundary = "pd-${UUID.randomUUID()}"
         val mime = resolver.getType(uri)?.takeIf { MIME_PATTERN.matches(it) } ?: "application/octet-stream"
-        val originalName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        val filename = originalName.orEmpty().replace(Regex("[^\\p{L}\\p{N}._ ()-]+"), "_")
+        val filename = displayName(uri).orEmpty().replace(Regex("[^\\p{L}\\p{N}._ ()-]+"), "_")
             .takeLast(160).ifBlank { "postdelegate-upload" }
 
         connection.doOutput = true
@@ -232,6 +249,10 @@ internal class PostDelegateApi(context: Context) {
             }
         }
     }
+
+    private fun displayName(uri: Uri): String? =
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
 
     private fun errorMessage(status: Int, payload: String, path: String): String {
         if (status == 429) return "Too many attempts. Wait a moment and try again."
@@ -255,6 +276,7 @@ internal class PostDelegateApi(context: Context) {
     private data class ApiResponse(val payload: String, val sessionCookie: String?) {
         fun asObject() = parse { if (payload.isBlank()) JSONObject() else JSONObject(payload) }
         fun asArray() = parse { JSONArray(payload) }
+        fun asValue(): Any? = parse { if (payload.isBlank()) null else JSONTokener(payload).nextValue() }
 
         private inline fun <T> parse(reader: () -> T): T = try {
             reader()
