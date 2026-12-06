@@ -57,6 +57,37 @@ class ProviderSettingsTest {
     }
 
     @Test
+    fun storiesTakeNoFollowUps() {
+        assertFalse(FacebookForm(story = true).takesFollowUps)
+        assertTrue(FacebookForm().takesFollowUps)
+        assertFalse(InstagramForm(story = true).takesFollowUps)
+        assertTrue(InstagramForm().takesFollowUps)
+        assertTrue(XForm().takesFollowUps)
+    }
+
+    // a form keeps the fields as typed: only what is sent is trimmed
+    @Test
+    fun formsKeepWhatIsBeingTyped() {
+        val typing = InstagramForm(collaborators = "alice, ")
+        assertEquals("alice, ", typing.collaborators)
+        assertEquals(1, typing.json().getJSONArray("collaborators").length())
+        assertEquals("My ", YoutubeForm(title = "My ").title)
+        assertEquals("My", YoutubeForm(title = "My ").json().getString("title"))
+        // every form survives rotation as it is
+        val forms = listOf(
+            YoutubeForm("A ", "public"), TikTokForm("t ", direct = true), XForm(community = "https://x"),
+            InstagramForm(collaborators = "a,"), PinterestForm("1", "T "), ChannelForm("c"),
+            RedditForm(subreddit = "/r/a/", allow = listOf("self"), flairs = listOf(Option("f", "F"))),
+            GmbForm(callToAction = "BOOK", callToActionUrl = "https://a "), LinkedinForm(true, "D "), FacebookForm(true),
+        )
+        forms.forEach { form ->
+            val bytes = java.io.ByteArrayOutputStream().also { java.io.ObjectOutputStream(it).use { out -> out.writeObject(form) } }
+            val back = java.io.ObjectInputStream(bytes.toByteArray().inputStream()).use { it.readObject() }
+            assertEquals(form, back)
+        }
+    }
+
+    @Test
     fun youtubeNeedsATitleAndVisibility() {
         val form = YoutubeForm(title = " Launch ", visibility = "unlisted", madeForKids = "no")
         val json = form.json()
@@ -102,10 +133,15 @@ class ProviderSettingsTest {
             .put("video_made_with_ai", true)
         val form = network("tiktok").form(saved) as TikTokForm
         assertTrue(form.direct)
-        // an update keeps the Direct Post as it was set up on the web
+        // a draft keeps the Direct Post as set up on the web, without the
+        // consent given there: the web composer asks for it again
         val kept = form.settings(saved)
-        assertSame(saved, kept)
-        // scheduling it here needs fresh consent the app can't take
+        assertEquals("DIRECT_POST", kept.getString("content_posting_method"))
+        assertEquals("PUBLIC_TO_EVERYONE", kept.getString("privacy_level"))
+        assertTrue(kept.getBoolean("comment"))
+        assertFalse(kept.has("music_usage_consent"))
+        assertFalse(kept.has("creator_info_verified"))
+        // scheduling or changing it here needs fresh consent the app can't take
         assertNotNull(form.missing())
 
         val inbox = form.copy(direct = false).settings(saved)
@@ -281,7 +317,7 @@ class ProviderSettingsTest {
         assertNull(validationProblem(check("disabled" to true), "update", NoSettings))
         assertEquals("Videos must be under 60 seconds",
             validationProblem(check("errors" to "Videos must be under 60 seconds"), "update", NoSettings))
-        assertEquals("The caption is too long for this channel (up to 280 characters).",
+        assertEquals("The caption or a follow-up is too long for this channel (up to 280 characters).",
             validationProblem(check("tooLong" to true, "maximumCharacters" to 280), "schedule", XForm()))
     }
 

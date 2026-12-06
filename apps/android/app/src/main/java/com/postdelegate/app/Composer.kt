@@ -43,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,7 +84,7 @@ private val attachmentSaver = listSaver<List<Attachment>, String>(
     save = { files -> files.map { it.json().put("originalName", it.name).put("status", it.status).toString() } },
     restore = { saved -> saved.map { JSONObject(it).attachment() } },
 )
-// a text per channel: its settings form as JSON, or its own caption
+// a text per channel: its own caption
 private val channelTextSaver = listSaver<Map<String, String>, String>(
     save = { texts -> texts.flatMap { (channel, text) -> listOf(channel, text) } },
     restore = { saved -> saved.chunked(2).associate { (channel, text) -> channel to text } },
@@ -301,8 +302,8 @@ internal fun ComposerScreen(
         mutableStateOf(suggestedPublishTime(initialDate, ZonedDateTime.now(zone))?.toEpochMilli())
     }
     val newGroup = rememberSaveable { UUID.randomUUID().toString() }
-    // per channel: its settings form once edited (as JSON), and its own caption
-    var formJson by rememberSaveable(stateSaver = channelTextSaver) { mutableStateOf(emptyMap<String, String>()) }
+    // per channel: its settings form once edited, as typed, and its own caption
+    var forms by rememberSaveable { mutableStateOf(emptyMap<String, ProviderForm>()) }
     var captions by rememberSaveable(stateSaver = channelTextSaver) { mutableStateOf(emptyMap<String, String>()) }
     var followUps by rememberSaveable(stateSaver = followUpSaver) { mutableStateOf(emptyList<FollowUp>()) }
     var connected by remember(api) { mutableStateOf<List<ConnectedChannel>?>(null) }
@@ -408,13 +409,14 @@ internal fun ComposerScreen(
     val savedSettingsOf = { channel: ConnectedChannel -> existing?.takeIf { it.channelId == channel.id }?.settings }
     // a channel's form: as edited, or as its saved settings (the defaults on a new post)
     val formOf = { channel: ConnectedChannel ->
-        network(channel.provider).form(
-            formJson[channel.id]?.let(::JSONObject) ?: savedSettingsOf(channel) ?: JSONObject(),
-        )
+        forms[channel.id] ?: network(channel.provider).form(savedSettingsOf(channel) ?: JSONObject())
     }
-    val takesFollowUps = { channel: ConnectedChannel -> network(channel.provider).replies && channel.repliesAvailable }
+    val takesFollowUps = { channel: ConnectedChannel ->
+        network(channel.provider).replies && channel.repliesAvailable && formOf(channel).takesFollowUps
+    }
     // the server checks the rest of each channel's settings before saving
-    val readyToSchedule = selected.all { it.ready && formOf(it).missing() == null }
+    val settingsReady = selected.all { formOf(it).missing() == null }
+    val readyToSchedule = settingsReady && selected.all(ConnectedChannel::ready)
     // follow-ups go with a new post; a saved one keeps its thread as it is
     val followUpsShown = source == null && selected.any(takesFollowUps)
 
@@ -431,6 +433,7 @@ internal fun ComposerScreen(
             return
         }
         if (type == "schedule" && !readyToSchedule) return
+        if (type == "update" && !settingsReady) return
         if (followUpsShown && followUps.any { it.text.isBlank() }) {
             error = "Write each follow-up or remove it."
             return
@@ -640,9 +643,8 @@ internal fun ComposerScreen(
 
                 // a caption per channel once several are picked, or one was written
                 val ownCaptions = selected.size > 1 || selected.any { it.id in captions }
-                selected.forEach { channel ->
+                selected.filter { !it.ready || formOf(it) != NoSettings || ownCaptions }.forEach { channel -> key(channel.id) {
                     val form = formOf(channel)
-                    if (channel.ready && form == NoSettings && !ownCaptions) return@forEach
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ProviderLogo(channel.provider, size = 24.dp)
@@ -662,7 +664,7 @@ internal fun ComposerScreen(
                             saved = savedSettingsOf(channel),
                             enabled = !saving,
                             onSignIn = onSignIn,
-                            onChange = { formJson = formJson + (channel.id to it.json().toString()) },
+                            onChange = { forms = forms + (channel.id to it) },
                         )
                         if (ownCaptions) {
                             val own = captions[channel.id]
@@ -682,7 +684,7 @@ internal fun ComposerScreen(
                             }
                         }
                     }
-                }
+                } }
 
                 if (followUpsShown) {
                     FollowUpsSection(
@@ -750,7 +752,7 @@ internal fun ComposerScreen(
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         ) { Text("Save as draft") }
                     } else {
-                        val canUpdate = canSave && (publishedPost || publishAt != null)
+                        val canUpdate = canSave && settingsReady && (publishedPost || publishAt != null)
                         if (savedState == "ERROR") {
                             OutlinedButton(
                                 onClick = { submit("update") },

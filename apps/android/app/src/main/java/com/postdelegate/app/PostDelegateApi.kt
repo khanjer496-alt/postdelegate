@@ -159,7 +159,8 @@ internal class PostDelegateApi(context: Context) {
     suspend fun upload(uri: Uri): JSONObject {
         if (uri.scheme != "content") throw ApiException(0, "Choose an image or video from your device.")
         val workspaceId = workspaces.current ?: throw ApiException(0, "Reload your workspace before uploading.")
-        unsupportedUpload(resolver.getType(uri), displayName(uri))?.let { throw ApiException(415, it) }
+        withContext(Dispatchers.IO) { unsupportedUpload(resolver.getType(uri), displayName(uri)) }
+            ?.let { throw ApiException(415, it) }
         return request("/media/upload-server?expectedWorkspaceId=$workspaceId", "POST", upload = uri).asObject()
     }
 

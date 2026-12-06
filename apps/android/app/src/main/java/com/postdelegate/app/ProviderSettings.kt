@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,22 +44,27 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.Serializable
 import java.time.LocalDate
 import java.util.Locale
 
 // The settings of a network's posts, like the web composer's provider settings
 // (and the settings DTOs the server validates them with). The composer asks a
 // channel's form what to send and what is still missing; POST /posts/valid
-// checks the rest before anything is saved.
-internal sealed interface ProviderForm {
+// checks the rest before anything is saved. A form holds the fields as typed
+// (kept across rotation), json() is what is sent.
+internal sealed interface ProviderForm : Serializable {
     // the settings this form edits: the others a saved post has (set on the
     // web) are sent back as they were
     val keys: List<String>
 
     fun json(): JSONObject
 
-    // what the user still has to fill in before the post can be scheduled
+    // what the user still has to fill in before the post can be scheduled or updated
     fun missing(): String? = null
+
+    // a post set up this way can carry follow-ups (a story can't)
+    val takesFollowUps: Boolean get() = true
 
     fun merge(saved: JSONObject): JSONObject {
         val merged = JSONObject(saved.toString())
@@ -131,6 +137,7 @@ internal data class LinkedinForm(val carousel: Boolean = false, val carouselName
 
 internal data class FacebookForm(val story: Boolean = false) : ProviderForm {
     override val keys = listOf("post_type")
+    override val takesFollowUps: Boolean get() = !story
     override fun json(): JSONObject = JSONObject().put("post_type", if (story) "story" else "post")
 
     companion object {
@@ -141,9 +148,10 @@ internal data class FacebookForm(val story: Boolean = false) : ProviderForm {
 // TikTok's Direct Post needs the web composer's account check and consent, so
 // the app sends the media to the creator's TikTok inbox, like the server does
 // for every post made outside the composer. A Direct Post set up on the web
-// keeps its settings until the user sends it to the inbox instead.
+// can only be saved here as a draft, without the consent given there (the web
+// asks for it again), or once the user sends it to the inbox instead.
 internal data class TikTokForm(val title: String = "", val direct: Boolean = false) : ProviderForm {
-    override val keys = if (direct) listOf("content_posting_method") else INBOX_KEYS
+    override val keys = if (direct) DIRECT_KEYS else INBOX_KEYS
 
     override fun json(): JSONObject = if (direct) JSONObject().put("content_posting_method", "DIRECT_POST") else {
         JSONObject()
@@ -158,12 +166,15 @@ internal data class TikTokForm(val title: String = "", val direct: Boolean = fal
     }
 
     override fun missing(): String? = when {
-        direct -> "This post publishes directly to TikTok, which only PostDelegate on the web can schedule. Send it to your TikTok inbox to schedule it here."
+        direct -> "This post publishes directly to TikTok, which only PostDelegate on the web can schedule or change. Send it to your TikTok inbox to do it here."
         title.trim().length > 90 -> "Keep the photo title to 90 characters."
         else -> null
     }
 
     companion object {
+        // the acknowledgements only the web composer takes, never kept
+        private val DIRECT_KEYS = listOf("content_posting_method", "music_usage_consent", "creator_info_verified")
+
         // the Direct Post choices and acknowledgements an inbox upload drops
         private val INBOX_KEYS = listOf(
             "content_posting_method", "title", "privacy_level", "comment", "duet", "stitch", "autoAddMusic",
@@ -239,6 +250,7 @@ internal data class InstagramForm(
     val graduation: String = "MANUAL",
 ) : ProviderForm {
     override val keys = listOf("post_type", "collaborators", "is_trial_reel", "graduation_strategy")
+    override val takesFollowUps: Boolean get() = !story
 
     val collaboratorNames: List<String> get() =
         collaborators.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -306,7 +318,7 @@ internal data class ChannelForm(val channel: String = "") : ProviderForm {
     }
 }
 
-internal data class Option(val id: String, val name: String)
+internal data class Option(val id: String, val name: String) : Serializable
 
 // One subreddit, with the post types and flairs it allows (the "restrictions" function)
 internal data class RedditForm(
@@ -492,8 +504,8 @@ internal fun validationProblem(check: JSONObject?, type: String, form: ProviderF
     }
     check.opt("errors") != true -> check.optString("errors").ifBlank { "The attached media doesn't meet this channel's requirements." }
     check.optBoolean("tooLong") -> check.optInt("maximumCharacters").takeIf { it > 0 }
-        ?.let { "The caption is too long for this channel (up to $it characters)." }
-        ?: "The caption is too long for this channel."
+        ?.let { "The caption or a follow-up is too long for this channel (up to $it characters)." }
+        ?: "The caption or a follow-up is too long for this channel."
     else -> null
 }
 
@@ -578,7 +590,7 @@ internal fun ProviderSettingsForm(
                 CheckOption("Send it to my TikTok inbox instead", !form.direct, enabled) { onChange(form.copy(direct = !it)) }
             }
             if (form.direct) {
-                Text("This post was set up on the web to publish directly to TikTok. Saving changes keeps that.", color = muted)
+                Text("This post was set up on the web to publish directly to TikTok. A draft saved here keeps that, and TikTok's consent is asked again on the web.", color = muted)
             } else {
                 Text(
                     "From the app, TikTok posts go to your TikTok inbox. Open the notification in the TikTok app to add a sound, " +
@@ -634,7 +646,7 @@ internal fun ProviderSettingsForm(
         }
         is PinterestForm -> {
             FunctionPicker(api, channel, PinterestForm.BOARDS, "Board", form.board, enabled, onSignIn) {
-                onChange(form.copy(board = it.id))
+                onChange(form.copy(board = it?.id.orEmpty()))
             }
             OutlinedTextField(form.title, { if (it.length <= 100) onChange(form.copy(title = it)) },
                 label = { Text("Pin title (optional)") }, singleLine = true, enabled = enabled, modifier = Modifier.fillMaxWidth())
@@ -643,13 +655,13 @@ internal fun ProviderSettingsForm(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
         }
         is ChannelForm -> FunctionPicker(api, channel, ChannelForm.CHANNELS, "Channel", form.channel, enabled, onSignIn) {
-            onChange(form.copy(channel = it.id))
+            onChange(form.copy(channel = it?.id.orEmpty()))
         }
         is RedditForm -> RedditSettings(api, channel, form, enabled, onSignIn, onChange)
         is GmbForm -> GmbSettings(form, enabled, onChange)
     }
     form.missing()?.let {
-        Text("To schedule: $it", style = MaterialTheme.typography.bodySmall, color = muted)
+        Text("Still needed: $it", style = MaterialTheme.typography.bodySmall, color = muted)
     }
 }
 
@@ -663,6 +675,8 @@ private fun RedditSettings(
     onChange: (ProviderForm) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    // the form when an answer comes back, with what was typed meanwhile
+    val current by rememberUpdatedState(form)
     var query by rememberSaveable(channel.id) { mutableStateOf("") }
     var results by remember(channel.id) { mutableStateOf<List<Option>?>(null) }
     var busy by remember(channel.id) { mutableStateOf(false) }
@@ -706,7 +720,7 @@ private fun RedditSettings(
                             val restrictions = api.channelFunction(
                                 channel.id, RedditForm.RESTRICTIONS, JSONObject().put("subreddit", subreddit.name),
                             ) as? JSONObject ?: throw ApiException(0, "")
-                            onChange(form.choose(restrictions))
+                            onChange(current.choose(restrictions))
                             results = null
                             query = ""
                         }
@@ -788,12 +802,18 @@ private fun FunctionPicker(
     selected: String,
     enabled: Boolean,
     onSignIn: () -> Unit,
-    onPick: (Option) -> Unit,
+    // null when the saved choice is no longer on the account
+    onPick: (Option?) -> Unit,
 ) {
     var choices by remember(channel.id, function) { mutableStateOf<List<Option>?>(null) }
     var failed by remember(channel.id, function) { mutableStateOf(false) }
-    var retry by remember { mutableIntStateOf(0) }
-    var picking by remember { mutableStateOf(false) }
+    var retry by remember(channel.id, function) { mutableIntStateOf(0) }
+    var picking by remember(channel.id, function) { mutableStateOf(false) }
+    val loadedChoices = choices
+    // a board or channel deleted since it was saved has to be chosen again
+    LaunchedEffect(loadedChoices, selected) {
+        if (loadedChoices != null && selected.isNotEmpty() && loadedChoices.none { it.id == selected }) onPick(null)
+    }
     LaunchedEffect(api, channel.id, function, retry) {
         failed = false
         try {
@@ -823,7 +843,7 @@ private fun FunctionPicker(
             ) {
                 Text(
                     loaded.firstOrNull { it.id == selected }?.name
-                        ?: if (selected.isEmpty()) "Choose" else "The saved choice isn't available. Choose again",
+                        ?: "Choose",
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
