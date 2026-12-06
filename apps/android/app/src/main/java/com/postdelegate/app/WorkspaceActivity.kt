@@ -1,5 +1,6 @@
 package com.postdelegate.app
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -64,11 +65,20 @@ import java.util.Locale
 
 internal enum class WorkspaceDestination { Analytics, Notifications }
 
+// The zone analytics groups days and hours in, like the web: the user's
+// setting, else the device's. The server takes region names only; without
+// one it uses UTC.
+internal fun analyticsTimezone(preferred: String?, device: String = ZoneId.systemDefault().id): String? {
+    val regions = ZoneId.getAvailableZoneIds()
+    return listOf(preferred, device).firstOrNull { it != null && it in regions }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WorkspaceActivityScreen(
     destination: WorkspaceDestination,
     api: PostDelegateApi,
+    timezone: String?,
     onBack: () -> Unit,
     onSignIn: () -> Unit,
 ) {
@@ -78,10 +88,16 @@ internal fun WorkspaceActivityScreen(
     var failed by remember(destination, days, refresh) { mutableStateOf(false) }
     LaunchedEffect(destination, days, refresh) {
         try {
-            result = api.get(
-                if (destination == WorkspaceDestination.Analytics) "/analytics/overview?days=$days"
-                else "/notifications/list",
-            )
+            result = if (destination == WorkspaceDestination.Analytics) {
+                val overview = "/analytics/overview?days=$days"
+                try {
+                    api.get(overview + timezone?.let { "&timezone=${Uri.encode(it)}" }.orEmpty())
+                } catch (error: ApiException) {
+                    // a zone the server doesn't know: the overview in UTC beats none
+                    if (timezone == null || error.status != 400) throw error
+                    api.get(overview)
+                }
+            } else api.get("/notifications/list")
         } catch (error: CancellationException) {
             throw error
         } catch (error: ApiException) {

@@ -15,6 +15,7 @@ internal class SessionStore(context: Context) {
 
     fun read(): String? = readRecord("session")
     fun readPendingSignIn(): String? = readRecord("pending_sign_in")
+    fun readWorkspace(): String? = readRecord("workspace")
 
     private fun readRecord(record: String): String? {
         val data = preferences.getString(record, null) ?: return null
@@ -32,6 +33,7 @@ internal class SessionStore(context: Context) {
     }
 
     fun write(session: String) { writeRecord("session", session) }
+    fun writeWorkspace(id: String) { writeRecord("workspace", id) }
     fun writePendingSignIn(request: String) {
         if (!writeRecord("pending_sign_in", request)) {
             throw ApiException(0, "Couldn’t start secure browser sign-in on this device.")
@@ -51,6 +53,7 @@ internal class SessionStore(context: Context) {
 
     fun clear() = clearRecord("session")
     fun clearPendingSignIn() = clearRecord("pending_sign_in")
+    fun clearWorkspace() = clearRecord("workspace")
 
     private fun clearRecord(record: String) {
         preferences.edit().remove(record).apply()

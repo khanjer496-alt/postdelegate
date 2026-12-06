@@ -186,6 +186,7 @@ internal fun PlannerScreen(
     api: PostDelegateApi,
     reloadKey: Int,
     onCompose: (LocalDate) -> Unit,
+    onOpenComposer: (ComposerSource) -> Unit,
     onSignIn: () -> Unit,
 ) {
     var workspaceZone by remember(api) { mutableStateOf<ZoneId?>(null) }
@@ -395,6 +396,11 @@ internal fun PlannerScreen(
             api, post.id, post.group,
             onSignIn = onSignIn,
             onDismiss = { openedPost = null },
+            onOpenComposer = onOpenComposer,
+            onChanged = {
+                openedPost = null
+                retryKey++
+            },
         )
     }
 }
