@@ -1,8 +1,8 @@
 package com.postdelegate.app
 
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
@@ -63,7 +64,7 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 
-internal enum class WorkspaceDestination { Analytics, Notifications }
+internal enum class WorkspaceDestination { Analytics, Notifications, Comments }
 
 // The zone analytics groups days and hours in, like the web: the user's
 // setting, else the device's. The server takes region names only; without
@@ -89,14 +90,7 @@ internal fun WorkspaceActivityScreen(
     LaunchedEffect(destination, days, refresh) {
         try {
             result = if (destination == WorkspaceDestination.Analytics) {
-                val overview = "/analytics/overview?days=$days"
-                try {
-                    api.get(overview + timezone?.let { "&timezone=${Uri.encode(it)}" }.orEmpty())
-                } catch (error: ApiException) {
-                    // a zone the server doesn't know: the overview in UTC beats none
-                    if (timezone == null || error.status != 400) throw error
-                    api.get(overview)
-                }
+                inZone(timezone) { zone -> api.get(analyticsPath("overview", days, "timezone" to zone)) }
             } else api.get("/notifications/list")
         } catch (error: CancellationException) {
             throw error
@@ -106,6 +100,9 @@ internal fun WorkspaceActivityScreen(
     }
 
     val analytics = destination == WorkspaceDestination.Analytics
+    val sections = if (analytics) rememberAnalyticsSections(api, days, timezone, refresh, onSignIn) else null
+    var openChannel by remember { mutableStateOf<AnalyticsChannelRef?>(null) }
+    var openPost by rememberSaveable { mutableStateOf<String?>(null) }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -164,14 +161,9 @@ internal fun WorkspaceActivityScreen(
                     if (week != null && week.length() == 7 && (0..6).any { week.optInt(it) > 0 }) {
                         item { PublishingWeek(week, data.textValue("timezone")) }
                     }
+                    sections?.let { analyticsSections(it) { post -> openPost = post } }
                     val channels = entries(data, "channels")
-                    item {
-                        Text(
-                            "By channel",
-                            Modifier.padding(start = 3.dp, top = 6.dp).semantics { heading() },
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
+                    item { SectionTitle("By channel") }
                     if (channels.isEmpty()) {
                         item {
                             ActivityState(
@@ -181,7 +173,9 @@ internal fun WorkspaceActivityScreen(
                             )
                         }
                     } else {
-                        items(channels) { AnalyticsChannel(it) }
+                        items(channels) { channel ->
+                            AnalyticsChannel(channel, channel.analyticsChannel()?.let { ref -> { openChannel = ref } })
+                        }
                     }
                 }
                 else -> {
@@ -200,6 +194,12 @@ internal fun WorkspaceActivityScreen(
                 }
             }
         }
+    }
+    openChannel?.let { channel ->
+        ChannelAnalyticsPage(api, channel, onSignIn) { openChannel = null }
+    }
+    openPost?.let { post ->
+        PostStatisticsPage(api, post, onSignIn) { openPost = null }
     }
 }
 
@@ -286,14 +286,16 @@ private fun PublishingWeek(week: JSONArray, timezone: String) {
 }
 
 @Composable
-private fun AnalyticsChannel(channel: JSONObject) {
+private fun AnalyticsChannel(channel: JSONObject, onOpen: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
     val identifier = channel.textValue("identifier")
     val name = channel.textValue("name").ifBlank { "Channel" }
     val scheduled = count(channel, "scheduled")
     val published = count(channel, "published")
     val failed = channel.optInt("failed")
-    ActivitySurface {
+    ActivitySurface(
+        modifier = if (onOpen != null) Modifier.clickable(onClickLabel = "Open channel analytics", onClick = onOpen) else Modifier,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(11.dp),
@@ -343,7 +345,7 @@ private fun NotificationActivity(notification: JSONObject, lastRead: Instant?) {
 }
 
 @Composable
-private fun ActivityState(
+internal fun ActivityState(
     icon: ImageVector,
     title: String,
     message: String,
@@ -360,7 +362,7 @@ private fun ActivityState(
 }
 
 @Composable
-private fun ActivityIcon(icon: ImageVector) {
+internal fun ActivityIcon(icon: ImageVector) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.size(36.dp),
@@ -375,12 +377,13 @@ private fun ActivityIcon(icon: ImageVector) {
 }
 
 @Composable
-private fun ActivitySurface(
+internal fun ActivitySurface(
+    modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     body: @Composable () -> Unit,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).then(modifier),
         shape = RoundedCornerShape(17.dp),
         color = color,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

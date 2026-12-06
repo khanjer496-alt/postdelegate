@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +42,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -72,15 +74,19 @@ import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
     private var browserCallback by mutableStateOf<Uri?>(null)
+    // a share waiting for sign-in and the workspace before the composer opens with it
+    private var pendingShare by mutableStateOf<SharedContent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         val api = PostDelegateApi(this)
         readSignInCallback(intent)
+        // a recreated activity has its share in the saved state, the intent was read already
+        pendingShare = if (savedInstanceState == null) intent.forwardedShare() else savedInstanceState.getShare(PENDING_SHARE)
         setContent {
             MaterialTheme(colorScheme = PostDelegateColors, typography = PostDelegateTypography) {
-                PostDelegateApp(api, browserCallback) { browserCallback = null }
+                PostDelegateApp(api, browserCallback, { browserCallback = null }, pendingShare) { pendingShare = null }
             }
         }
     }
@@ -88,6 +94,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         readSignInCallback(intent)
+        intent.forwardedShare()?.let { pendingShare = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putShare(PENDING_SHARE, pendingShare)
     }
 
     private fun readSignInCallback(intent: Intent) {
@@ -96,6 +108,10 @@ class MainActivity : ComponentActivity() {
         if (link.scheme != "https" || link.encodedAuthority != "app.postdelegate.com" || link.path != "/android/callback") return
         browserCallback = link
         intent.data = null
+    }
+
+    private companion object {
+        const val PENDING_SHARE = "pendingShare"
     }
 }
 
@@ -108,13 +124,22 @@ private enum class AppTab(val label: String, val icon: ImageVector? = null, val 
 }
 
 @Composable
-private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBrowserCallback: () -> Unit) {
+private fun PostDelegateApp(
+    api: PostDelegateApi,
+    browserCallback: Uri?,
+    clearBrowserCallback: () -> Unit,
+    share: SharedContent?,
+    clearShare: () -> Unit,
+) {
     var tab by rememberSaveable { mutableStateOf(AppTab.Calendar) }
     var composer by rememberSaveable { mutableStateOf(false) }
     var composerDay by rememberSaveable { mutableStateOf<Long?>(null) }
     // a saved post the composer edits or duplicates
     var composerGroup by rememberSaveable { mutableStateOf<String?>(null) }
     var composerDuplicate by rememberSaveable { mutableStateOf(false) }
+    // what another app shared, which the open composer starts from
+    var composerShare by rememberSaveable(stateSaver = sharedContentSaver) { mutableStateOf<SharedContent?>(null) }
+    var replacingDraft by remember { mutableStateOf(false) }
     var unreadNotifications by remember { mutableIntStateOf(0) }
     // the posts waiting for review, and whether this member decides on them
     var reviewCount by remember { mutableIntStateOf(0) }
@@ -133,11 +158,16 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
     val showAppChrome = !signingIn && !loading && !failed && identity != null &&
         !composer && workspaceDestination == null
 
+    fun closeComposer() {
+        composer = false
+        composerShare = null
+    }
+
     fun clearSession() {
         signingIn = true
         loading = false
         identity = null
-        composer = false
+        closeComposer()
         composerDay = null
         composerGroup = null
         workspaceDestination = null
@@ -213,9 +243,27 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
         }
     }
 
+    fun openShare(shared: SharedContent) {
+        replacingDraft = false
+        clearShare()
+        composerShare = shared
+        composerDay = null
+        composerGroup = null
+        composerDuplicate = false
+        workspaceDestination = null
+        composer = true
+    }
+
+    // a share opens the composer once the user is signed in and the workspace is
+    // known; a post being written isn't dropped without asking
+    LaunchedEffect(share, identity, signingIn, loading) {
+        if (share == null || identity == null || signingIn || loading) return@LaunchedEffect
+        if (composer) replacingDraft = true else openShare(share)
+    }
+
     BackHandler(enabled = !signingIn && (composer || workspaceDestination != null || tab != AppTab.Calendar)) {
         when {
-            composer -> composer = false
+            composer -> closeComposer()
             workspaceDestination != null -> workspaceDestination = null
             else -> tab = AppTab.Calendar
         }
@@ -292,24 +340,27 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                             .getOrDefault(ZoneId.systemDefault())
                     }
                     key(organizationId) {
-                        if (composer) {
+                        if (composer) key(composerShare?.id) {
                             ComposerScreen(
                                 api = api,
-                                onBack = { composer = false },
+                                onBack = ::closeComposer,
                                 onSaved = {
                                     calendarReload++
-                                    composer = false
+                                    closeComposer()
                                     tab = AppTab.Calendar
                                 },
                                 onSignIn = ::clearSession,
                                 onChannels = {
-                                    composer = false
+                                    closeComposer()
                                     tab = AppTab.Channels
                                 },
                                 initialDate = composerDay?.let(LocalDate::ofEpochDay),
                                 source = composerGroup?.let { ComposerSource(it, composerDuplicate) },
                                 zone = zone,
+                                shared = composerShare,
                             )
+                        } else if (workspaceDestination == WorkspaceDestination.Comments) {
+                            CommentsScreen(api, { workspaceDestination = null }, ::clearSession)
                         } else if (workspaceDestination != null) {
                             workspaceDestination?.let { destination ->
                                 WorkspaceActivityScreen(
@@ -323,9 +374,11 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                                 onCompose = { day ->
                                     composerDay = day.toEpochDay()
                                     composerGroup = null
+                                    composerShare = null
                                     composer = true
                                 },
                                 onOpenComposer = { source ->
+                                    composerShare = null
                                     composerDay = null
                                     composerGroup = source.group
                                     composerDuplicate = source.duplicate
@@ -360,6 +413,20 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                     }
                 }
             }
+        }
+    }
+
+    if (replacingDraft) {
+        share?.let { waiting ->
+            AlertDialog(
+                onDismissRequest = { replacingDraft = false; clearShare() },
+                title = { Text("Start a new post with what you shared?") },
+                text = { Text("The post you’re writing now isn’t saved and is discarded.") },
+                confirmButton = { TextButton(onClick = { openShare(waiting) }) { Text("Start new post") } },
+                dismissButton = {
+                    TextButton(onClick = { replacingDraft = false; clearShare() }) { Text("Keep writing") }
+                },
+            )
         }
     }
 }

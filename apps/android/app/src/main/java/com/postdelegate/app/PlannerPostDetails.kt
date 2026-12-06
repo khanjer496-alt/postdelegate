@@ -81,6 +81,8 @@ private data class PostDetails(
     val siblingChannels: List<String>,
     val saved: ExistingPost?,
     val zone: ZoneId,
+    // the network has it: its statistics can be read
+    val published: Boolean,
 )
 
 // What the server lets the app do with a saved post. A published post, or one
@@ -205,6 +207,7 @@ private suspend fun loadPlannerPostDetails(
             siblingChannels = siblings,
             saved = ExistingPost.parse(result),
             zone = zone,
+            published = root.optString("state") == "PUBLISHED",
         )
     }
 }
@@ -250,6 +253,7 @@ internal fun PlannerPostDetails(
     var confirming by remember(postId, group) { mutableStateOf<PostConfirmation?>(null) }
     var showActions by remember(postId, group) { mutableStateOf(false) }
     var done by remember(postId, group) { mutableStateOf<String?>(null) }
+    var statistics by remember(postId, group) { mutableStateOf(false) }
 
     LaunchedEffect(api, postId, group, retry) {
         error = null
@@ -441,6 +445,12 @@ internal fun PlannerPostDetails(
                             }
                             actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            if (loaded.published) {
+                                OutlinedButton(
+                                    onClick = { statistics = true },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                ) { Text("Statistics") }
+                            }
                             if (saved != null && (actions.duplicate || actions.edit)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (actions.duplicate) {
@@ -491,6 +501,9 @@ internal fun PlannerPostDetails(
                 dismissButton = { TextButton(onClick = { confirming = null }) { Text("Cancel") } },
             )
         }
+    }
+    if (statistics) {
+        PostStatisticsPage(api, postId, onSignIn) { statistics = false }
     }
     done?.let { message ->
         AlertDialog(

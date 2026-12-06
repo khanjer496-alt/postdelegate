@@ -149,6 +149,7 @@ internal class PostDelegateApi(context: Context) {
 
     suspend fun get(path: String): JSONObject = request(path).asObject()
     suspend fun getArray(path: String): JSONArray = request(path).asArray()
+    suspend fun getValue(path: String): Any? = request(path).asValue()
     suspend fun post(path: String, body: JSONObject): JSONObject = request(path, "POST", body).asObject()
     suspend fun postArray(path: String, body: JSONObject): JSONArray = request(path, "POST", body).asArray()
     suspend fun postValue(path: String, body: JSONObject): Any? = request(path, "POST", body).asValue()
@@ -251,7 +252,7 @@ internal class PostDelegateApi(context: Context) {
         }
     }
 
-    private fun displayName(uri: Uri): String? =
+    fun displayName(uri: Uri): String? =
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
 

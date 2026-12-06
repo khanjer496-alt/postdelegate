@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
@@ -133,6 +134,10 @@ internal fun AccountScreen(
                 AccountAction(
                     "Notifications", Icons.Filled.Notifications, enabled = !pending,
                 ) { onOpen(WorkspaceDestination.Notifications) }
+                HorizontalDivider()
+                AccountAction("Comments", Icons.Filled.Email, enabled = !pending) {
+                    onOpen(WorkspaceDestination.Comments)
+                }
                 HorizontalDivider()
                 AccountAction("Switch workspace", Icons.Filled.AccountBox, enabled = !pending) {
                     perform { workspaces = parseAccountItems(api.getArray("/user/organizations"), "Workspace") }
