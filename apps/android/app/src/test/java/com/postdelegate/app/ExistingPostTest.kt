@@ -22,6 +22,7 @@ class ExistingPostTest {
               "posts": [
                 {
                   "id": "post-1", "group": "g-1", "state": "$state", "publishDate": "$publishDate",
+                  "integrationId": "channel-1", "parentPostId": null,
                   "approvalStatus": ${approval?.let { "\"$it\"" } ?: "null"},
                   "content": "<p><strong>Hello</strong></p>", "delay": 0, "intervalInDays": 7,
                   "tags": [{"tag": {"name": "Launch", "color": "#fff"}}],
@@ -30,6 +31,7 @@ class ExistingPostTest {
                 },
                 {
                   "id": "post-2", "group": "g-1", "state": "$state", "publishDate": "$publishDate",
+                  "integrationId": "channel-1", "parentPostId": "post-1",
                   "content": "<p>Reply</p>", "delay": 5, "image": []
                 }
               ],
@@ -122,6 +124,51 @@ class ExistingPostTest {
         val saved = request.getJSONArray("posts").getJSONObject(0)
         assertEquals("<p><strong>Hello</strong></p>", saved.getJSONArray("value").getJSONObject(0).getString("content"))
         assertEquals("Old title", saved.getJSONObject("settings").getString("title"))
+    }
+
+    @Test
+    fun refusesAGroupThatIsNotOneChannelsThread() {
+        val otherChannel = group()
+        otherChannel.getJSONArray("posts").getJSONObject(1).put("integrationId", "channel-2")
+        assertNull(ExistingPost.parse(otherChannel))
+
+        val twoPosts = group()
+        twoPosts.getJSONArray("posts").getJSONObject(1).put("parentPostId", JSONObject.NULL)
+        assertNull(ExistingPost.parse(twoPosts))
+    }
+
+    @Test
+    fun aPlainTextCaptionIsNotHtml() {
+        assertFalse(isHtml("Line one\nLine <3 two\n\nLine & three"))
+        assertTrue(isHtml("<p>Hello</p>"))
+        val plain = group()
+        plain.getJSONArray("posts").getJSONObject(0).put("content", "Line one\n<b> is not a tag here? no")
+        assertTrue(ExistingPost.parse(plain)!!.formatted)
+        plain.getJSONArray("posts").getJSONObject(0).put("content", "Line one\nLine two")
+        assertFalse(ExistingPost.parse(plain)!!.formatted)
+    }
+
+    @Test
+    fun postNowAndRescheduleActOnTheServersCurrentCopy() {
+        // edited on the web since the details opened: the fresh caption is what is sent
+        val edited = group(state = "DRAFT")
+        edited.getJSONArray("posts").getJSONObject(0).put("content", "<p>Edited on the web</p>")
+        val current = currentPost(edited, "channel-1", now) { it.postNow }
+        assertEquals("<p>Edited on the web</p>", current.request("now", now)
+            .getJSONArray("posts").getJSONObject(0).getJSONArray("value").getJSONObject(0).getString("content"))
+
+        fun refused(response: JSONObject, channel: String = "channel-1", allowed: (PostActions) -> Boolean) =
+            runCatching { currentPost(response, channel, now, allowed) }.exceptionOrNull() as? ApiException
+
+        // published, going out within the margin, or sent for review meanwhile
+        assertEquals(409, refused(group(state = "PUBLISHED", publishDate = "2026-12-01T09:00:00.000Z")) { it.postNow }?.status)
+        assertEquals(409, refused(group(publishDate = "2026-12-06T12:00:30.000Z")) { it.postNow }?.status)
+        assertEquals(409, refused(group(publishDate = "2026-12-06T12:00:30.000Z")) { it.reschedule }?.status)
+        assertEquals(409, refused(group(state = "DRAFT", approval = "IN_REVIEW")) { it.postNow }?.status)
+        // another channel's group, or one the app can't read
+        assertEquals(409, refused(group(), channel = "channel-2") { it.postNow }?.status)
+        assertEquals(409, refused(JSONObject().put("posts", JSONArray())) { it.reschedule }?.status)
+        assertNull(refused(group()) { it.reschedule })
     }
 
     @Test

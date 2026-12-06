@@ -88,12 +88,16 @@ internal fun WorkspaceActivityScreen(
     var failed by remember(destination, days, refresh) { mutableStateOf(false) }
     LaunchedEffect(destination, days, refresh) {
         try {
-            result = api.get(
-                if (destination == WorkspaceDestination.Analytics) {
-                    "/analytics/overview?days=$days" + timezone?.let { "&timezone=${Uri.encode(it)}" }.orEmpty()
+            result = if (destination == WorkspaceDestination.Analytics) {
+                val overview = "/analytics/overview?days=$days"
+                try {
+                    api.get(overview + timezone?.let { "&timezone=${Uri.encode(it)}" }.orEmpty())
+                } catch (error: ApiException) {
+                    // a zone the server doesn't know: the overview in UTC beats none
+                    if (timezone == null || error.status != 400) throw error
+                    api.get(overview)
                 }
-                else "/notifications/list",
-            )
+            } else api.get("/notifications/list")
         } catch (error: CancellationException) {
             throw error
         } catch (error: ApiException) {

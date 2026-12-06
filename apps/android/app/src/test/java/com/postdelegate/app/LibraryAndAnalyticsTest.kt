@@ -18,6 +18,12 @@ class LibraryAndAnalyticsTest {
         assertEquals(4, last.page)
         val none = firstPageWithFiles(1) { _ -> 0 to emptyList<String>() }
         assertEquals(PickerPage(1, 0, emptyList<String>()), none)
+
+        // a long run of pages without files stops at the cap, Next goes on from there
+        val read2 = mutableListOf<Int>()
+        val capped = firstPageWithFiles(1, limit = 3) { page -> read2 += page; 50 to emptyList<String>() }
+        assertEquals(PickerPage(3, 50, emptyList<String>()), capped)
+        assertEquals(listOf(1, 2, 3), read2)
     }
 
     @Test

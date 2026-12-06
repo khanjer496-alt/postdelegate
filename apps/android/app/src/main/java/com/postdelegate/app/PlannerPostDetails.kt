@@ -1,7 +1,6 @@
 package com.postdelegate.app
 
 import android.net.Uri
-import android.text.Html
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +57,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -95,11 +95,11 @@ internal data class PostActions(
     val note: String?,
 )
 
-internal fun postActions(post: ExistingPost?, now: Instant): PostActions {
+internal fun postActions(post: ExistingPost?, now: Instant, margin: Duration = Duration.ZERO): PostActions {
     if (post == null) {
         return PostActions(false, false, false, false, false, "Open this post in PostDelegate on the web to change it.")
     }
-    val published = post.published(now)
+    val published = post.published(now, margin)
     val inReview = post.approval == "IN_REVIEW"
     val reviewFlow = post.approval in setOf("IN_REVIEW", "CHANGES_REQUESTED", "REJECTED")
     return PostActions(
@@ -115,6 +115,27 @@ internal fun postActions(post: ExistingPost?, now: Instant): PostActions {
             else -> null
         },
     )
+}
+
+// a queued post this close to its time may already be going out
+internal val PUBLISHING_MARGIN: Duration = Duration.ofMinutes(1)
+
+// The post as the server has it right before Post now or Reschedule acts on
+// it: it may have been edited, sent for review or published since the details
+// opened, and what is sent must be the current post, not the screen's copy
+internal fun currentPost(
+    response: JSONObject,
+    channelId: String,
+    now: Instant,
+    allowed: (PostActions) -> Boolean,
+): ExistingPost {
+    val post = ExistingPost.parse(response)?.takeIf { it.channelId == channelId }
+        ?: throw ApiException(409, "This post changed. Open it again from the calendar.")
+    val actions = postActions(post, now, PUBLISHING_MARGIN)
+    if (!allowed(actions)) {
+        throw ApiException(409, actions.note ?: "This post changed and can't be changed this way now. Open it again from the calendar.")
+    }
+    return post
 }
 
 internal fun JSONObject.valueOrNull(key: String): String? =
@@ -171,7 +192,7 @@ private suspend fun loadPlannerPostDetails(
             }.getOrNull()
         }
         val entries = rows.map { post ->
-            val caption = Html.fromHtml(post.optString("content"), Html.FROM_HTML_MODE_COMPACT).toString().trim()
+            val caption = captionText(post.optString("content")).trim()
             val files = post.optJSONArray("image")?.objects().orEmpty().map { media ->
                 val path = media.valueOrNull("path")
                 val type = when (path.orEmpty().substringBefore('?').substringAfterLast('.').lowercase()) {
@@ -266,21 +287,17 @@ internal fun PlannerPostDetails(
                 if (deleted.optBoolean("error")) throw ApiException(404, "This post is no longer available.")
                 "Post deleted."
             }
-            PostConfirmation.PostNow -> {
-                // its time may have come while the question was open: it is going out already
-                if (saved.published(Instant.now())) {
-                    actionError = "This post is being published now."
-                    return
-                }
-                change("Couldn’t publish the post. Check your calendar before retrying.") {
-                    val accepted = api.postArray("/posts", saved.request("now", Instant.now())).objects()
-                    when {
-                        accepted.none { it.optString("integration") == saved.channelId } ->
-                            "The server did not confirm the post. Check your calendar before retrying."
-                        accepted.any { it.optString("approvalStatus") == "IN_REVIEW" } ->
-                            "Sent for review. It publishes once an approver approves it."
-                        else -> "Publishing now."
-                    }
+            PostConfirmation.PostNow -> change("Couldn’t publish the post. Check your calendar before retrying.") {
+                val current = currentPost(
+                    api.get("/posts/group/${Uri.encode(saved.group)}"), saved.channelId, Instant.now(),
+                ) { it.postNow }
+                val accepted = api.postArray("/posts", current.request("now", Instant.now())).objects()
+                when {
+                    accepted.none { it.optString("integration") == current.channelId } ->
+                        "The server did not confirm the post. Check your calendar before retrying."
+                    accepted.any { it.optString("approvalStatus") == "IN_REVIEW" } ->
+                        "Sent for review. It publishes once an approver approves it."
+                    else -> "Publishing now."
                 }
             }
         }
@@ -293,8 +310,11 @@ internal fun PlannerPostDetails(
                 return@showPublishTimePicker
             }
             change("Couldn’t move the post. Try again.") {
+                val current = currentPost(
+                    api.get("/posts/group/${Uri.encode(saved.group)}"), saved.channelId, Instant.now(),
+                ) { it.reschedule }
                 api.put(
-                    "/posts/${Uri.encode(postId)}/date",
+                    "/posts/${Uri.encode(current.entries.first().getString("id"))}/date",
                     JSONObject().put("date", picked.toString()).put("action", "schedule"),
                 )
                 "Post rescheduled."

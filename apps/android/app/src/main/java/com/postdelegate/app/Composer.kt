@@ -64,6 +64,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -238,11 +239,12 @@ internal data class ExistingPost(
     val content: String get() = entries.first().optString("content")
 
     // formatting the app's caption field can't keep (bold, links, lists, mentions)
-    val formatted: Boolean get() = FORMATTING.containsMatchIn(content)
+    val formatted: Boolean get() = isHtml(content) && FORMATTING.containsMatchIn(content)
 
-    // published, or its time came and it is going out: saving it again would publish it twice
-    fun published(now: Instant): Boolean =
-        state == "PUBLISHED" || (state == "QUEUE" && publishDate?.isAfter(now) != true)
+    // published, or its time came and it is going out: saving it again would
+    // publish it twice. A post due within the margin counts as going out.
+    fun published(now: Instant, margin: Duration = Duration.ZERO): Boolean =
+        state == "PUBLISHED" || (state == "QUEUE" && publishDate?.isAfter(now.plus(margin)) != true)
 
     // The entries to save: the first one as edited, the replies as they are.
     // A copy drops the ids, so the server creates new entries.
@@ -258,14 +260,22 @@ internal data class ExistingPost(
     companion object {
         private val FORMATTING = Regex("<(?!/?(p|br)\\b)[a-zA-Z/]", RegexOption.IGNORE_CASE)
 
-        // null when a part can't be read: saving it back would drop that part
+        // null when a part can't be read: saving it back would drop that part.
+        // The rows must be one channel's post and its thread, each reply under
+        // the one before: an edit saves them back as such and drops the others.
         fun parse(response: JSONObject): ExistingPost? = runCatching {
             val rows = response.optJSONArray("posts").objects()
             val root = rows.first()
+            val channel = root.valueOrNull("integrationId")!!
+            val thread = rows.withIndex().all { (index, row) ->
+                row.valueOrNull("integrationId") == channel &&
+                    row.valueOrNull("parentPostId") == rows.getOrNull(index - 1)?.valueOrNull("id")
+            }
+            if (!thread) return null
             val images = rows.map { row -> row.optJSONArray("image").objects().map { it.attachment() } }
             ExistingPost(
                 group = response.valueOrNull("group") ?: root.valueOrNull("group")!!,
-                channelId = response.valueOrNull("integration") ?: root.optJSONObject("integration")!!.valueOrNull("id")!!,
+                channelId = channel,
                 provider = root.optJSONObject("integration")?.valueOrNull("providerIdentifier").orEmpty(),
                 state = root.optString("state"),
                 approval = root.valueOrNull("approvalStatus").orEmpty(),
@@ -288,6 +298,15 @@ internal data class ExistingPost(
     }
 }
 
+private val HTML_TAG = Regex("</?[a-zA-Z][a-zA-Z0-9]*(\\s[^<>]*)?/?>")
+
+// Captions saved by the editors are HTML; ones from the API, CSV imports or
+// agents can be plain text, whose line breaks HTML parsing would drop
+internal fun isHtml(content: String): Boolean = HTML_TAG.containsMatchIn(content)
+
+internal fun captionText(content: String): String =
+    if (isHtml(content)) Html.fromHtml(content, Html.FROM_HTML_MODE_COMPACT).toString().trim() else content
+
 // A post group opened in the composer: edited in place, or copied into a new post
 internal data class ComposerSource(val group: String, val duplicate: Boolean)
 
@@ -300,10 +319,10 @@ internal fun ComposerScreen(
     onChannels: () -> Unit,
     initialDate: LocalDate? = null,
     source: ComposerSource? = null,
+    zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val zone = remember { ZoneId.systemDefault() }
     var text by rememberSaveable { mutableStateOf("") }
     var selectedIds by rememberSaveable(stateSaver = selectedChannelSaver) {
         mutableStateOf(emptyList<String>())
@@ -358,7 +377,7 @@ internal fun ComposerScreen(
                 existingFailure = "This post can't be opened in the app. Change it in PostDelegate on the web."
                 return@LaunchedEffect
             }
-            val plain = Html.fromHtml(loaded.content, Html.FROM_HTML_MODE_COMPACT).toString().trim()
+            val plain = captionText(loaded.content)
             existingText = plain
             settings[loaded.channelId] = ProviderSettings.from(loaded.provider, loaded.settings)
             if (!prefilled) {
@@ -983,12 +1002,14 @@ internal data class PickerPage<T>(val page: Int, val pages: Int, val files: List
 // can hold none: the pages after it are read until one has files or none are left
 internal suspend fun <T> firstPageWithFiles(
     from: Int,
+    limit: Int = 10,
     load: suspend (page: Int) -> Pair<Int, List<T>>,
 ): PickerPage<T> {
     var page = from
     while (true) {
         val (pages, files) = load(page)
-        if (files.isNotEmpty() || page >= pages) return PickerPage(page, pages, files)
+        // after `limit` pages the picker shows the last one read, Next goes on
+        if (files.isNotEmpty() || page >= pages || page - from + 1 >= limit) return PickerPage(page, pages, files)
         page++
     }
 }

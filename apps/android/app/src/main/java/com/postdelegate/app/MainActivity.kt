@@ -68,6 +68,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
     private var browserCallback by mutableStateOf<Uri?>(null)
@@ -252,6 +253,11 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                                 },
                                 initialDate = composerDay?.let(LocalDate::ofEpochDay),
                                 source = composerGroup?.let { ComposerSource(it, composerDuplicate) },
+                                // the times the calendar and the post details show
+                                zone = remember(current) {
+                                    runCatching { ZoneId.of(current.optString("timezoneName")) }
+                                        .getOrDefault(ZoneId.systemDefault())
+                                },
                             )
                         } else if (workspaceDestination != null) {
                             workspaceDestination?.let { destination ->
