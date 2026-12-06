@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { AgentToolInterface } from '../agent.tool.interface';
@@ -39,15 +39,47 @@ Returns one result per channel post with index (its socialPost item), channel, c
         ).id;
         const output = [];
         for (const [index, channel] of input.socialPost.entries()) {
+          // the settings the save would use: integrationSchedulePostTool and
+          // createPost refuse or replace composer-only settings (TikTok
+          // Direct Post) before validating, so the check does the same
+          // (a passed __type is dropped: the rules look up the channel's
+          // network, like the schedule tool that sets it from the channel)
+          const { __type: _passed, ...passed }: any = Object.fromEntries(
+            channel.settings.map((s) => [s.key, s.value])
+          );
+          let settings: any = passed;
+          try {
+            [{ settings }] = await this.posts.applyOutsideComposerRules(
+              orgId,
+              [{ integration: { id: channel.integrationId }, settings }]
+            );
+          } catch (err) {
+            if (!(err instanceof BadRequestException)) {
+              throw err;
+            }
+            output.push({
+              index,
+              channel: channel.integrationId,
+              checkedAt: new Date().toISOString(),
+              status: 'INVALID',
+              checks: [
+                {
+                  field: 'settings',
+                  status: 'INVALID',
+                  message: err.message,
+                  fix: 'Read integrationSchema and correct the channel settings.',
+                },
+              ],
+            });
+            continue;
+          }
           const checks = await this.posts.preflightPosts(
             orgId,
             [
               {
                 integration: { id: channel.integrationId },
                 date: channel.date,
-                settings: Object.fromEntries(
-                  channel.settings.map((s) => [s.key, s.value])
-                ),
+                settings,
                 value: channel.postsAndComments.map((p) => ({
                   content: p.content,
                   image: p.attachments.map(toMedia),
