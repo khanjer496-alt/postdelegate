@@ -252,7 +252,7 @@ internal class PostDelegateApi(context: Context) {
         }
     }
 
-    private fun displayName(uri: Uri): String? =
+    fun displayName(uri: Uri): String? =
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
 

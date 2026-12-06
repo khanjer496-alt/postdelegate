@@ -215,7 +215,7 @@ internal fun parseTopPosts(json: JSONObject): List<TopPost> = json.optJSONArray(
         shares = row.numberOrNull("shares"),
         engagement = row.numberOrNull("engagement"),
     )
-}
+}.distinctBy { it.id }
 
 // One metric of a channel or a post over the range (GET /analytics/:channel, /analytics/post/:post)
 internal data class AnalyticsSeries(val label: String, val points: List<Double>, val average: Boolean) {

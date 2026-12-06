@@ -377,7 +377,9 @@ internal fun ComposerScreen(
 
     // One file uploaded and attached once it is ready; why it wasn't, otherwise
     suspend fun uploadAndAttach(uri: Uri): String? {
-        withContext(Dispatchers.IO) { sharedFileProblem(context.contentResolver.getType(uri), null) }?.let { return it }
+        withContext(Dispatchers.IO) {
+            sharedFileProblem(context.contentResolver.getType(uri), runCatching { api.displayName(uri) }.getOrNull())
+        }?.let { return it }
         val uploaded = api.upload(uri).attachment()
         val latest = processed(uploaded) { api.get("/media/${Uri.encode(uploaded.id)}/status").attachment() }
         if (latest.attachable) {

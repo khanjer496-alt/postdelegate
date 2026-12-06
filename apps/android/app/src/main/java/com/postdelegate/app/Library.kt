@@ -387,8 +387,8 @@ internal fun LibraryScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "${item.name} is removed from your media library. Posts that already use it keep it, " +
-                            "including scheduled ones.",
+                        "${item.name} is removed from your media library. Published posts keep it. " +
+                            "A scheduled post that uses it may not publish, so check your calendar first.",
                     )
                     if (changing) LinearProgressIndicator(Modifier.fillMaxWidth())
                     changeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }

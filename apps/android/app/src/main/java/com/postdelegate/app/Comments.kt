@@ -86,7 +86,7 @@ private fun instant(value: String?): Instant? = value?.let { text ->
 }
 
 internal fun parseCommentChannels(value: Any?): List<AnalyticsChannelRef> =
-    (value as? JSONArray).objects().mapNotNull { it.analyticsChannel() }
+    (value as? JSONArray).objects().mapNotNull { it.analyticsChannel() }.distinctBy { it.id }
 
 internal fun parseCommentPosts(value: Any?): List<CommentPost> = (value as? JSONArray).objects().mapNotNull { row ->
     CommentPost(
@@ -95,7 +95,7 @@ internal fun parseCommentPosts(value: Any?): List<CommentPost> = (value as? JSON
         createdAt = instant(row.valueOrNull("createdAt")),
         comments = row.optInt("comments").coerceAtLeast(0),
     )
-}
+}.distinctBy { it.id }
 
 private fun JSONObject.comment(depth: Int): PostComment? {
     val id = valueOrNull("id") ?: return null
@@ -114,7 +114,7 @@ private fun JSONObject.comment(depth: Int): PostComment? {
 internal fun parsePostComments(json: JSONObject): PostComments {
     val auto = json.optJSONObject("autoReplies")
     return PostComments(
-        comments = json.optJSONArray("comments").objects().mapNotNull { it.comment(0) },
+        comments = json.optJSONArray("comments").objects().mapNotNull { it.comment(0) }.distinctBy { it.id },
         autoReplies = auto?.keys()?.asSequence()?.associateWith { auto.optString(it) }.orEmpty(),
     )
 }
@@ -323,6 +323,8 @@ internal fun CommentsScreen(api: PostDelegateApi, onBack: () -> Unit, onSignIn: 
                         items(comments, key = { "comment-${it.id}" }) { comment ->
                             CommentThread(comment, state.value?.autoReplies.orEmpty()) {
                                 replyError = null
+                                // text written for another comment never carries over
+                                if (draft?.commentId != comment.id) reply = ""
                                 draft = ReplyDraft(channel.id, channel.name, comment.id, comment.username, comment.text)
                             }
                         }

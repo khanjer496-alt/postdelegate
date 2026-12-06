@@ -116,6 +116,7 @@ class CommentsAndShareTest {
     fun onlyFilesAPostCanAttachAreUploaded() {
         assertNull(sharedFileProblem("image/jpeg", "a.jpg"))
         assertNull(sharedFileProblem("VIDEO/MP4; codecs=avc1", "a.mp4"))
+        assertNull(sharedFileProblem("image/jpg", "a.jpg"))
         // a provider that names no type is left to the server, like a picked file
         assertNull(sharedFileProblem(null, null))
         assertTrue(sharedFileProblem("image/heic", "a.heic")!!.startsWith("HEIC photos can't be posted"))
