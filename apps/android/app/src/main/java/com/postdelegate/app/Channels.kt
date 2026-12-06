@@ -622,7 +622,7 @@ internal fun ChannelConnectDialog(
                             singleLine = true,
                             enabled = !working,
                             keyboardOptions = KeyboardOptions(
-                                keyboardType = if (field.password) KeyboardType.Password else KeyboardType.Uri,
+                                keyboardType = if (field.password) KeyboardType.Password else KeyboardType.Text,
                             ),
                             visualTransformation = if (field.password) PasswordVisualTransformation() else VisualTransformation.None,
                         )
@@ -703,16 +703,18 @@ internal fun WebStepDialog(title: String, text: String, onDismiss: () -> Unit, o
 
 // The consent page opens in the person's browser, not in an app that claims
 // the network's links: the page it returns to finishes the connect, and the
-// browser hands the return link to PostDelegate. Without a default browser
-// Android asks which app to use
+// browser hands the return link to PostDelegate
 internal fun openInBrowser(context: Context, uri: Uri): Boolean {
     val view = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
     val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.example.com/")).addCategory(Intent.CATEGORY_BROWSABLE)
     val browser = runCatching {
         val manager = context.packageManager
-        val browsers = manager.queryIntentActivities(probe, 0).map { it.activityInfo.packageName }.toSet()
+        val browsers = manager.queryIntentActivities(probe, 0).map { it.activityInfo.packageName }
+            .filter { it != context.packageName }.distinct()
+        // the default browser, or any browser when none is set: a chooser
+        // could offer the network's own app, which never returns to the web
         manager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
-            ?.takeIf { it in browsers && it != context.packageName }
+            ?.takeIf { it in browsers } ?: browsers.firstOrNull()
     }.getOrNull()
     return try {
         context.startActivity(if (browser != null) Intent(view).setPackage(browser) else view)

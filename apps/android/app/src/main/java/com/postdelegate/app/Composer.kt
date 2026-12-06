@@ -393,7 +393,11 @@ internal fun ComposerScreen(
                 ConnectableNetwork.list(api.get("/integrations/available"))
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                if (failure is ApiException && failure.status == 401) {
+                    findingReconnect = false
+                    return@launch onSignIn()
+                }
                 emptyList()
             }
             findingReconnect = false

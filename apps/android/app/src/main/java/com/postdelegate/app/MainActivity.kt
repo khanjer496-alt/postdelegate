@@ -183,7 +183,9 @@ private fun PostDelegateApp(
 
     // back from connecting a channel in the browser: the channel list says
     // how it went, unless the composer is open (it reads its channels again)
-    LaunchedEffect(connectCallback, identity, signingIn) {
+    // keyed on whether the workspace is loaded, not on its value: a reload
+    // must not cancel the effect after the attempt was spent
+    LaunchedEffect(connectCallback, identity == null, signingIn) {
         val link = connectCallback ?: return@LaunchedEffect
         if (signingIn) return@LaunchedEffect clearConnectCallback()
         if (identity == null) return@LaunchedEffect
