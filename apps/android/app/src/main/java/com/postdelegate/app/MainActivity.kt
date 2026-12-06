@@ -118,10 +118,12 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
     var unreadNotifications by remember { mutableIntStateOf(0) }
     // the posts waiting for review, and whether this member decides on them
     var reviewCount by remember { mutableIntStateOf(0) }
-    var canApprove by remember { mutableStateOf(false) }
+    // read once per workspace; null until it is known
+    var reviewAccess by remember { mutableStateOf<Pair<JSONObject, Boolean>?>(null) }
     var reviewReload by remember { mutableIntStateOf(0) }
     var workspaceDestination by rememberSaveable { mutableStateOf<WorkspaceDestination?>(null) }
     var identity by remember { mutableStateOf<JSONObject?>(null) }
+    val canApprove = reviewAccess?.takeIf { it.first === identity }?.second
     var signingIn by remember { mutableStateOf(!api.hasSession) }
     var loading by remember { mutableStateOf(api.hasSession) }
     var failed by remember { mutableStateOf(false) }
@@ -141,13 +143,14 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
         workspaceDestination = null
         tab = AppTab.Calendar
         reviewCount = 0
-        canApprove = false
+        reviewAccess = null
         scope.launch { api.signOut() }
     }
 
     fun refreshWorkspace() {
         failed = false
         loading = true
+        reviewCount = 0
         reload++
     }
 
@@ -185,16 +188,16 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
         }
     }
 
-    LaunchedEffect(identity) {
-        canApprove = false
-        if (identity == null) return@LaunchedEffect
-        canApprove = try {
-            ReviewAccess.parse(api.get("/approvals/settings")).canApprove
+    // tried again on the next tab change when it couldn't be read; the server checks every decision
+    LaunchedEffect(identity, tab) {
+        val current = identity ?: return@LaunchedEffect
+        if (canApprove != null) return@LaunchedEffect
+        try {
+            reviewAccess = current to ReviewAccess.parse(api.get("/approvals/settings")).canApprove
         } catch (error: CancellationException) {
             throw error
-        } catch (_: ApiException) {
-            // the server checks every decision; without the settings the app only shows the posts
-            false
+        } catch (error: ApiException) {
+            if (error.status == 401) clearSession()
         }
     }
 
@@ -329,7 +332,7 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                                     composer = true
                                 },
                                 onSignIn = ::clearSession,
-                                canReview = canApprove,
+                                canReview = canApprove == true,
                                 onOpenReview = { tab = AppTab.Review },
                                 onReviewed = { reviewReload++ },
                             )

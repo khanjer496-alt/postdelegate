@@ -263,7 +263,8 @@ private val PASSED_TINT = Color(0xFFF9CA71)
 internal fun ReviewScreen(
     api: PostDelegateApi,
     zone: ZoneId,
-    canApprove: Boolean,
+    // null until the approval settings are read
+    canApprove: Boolean?,
     reloadKey: Int,
     onSignIn: () -> Unit,
     onReviewed: () -> Unit,
@@ -283,6 +284,8 @@ internal fun ReviewScreen(
             throw error
         } catch (error: ApiException) {
             if (error.status == 401) onSignIn() else failed = true
+        } catch (_: Exception) {
+            failed = true
         }
     }
 
@@ -316,7 +319,7 @@ internal fun ReviewScreen(
                 }
             }
         }
-        if (!canApprove) {
+        if (canApprove == false) {
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -371,6 +374,7 @@ internal fun ReviewScreen(
     opened?.let { postId ->
         ReviewPostDetails(
             api, postId, zone, canApprove,
+            queued = posts?.firstOrNull { it.id == postId },
             onSignIn = onSignIn,
             onDismiss = { opened = null },
             onOpenComposer = onOpenComposer,
@@ -467,8 +471,9 @@ private data class ReviewDetails(
     val history: List<ReviewHistoryEntry>?,
 )
 
-private suspend fun loadReviewDetails(api: PostDelegateApi, postId: String): ReviewDetails {
-    val item = parseReviewQueue(api.getArray("/approvals/review?source=all")).firstOrNull { it.id == postId }
+private suspend fun loadReviewDetails(api: PostDelegateApi, postId: String, queued: ReviewItem?): ReviewDetails {
+    val item = queued?.takeIf { it.id == postId }
+        ?: parseReviewQueue(api.getArray("/approvals/review?source=all")).firstOrNull { it.id == postId }
     // past the queue's first 200 posts, or no longer waiting: its group from the post itself
     val group = item?.group ?: api.get("/posts/${Uri.encode(postId)}").let {
         it.valueOrNull("group") ?: it.optJSONArray("posts")?.optJSONObject(0)?.valueOrNull("group")
@@ -505,11 +510,14 @@ internal fun ReviewPostDetails(
     api: PostDelegateApi,
     postId: String,
     zone: ZoneId,
-    canApprove: Boolean,
+    // null until the approval settings are read: no decisions and no read-only note yet
+    canApprove: Boolean?,
     onSignIn: () -> Unit,
     onDismiss: () -> Unit,
     onOpenComposer: (ComposerSource) -> Unit,
     onReviewed: () -> Unit,
+    // the list's copy, for who sent it; the post itself is always read again
+    queued: ReviewItem? = null,
 ) {
     var details by remember(postId) { mutableStateOf<ReviewDetails?>(null) }
     var error by remember(postId) { mutableStateOf<String?>(null) }
@@ -518,6 +526,10 @@ internal fun ReviewPostDetails(
     var actionError by remember(postId) { mutableStateOf<String?>(null) }
     var deciding by remember(postId) { mutableStateOf<ReviewDecision?>(null) }
     var comment by remember(postId) { mutableStateOf("") }
+    // the dialog the comment was typed in, so a reason is never sent with another decision
+    var commentFor by remember(postId) { mutableStateOf<ReviewDecision?>(null) }
+    // a decision was sent: leaving refreshes the list and the badge, it may have changed the post
+    var attempted by remember(postId) { mutableStateOf(false) }
     var done by remember(postId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -525,7 +537,7 @@ internal fun ReviewPostDetails(
         error = null
         details = null
         try {
-            details = loadReviewDetails(api, postId)
+            details = loadReviewDetails(api, postId, queued.takeIf { retry == 0 })
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: ApiException) {
@@ -541,12 +553,14 @@ internal fun ReviewPostDetails(
     fun decide(fallback: String, call: suspend () -> String) {
         if (busy) return
         busy = true
+        attempted = true
         actionError = null
         scope.launch {
             try {
                 done = call()
                 deciding = null
                 comment = ""
+                commentFor = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -562,20 +576,32 @@ internal fun ReviewPostDetails(
         }
     }
 
+    // no leaving while a decision is on its way: it may already be applied
+    fun leave() {
+        if (busy) return
+        if (attempted) onReviewed() else onDismiss()
+    }
+
+    fun ask(decision: ReviewDecision) {
+        if (commentFor != decision) comment = ""
+        commentFor = decision
+        deciding = decision
+    }
+
     fun path(action: String) = "/approvals/posts/${Uri.encode(postId)}/$action"
 
     fun approve(version: ReviewVersion) = decide("Couldn’t approve the post. Try again.") {
         approvedMessage(api.post(path("approve"), approveRequest(version.updatedAt)))
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = ::leave, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = ::leave, enabled = !busy, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                     Text(
@@ -679,7 +705,7 @@ internal fun ReviewPostDetails(
                                 else -> items(history) { entry -> ReviewHistoryRow(entry, zone) }
                             }
                         }
-                        val actions = reviewActions(canApprove, version.approval)
+                        val actions = reviewActions(canApprove == true, version.approval)
                         val edit = loaded.saved?.takeIf { postActions(it, Instant.now()).edit && waiting }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -687,7 +713,7 @@ internal fun ReviewPostDetails(
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                if (waiting && !canApprove) {
+                                if (waiting && canApprove == false) {
                                     Text(
                                         if (version.approval == "IN_REVIEW") {
                                             "Waiting for an approver. It will publish once it is approved."
@@ -698,7 +724,8 @@ internal fun ReviewPostDetails(
                                 }
                                 actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                                if (actions.approve) {
+                                // an approval always names the version shown
+                                if (actions.approve && version.updatedAt != null) {
                                     Button(
                                         onClick = {
                                             val passed = version.publishDate?.isBefore(Instant.now()) == true
@@ -719,14 +746,14 @@ internal fun ReviewPostDetails(
                                         }
                                         if (actions.requestChanges) {
                                             OutlinedButton(
-                                                onClick = { deciding = ReviewDecision.RequestChanges },
+                                                onClick = { ask(ReviewDecision.RequestChanges) },
                                                 enabled = !busy,
                                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                             ) { Text("Request changes", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                         }
                                         if (actions.reject) {
                                             OutlinedButton(
-                                                onClick = { deciding = ReviewDecision.Reject },
+                                                onClick = { ask(ReviewDecision.Reject) },
                                                 enabled = !busy,
                                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                             ) { Text("Reject", color = MaterialTheme.colorScheme.error) }
