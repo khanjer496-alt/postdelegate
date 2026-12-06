@@ -21,12 +21,46 @@ import javax.net.ssl.HttpsURLConnection
 
 internal class ApiException(val status: Int, message: String) : IOException(message)
 
+// The workspace the app sends as Showorg, kept across restarts. A workspace the
+// user left is not an error: the server applies another one, and the app
+// selects the one /user/self names.
+internal class WorkspaceChoice(
+    private val read: () -> String?,
+    private val write: (String) -> Unit,
+    private val clear: () -> Unit,
+) {
+    @Volatile var current: String? = read()?.let { saved ->
+        if (valid(saved)) saved else {
+            clear()
+            null
+        }
+    }
+        private set
+
+    fun select(id: String) {
+        require(valid(id))
+        if (current == id) return
+        current = id
+        write(id)
+    }
+
+    fun forget() {
+        current = null
+        clear()
+    }
+
+    companion object {
+        private val WORKSPACE_PATTERN = Regex("[A-Za-z0-9_-]{1,128}")
+        fun valid(id: String) = WORKSPACE_PATTERN.matches(id)
+    }
+}
+
 internal class PostDelegateApi(context: Context) {
     private val resolver = context.applicationContext.contentResolver
     private val sessions = SessionStore(context.applicationContext)
     private val cookies = CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER)
     @Volatile private var session: String? = sessions.read()
-    @Volatile private var workspace: String? = null
+    private val workspaces = WorkspaceChoice(sessions::readWorkspace, sessions::writeWorkspace, sessions::clearWorkspace)
 
     val hasSession: Boolean get() = session != null
 
@@ -78,7 +112,7 @@ internal class PostDelegateApi(context: Context) {
             sessions.write(token)
             sessions.clearPendingSignIn()
             session = token
-            workspace = null
+            workspaces.forget()
         }
     }
 
@@ -88,16 +122,13 @@ internal class PostDelegateApi(context: Context) {
 
     suspend fun signOut() = withContext(Dispatchers.IO) {
         session = null
-        workspace = null
+        workspaces.forget()
         cookies.cookieStore.removeAll()
         sessions.clear()
         sessions.clearPendingSignIn()
     }
 
-    fun selectWorkspace(id: String) {
-        require(id.matches(Regex("[A-Za-z0-9_-]{1,128}")))
-        workspace = id
-    }
+    fun selectWorkspace(id: String) = workspaces.select(id)
 
     suspend fun get(path: String): JSONObject = request(path).asObject()
     suspend fun getArray(path: String): JSONArray = request(path).asArray()
@@ -109,7 +140,7 @@ internal class PostDelegateApi(context: Context) {
 
     suspend fun upload(uri: Uri): JSONObject {
         if (uri.scheme != "content") throw ApiException(0, "Choose an image or video from your device.")
-        val workspaceId = workspace ?: throw ApiException(0, "Reload your workspace before uploading.")
+        val workspaceId = workspaces.current ?: throw ApiException(0, "Reload your workspace before uploading.")
         return request("/media/upload-server?expectedWorkspaceId=$workspaceId", "POST", upload = uri).asObject()
     }
 
@@ -126,7 +157,7 @@ internal class PostDelegateApi(context: Context) {
         require(uri.path.split('/').none { it == "." || it == ".." || it.contains('\\') })
         val token = if (authenticated) session ?: throw ApiException(401, "Sign in to continue.") else null
         val connection = uri.toURL().openConnection() as HttpsURLConnection
-        val requestedWorkspace = workspace
+        val requestedWorkspace = workspaces.current
         try {
             connection.instanceFollowRedirects = false
             connection.requestMethod = method
