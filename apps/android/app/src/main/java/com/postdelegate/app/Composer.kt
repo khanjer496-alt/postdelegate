@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -314,6 +315,11 @@ internal fun ComposerScreen(
     var loadingChannels by remember(api) { mutableStateOf(true) }
     var channelFailure by remember(api) { mutableStateOf(false) }
     var generation by remember(api) { mutableIntStateOf(0) }
+    // a channel to reconnect from here, keeping the post; the channels are
+    // read again when the browser hands back
+    var reconnecting by remember(api) { mutableStateOf<ConnectRequest?>(null) }
+    var findingReconnect by remember(api) { mutableStateOf(false) }
+    var reconnectInBrowser by remember(api) { mutableStateOf(false) }
     var attachments by rememberSaveable(stateSaver = attachmentSaver) { mutableStateOf(emptyList<Attachment>()) }
     var pickingLibrary by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
@@ -372,6 +378,34 @@ internal fun ComposerScreen(
                 existingFailure = if (failure is ApiException && failure.status == 404) "This post is no longer available."
                 else "Couldn't load the post."
             }
+        }
+    }
+
+    LifecycleResumeEffect(api) {
+        if (reconnectInBrowser) {
+            reconnectInBrowser = false
+            generation++
+        }
+        onPauseOrDispose { }
+    }
+
+    fun reconnect(channel: ConnectedChannel) {
+        findingReconnect = true
+        scope.launch {
+            // the network list only says how the channel's network connects
+            val networks = try {
+                ConnectableNetwork.list(api.get("/integrations/available"))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (failure is ApiException && failure.status == 401) {
+                    findingReconnect = false
+                    return@launch onSignIn()
+                }
+                emptyList()
+            }
+            findingReconnect = false
+            reconnecting = ConnectRequest(ConnectableNetwork.forChannel(channel, networks), channel)
         }
     }
 
@@ -696,6 +730,11 @@ internal fun ComposerScreen(
                         }
                         if (!channel.ready) {
                             Text("Reconnect ${channel.name} to schedule. You can save a draft.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (channel.state == "reconnect") {
+                                OutlinedButton(onClick = { reconnect(channel) }, enabled = !saving && !findingReconnect) {
+                                    Text("Reconnect ${channel.name}")
+                                }
+                            }
                         }
                         ProviderSettingsForm(
                             api = api,
@@ -824,6 +863,23 @@ internal fun ComposerScreen(
             attachments = (attachments + it).distinctBy(Attachment::id)
             pickingLibrary = false
         }
+    }
+    reconnecting?.let { request ->
+        ChannelConnectDialog(
+            api = api,
+            request = request,
+            zone = zone,
+            onDismiss = { reconnecting = null },
+            onBrowserOpened = {
+                reconnecting = null
+                reconnectInBrowser = true
+            },
+            onConnected = {
+                reconnecting = null
+                generation++
+            },
+            onSignIn = onSignIn,
+        )
     }
     result?.let { message ->
         AlertDialog(

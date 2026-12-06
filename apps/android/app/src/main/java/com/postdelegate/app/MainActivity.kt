@@ -76,6 +76,8 @@ class MainActivity : ComponentActivity() {
     private var browserCallback by mutableStateOf<Uri?>(null)
     // a share waiting for sign-in and the workspace before the composer opens with it
     private var pendingShare by mutableStateOf<SharedContent?>(null)
+    // the link the browser returns with after connecting a channel
+    private var connectCallback by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,7 +88,10 @@ class MainActivity : ComponentActivity() {
         pendingShare = if (savedInstanceState == null) intent.forwardedShare() else savedInstanceState.getShare(PENDING_SHARE)
         setContent {
             MaterialTheme(colorScheme = PostDelegateColors, typography = PostDelegateTypography) {
-                PostDelegateApp(api, browserCallback, { browserCallback = null }, pendingShare) { pendingShare = null }
+                PostDelegateApp(
+                    api, browserCallback, { browserCallback = null }, pendingShare, { pendingShare = null },
+                    connectCallback,
+                ) { connectCallback = null }
             }
         }
     }
@@ -105,6 +110,11 @@ class MainActivity : ComponentActivity() {
     private fun readSignInCallback(intent: Intent) {
         if (intent.action != Intent.ACTION_VIEW) return
         val link = intent.data ?: return
+        if (isConnectReturnLink(link.toString())) {
+            connectCallback = link.toString()
+            intent.data = null
+            return
+        }
         if (link.scheme != "https" || link.encodedAuthority != "app.postdelegate.com" || link.path != "/android/callback") return
         browserCallback = link
         intent.data = null
@@ -130,6 +140,8 @@ private fun PostDelegateApp(
     clearBrowserCallback: () -> Unit,
     share: SharedContent?,
     clearShare: () -> Unit,
+    connectCallback: String?,
+    clearConnectCallback: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(AppTab.Calendar) }
     var composer by rememberSaveable { mutableStateOf(false) }
@@ -154,6 +166,8 @@ private fun PostDelegateApp(
     var failed by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var calendarReload by remember { mutableIntStateOf(0) }
+    var channelsReload by remember { mutableIntStateOf(0) }
+    var connectReturn by remember { mutableStateOf<ConnectReturn?>(null) }
     val scope = rememberCoroutineScope()
     val showAppChrome = !signingIn && !loading && !failed && identity != null &&
         !composer && workspaceDestination == null
@@ -203,6 +217,26 @@ private fun PostDelegateApp(
                 failed = true
                 loading = false
             }
+        }
+    }
+
+    // back from connecting a channel in the browser: the channel list says
+    // how it went, unless the composer is open (it reads its channels again)
+    // keyed on whether the workspace is loaded, not on its value: a reload
+    // must not cancel the effect after the attempt was spent
+    LaunchedEffect(connectCallback, identity == null, signingIn) {
+        val link = connectCallback ?: return@LaunchedEffect
+        if (signingIn) return@LaunchedEffect clearConnectCallback()
+        if (identity == null) return@LaunchedEffect
+        try {
+            val result = api.finishChannelConnect(link)
+            channelsReload++
+            if (!composer && workspaceDestination == null) {
+                connectReturn = result
+                tab = AppTab.Channels
+            }
+        } finally {
+            clearConnectCallback()
         }
     }
 
@@ -401,7 +435,11 @@ private fun PostDelegateApp(
                                 },
                             )
                             AppTab.Media -> LibraryScreen(api, ::clearSession)
-                            AppTab.Channels -> ChannelsScreen(api, ::clearSession)
+                            AppTab.Channels -> ChannelsScreen(
+                                api, zone, channelsReload, connectReturn,
+                                onReturnShown = { connectReturn = null },
+                                onSignIn = ::clearSession,
+                            )
                             AppTab.Account -> AccountScreen(
                                 api = api,
                                 identity = current,
