@@ -60,8 +60,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
@@ -291,6 +293,8 @@ internal fun ComposerScreen(
     initialDate: LocalDate? = null,
     source: ComposerSource? = null,
     zone: ZoneId = ZoneId.systemDefault(),
+    // what another app shared: its text is the caption, its files are uploaded and attached
+    shared: SharedContent? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -371,33 +375,67 @@ internal fun ComposerScreen(
         }
     }
 
-    val chooseFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null || uploading || saving) return@rememberLauncherForActivityResult
+    // One file uploaded and attached once it is ready; why it wasn't, otherwise
+    suspend fun uploadAndAttach(uri: Uri): String? {
+        withContext(Dispatchers.IO) { sharedFileProblem(context.contentResolver.getType(uri), null) }?.let { return it }
+        val uploaded = api.upload(uri).attachment()
+        val latest = processed(uploaded) { api.get("/media/${Uri.encode(uploaded.id)}/status").attachment() }
+        if (latest.attachable) {
+            attachments = (attachments + latest).distinctBy(Attachment::id)
+            return null
+        }
+        return when (latest.status) {
+            "processing" -> "The file is still processing. It shows in the Media Library when it is ready; attach it from there."
+            "ready" -> "This file can't be attached to a post. Choose a PNG, JPEG, GIF, WebP, or MP4."
+            else -> "The file couldn't be processed. Upload it again, or choose a PNG, JPEG, GIF, WebP, or MP4."
+        }
+    }
+
+    // The files one after the other; one that fails doesn't stop the next
+    fun attach(files: List<Uri>, skipped: Int = 0) {
+        if (uploading || saving) return
+        val problems = mutableListOf<String>()
+        if (skipped > 0) {
+            problems += if (skipped == 1) "1 shared item couldn't be added." else "$skipped shared items couldn't be added."
+        }
+        error = problems.firstOrNull()
+        if (files.isEmpty()) return
         uploading = true
-        error = null
         scope.launch {
             try {
-                val uploaded = api.upload(uri).attachment()
-                val latest = processed(uploaded) { api.get("/media/${Uri.encode(uploaded.id)}/status").attachment() }
-                if (latest.attachable) {
-                    attachments = (attachments + latest).distinctBy(Attachment::id)
-                } else {
-                    error = when (latest.status) {
-                        "processing" -> "The file is still processing. It shows in the Media Library when it is ready; attach it from there."
-                        "ready" -> "This file can't be attached to a post. Choose a PNG, JPEG, GIF, WebP, or MP4."
-                        else -> "The file couldn't be processed. Upload it again, or choose a PNG, JPEG, GIF, WebP, or MP4."
+                for (uri in files) {
+                    val problem = try {
+                        uploadAndAttach(uri)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        if (failure is ApiException && failure.status == 401) throw failure
+                        requestMessage(failure, "Couldn't upload the file. Check the Media Library before retrying.")
                     }
+                    problem?.let(problems::add)
+                    error = problems.distinct().joinToString("\n").ifEmpty { null }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Exception) {
-                if (failure is ApiException && failure.status == 401) onSignIn() else {
-                    error = requestMessage(failure, "Couldn't upload the file. Check the Media Library before retrying.")
-                }
+            } catch (_: ApiException) {
+                onSignIn()
             } finally {
                 uploading = false
             }
         }
+    }
+
+    val chooseFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) attach(listOf(uri))
+    }
+
+    // a share is taken in once, also when the composer comes back after a rotation
+    var sharedTaken by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(shared) {
+        if (shared == null || sharedTaken) return@LaunchedEffect
+        sharedTaken = true
+        if (text.isBlank()) text = shared.text
+        attach(shared.files.map(Uri::parse), shared.skipped)
     }
 
     val selected = channels.orEmpty().filter { it.id in selectedIds }
