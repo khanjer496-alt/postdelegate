@@ -126,6 +126,31 @@ class ChannelConnectTest {
     }
 
     @Test
+    fun theOpenComposerShowsHowAConnectWent() {
+        // also a composer a share opened while the connect was in the browser
+        assertEquals(ConnectReturnTarget.Composer, connectReturnTarget(composerOpen = true, workspaceScreenOpen = false))
+        assertEquals(ConnectReturnTarget.Channels, connectReturnTarget(composerOpen = false, workspaceScreenOpen = false))
+        assertNull(connectReturnTarget(composerOpen = false, workspaceScreenOpen = true))
+
+        assertFalse(parseConnectReturn("postiz://integrations?attempt=$attempt&msgType=success", pending, now)!!.isError)
+        assertTrue(parseConnectReturn("postiz://integrations?attempt=$attempt&msgType=error", pending, now)!!.isError)
+        assertFalse(parseConnectReturn("postiz://integrations?msgType=error", pending, now)!!.isError)
+    }
+
+    @Test
+    fun aReturnKeptAcrossARecreatedActivityIsUsedOnce() {
+        // the saved state keeps a return not handled yet; once its attempt was
+        // used (and cleared) the same link only refreshes the channels
+        val link = "postiz://integrations?attempt=$attempt&msgType=success"
+        assertTrue(parseConnectReturn(link, pending, now)!!.success)
+        val replayed = parseConnectReturn(link, null, now)!!
+        assertFalse(replayed.matched)
+        assertFalse(replayed.success)
+        assertFalse(replayed.isError)
+        assertEquals("Your channels were refreshed. If a channel is missing, connect it again from Channels.", replayed.message)
+    }
+
+    @Test
     fun otherLinksAreNotConnectReturns() {
         assertNull(parseConnectReturn("postiz://auth/callback?code=1&state=2", pending, now))
         assertNull(parseConnectReturn("https://integrations?attempt=$attempt", pending, now))

@@ -83,9 +83,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         val api = PostDelegateApi(this)
-        readSignInCallback(intent)
-        // a recreated activity has its share in the saved state, the intent was read already
-        pendingShare = if (savedInstanceState == null) intent.forwardedShare() else savedInstanceState.getShare(PENDING_SHARE)
+        // a recreated activity (also after its process ended) gets its first
+        // intent again, whose link and share were read already: what still
+        // waits is in the saved state. A sign-in link is used once, it is not kept
+        if (savedInstanceState == null) {
+            readIntentLink(intent)
+            pendingShare = intent.forwardedShare()
+        } else {
+            pendingShare = savedInstanceState.getShare(PENDING_SHARE)
+            connectCallback = savedInstanceState.getString(CONNECT_CALLBACK)
+        }
         setContent {
             MaterialTheme(colorScheme = PostDelegateColors, typography = PostDelegateTypography) {
                 PostDelegateApp(
@@ -98,16 +105,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        readSignInCallback(intent)
+        readIntentLink(intent)
         intent.forwardedShare()?.let { pendingShare = it }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putShare(PENDING_SHARE, pendingShare)
+        connectCallback?.let { outState.putString(CONNECT_CALLBACK, it) }
     }
 
-    private fun readSignInCallback(intent: Intent) {
+    private fun readIntentLink(intent: Intent) {
         if (intent.action != Intent.ACTION_VIEW) return
         val link = intent.data ?: return
         if (isConnectReturnLink(link.toString())) {
@@ -122,6 +130,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val PENDING_SHARE = "pendingShare"
+        const val CONNECT_CALLBACK = "connectCallback"
     }
 }
 
@@ -220,8 +229,9 @@ private fun PostDelegateApp(
         }
     }
 
-    // back from connecting a channel in the browser: the channel list says
-    // how it went, unless the composer is open (it reads its channels again)
+    // back from connecting a channel in the browser: the channels are read
+    // again, and the open composer (also one a share opened meanwhile) or else
+    // the Channels tab says how it went.
     // keyed on whether the workspace is loaded, not on its value: a reload
     // must not cancel the effect after the attempt was spent
     LaunchedEffect(connectCallback, identity == null, signingIn) {
@@ -231,9 +241,13 @@ private fun PostDelegateApp(
         try {
             val result = api.finishChannelConnect(link)
             channelsReload++
-            if (!composer && workspaceDestination == null) {
-                connectReturn = result
-                tab = AppTab.Channels
+            when (connectReturnTarget(composer, workspaceDestination != null)) {
+                ConnectReturnTarget.Composer -> connectReturn = result
+                ConnectReturnTarget.Channels -> {
+                    connectReturn = result
+                    tab = AppTab.Channels
+                }
+                null -> Unit
             }
         } finally {
             clearConnectCallback()
@@ -392,6 +406,9 @@ private fun PostDelegateApp(
                                 source = composerGroup?.let { ComposerSource(it, composerDuplicate) },
                                 zone = zone,
                                 shared = composerShare,
+                                channelsReload = channelsReload,
+                                connectReturn = connectReturn,
+                                onReturnShown = { connectReturn = null },
                             )
                         } else if (workspaceDestination == WorkspaceDestination.Comments) {
                             CommentsScreen(api, { workspaceDestination = null }, ::clearSession)

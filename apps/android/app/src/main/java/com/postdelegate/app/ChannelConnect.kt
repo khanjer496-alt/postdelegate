@@ -142,7 +142,22 @@ internal data class PendingConnect(
 // What the app tells the person after the browser sent them back. matched is
 // false for a link this device didn't start (or started too long ago): the
 // list is read again, nothing is taken from the link
-internal data class ConnectReturn(val matched: Boolean, val success: Boolean, val message: String)
+internal data class ConnectReturn(val matched: Boolean, val success: Boolean, val message: String) {
+    // a return this device started that says the connect failed
+    val isError: Boolean get() = matched && !success
+}
+
+// Where the person sees how a connect went when the browser hands back: the
+// open composer (also one a share opened while the browser was out), else the
+// Channels tab. While another workspace screen is open the channels are only
+// read again
+internal enum class ConnectReturnTarget { Composer, Channels }
+
+internal fun connectReturnTarget(composerOpen: Boolean, workspaceScreenOpen: Boolean): ConnectReturnTarget? = when {
+    composerOpen -> ConnectReturnTarget.Composer
+    workspaceScreenOpen -> null
+    else -> ConnectReturnTarget.Channels
+}
 
 // the address the web page sends the person back to (allowedConnectRedirect
 // accepts the postiz: scheme), which makes the server treat the connect as a
@@ -208,7 +223,7 @@ internal fun parseConnectReturn(link: String, pending: PendingConnect?, now: Lon
     val unmatched = ConnectReturn(
         matched = false,
         success = false,
-        message = "Your channels were refreshed. If a channel is missing, connect it again from this screen.",
+        message = "Your channels were refreshed. If a channel is missing, connect it again from Channels.",
     )
     val parsed = runCatching { URI(link) }.getOrNull() ?: return unmatched
     if (parsed.rawUserInfo != null || parsed.port != -1 || parsed.rawFragment != null ||
