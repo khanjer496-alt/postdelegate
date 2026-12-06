@@ -123,6 +123,43 @@ internal class PostDelegateApi(context: Context) {
         acceptSession(response)
     }
 
+    // Connects a channel in the browser. The pending attempt is written before
+    // the server is asked, so a return link can never arrive for an attempt the
+    // app forgot; a start that fails forgets it again
+    suspend fun beginChannelConnect(
+        provider: String,
+        name: String,
+        refresh: String? = null,
+        externalUrl: String? = null,
+    ): Uri = withContext(Dispatchers.IO) {
+        val attempt = newNonce()
+        sessions.writePendingConnect(PendingConnect(attempt, provider, name, refresh, System.currentTimeMillis()).toJson())
+        try {
+            val started = get(connectStartPath(provider, attempt, refresh, externalUrl))
+            val address = authorizationAddress(started) ?: throw ApiException(
+                0, "$name can't be connected from the app right now. Connect it from PostDelegate on the web.",
+            )
+            Uri.parse(address)
+        } catch (failure: Exception) {
+            sessions.clearPendingConnect()
+            throw failure
+        }
+    }
+
+    suspend fun pendingChannelConnect(): PendingConnect? = withContext(Dispatchers.IO) {
+        PendingConnect.parse(sessions.readPendingConnect())?.takeIf { !it.expired(System.currentTimeMillis()) }
+    }
+
+    suspend fun cancelChannelConnect() = withContext(Dispatchers.IO) { sessions.clearPendingConnect() }
+
+    // The link the browser came back with. Only a link carrying this device's
+    // attempt ends it; any other leaves the pending attempt as it is
+    suspend fun finishChannelConnect(link: String): ConnectReturn? = withContext(Dispatchers.IO) {
+        val result = parseConnectReturn(link, pendingChannelConnect(), System.currentTimeMillis())
+        if (result?.matched == true) sessions.clearPendingConnect()
+        result
+    }
+
     private suspend fun acceptSession(result: ApiResponse) {
         val token = result.sessionCookie ?: throw ApiException(0, "The server did not return a session. Try signing in again.")
         withContext(Dispatchers.IO) {
@@ -143,18 +180,21 @@ internal class PostDelegateApi(context: Context) {
         cookies.cookieStore.removeAll()
         sessions.clear()
         sessions.clearPendingSignIn()
+        sessions.clearPendingConnect()
     }
 
     fun selectWorkspace(id: String) = workspaces.select(id)
 
     suspend fun get(path: String): JSONObject = request(path).asObject()
     suspend fun getArray(path: String): JSONArray = request(path).asArray()
+    suspend fun getValue(path: String): Any? = request(path).asValue()
     suspend fun post(path: String, body: JSONObject): JSONObject = request(path, "POST", body).asObject()
     suspend fun postArray(path: String, body: JSONObject): JSONArray = request(path, "POST", body).asArray()
     suspend fun postValue(path: String, body: JSONObject): Any? = request(path, "POST", body).asValue()
     suspend fun put(path: String, body: JSONObject): JSONObject = request(path, "PUT", body).asObject()
     suspend fun putArray(path: String, body: JSONObject): JSONArray = request(path, "PUT", body).asArray()
     suspend fun delete(path: String): JSONObject = request(path, "DELETE").asObject()
+    suspend fun deleteValue(path: String, body: JSONObject): Any? = request(path, "DELETE", body).asValue()
 
     suspend fun upload(uri: Uri): JSONObject {
         if (uri.scheme != "content") throw ApiException(0, "Choose an image or video from your device.")
@@ -251,7 +291,7 @@ internal class PostDelegateApi(context: Context) {
         }
     }
 
-    private fun displayName(uri: Uri): String? =
+    fun displayName(uri: Uri): String? =
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
 
@@ -263,7 +303,8 @@ internal class PostDelegateApi(context: Context) {
         if (status == 401) return "Sign in to continue."
         if (status == 413) return "This file is larger than your workspace accepts."
         if (status in 300..399 || status >= 500) return "PostDelegate could not complete the request. Try again."
-        val details = runCatching { JSONObject(payload).opt("message") }.getOrNull()
+        // most errors say it in message, a connect the network refused in msg
+        val details = runCatching { JSONObject(payload).let { it.opt("message") ?: it.opt("msg") } }.getOrNull()
         val message = when (details) {
             is String -> details
             is JSONArray -> (0 until details.length()).joinToString("\n") { details.optString(it) }

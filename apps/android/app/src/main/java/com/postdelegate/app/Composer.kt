@@ -59,9 +59,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
@@ -291,6 +294,8 @@ internal fun ComposerScreen(
     initialDate: LocalDate? = null,
     source: ComposerSource? = null,
     zone: ZoneId = ZoneId.systemDefault(),
+    // what another app shared: its text is the caption, its files are uploaded and attached
+    shared: SharedContent? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -310,6 +315,11 @@ internal fun ComposerScreen(
     var loadingChannels by remember(api) { mutableStateOf(true) }
     var channelFailure by remember(api) { mutableStateOf(false) }
     var generation by remember(api) { mutableIntStateOf(0) }
+    // a channel to reconnect from here, keeping the post; the channels are
+    // read again when the browser hands back
+    var reconnecting by remember(api) { mutableStateOf<ConnectRequest?>(null) }
+    var findingReconnect by remember(api) { mutableStateOf(false) }
+    var reconnectInBrowser by remember(api) { mutableStateOf(false) }
     var attachments by rememberSaveable(stateSaver = attachmentSaver) { mutableStateOf(emptyList<Attachment>()) }
     var pickingLibrary by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
@@ -371,33 +381,97 @@ internal fun ComposerScreen(
         }
     }
 
-    val chooseFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null || uploading || saving) return@rememberLauncherForActivityResult
-        uploading = true
-        error = null
+    LifecycleResumeEffect(api) {
+        if (reconnectInBrowser) {
+            reconnectInBrowser = false
+            generation++
+        }
+        onPauseOrDispose { }
+    }
+
+    fun reconnect(channel: ConnectedChannel) {
+        findingReconnect = true
         scope.launch {
-            try {
-                val uploaded = api.upload(uri).attachment()
-                val latest = processed(uploaded) { api.get("/media/${Uri.encode(uploaded.id)}/status").attachment() }
-                if (latest.attachable) {
-                    attachments = (attachments + latest).distinctBy(Attachment::id)
-                } else {
-                    error = when (latest.status) {
-                        "processing" -> "The file is still processing. It shows in the Media Library when it is ready; attach it from there."
-                        "ready" -> "This file can't be attached to a post. Choose a PNG, JPEG, GIF, WebP, or MP4."
-                        else -> "The file couldn't be processed. Upload it again, or choose a PNG, JPEG, GIF, WebP, or MP4."
-                    }
-                }
+            // the network list only says how the channel's network connects
+            val networks = try {
+                ConnectableNetwork.list(api.get("/integrations/available"))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                if (failure is ApiException && failure.status == 401) onSignIn() else {
-                    error = requestMessage(failure, "Couldn't upload the file. Check the Media Library before retrying.")
+                if (failure is ApiException && failure.status == 401) {
+                    findingReconnect = false
+                    return@launch onSignIn()
                 }
+                emptyList()
+            }
+            findingReconnect = false
+            reconnecting = ConnectRequest(ConnectableNetwork.forChannel(channel, networks), channel)
+        }
+    }
+
+    // One file uploaded and attached once it is ready; why it wasn't, otherwise
+    suspend fun uploadAndAttach(uri: Uri): String? {
+        withContext(Dispatchers.IO) {
+            sharedFileProblem(context.contentResolver.getType(uri), runCatching { api.displayName(uri) }.getOrNull())
+        }?.let { return it }
+        val uploaded = api.upload(uri).attachment()
+        val latest = processed(uploaded) { api.get("/media/${Uri.encode(uploaded.id)}/status").attachment() }
+        if (latest.attachable) {
+            attachments = (attachments + latest).distinctBy(Attachment::id)
+            return null
+        }
+        return when (latest.status) {
+            "processing" -> "The file is still processing. It shows in the Media Library when it is ready; attach it from there."
+            "ready" -> "This file can't be attached to a post. Choose a PNG, JPEG, GIF, WebP, or MP4."
+            else -> "The file couldn't be processed. Upload it again, or choose a PNG, JPEG, GIF, WebP, or MP4."
+        }
+    }
+
+    // The files one after the other; one that fails doesn't stop the next
+    fun attach(files: List<Uri>, skipped: Int = 0) {
+        if (uploading || saving) return
+        val problems = mutableListOf<String>()
+        if (skipped > 0) {
+            problems += if (skipped == 1) "1 shared item couldn't be added." else "$skipped shared items couldn't be added."
+        }
+        error = problems.firstOrNull()
+        if (files.isEmpty()) return
+        uploading = true
+        scope.launch {
+            try {
+                for (uri in files) {
+                    val problem = try {
+                        uploadAndAttach(uri)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        if (failure is ApiException && failure.status == 401) throw failure
+                        requestMessage(failure, "Couldn't upload the file. Check the Media Library before retrying.")
+                    }
+                    problem?.let(problems::add)
+                    error = problems.distinct().joinToString("\n").ifEmpty { null }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: ApiException) {
+                onSignIn()
             } finally {
                 uploading = false
             }
         }
+    }
+
+    val chooseFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) attach(listOf(uri))
+    }
+
+    // a share is taken in once, also when the composer comes back after a rotation
+    var sharedTaken by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(shared) {
+        if (shared == null || sharedTaken) return@LaunchedEffect
+        sharedTaken = true
+        if (text.isBlank()) text = shared.text
+        attach(shared.files.map(Uri::parse), shared.skipped)
     }
 
     val selected = channels.orEmpty().filter { it.id in selectedIds }
@@ -656,6 +730,11 @@ internal fun ComposerScreen(
                         }
                         if (!channel.ready) {
                             Text("Reconnect ${channel.name} to schedule. You can save a draft.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (channel.state == "reconnect") {
+                                OutlinedButton(onClick = { reconnect(channel) }, enabled = !saving && !findingReconnect) {
+                                    Text("Reconnect ${channel.name}")
+                                }
+                            }
                         }
                         ProviderSettingsForm(
                             api = api,
@@ -784,6 +863,23 @@ internal fun ComposerScreen(
             attachments = (attachments + it).distinctBy(Attachment::id)
             pickingLibrary = false
         }
+    }
+    reconnecting?.let { request ->
+        ChannelConnectDialog(
+            api = api,
+            request = request,
+            zone = zone,
+            onDismiss = { reconnecting = null },
+            onBrowserOpened = {
+                reconnecting = null
+                reconnectInBrowser = true
+            },
+            onConnected = {
+                reconnecting = null
+                generation++
+            },
+            onSignIn = onSignIn,
+        )
     }
     result?.let { message ->
         AlertDialog(

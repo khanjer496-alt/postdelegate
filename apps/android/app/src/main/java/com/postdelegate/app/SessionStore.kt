@@ -16,6 +16,7 @@ internal class SessionStore(context: Context) {
     fun read(): String? = readRecord("session")
     fun readPendingSignIn(): String? = readRecord("pending_sign_in")
     fun readWorkspace(): String? = readRecord("workspace")
+    fun readPendingConnect(): String? = readRecord("pending_connect")
 
     private fun readRecord(record: String): String? {
         val data = preferences.getString(record, null) ?: return null
@@ -40,6 +41,12 @@ internal class SessionStore(context: Context) {
         }
     }
 
+    fun writePendingConnect(request: String) {
+        if (!writeRecord("pending_connect", request)) {
+            throw ApiException(0, "Couldn’t start a secure connection on this device.")
+        }
+    }
+
     private fun writeRecord(record: String, value: String): Boolean {
         val saved = runCatching {
             val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -54,6 +61,7 @@ internal class SessionStore(context: Context) {
     fun clear() = clearRecord("session")
     fun clearPendingSignIn() = clearRecord("pending_sign_in")
     fun clearWorkspace() = clearRecord("workspace")
+    fun clearPendingConnect() = clearRecord("pending_connect")
 
     private fun clearRecord(record: String) {
         preferences.edit().remove(record).apply()

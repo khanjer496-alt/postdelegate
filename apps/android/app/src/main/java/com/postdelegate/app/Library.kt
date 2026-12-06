@@ -37,12 +37,15 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -107,6 +110,15 @@ private data class LibraryAsset(
 
 private data class LibraryPage(val items: List<LibraryAsset>, val pages: Int)
 
+internal fun mediaPath(id: String) = "/media/${encoded(id)}"
+
+// The body of POST /media/information: only the alt text, so the thumbnail
+// a video was given on the web stays as it is
+internal fun mediaInformationRequest(id: String, alt: String): JSONObject =
+    JSONObject().put("id", id).put("alt", alt.trim())
+
+internal const val MAX_ALT_TEXT = 1000
+
 private fun JSONObject.stringOrNull(key: String): String? =
     if (isNull(key)) null else optString(key).takeIf(String::isNotBlank)
 
@@ -145,6 +157,10 @@ internal fun LibraryScreen(
     var uploadError by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<LibraryAsset?>(null) }
     var report by remember { mutableStateOf<LibraryAsset?>(null) }
+    var editingAlt by remember { mutableStateOf<LibraryAsset?>(null) }
+    var deleting by remember { mutableStateOf<LibraryAsset?>(null) }
+    var changing by remember { mutableStateOf(false) }
+    var changeError by remember { mutableStateOf<String?>(null) }
     val query = search.trim()
     var result by remember(api, query, refresh) { mutableStateOf<LibraryPage?>(null) }
     var loadedPage by remember(api, query, refresh) { mutableIntStateOf(1) }
@@ -325,11 +341,75 @@ internal fun LibraryScreen(
             }
         }
     }
+    // one change at a time; the dialog stays open with the server's reason when it fails
+    fun change(fallback: String, call: suspend () -> Unit) {
+        if (changing) return
+        changing = true
+        changeError = null
+        scope.launch {
+            try {
+                call()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (error is ApiException && error.status == 401) onSignIn()
+                else changeError = requestMessage(error, fallback)
+            } finally {
+                changing = false
+            }
+        }
+    }
+
     selected?.let { item ->
         LibraryPreview(
             asset = item,
             onReport = { selected = null; report = item },
+            onEditAlt = { changeError = null; editingAlt = item },
+            onDelete = { changeError = null; deleting = item },
             onDismiss = { selected = null },
+        )
+    }
+    editingAlt?.let { item ->
+        MediaAltTextDialog(item, changing, changeError, onDismiss = { if (!changing) editingAlt = null }) { alt ->
+            change("Couldn’t save the alt text. Try again.") {
+                val saved = api.post("/media/information", mediaInformationRequest(item.id, alt))
+                val updated = item.copy(alt = saved.stringOrNull("alt"))
+                result = result?.let { page -> page.copy(items = page.items.map { if (it.id == item.id) updated else it }) }
+                if (selected?.id == item.id) selected = updated
+                editingAlt = null
+            }
+        }
+    }
+    deleting?.let { item ->
+        AlertDialog(
+            onDismissRequest = { if (!changing) deleting = null },
+            title = { Text("Delete this file?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${item.name} is removed from your media library. Published posts keep it. " +
+                            "A scheduled post that uses it may not publish, so check your calendar first.",
+                    )
+                    if (changing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    changeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !changing,
+                    onClick = {
+                        change("Couldn’t delete the file. Try again.") {
+                            api.delete(mediaPath(item.id))
+                            deleting = null
+                            selected = null
+                            uploadError = null
+                            notice = "Media deleted."
+                            refresh++
+                        }
+                    },
+                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }, enabled = !changing) { Text("Cancel") } },
         )
     }
     report?.let { item ->
@@ -531,7 +611,13 @@ private fun MediaTile(asset: LibraryAsset, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LibraryPreview(asset: LibraryAsset, onReport: () -> Unit, onDismiss: () -> Unit) {
+private fun LibraryPreview(
+    asset: LibraryAsset,
+    onReport: () -> Unit,
+    onEditAlt: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     var videoError by remember(asset.id) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Dialog(
@@ -608,6 +694,22 @@ private fun LibraryPreview(asset: LibraryAsset, onReport: () -> Unit, onDismiss:
                             desiredSize = 1080,
                         )
                     }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Alt text", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            asset.alt ?: "None. Alt text describes the file for people who use screen readers.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (asset.alt == null) colors.onSurfaceVariant else colors.onSurface,
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onEditAlt, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                            Text(if (asset.alt == null) "Add alt text" else "Edit alt text")
+                        }
+                        OutlinedButton(onClick = onDelete, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                            Text("Delete", color = colors.error)
+                        }
+                    }
                     TextButton(onClick = onReport, modifier = Modifier.align(Alignment.Start)) {
                         Text("Report media", color = colors.onSurfaceVariant)
                     }
@@ -615,6 +717,45 @@ private fun LibraryPreview(asset: LibraryAsset, onReport: () -> Unit, onDismiss:
             }
         }
     }
+}
+
+@Composable
+private fun MediaAltTextDialog(
+    asset: LibraryAsset,
+    saving: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var alt by rememberSaveable(asset.id) { mutableStateOf(asset.alt.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Alt text") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = alt,
+                    onValueChange = { alt = it.take(MAX_ALT_TEXT) },
+                    label = { Text("Describe the image or video") },
+                    minLines = 3,
+                    enabled = !saving,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "New posts that attach this file use it. Posts that already use the file keep the alt text they have.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(alt) }, enabled = !saving && alt.trim() != asset.alt.orEmpty()) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text("Cancel") } },
+    )
 }
 
 private val mediaCache = object : LruCache<String, Bitmap>(20 * 1024) {

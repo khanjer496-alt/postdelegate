@@ -1,6 +1,6 @@
 # PostDelegate for Android
 
-The Google Play package is `com.postdelegate.app`. The app uses Kotlin and Jetpack Compose for the publishing calendar, composer, media library, connected channels, and workspace controls. These screens use the existing PostDelegate API. Existing social sign-in uses the system browser for authorization and a one-time verified App Link to return to the native app.
+The Google Play package is `com.postdelegate.app`. The app uses Kotlin and Jetpack Compose for the publishing calendar, composer, media library, connected channels, and workspace controls. These screens use the existing PostDelegate API. Existing social sign-in uses the system browser for authorization and a one-time verified App Link to return to the native app. Connecting or reconnecting a channel opens the network's consent page in the default browser. The PostDelegate web page it returns to confirms the workspace (and the page or account, for networks that have one) and sends the person back with `postiz://integrations`, which the app accepts only with the attempt nonce it started. Networks with typed credentials connect inside the app; networks that need a wallet, the browser extension or the person's own developer app are connected on the web.
 
 ## Build
 
