@@ -23,7 +23,8 @@ class ExistingPostTest {
                 {
                   "id": "post-1", "group": "g-1", "state": "$state", "publishDate": "$publishDate",
                   "approvalStatus": ${approval?.let { "\"$it\"" } ?: "null"},
-                  "content": "<p><strong>Hello</strong></p>", "delay": 0,
+                  "content": "<p><strong>Hello</strong></p>", "delay": 0, "intervalInDays": 7,
+                  "tags": [{"tag": {"name": "Launch", "color": "#fff"}}],
                   "integration": {"id": "channel-1", "name": "Channel", "providerIdentifier": "youtube"},
                   "image": [{"id": "m-1", "path": "https://cdn.example/a.png", "alt": "A", "thumbnail": null, "name": "a.png"}]
                 },
@@ -49,6 +50,9 @@ class ExistingPostTest {
         assertEquals(listOf("m-1"), post.media.map(Attachment::id))
         assertEquals("A", post.media.single().alt)
         assertEquals(2, post.entries.size)
+        assertEquals(7, post.repeatDays)
+        assertEquals("Launch", post.tags.getJSONObject(0).getString("label"))
+        assertTrue(post.formatted)
     }
 
     @Test
@@ -65,10 +69,16 @@ class ExistingPostTest {
         val first = postEntry("post-1", "<p>New text</p>", post.media)
         val settings = ProviderSettings.from(post.provider, post.settings).copy(title = "New title")
             .merge(post.provider, post.settings)
-        val request = postRequest("update", post.publishDate!!, post.group, listOf(post.channelId to settings), post.entries(first))
+        val request = postRequest(
+            "update", post.publishDate!!, post.group, listOf(post.channelId to settings), post.entries(first),
+            post.tags, post.repeatDays,
+        )
 
         assertEquals("update", request.getString("type"))
         assertEquals("2026-12-08T09:00:00Z", request.getString("date"))
+        // a save without them would clear the tags and stop the post repeating
+        assertEquals("Launch", request.getJSONArray("tags").getJSONObject(0).getString("value"))
+        assertEquals(7, request.getInt("inter"))
         val saved = request.getJSONArray("posts").getJSONObject(0)
         assertEquals("g-1", saved.getString("group"))
         assertEquals("channel-1", saved.getJSONObject("integration").getString("id"))
@@ -107,9 +117,25 @@ class ExistingPostTest {
         val post = ExistingPost.parse(group(state = "DRAFT"))!!
         val request = post.request("now", now)
         assertEquals("now", request.getString("type"))
+        assertEquals(1, request.getJSONArray("tags").length())
+        assertEquals(7, request.getInt("inter"))
         val saved = request.getJSONArray("posts").getJSONObject(0)
         assertEquals("<p><strong>Hello</strong></p>", saved.getJSONArray("value").getJSONObject(0).getString("content"))
         assertEquals("Old title", saved.getJSONObject("settings").getString("title"))
+    }
+
+    @Test
+    fun aNewPostSendsNoTagsAndNoRepeat() {
+        val request = postRequest("draft", now, "g-2", listOf("channel-1" to JSONObject()), JSONArray())
+        assertEquals(0, request.getJSONArray("tags").length())
+        assertFalse(request.has("inter"))
+    }
+
+    @Test
+    fun plainParagraphsAreNotFormatting() {
+        val plain = group()
+        plain.getJSONArray("posts").getJSONObject(0).put("content", "<p>One</p><p>Two<br>three</p>")
+        assertFalse(ExistingPost.parse(plain)!!.formatted)
     }
 
     @Test

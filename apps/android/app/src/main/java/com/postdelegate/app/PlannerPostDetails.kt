@@ -117,11 +117,11 @@ internal fun postActions(post: ExistingPost?, now: Instant): PostActions {
     )
 }
 
-private fun JSONObject.valueOrNull(key: String): String? =
+internal fun JSONObject.valueOrNull(key: String): String? =
     optString(key).takeUnless { it.isBlank() || it == "null" }
 
-private fun JSONArray.objects(): List<JSONObject> =
-    (0 until length()).mapNotNull(::optJSONObject)
+internal fun JSONArray?.objects(): List<JSONObject> =
+    if (this == null) emptyList() else (0 until length()).mapNotNull(::optJSONObject)
 
 private fun JSONObject.rootPostId(): String? =
     optJSONArray("posts")?.optJSONObject(0)?.valueOrNull("id")
@@ -266,15 +266,22 @@ internal fun PlannerPostDetails(
                 if (deleted.optBoolean("error")) throw ApiException(404, "This post is no longer available.")
                 "Post deleted."
             }
-            PostConfirmation.PostNow -> change("Couldn’t publish the post. Check your calendar before retrying.") {
-                val accepted = api.postArray("/posts", saved.request("now", Instant.now()))
-                val rows = (0 until accepted.length()).mapNotNull(accepted::optJSONObject)
-                if (rows.none { it.optString("integration") == saved.channelId }) {
-                    throw ApiException(0, "The server did not confirm the post. Check your calendar before retrying.")
+            PostConfirmation.PostNow -> {
+                // its time may have come while the question was open: it is going out already
+                if (saved.published(Instant.now())) {
+                    actionError = "This post is being published now."
+                    return
                 }
-                if (rows.any { it.optString("approvalStatus") == "IN_REVIEW" }) {
-                    "Sent for review. It publishes once an approver approves it."
-                } else "Publishing now."
+                change("Couldn’t publish the post. Check your calendar before retrying.") {
+                    val accepted = api.postArray("/posts", saved.request("now", Instant.now())).objects()
+                    when {
+                        accepted.none { it.optString("integration") == saved.channelId } ->
+                            "The server did not confirm the post. Check your calendar before retrying."
+                        accepted.any { it.optString("approvalStatus") == "IN_REVIEW" } ->
+                            "Sent for review. It publishes once an approver approves it."
+                        else -> "Publishing now."
+                    }
+                }
             }
         }
     }

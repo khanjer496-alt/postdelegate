@@ -256,7 +256,7 @@ private fun PostDelegateApp(api: PostDelegateApi, browserCallback: Uri?, clearBr
                         } else if (workspaceDestination != null) {
                             workspaceDestination?.let { destination ->
                                 WorkspaceActivityScreen(
-                                    destination, api, analyticsTimezone(current.optString("timezoneName")),
+                                    destination, api, remember(current) { analyticsTimezone(current.optString("timezoneName")) },
                                     { workspaceDestination = null }, ::clearSession,
                                 )
                             }

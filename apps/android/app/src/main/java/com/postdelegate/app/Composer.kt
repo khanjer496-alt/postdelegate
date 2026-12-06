@@ -80,6 +80,10 @@ private val selectedChannelSaver = listSaver<List<String>, String>(
     save = { it },
     restore = { it.toList() },
 )
+private val attachmentSaver = listSaver<List<Attachment>, String>(
+    save = { files -> files.map { it.json().put("originalName", it.name).put("status", it.status).toString() } },
+    restore = { saved -> saved.map { JSONObject(it).attachment() } },
+)
 
 internal data class ProviderSettings(
     val title: String = "",
@@ -170,15 +174,13 @@ internal data class Attachment(
     }
 }
 
-private fun JSONObject.text(key: String): String? = optString(key).takeUnless { it.isBlank() || it == "null" }
-
 internal fun JSONObject.attachment() = Attachment(
     id = getString("id"),
     path = getString("path"),
-    name = text("originalName") ?: optString("name").ifBlank { "Media file" },
+    name = valueOrNull("originalName") ?: optString("name").ifBlank { "Media file" },
     status = optString("status", "ready"),
-    thumbnail = text("thumbnail"),
-    alt = text("alt"),
+    thumbnail = valueOrNull("thumbnail"),
+    alt = valueOrNull("alt"),
     thumbnailTimestamp = if (has("thumbnailTimestamp") && !isNull("thumbnailTimestamp")) optLong("thumbnailTimestamp") else null,
 )
 
@@ -200,11 +202,14 @@ internal fun postRequest(
     group: String,
     channels: List<Pair<String, JSONObject>>,
     entries: JSONArray,
+    tags: JSONArray = JSONArray(),
+    repeatDays: Int? = null,
 ): JSONObject = JSONObject()
     .put("type", type)
     .put("date", date.toString())
     .put("shortLink", false)
-    .put("tags", JSONArray())
+    .put("tags", tags)
+    .apply { repeatDays?.let { put("inter", it) } }
     .put("posts", JSONArray().apply {
         channels.forEach { (channel, settings) ->
             put(JSONObject()
@@ -226,8 +231,14 @@ internal data class ExistingPost(
     val settings: JSONObject,
     val media: List<Attachment>,
     val entries: List<JSONObject>,
+    // saved again with every edit: a save without them clears them
+    val tags: JSONArray,
+    val repeatDays: Int?,
 ) {
     val content: String get() = entries.first().optString("content")
+
+    // formatting the app's caption field can't keep (bold, links, lists, mentions)
+    val formatted: Boolean get() = FORMATTING.containsMatchIn(content)
 
     // published, or its time came and it is going out: saving it again would publish it twice
     fun published(now: Instant): Boolean =
@@ -242,34 +253,40 @@ internal data class ExistingPost(
     }
 
     fun request(type: String, date: Instant): JSONObject =
-        postRequest(type, date, group, listOf(channelId to settings), entries())
+        postRequest(type, date, group, listOf(channelId to settings), entries(), tags, repeatDays)
 
     companion object {
+        private val FORMATTING = Regex("<(?!/?(p|br)\\b)[a-zA-Z/]", RegexOption.IGNORE_CASE)
+
         // null when a part can't be read: saving it back would drop that part
         fun parse(response: JSONObject): ExistingPost? = runCatching {
             val rows = response.optJSONArray("posts").objects()
             val root = rows.first()
             val images = rows.map { row -> row.optJSONArray("image").objects().map { it.attachment() } }
             ExistingPost(
-                group = response.text("group") ?: root.text("group")!!,
-                channelId = response.text("integration") ?: root.optJSONObject("integration")!!.text("id")!!,
-                provider = root.optJSONObject("integration")?.text("providerIdentifier").orEmpty(),
+                group = response.valueOrNull("group") ?: root.valueOrNull("group")!!,
+                channelId = response.valueOrNull("integration") ?: root.optJSONObject("integration")!!.valueOrNull("id")!!,
+                provider = root.optJSONObject("integration")?.valueOrNull("providerIdentifier").orEmpty(),
                 state = root.optString("state"),
-                approval = root.text("approvalStatus").orEmpty(),
-                publishDate = root.text("publishDate")?.let(Instant::parse),
+                approval = root.valueOrNull("approvalStatus").orEmpty(),
+                publishDate = root.valueOrNull("publishDate")?.let(Instant::parse),
                 settings = response.optJSONObject("settings")
-                    ?: root.text("settings")?.let(::JSONObject) ?: JSONObject(),
+                    ?: root.valueOrNull("settings")?.let(::JSONObject) ?: JSONObject(),
                 media = images.first(),
                 entries = rows.mapIndexed { index, row ->
-                    postEntry(row.text("id")!!, row.optString("content"), images[index], row.optInt("delay"))
+                    postEntry(row.valueOrNull("id")!!, row.optString("content"), images[index], row.optInt("delay"))
                 },
+                tags = JSONArray().apply {
+                    root.optJSONArray("tags").objects().forEach { tagged ->
+                        val name = tagged.optJSONObject("tag")!!.valueOrNull("name")!!
+                        put(JSONObject().put("label", name).put("value", name))
+                    }
+                },
+                repeatDays = root.optInt("intervalInDays").takeIf { it > 0 },
             )
         }.getOrNull()
     }
 }
-
-private fun JSONArray?.objects(): List<JSONObject> =
-    if (this == null) emptyList() else (0 until length()).mapNotNull(::optJSONObject)
 
 // A post group opened in the composer: edited in place, or copied into a new post
 internal data class ComposerSource(val group: String, val duplicate: Boolean)
@@ -300,14 +317,14 @@ internal fun ComposerScreen(
     var loadingChannels by remember(api) { mutableStateOf(true) }
     var channelFailure by remember(api) { mutableStateOf(false) }
     var generation by remember(api) { mutableIntStateOf(0) }
-    var attachments by remember { mutableStateOf(emptyList<Attachment>()) }
+    var attachments by rememberSaveable(stateSaver = attachmentSaver) { mutableStateOf(emptyList<Attachment>()) }
     var pickingLibrary by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var result by rememberSaveable { mutableStateOf<String?>(null) }
-    // the saved post this composer edits or copies; the caption, channel and
-    // time fill in once, the media and settings again whenever it reloads
+    // the saved post this composer edits or copies; the form fills in once,
+    // the channel settings again whenever it reloads
     var existing by remember(source) { mutableStateOf<ExistingPost?>(null) }
     var existingFailure by remember(source) { mutableStateOf<String?>(null) }
     var existingText by remember(source) { mutableStateOf("") }
@@ -343,10 +360,10 @@ internal fun ComposerScreen(
             }
             val plain = Html.fromHtml(loaded.content, Html.FROM_HTML_MODE_COMPACT).toString().trim()
             existingText = plain
-            attachments = loaded.media
             settings[loaded.channelId] = ProviderSettings.from(loaded.provider, loaded.settings)
             if (!prefilled) {
                 text = plain
+                attachments = loaded.media
                 selectedIds = listOf(loaded.channelId)
                 if (editing) publishAtMillis = loaded.publishDate?.toEpochMilli()
                 prefilled = true
@@ -436,6 +453,8 @@ internal fun ComposerScreen(
                 channel.id to (savedSettingsOf(channel)?.let { form.merge(channel.provider, it) } ?: form.json(channel.provider))
             },
             entries = existing?.entries(first, copy = !editing) ?: JSONArray().put(first),
+            tags = existing?.takeIf { editing }?.tags ?: JSONArray(),
+            repeatDays = existing?.takeIf { editing }?.repeatDays,
         )
 
         saving = true
@@ -540,6 +559,14 @@ internal fun ComposerScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (existing?.formatted == true) {
+                    Text(
+                        if (text == existingText) "The caption keeps its formatting while you leave it as it is."
+                        else "Saving the changed caption removes its formatting, such as bold text and links.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
