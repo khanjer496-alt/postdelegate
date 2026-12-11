@@ -10,6 +10,7 @@ import {
   isTikTokVideoPath,
   TIKTOK_BRANDED_CONTENT_NOT_PRIVATE,
   TIKTOK_COMMERCIAL_SELECTION_REQUIRED,
+  TIKTOK_ONLY_ME_UNTIL_APPROVED,
 } from './tiktok.direct-post.ts';
 
 const creator = {
@@ -31,22 +32,30 @@ const video = {
   brandedContent: false,
 };
 
-test('an app not approved for public posting only offers Only me', () => {
+test('an app not approved for public posting lists every TikTok option but only publishes Only me', () => {
   const restricted = { ...creator, publicPostingAvailable: false };
   assert.deepEqual(parseTikTokCreatorInfo(restricted), restricted);
   const state = getTikTokDirectPostState({ ...video, creatorInfo: restricted, privacyLevel: 'PUBLIC_TO_EVERYONE' });
-  assert.deepEqual(state.privacyOptions.map((option) => option.value), ['SELF_ONLY']);
-  assert.equal(state.selectedPrivacyAllowed, false);
+  // TikTok: the options follow privacy_level_options, never filtered
+  assert.deepEqual(state.privacyOptions.map((option) => option.value), ['PUBLIC_TO_EVERYONE', 'SELF_ONLY']);
+  assert.equal(state.selectedPrivacyAllowed, true);
+  assert.equal(state.onlyMeRequired, true);
   assert.equal(
-    getTikTokDirectPostState({ ...video, creatorInfo: restricted, privacyLevel: 'SELF_ONLY' }).selectedPrivacyAllowed,
-    true
+    getTikTokPublishBlockedReason({ state, creatorInfo: restricted, creatorFailed: false, mediaKind: 'video', videoDurationSeconds: 12, musicUsageConsent: true }),
+    TIKTOK_ONLY_ME_UNTIL_APPROVED
   );
-  // approved, or an older backend that does not say: TikTok's options as they are
-  assert.deepEqual(
-    getTikTokDirectPostState({ ...video, creatorInfo: { ...creator, publicPostingAvailable: true } }).privacyOptions.map((option) => option.value),
-    ['PUBLIC_TO_EVERYONE', 'SELF_ONLY']
+  const onlyMe = getTikTokDirectPostState({ ...video, creatorInfo: restricted, privacyLevel: 'SELF_ONLY' });
+  assert.equal(onlyMe.onlyMeRequired, false);
+  assert.equal(
+    getTikTokPublishBlockedReason({ state: onlyMe, creatorInfo: restricted, creatorFailed: false, mediaKind: 'video', videoDurationSeconds: 12, musicUsageConsent: true }),
+    undefined
   );
-  assert.equal(getTikTokDirectPostState(video).privacyOptions.length, 2);
+  // branded content with a public choice still works, so its rules can be shown
+  const branded = getTikTokDirectPostState({ ...video, creatorInfo: restricted, privacyLevel: 'PUBLIC_TO_EVERYONE', disclose: true, brandedContent: true });
+  assert.equal(branded.privacyOptions.find((option) => option.value === 'SELF_ONLY')?.disabled, true);
+  // approved, or an older backend that does not say: nothing extra
+  assert.equal(getTikTokDirectPostState({ ...video, creatorInfo: { ...creator, publicPostingAvailable: true }, privacyLevel: 'PUBLIC_TO_EVERYONE' }).onlyMeRequired, false);
+  assert.equal(getTikTokDirectPostState({ ...video, privacyLevel: 'PUBLIC_TO_EVERYONE' }).onlyMeRequired, false);
   assert.equal(parseTikTokCreatorInfo({ ...creator, publicPostingAvailable: 'no' }), undefined);
 });
 

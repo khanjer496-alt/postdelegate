@@ -84,6 +84,9 @@ export const isTikTokPublicPostingApproved = () =>
 export const TIKTOK_PRIVATE_ONLY_NOTICE =
   'TikTok is still reviewing PostDelegate for public posting. Until it approves, posts published straight to TikTok can only be set to "Only me", and the TikTok account has to be private.';
 
+export const TIKTOK_ONLY_ME_UNTIL_APPROVED_MESSAGE =
+  'Until TikTok approves PostDelegate for public posting, TikTok only publishes posts set to "Only me". Choose "Only me" in the composer to post now.';
+
 export const TIKTOK_DAILY_APP_LIMIT_MESSAGE =
   "TikTok's daily posting limit for this app has been reached. Try again later.";
 
@@ -746,6 +749,14 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       invalid(
         'Choose a privacy option currently available for this TikTok account.'
       );
+    }
+    // TikTok refuses anything but "Only me" from an app it has not approved
+    // for public posting; say so before sending any media to TikTok
+    if (
+      !isTikTokPublicPostingApproved() &&
+      settings.privacy_level !== 'SELF_ONLY'
+    ) {
+      invalid(TIKTOK_ONLY_ME_UNTIL_APPROVED_MESSAGE);
     }
     if (settings.music_usage_consent !== true) {
       invalid(TIKTOK_CONSENT_MESSAGE);
