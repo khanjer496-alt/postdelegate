@@ -17,6 +17,7 @@
 
 export const OG_CARDS = {
   '/guides/ai-social-media-agent-guardrails': { kicker: 'Guide', title: 'How to let an AI agent post to social media safely' },
+  '/guides/bring-your-own-openai-key': { kicker: 'Guide', title: 'Write social posts with your own AI, no credits' },
   '/guides/bulk-schedule-social-posts-csv': { kicker: 'Guide', title: 'How to bulk schedule social posts from a CSV' },
   '/guides/client-approval-workflow': { kicker: 'Guide', title: 'A social media approval workflow for agencies' },
   '/guides/cross-post-blog-articles': { kicker: 'Guide', title: 'Cross-post articles with canonical URLs' },
@@ -135,7 +136,7 @@ export const OG_CARDS = {
   '/agents': { kicker: 'For agents', title: 'Let your AI assistant run your social media' },
   '/api': { kicker: 'Developers', title: 'The PostDelegate API' },
   '/alternatives': { kicker: 'Compare', title: 'Social media scheduler alternatives' },
-  '/alternatives/postiz': { kicker: 'Compare', title: 'Postiz alternatives: hosted, self-hosted and API' },
+  '/alternatives/postiz': { kicker: 'Compare', title: 'Postiz alternative: hosted, self-hosted and API' },
   '/guides': { kicker: 'Guides', title: 'Guides for scheduling social media' },
   '/compare': { kicker: 'Compare', title: 'PostDelegate compared to every scheduler' },
   '/best': { kicker: 'Best of', title: 'Best-of lists with a source for every fact' },
