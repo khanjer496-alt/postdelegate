@@ -9,12 +9,12 @@ import CompareNotes from './compare/CompareNotes.astro';
 import { tool, checkedOn, comparisonJsonLd, type Tool } from '../data/tools';
 interface Props {
   subject: string; alternatives: string[]; title: string; description: string; h1: string; shortAnswer: string;
-  fitIntro: string; faq: { q: string; a: string }[]; links: { href: string; label: string }[]; published: string;
+  fitIntro: string; faq: { q: string; a: string }[]; links: { href: string; label: string }[]; published: string; updated?: string;
 }
-const { subject, alternatives, title, description, h1, shortAnswer, fitIntro, faq, links, published } = Astro.props;
+const { subject, alternatives, title, description, h1, shortAnswer, fitIntro, faq, links, published, updated } = Astro.props;
 const tools = [subject, ...alternatives].map(tool);
 const checked = checkedOn(tools);
-const modified = [published, checked].sort().at(-1)!;
+const modified = [published, checked, updated].filter((d): d is string => Boolean(d)).sort().at(-1)!;
 const path = `/alternatives/${subject}`;
 const namesPostiz = tools.some((t) => t.slug === 'postiz');
 const columns: { label: string; key: keyof Tool }[] = [

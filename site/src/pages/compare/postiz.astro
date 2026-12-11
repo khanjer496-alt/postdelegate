@@ -8,11 +8,11 @@ import { AVAILABLE_NETWORKS } from '../../data/networks';
 const rows = [
   { feature: 'Monthly plans', us: PLANS.map((p) => `${p.name} $${p.monthly}`).join(', '), them: 'Standard $29, Team $39, Pro $49, Ultimate $99' },
   { feature: 'Yearly billing', us: `${PLANS.map((p) => `${p.name} $${p.yearly}`).join(', ')} a year, about 20% off`, them: 'About 20% off for annual billing' },
-  { feature: 'Free trial', us: `${TRIAL_DAYS} days on every plan, no credit card needed`, them: '7-day trial on every plan' },
+  { feature: 'Free trial', us: `${TRIAL_DAYS} days on every plan, no credit card needed`, them: '7 days; a payment method is required to start it, and the card is charged on day 7 unless you cancel' },
   { feature: 'Channels per plan', us: PLANS.map((p) => p.channels).join(' / '), them: '5 / 10 / 30 / 100' },
   { feature: 'Team members', us: 'Team, Pro and Ultimate', them: 'Team, Pro and Ultimate' },
-  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} connect today; Instagram, LinkedIn company Pages and others are waiting on platform approval; X through your own X developer app (X bills you for API use)`, them: '30+ networks listed on its website' },
-  { feature: 'AI approach', us: 'Bring your own: AI writing, the Agent and AI images run on your workspace’s own OpenAI API key, or your own assistant through MCP. PostDelegate never charges for AI', them: 'AI copilot on every plan, with monthly AI image, video and clipping allowances that vary by plan' },
+  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} connect today; Instagram, LinkedIn company Pages and others are waiting on platform approval; X through your own X developer app (X bills you for API use)`, them: '30 listed' },
+  { feature: 'AI approach', us: 'Bring your own: AI writing, the Agent and AI images run on your workspace’s own OpenAI API key, or your own assistant through MCP. PostDelegate never charges for AI', them: 'AI copilot on every plan, with monthly AI video credits and clipping minutes, and AI image credits from the Team plan up' },
   { feature: 'REST API and MCP', us: 'Public REST API, MCP server and webhooks on every plan', them: 'MCP server, CLI, API and webhooks on every plan' },
   { feature: 'Support', us: `Email support at ${SITE.email}`, them: 'Contact page and a Discord community' },
 ];
@@ -26,11 +26,11 @@ const rows = [
     shot="calendar"
     caption="PostDelegate's calendar in month view: the connected channels down the side, and what is scheduled, day by day."
   />
-  <p>Postiz details are taken from postiz.com in October 2026. Check its website for current plans, limits and terms.</p>
+  <p>Postiz details were checked on postiz.com and the Postiz docs on 11 December 2026. Check its website for current plans, limits and terms.</p>
   <h2>Pricing and trial</h2>
   <p>Both services have four plans with the same channel limits: 5, 10, 30 and 100 channels. PostDelegate plans cost $10 to $20 less per month at each level, from ${PLANS[0].monthly} for Starter to ${PLANS[PLANS.length - 1].monthly} for Ultimate. Every PostDelegate plan starts with a {TRIAL_DAYS}-day free trial that needs no credit card; add a card before the trial ends to keep your plan. See the <a href="/pricing">pricing page</a> for PostDelegate plan details.</p>
   <h2>AI</h2>
-  <p>Postiz includes an AI copilot with monthly AI image, video and clipping allowances on its plans. PostDelegate takes a bring-your-own approach: an admin adds the workspace’s own OpenAI API key in Settings → AI, you pay OpenAI directly, and PostDelegate never charges for AI. You can also connect Claude, ChatGPT or a coding agent through MCP. AI video is not available in PostDelegate.</p>
+  <p>Postiz includes an AI copilot on every plan, with monthly AI video credits and clipping minutes, and AI image credits from the Team plan up. PostDelegate takes a bring-your-own approach: an admin adds the workspace’s own OpenAI API key in Settings → AI, you pay OpenAI directly, and PostDelegate never charges for AI. You can also connect Claude, ChatGPT or a coding agent through MCP. AI video is not available in PostDelegate.</p>
   <h2>Channels</h2>
   <p>{AVAILABLE_NETWORKS.length} networks connect to PostDelegate today, including YouTube, Bluesky, WordPress and Slack. Instagram, LinkedIn company Pages and others are waiting on each network’s approval, and X works only through your own X developer app (X bills you for API use). The <a href="/platforms">channel directory</a> shows what can be connected right now.</p>
   <h2>What to check before choosing</h2>

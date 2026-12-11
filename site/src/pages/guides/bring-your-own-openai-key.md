@@ -2,9 +2,9 @@
 layout: ../../layouts/Guide.astro
 title: "How to write social posts with your own AI: an OpenAI key, ChatGPT or Claude"
 metaTitle: "Bring Your Own OpenAI Key to Write Social Posts | PostDelegate"
-description: "Use your own OpenAI API key inside PostDelegate, or the ChatGPT or Claude you already use over MCP, to write posts. No AI credits to buy and no AI markup."
+description: "Use your own OpenAI API key inside PostDelegate, or connect Claude, ChatGPT or Codex over MCP, to write posts. No AI credits to buy and no AI markup."
 date: "2026-12-11"
-answer: "AI in PostDelegate is bring-your-own. The writing help, the Agent and AI images run on an OpenAI API key that a workspace admin adds in Settings > AI, and OpenAI bills you directly for that use. You can also connect the ChatGPT or Claude you already use over MCP. PostDelegate never charges for AI: there is no AI add-on and no AI credit to buy."
+answer: "AI in PostDelegate is bring-your-own. The writing help, the Agent and AI images run on an OpenAI API key that a workspace admin adds in Settings > AI, and OpenAI bills you directly for that use. You can also connect the ChatGPT or Claude you already use over MCP. PostDelegate never charges for AI."
 faq:
   - q: "Does PostDelegate charge for AI?"
     a: "No. There is no AI add-on, no credit allowance and no markup. In-app AI is billed to your own OpenAI account, and an assistant connected over MCP is billed by its own provider under your plan with them. MCP itself is included in every PostDelegate plan."
@@ -15,14 +15,14 @@ faq:
   - q: "Who can see or change the key?"
     a: "Only workspace admins see Settings > AI. After saving, the key is shown masked, and nobody can read the full key back, admins included. Admins can replace or remove it at any time, and removing it turns the AI features off for the workspace."
   - q: "What happens if my OpenAI account runs out of credit?"
-    a: "OpenAI's requests on that key fail with a billing error until you add credit. In Content Studio, if your key is rejected or your OpenAI account has no credit, Studio tells you so and does not retry. You can still write captions or a script by hand without a key."
+    a: "Requests on that key fail with a billing error until you add credit. In Content Studio, if your key is rejected or your OpenAI account has no credit, Studio tells you so and does not retry. You can still write captions or a script by hand without a key."
   - q: "Do posts written by AI publish on their own?"
     a: "Not by default. Posts from the Agent and from assistants connected over MCP count as AI-created, and new workspaces start with Require approval for AI-created posts turned on, so they wait in Approvals until a person approves them. See [Approvals](/docs/approvals#posts-from-ai-agents)."
 ---
 
-PostDelegate does not provide an AI of its own, so there is nothing to sell you: no monthly allowance of AI credits, no add-on and no AI tier. Instead it uses AI you already pay for, either an OpenAI API key on your own OpenAI account or an assistant such as ChatGPT or Claude that you connect to your calendar.
+PostDelegate does not sell AI: there is no monthly allowance of AI credits, no add-on and no AI tier. The AI features use AI you already pay for, either an OpenAI API key on your own OpenAI account or an assistant such as ChatGPT or Claude that you connect to your calendar.
 
-Below: which features use which, how to add the key, who bills you, where the key is kept, and how approvals still apply. The reference page is [AI in PostDelegate](/docs/ai).
+The reference page is [AI in PostDelegate](/docs/ai).
 
 ## Two ways to bring your own AI
 
@@ -62,13 +62,11 @@ Cursor, GitHub Copilot, Gemini CLI and others are listed under [Which subscripti
 2. Choose **Get an API key**. It opens the API keys page of your OpenAI account, where you create a key.
 3. Paste the key into the field and choose **Save**.
 
-PostDelegate checks the key with OpenAI before saving it. If OpenAI refuses it, nothing is saved and the tab tells you why, for example "OpenAI rejected this key. Check it's an active API key with access to models." Once saved, the key is shown masked, like `OpenAI key: sk-…a9F2`, and the AI features turn on for the whole workspace without a reload. AI works on every plan once the workspace has a key.
-
-To change it later, choose **Replace** and paste a new key, which is checked the same way, or **Remove** to delete it and turn AI off. A key can only be saved a limited number of times per hour, so if you see "Too many attempts. Try again in an hour.", wait before trying again.
+PostDelegate checks the key with OpenAI before it saves it, then shows it masked; nobody can read the full key back. The AI features turn on for the whole workspace straight away, on every plan. Replacing, removing and the error messages are covered in [AI in PostDelegate](/docs/ai#replace-or-remove-the-key).
 
 ## What it costs and who bills you
 
-**PostDelegate charges nothing for AI.** There is no AI add-on, no AI credit to buy and no markup on what OpenAI charges. MCP is included in every plan.
+**PostDelegate charges nothing for AI**, and MCP is included in every plan. The key is stored encrypted, and what you send to the AI features is processed by OpenAI under your account; see [Privacy and data deletion](/docs/privacy).
 
 **OpenAI bills your OpenAI account for the in-app features.** This is separate from any ChatGPT subscription. OpenAI's article on [managing billing for ChatGPT and the API platform](https://help.openai.com/en/articles/8156019) says API usage is billed separately from your ChatGPT subscription, and that charges depend on the models and features you use. As of 11 December 2026, OpenAI's [API pricing page](https://developers.openai.com/api/docs/pricing) lists most model prices per 1M tokens, and audio by other units: Whisper, which Studio uses for captions, is $0.006 per minute.
 
@@ -77,13 +75,9 @@ OpenAI's [prepaid billing article](https://help.openai.com/en/articles/8264644) 
 - You buy credits in advance, from $5, and your balance goes down as you use the API.
 - Auto recharge tops the balance up when it falls below a threshold you set, and you can set a monthly limit on those automatic purchases. That limit is the simplest way to cap what AI can cost you.
 - When the balance runs out, API requests fail with a billing error until you add credit.
-- Purchased credits expire after one year.
+- Purchased credits expire after one year (180 days for credits bought in Japan after 13 November 2026).
 
 **Your assistant's company bills you for MCP use**, under your plan with them. PostDelegate is not part of that bill.
-
-## Where the key is kept
-
-The key is stored encrypted and used only for your workspace's AI requests. What you send to the AI features is processed by OpenAI under your OpenAI account. Choosing **Remove** deletes the key from PostDelegate. For the rest of your data, see [Privacy and data deletion](/docs/privacy).
 
 ## Approvals still apply to AI-written posts
 

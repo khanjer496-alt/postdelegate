@@ -1,27 +1,13 @@
 ---
 import Alternatives from '../../components/Alternatives.astro';
-import CompareTable from '../../components/CompareTable.astro';
 import { SITE } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS, OWN_APP_NETWORKS, waitingConnectList } from '../../data/networks';
+import { waitingConnectList } from '../../data/networks';
 const from = PLANS[0].monthly;
-const ownApp = OWN_APP_NETWORKS.map((n) => n.platform ?? n.name).join(' and ');
-// Postiz Cloud facts checked on 2026-12-11 at postiz.com/pricing, docs.postiz.com/cloud/plans and docs.postiz.com/cloud/trial.
-const rows = [
-  { feature: 'What it is', us: `A hosted service run by ${SITE.operator}, built on the Postiz code (AGPL-3.0)`, them: 'Postiz Cloud, run by the Postiz team, or the open-source code on your own server' },
-  { feature: 'Monthly plans', us: PLANS.map((p) => `${p.name} $${p.monthly}`).join(', '), them: 'Standard $29, Team $39, Pro $49, Ultimate $99' },
-  { feature: 'Channels per plan', us: PLANS.map((p) => p.channels).join(' / '), them: '5 / 10 / 30 / 100' },
-  { feature: 'Free trial', us: `${TRIAL_DAYS} days, no card needed`, them: '7 days; a payment method is required to start it, and the card is charged on day 7 unless you cancel' },
-  { feature: 'Team members', us: 'Team, Pro and Ultimate', them: 'Team, Pro and Ultimate' },
-  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} connect today; ${waitingConnectList} are waiting on platform approval; ${ownApp} only through your own developer app`, them: '30 listed, including Instagram, Threads, LinkedIn, X, TikTok and YouTube' },
-  { feature: 'AI', us: 'Bring your own: your own OpenAI key in the app, or your own assistant over MCP. PostDelegate never charges for AI', them: 'AI features on every plan, with monthly AI image and video credits and clipping minutes that grow with the plan' },
-  { feature: 'API and MCP', us: 'Public REST API, MCP server and webhooks on every plan', them: 'Public API, CLI and MCP on every plan' },
-  { feature: 'Self-hosting', us: 'No. Hosted only; the source we run is published', them: 'Yes, free under AGPL-3.0; you register your own developer app with each network' },
-];
 const faq = [
   { q: 'What is the best Postiz alternative?', a: 'It depends on why you are leaving. To stop running your own server, use a hosted service: Postiz Cloud, or PostDelegate, which is built on the Postiz code and costs less at each channel tier but connects fewer networks today. To self-host on a PHP stack, try Mixpost. To build posting into your own product, use a social media API such as Zernio. For a simple hosted scheduler, Buffer suits a few channels and Post Bridge suits one person with up to 15 accounts.' },
   { q: 'Is PostDelegate the same as Postiz?', a: `No. PostDelegate includes software from the Postiz project under AGPL-3.0, but it is a separate hosted service run by ${SITE.operator}, with its own plans, network connections and support. It is not affiliated with or endorsed by Postiz. The source of the version we run is published; see <a href="/licenses">licenses</a>.` },
-  { q: 'Is there a hosted version of Postiz?', a: `Yes, two kinds. Postiz Cloud is run by the Postiz team, from $29 a month for 5 channels, with a 7-day trial that needs a payment method. PostDelegate is a separate hosted service built on the Postiz code, from $${from} a month for 5 channels after a ${TRIAL_DAYS}-day trial with no card. PostDelegate connects fewer networks today.` },
+  { q: 'Is there a hosted version of Postiz?', a: `Yes. Postiz Cloud is the official hosted version, run by the Postiz team, from $29 a month for 5 channels, with a 7-day trial that needs a payment method. PostDelegate is a separate, unofficial hosted service built on the Postiz code, from $${from} a month for 5 channels after a ${TRIAL_DAYS}-day trial with no card. It connects fewer networks today.` },
   { q: 'Which Postiz alternative is open source?', a: 'Mixpost Lite is free under the MIT license; Mixpost Pro is a paid one-time license. PostDelegate is open source under AGPL-3.0, like Postiz, though we offer it only as a hosted service.' },
   { q: 'Can I move my posts from Postiz?', a: 'We could not verify a one-click import from Postiz into any tool on this page. Plan to reconnect your channels and re-create upcoming posts. PostDelegate can import up to 200 posts at a time from a CSV file; see <a href="/docs/bulk-import">bulk import</a>.' },
 ];
@@ -41,12 +27,12 @@ const links = [
 ];
 ---
 <Alternatives
-  subject="postiz" alternatives={['mixpost', 'zernio', 'buffer', 'post-bridge']} published="2026-11-02"
+  subject="postiz" alternatives={['mixpost', 'zernio', 'buffer', 'post-bridge']} published="2026-11-02" updated="2026-12-11"
   title="Postiz Alternative: Hosted, Self-Hosted and API Picks (2026)"
   description={`Need a Postiz alternative? PostDelegate is hosted and built on Postiz, from $${from}/month with a no-card trial. Plus Mixpost, Zernio, Buffer and Post Bridge.`}
   h1="Postiz alternative: hosted, self-hosted and API options"
-  shortAnswer={`If you like Postiz but not running it, PostDelegate is built on the Postiz code and hosted for you, from $${from} a month after a ${TRIAL_DAYS}-day trial with no card. It connects fewer networks than Postiz today, so check yours first. If your self-hosted Postiz runs smoothly, or you need Instagram, Threads or LinkedIn company Pages now, stay on Postiz. For a different self-hosted stack, look at Mixpost; for an API inside your own product, Zernio; for a simple hosted tool, Buffer or Post Bridge.`}
-  fitIntro="PostDelegate is a hosted service built on the Postiz code, run by Nasida Apps LLC. It suits you if your problem with Postiz is running a server or getting developer apps approved, not the features. It costs less than Postiz Cloud for the same number of channels and the trial needs no card. It reaches fewer networks today."
+  shortAnswer={`If you like Postiz but not running it, PostDelegate is built on the Postiz code and hosted for you, from $${from} a month after a ${TRIAL_DAYS}-day trial with no card. It connects fewer networks than Postiz today, so check yours first. If your self-hosted Postiz runs smoothly, or you need Instagram, Threads, LinkedIn company Pages or Pinterest now, stay on Postiz. For a different self-hosted stack, look at Mixpost; for an API inside your own product, Zernio; for a simple hosted tool, Buffer or Post Bridge.`}
+  fitIntro={`PostDelegate is ours: a hosted service built on the Postiz code, run by ${SITE.operator}. It suits you if your problem with Postiz is running a server or getting developer apps approved, not the features.`}
   faq={faq} links={links}
 >
   <Fragment slot="before-table">
@@ -56,25 +42,23 @@ const links = [
     <h2>Who should stay on Postiz</h2>
     <ul>
       <li><strong>Self-hosters whose server is quiet.</strong> The Postiz code is free to run under AGPL-3.0. If your install works and you are happy to keep it updated, switching gains you little.</li>
-      <li><strong>Anyone who needs Instagram, Threads or LinkedIn company Pages today.</strong> Postiz lists 30 channels, including those. On PostDelegate, {waitingConnectList} are still waiting on platform approval and cannot be connected yet.</li>
+      <li><strong>Anyone who needs Instagram, Threads, LinkedIn company Pages or Pinterest today.</strong> Postiz lists 30 channels, including those. On PostDelegate, {waitingConnectList} are still waiting on platform approval and cannot be connected yet.</li>
       <li><strong>X users who do not want their own X developer app.</strong> PostDelegate connects X only through an X app you create, and X bills you for API use.</li>
-      <li><strong>Teams that want AI included in the plan.</strong> Postiz Cloud plans come with monthly AI image and video credits and clipping minutes. PostDelegate has no AI allowance: AI runs on your own OpenAI key or assistant, and there is no AI video.</li>
+      <li><strong>Teams that want AI included in the plan.</strong> Postiz Cloud plans include monthly AI video credits and clipping minutes, and AI image credits from the Team plan up. PostDelegate has no AI allowance: AI runs on your own OpenAI key or assistant, and there is no AI video.</li>
       <li><strong>People who want each new Postiz feature as soon as it ships.</strong> PostDelegate is a separate service with its own releases.</li>
     </ul>
 
     <h2>Who PostDelegate fits better</h2>
     <ul>
       <li><strong>Self-hosters tired of the upkeep.</strong> The Postiz Docker Compose file runs the app with PostgreSQL and Redis, plus Temporal with its own PostgreSQL and Elasticsearch. Someone has to back that up and upgrade it.</li>
-      <li><strong>People stuck on network app reviews.</strong> The Postiz README says self-hosters create their own developer app on each platform and go through its approval, which can take weeks. The networks PostDelegate lists as live connect through its own apps.</li>
+      <li><strong>People stuck on network app reviews.</strong> The Postiz README says self-hosters create their own developer app on each platform and go through its approval, which can take weeks. Postiz also sells help with approvals. None of the networks PostDelegate lists as live needs a developer app of your own; Facebook Pages, TikTok and YouTube connect through PostDelegate's own apps.</li>
       <li><strong>Anyone who wants to try before giving a card.</strong> The PostDelegate trial is {TRIAL_DAYS} days with no card. Postiz Cloud needs a payment method to start its trial and charges it on day 7 unless you cancel.</li>
       <li><strong>Tight budgets.</strong> Both have tiers of 5, 10, 30 and 100 channels, and PostDelegate is $10 to $20 a month cheaper at each one.</li>
       <li><strong>People who already pay for AI.</strong> Bring your own OpenAI key, or connect ChatGPT or Claude over MCP, and pay no AI markup. See <a href="/guides/bring-your-own-openai-key">writing posts with your own AI</a>.</li>
       <li><strong>Teams letting AI agents or clients near the calendar.</strong> AI-created posts can wait in an approvals inbox, and <a href="/docs/approvals">client approval links</a> work without an account.</li>
     </ul>
 
-    <h2>PostDelegate vs Postiz Cloud</h2>
-    <CompareTable other="Postiz" rows={rows} />
-    <p>Postiz facts are from <a href="https://postiz.com/pricing" target="_blank" rel="noopener">postiz.com/pricing</a>, the <a href="https://docs.postiz.com/cloud/plans" target="_blank" rel="noopener">Postiz plans docs</a> and the <a href="https://docs.postiz.com/cloud/trial" target="_blank" rel="noopener">Postiz trial docs</a>, checked on 11 December 2026. The full side-by-side is on <a href="/compare/postiz">PostDelegate vs Postiz</a>.</p>
+    <p>For plan-by-plan prices, see <a href="/compare/postiz">PostDelegate vs Postiz</a>. Postiz facts on this page are from <a href="https://postiz.com/pricing" target="_blank" rel="noopener">postiz.com/pricing</a>, the <a href="https://docs.postiz.com/cloud/plans" target="_blank" rel="noopener">Postiz plans docs</a> and the <a href="https://docs.postiz.com/cloud/trial" target="_blank" rel="noopener">Postiz trial docs</a>.</p>
 
     <h2>Quick picks by need</h2>
     <ul>
