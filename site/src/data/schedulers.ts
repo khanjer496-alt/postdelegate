@@ -24,7 +24,13 @@ export interface Scheduler {
   faq?: { q: string; a: string }[];
   /** Related guides shown near the end of the page. */
   guides?: { href: string; label: string }[];
+  /** How to do it in the network itself, shown before the product sections. Every step comes from the
+   * network's own help pages, listed in `sources`. Translated pages use their locale's version instead. */
+  nativeHowTo?: NativeHowTo;
+  /** "When PostDelegate fits better" section shown after the native how-to. */
+  fitTitle?: string; fitPoints?: string[];
 }
+export interface NativeHowTo { title: string; intro: string; sections: { heading: string; steps: string[] }[]; sources: { label: string; href: string }[]; sourcesLabel: string }
 export const SCHEDULERS: Scheduler[] = [
   {"slug": "instagram-scheduler", "key": "instagram", "pending": "Meta approves PostDelegate", "name": "Instagram", "h1": "Instagram content, ready to plan.", "intro": "Instagram publishing on PostDelegate is waiting on approval. It opens once Meta approves PostDelegate for publishing.", "plan": ["Instagram is planned through Facebook and as a standalone Instagram connection.", "Prepare captions and media in the post composer.", "Use a channel preview to review the post before scheduling."], "limits": ["The supported account type and permissions must be confirmed when connecting.", "Available media formats depend on the connection and account."], "docs": "/docs/channels/coming-soon"},
   {"slug": "linkedin-scheduler", "key": "linkedin", "name": "LinkedIn", "h1": "Keep your LinkedIn content in view.", "intro": "LinkedIn personal-profile publishing is available on PostDelegate. Keep drafts and scheduled posts in one calendar; company Pages are still waiting on approval.", "plan": ["Connect your LinkedIn personal profile through LinkedIn sign-in.", "Prepare a post with its text and media, then review it on the calendar.", "Choose Post now or schedule the post for later."], "limits": ["Posts to personal profiles use public visibility.", "Company Pages remain unavailable while their separate app review is pending."], "docs": "/docs/channels/linkedin"},
@@ -408,12 +414,55 @@ export const SCHEDULERS: Scheduler[] = [
   {
     slug: "slack-scheduler", key: "slack", name: "Slack",
     action: "Schedule Slack Messages",
-    description: "Schedule Slack messages with text and images to the channel you pick, with replies sent in a thread. Add PostDelegate to your workspace. 7-day free trial.",
-    h1: "Schedule Slack messages to any channel.",
-    intro: "Add PostDelegate to a Slack workspace, then send scheduled messages with text and images to the channel you pick. This schedules Slack messages, not meetings or appointments.",
+    title: "How to Schedule a Message in Slack | PostDelegate",
+    description: "Schedule a Slack message with the icon next to send, then find it in Drafts & sent, under Scheduled. Or plan Slack with your other channels in PostDelegate.",
+    h1: "How to schedule a message in Slack.",
+    intro: "Yes, you can schedule messages in Slack itself. On desktop, click the schedule icon next to the send icon; on mobile, tap and hold the send icon. Scheduled messages wait under Drafts & sent, in the Scheduled tab. PostDelegate is for Slack messages that belong on one calendar with your other channels. It schedules messages, not meetings or appointments.",
+    nativeHowTo: {
+      title: "Schedule a message in Slack itself",
+      intro: "For a one-off message you don't need another tool. These steps are from Slack's Help Center.",
+      sections: [
+        { heading: "On desktop", steps: [
+          "Open the channel or DM you want to send the message to.",
+          "Click the message field and type your message. Add attachments, emoji, mentions or formatting if you like.",
+          "Click the schedule icon next to the send icon to schedule it for later.",
+        ] },
+        { heading: "On mobile", steps: [
+          "Open the channel, DM or thread.",
+          "Tap the message field and type your message.",
+          "Tap and hold the paper plane icon to schedule it for later.",
+        ] },
+        { heading: "See, edit or delete scheduled messages", steps: [
+          "On desktop, click Drafts & sent at the top of your sidebar. On mobile, tap Drafts & Sent at the top of the Home tab.",
+          "Open the Scheduled tab.",
+          "On desktop, hover over a message to see its options, like editing or deleting it. On mobile, tap and hold a message to edit, reschedule, send, cancel or delete it.",
+        ] },
+        { heading: "Recurring messages with a workflow", steps: [
+          "On desktop, click Agents & tools in the sidebar, then select Templates under Workflows.",
+          "Select the Send a scheduled message template.",
+          "Click the first pencil icon, set the date and time the workflow starts, choose a frequency and click Save.",
+          "Click the second pencil icon, pick the channel and write the message.",
+          "Click Finish Up, name the workflow, click Next, then Publish.",
+        ] },
+      ],
+      sourcesLabel: "Sources (Slack Help Center):",
+      sources: [
+        { label: "Send, schedule, and draft messages", href: "https://slack.com/help/articles/201457107-Send-schedule-and-draft-messages" },
+        { label: "Automations: Schedule recurring messages in a channel", href: "https://slack.com/help/articles/23814859584659-Automations--Schedule-recurring-messages-in-a-channel" },
+      ],
+    },
+    fitTitle: "When PostDelegate fits better",
+    fitPoints: [
+      "The same announcement goes to Slack and to community channels like Discord or Telegram from one post, with the text adjusted for each.",
+      "Several people write announcements, and an approver should check each one before it reaches the channel.",
+      "An assistant such as Claude or ChatGPT drafts the announcement over MCP, and with approval for AI-created posts on, it waits in Approvals until a person approves it.",
+      "The message should come from an app, not from your own Slack account.",
+      "Follow-up entries are sent as replies in a thread automatically, so the details sit under the announcement.",
+    ],
     about: [
       "Slack is a workplace chat app, and scheduled messages are useful for announcements, reminders and updates that should land at a set time. PostDelegate sends each post as a message to the channel you choose, and text uses Slack's own formatting.",
       "Messages appear from the PostDelegate app, not from your own Slack account. Add images as PNG, JPG or GIF. Video is not supported. Follow-up entries in a post are sent as replies in a thread under the first message.",
+      "Each Slack workspace you add is its own channel on the calendar, and each post goes to the Slack channel you pick in its settings. The same post can go to your other channels too, with the text adjusted for each, so a release note reaches Slack and your public channels from one place.",
     ],
     steps: [
       { name: "Add PostDelegate to Slack", text: "On the calendar page choose Add Channel, then Slack. Choose the workspace and allow PostDelegate. It asks to see the workspace's channels and members, join public channels and post messages. You need to be allowed to add apps to the workspace." },
@@ -430,17 +479,47 @@ export const SCHEDULERS: Scheduler[] = [
     faq: [
       { q: "Does the message come from my own Slack account?", a: "No. Posts appear from the PostDelegate app, not from your own Slack account." },
       { q: "Can I schedule a message to a private Slack channel?", a: "Yes, with one extra step. PostDelegate cannot join private channels by itself, so invite the PostDelegate app to the channel in Slack, then pick the channel again in the post settings." },
+      { q: "How do I schedule a message in Slack?", a: "On desktop, open the channel or DM, type your message and click the schedule icon next to the send icon. On mobile, open the channel, DM or thread, type your message and tap and hold the paper plane icon to schedule it for later." },
+      { q: "How do I see scheduled messages in Slack?", a: "Click Drafts & sent at the top of your Slack sidebar and open the Scheduled tab. On mobile, tap Drafts & Sent at the top of the Home tab, then Scheduled. Messages scheduled through PostDelegate are on your PostDelegate calendar instead, next to the same announcement on your other channels." },
+      { q: "Can I schedule a recurring message in Slack?", a: "Yes. In Slack, use the Send a scheduled message workflow template and choose a frequency. In PostDelegate, use Repeat Post Every to send the same message every set number of days." },
+      { q: "Does PostDelegate schedule Slack meetings or appointments?", a: "No. PostDelegate schedules messages to Slack channels. It does not book meetings or appointments." },
     ],
+    guides: [{ href: "/guides/slack-scheduled-announcements", label: "How to schedule announcements to Slack channels" }],
   },
   {
     slug: "discord-scheduler", key: "discord", name: "Discord",
     action: "Schedule Discord Messages",
-    description: "Schedule Discord messages to any channel in your server, with Markdown, images, videos and member mentions. Add the PostDelegate bot. 7-day free trial, no card.",
+    description: "Schedule Discord messages to any channel in your server with the PostDelegate bot, and see every scheduled message on one calendar. 7-day free trial, no card.",
     h1: "Schedule Discord messages to your server.",
-    intro: "Add the PostDelegate bot to a Discord server you manage, then schedule messages with Markdown, images and videos to the channel you pick.",
+    intro: "Discord has started adding scheduled messages, but its help center still lists them as a beta that only a random group of users gets. PostDelegate schedules Discord messages today: add the PostDelegate bot to a server you manage, pick the channel and the time, and see every scheduled message on your calendar.",
+    nativeHowTo: {
+      title: "Scheduled messages in Discord itself",
+      intro: "Discord's update of November 19, 2026 says you can press the plus button next to the message box, the one you use to add attachments, to schedule a message for the future. Discord's Beta Programs FAQ lists scheduled messages, in DMs and channels, as a beta feature. A small, randomly selected group of users gets it, you can't sign up for it, and support can't add you. If you don't see the option, you are not in that group.",
+      sections: [
+        { heading: "If you have the feature", steps: [
+          "Open the DM or channel you want to send the message to.",
+          "Press the plus button next to the message box, the one you use to add attachments.",
+          "Schedule the message for the time you want.",
+        ] },
+      ],
+      sourcesLabel: "Sources (Discord):",
+      sources: [
+        { label: "Discord Update: November 19, 2026", href: "https://discord.com/blog/discord-update-november-19-2026" },
+        { label: "Discord's Beta Programs FAQ", href: "https://support.discord.com/hc/en-us/articles/42536197426071-Discord-s-Beta-Programs-FAQ" },
+      ],
+    },
+    fitTitle: "When PostDelegate fits better",
+    fitPoints: [
+      "You don't have Discord's scheduled messages yet, or the message should come from a bot rather than your own account.",
+      "You want to see every scheduled announcement at once, on a calendar with Day, Week, Month and List views.",
+      "You run several servers. Each server is its own channel in PostDelegate, and one post can go to several of them, with its own Discord channel for each.",
+      "You post to announcement channels and want the details in a thread under the announcement, with @here or @everyone when it matters.",
+      "Community reminders repeat, such as a weekly call, and should go out every set number of days without being set up again.",
+    ],
     about: [
       "Discord servers run on announcements: patch notes, event reminders, stream alerts and the weekly community call. PostDelegate sends each scheduled post as a message from its bot to the channel you choose, so the announcement goes out on time without anyone online to press send.",
       "Text can run to 1,980 characters, and bold, underline, headings, bullet lists and links are kept as Discord Markdown. Images and videos are uploaded as files with the message, up to Discord's 10 per message. You can mention members, @here and @everyone. Follow-up entries go into one thread on your message.",
+      "In an announcement channel the message is posted but not published to servers that follow the channel, so press Publish on it in Discord if you rely on followers. To change the name the bot shows in your server, choose Change Bot Nickname in the channel's menu on the calendar page.",
     ],
     steps: [
       { name: "Add the bot to your server", text: "On the calendar page choose Add Channel, then Discord. Choose the server and approve. You need the Manage Server permission there. The bot is allowed to send messages, create threads and send messages in threads." },
@@ -461,6 +540,9 @@ export const SCHEDULERS: Scheduler[] = [
       { q: "Can I post to a private Discord channel?", a: "Yes. The bot cannot see private channels by default. In Discord, open the channel's settings, then Permissions, and add the PostDelegate bot with View Channel and Send Messages. Then pick the channel in the post settings." },
       { q: "Can I mention members or @everyone?", a: "Yes. In the Discord version of the post, type @ and at least two letters to pick a server member, @here or @everyone. Whether an @here or @everyone mention notifies people depends on the bot's permissions in your server." },
       { q: "Can I schedule to several Discord servers?", a: "Yes. Each server is its own channel in PostDelegate. Add Discord once per server, then select several servers in one post and choose the Discord channel for each." },
+      { q: "Can you schedule messages on Discord?", a: "Yes. Discord is adding scheduled messages through the plus button next to the message box, but its help center lists the feature as a beta for a small, randomly selected group of users. With PostDelegate you can schedule Discord messages without the beta: add the PostDelegate bot to a server you manage and schedule messages to the channel you pick." },
+      { q: "How do I see scheduled Discord messages?", a: "On the PostDelegate calendar. Each server you connect is its own channel there, and you can rename it to the server's name, so you can see what is due in each server. You can move a scheduled message back to draft at any time before it goes out." },
+      { q: "Can I schedule a recurring Discord message?", a: "Yes. Use Repeat Post Every to send the same message every set number of days, such as a weekly reminder for a community call. A repeating post appears on the calendar once per repetition." },
     ],
     guides: [{ href: "/guides/discord-announcement-scheduling", label: "How to schedule Discord announcements" }],
   },
@@ -601,13 +683,44 @@ export const SCHEDULERS: Scheduler[] = [
   {
     slug: "google-business-scheduler", key: "google_business", name: "Google Business Profile",
     action: "Schedule Google Business Profile Posts",
-    title: "Google Business Profile Scheduler | PostDelegate",
-    description: "Schedule Google Business Profile updates, events and offers with an image and a button, connected with Google sign-in. 7-day free trial, no card.",
-    h1: "Schedule Google Business Profile posts.",
-    intro: "Schedule Google My Business (GMB) posts: the updates, events and offers on your Google Business Profile. Connect a business location with Google sign-in, then add an optional image and button.",
+    title: "Google My Business Post Scheduler (GMB) | PostDelegate",
+    description: "Yes, you can schedule Google My Business posts. Plan GMB updates, events and offers for your Google Business Profile on one calendar. 7-day free trial, no card.",
+    h1: "Schedule Google My Business posts on your Business Profile.",
+    intro: "Yes, you can schedule posts on Google My Business, which Google now calls Google Business Profile. Google lets you schedule a post in your Business Profile itself, and PostDelegate schedules your GMB updates, events and offers on one calendar with your other channels. Connect a business location with Google sign-in, then add an optional image and button.",
+    nativeHowTo: {
+      title: "How to schedule a post in Google Business Profile itself",
+      intro: "For a single post you can schedule it in Google without another tool. These steps are from Google Business Profile Help.",
+      sections: [
+        { heading: "Schedule a post", steps: [
+          "Go to your Business Profile and select Posts, then Add post.",
+          "Choose the post type, Update, Offer or Event, and add the details.",
+          "Turn on Schedule this post, then select the date and time you want the post to publish.",
+          "To publish it again on a schedule, choose how often in the Repeats menu, such as weekly, monthly or a custom schedule.",
+          "Select Post. To share it on more than one Business Profile, select the profiles, then select Post again. For one profile, select Skip.",
+        ] },
+        { heading: "Edit or delete a post", steps: [
+          "Go to your Business Profile and select Posts.",
+          "Next to the post, select More, then Edit or Delete.",
+        ] },
+      ],
+      sourcesLabel: "Sources (Google Help):",
+      sources: [
+        { label: "Create & manage posts on your Business Profile", href: "https://support.google.com/business/answer/7342169?hl=en" },
+        { label: "Business Profile: Definition", href: "https://support.google.com/google-ads/answer/2382892?hl=en" },
+      ],
+    },
+    fitTitle: "When PostDelegate fits better",
+    fitPoints: [
+      "You manage several locations, or locations for clients. Each location is its own channel, and a client's channels can be grouped under a customer.",
+      "Someone else should approve a post before it goes out, including a client who approves from a link without an account.",
+      "You announce an offer or event on your Business Profile and on Facebook or Bluesky in the same post, with the text adjusted for each.",
+      "You want each location's website clicks, phone calls, direction requests and map views in the same app as your post calendar.",
+    ],
     about: [
       "A Google Business Profile post is up to 1,500 characters with one optional image. Pick a standard update, an event with a title and dates, or an offer with a title and dates, plus an optional coupon code, redeem link and terms. Add an optional button, such as Book or Learn more, that opens a link you choose, or Call (uses your business phone number). Videos are not supported.",
-      "You connect through Google's own sign-in, then pick the business location to post to. Each location is its own channel, so connect each location you manage. Signing in to PostDelegate with Google does not connect a Business Profile.",
+      "You connect through Google's own sign-in, then pick the business location to post to. In PostDelegate the connection is still called Google My Business. Each location is its own channel, so connect each location you manage. Signing in to PostDelegate with Google does not connect a Business Profile.",
+      "Google reviews posts and rejects ones that break its content policies. If that happens to a post scheduled through PostDelegate, the post is marked as failed on the calendar with a note that Google rejected it, so you can change it and schedule it again.",
+      "On the Analytics page each location has its own view, with website clicks, phone calls, direction requests and map views on desktop and mobile, as Google reports them, for the last 7, 30 or 90 days. Google does not report statistics for single posts.",
     ],
     steps: [
       { name: "Sign in with Google", text: "On the calendar page choose Add Channel, then Google My Business. Sign in with the Google account that manages the Business Profile and approve the permissions PostDelegate asks for: your basic profile and email address, and managing your Business Profile." },
@@ -628,6 +741,15 @@ export const SCHEDULERS: Scheduler[] = [
       { q: "Can I connect more than one location?", a: "Yes. Each location is its own channel. Choose Add Channel, then Google My Business, once for each location you manage." },
       { q: "Does signing in to PostDelegate with Google connect my Business Profile?", a: "No. Google sign-in only opens your PostDelegate account. Connect the Business Profile from Add Channel." },
       { q: "Can I post a video to Google Business Profile?", a: "No. Each post takes one optional image. Videos are not supported." },
+      { q: "Can you schedule posts on Google My Business?", a: "Yes. Google My Business is now called Google Business Profile, and when you create a post there you can turn on Schedule this post and pick the date and time. PostDelegate schedules GMB posts too: connect the location from Add Channel, write the post, pick a date and time and choose Add to Calendar." },
+      { q: "How do I see my scheduled Google Business Profile posts?", a: "In PostDelegate, each location is its own channel on the calendar, so you can see what is scheduled for each one in Day, Week, Month or List view. Once a post is published, it stays on the calendar, with a link to it when Google returns one." },
+      { q: "Can I schedule Google Business Profile events and offers?", a: "Yes. Set Post Type to Event and add the event title, or to Offer and add the offer title with its start and end dates. An offer can also carry a coupon code, a redeem link and terms." },
+      { q: "What happens if Google rejects a scheduled post?", a: "Google reviews posts against its content policies. If it rejects one, PostDelegate marks the post as failed on the calendar with a note that Google rejected it. Change the post and schedule it again." },
+      { q: "Does PostDelegate show Google Business Profile statistics?", a: "Yes. Each location has its own view on the Analytics page, with website clicks, phone calls, direction requests and map views, for the last 7, 30 or 90 days. Google does not report statistics for single posts. See [Analytics and reports](/docs/analytics)." },
+    ],
+    guides: [
+      { href: "/guides/bulk-schedule-social-posts-csv", label: "How to bulk schedule social media posts from a CSV" },
+      { href: "/guides/client-approval-workflow", label: "Social media approval workflow for agencies and clients" },
     ],
   },
 ];

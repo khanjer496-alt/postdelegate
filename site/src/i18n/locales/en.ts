@@ -11,7 +11,7 @@ import { SITE, CTA_LABEL, CTA_SHORT, CTA_NOTE, CTA_PAY } from '../../data/site';
 import { BUYER_FAQ } from '../../data/faq';
 import { PLANS, TRIAL_DAYS, planChannels } from '../../data/plans';
 import { AVAILABLE_NETWORKS } from '../../data/networks';
-import { LIVE_SCHEDULERS } from '../../data/schedulers';
+import { LIVE_SCHEDULERS, type NativeHowTo } from '../../data/schedulers';
 
 type QA = { q: string; a: string };
 type Card = { title: string; text: string };
@@ -21,7 +21,7 @@ export type SchedulerStrings = {
   /** Optional <title> override for search intent the default "{name} scheduler" title misses. */
   title?: string;
   /** Optional how-to for doing it in the network itself, shown before the product sections. */
-  nativeHowTo?: { title: string; intro: string; sections: { heading: string; steps: string[] }[]; sources: { label: string; href: string }[]; sourcesLabel: string };
+  nativeHowTo?: NativeHowTo;
   /** Optional "when PostDelegate fits better" section shown after the native how-to. */
   fitTitle?: string; fitPoints?: string[];
   /** Optional page-specific questions for this language; plain text answers. */
