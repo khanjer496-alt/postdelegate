@@ -30,7 +30,8 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.progress';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { setHeartbeatDetails } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
-import { createReadStream } from 'fs';
+import { createReadStream, statSync } from 'fs';
+import { resolve, sep } from 'path';
 import { spawn } from 'child_process';
 import { Readable } from 'stream';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
@@ -77,6 +78,37 @@ export const safeTikTokProfileUrl = (value: unknown): string | undefined => {
 // "Only me" posts, to accounts set to private; anything else fails when it
 // publishes (unaudited_client_can_only_post_to_private_accounts). Set
 // TIKTOK_DIRECT_POST_PUBLIC=true once the audit is approved.
+// Local uploads (STORAGE_PROVIDER=local) are stored as
+// `${FRONTEND_URL}/uploads/...` URLs on this server. TikTok cannot pull those
+// when the site is behind access control or the host is not a verified URL
+// prefix, so a video URL that maps to an existing file inside UPLOAD_DIRECTORY
+// is sent with FILE_UPLOAD instead. Any other URL (hosted media such as the
+// media bucket) is left alone and keeps PULL_FROM_URL.
+export const tikTokLocalUploadPath = (path?: string): string | undefined => {
+  const frontend = (process.env.FRONTEND_URL || '').replace(/\/+$/, '');
+  const uploadDirectory = process.env.UPLOAD_DIRECTORY;
+  const prefix = `${frontend}/uploads/`;
+  if (!path || !frontend || !uploadDirectory || !path.startsWith(prefix)) {
+    return undefined;
+  }
+  let relative: string;
+  try {
+    relative = decodeURIComponent(path.slice(prefix.length).split(/[?#]/)[0]);
+  } catch {
+    return undefined;
+  }
+  const base = resolve(uploadDirectory);
+  const file = resolve(base, relative);
+  if (!file.startsWith(base + sep)) {
+    return undefined;
+  }
+  try {
+    return statSync(file).isFile() ? file : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export const isTikTokPublicPostingApproved = () =>
   ['true', 'on'].includes(
     (process.env.TIKTOK_DIRECT_POST_PUBLIC || '').trim().toLowerCase()
@@ -1220,7 +1252,20 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     postDetails: PostDetails<TikTokDto>[],
     integration: Integration
   ): Promise<PostResponse[]> {
-    const [firstPost] = postDetails;
+    const [storedPost] = postDetails;
+    // a video kept on this server's disk is uploaded with FILE_UPLOAD
+    const localVideo = this.isVideo(storedPost?.media?.[0]?.path)
+      ? tikTokLocalUploadPath(storedPost.media![0].path)
+      : undefined;
+    const firstPost = localVideo
+      ? {
+          ...storedPost,
+          media: [
+            { ...storedPost.media![0], path: localVideo },
+            ...storedPost.media!.slice(1),
+          ],
+        }
+      : storedPost;
     const isPhoto = !this.isVideo(firstPost?.media?.[0]?.path);
     const videoPath = firstPost?.media?.[0]?.path!;
     const hostedVideo = !isPhoto && /^https?:\/\//i.test(videoPath || '');
