@@ -14,11 +14,13 @@ const canonicalPath = pagePath(Astro.url);
 const noindex = Astro.props.noindex || NOINDEX_PATHS.includes(canonicalPath);
 const canonical = new URL(canonicalPath, SITE.url).href;
 const { path: englishPath } = splitPath(canonicalPath);
-// hreflang only between indexable pages: a noindexed page lists none, and no page points at one.
-const alternates = TRANSLATED_PATHS.has(englishPath) && !noindex
+// hreflang only between indexable pages: a noindexed page lists none, no alternate points at a
+// NOINDEX_PATHS page, and a page left with no indexable translation lists none.
+const indexableAlternates = TRANSLATED_PATHS.has(englishPath) && !noindex
   ? [...LOCALES.map((code) => ({ hreflang: code as string, href: new URL(localePath(code, englishPath), SITE.url).href })), { hreflang: 'x-default', href: new URL(englishPath, SITE.url).href }]
       .filter((alternate) => !NOINDEX_PATHS.includes(new URL(alternate.href).pathname))
   : [];
+const alternates = indexableAlternates.filter((alternate) => alternate.hreflang !== 'x-default').length > 1 ? indexableAlternates : [];
 const language = LANGUAGES[lang];
 const t = strings(lang);
 // The page's own share card when it has one (src/data/og-cards.mjs), so a

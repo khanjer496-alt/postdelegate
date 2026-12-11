@@ -61,7 +61,7 @@ export const SEARCH_PRUNED_PATHS: string[] = [
   '/tools/youtube-character-counter',
 ];
 // Pages kept out of search and the sitemap. A scheduler page for a network that is not switched on
-// yet goes here, and comes out when its network goes live. Agent×network templates (see
+// yet is added to this array, and comes out when its network goes live. Agent×network templates (see
 // agentGuideNoindexPaths) and SEARCH_PRUNED_PATHS stay published but are noindexed and omitted from
 // the sitemap.
 export const NOINDEX_PATHS: string[] = [...agentGuideNoindexPaths(), ...SEARCH_PRUNED_PATHS];

@@ -186,6 +186,7 @@ export const agentGuidePaths = (agentSlug: string) => {
 
 /** Every agent×network template. They stay published for agents and visitors, but are all noindexed:
  * Search Console (Sep–Dec 2026) showed them about 150 times with no clicks, and Google's November 2026
- * core update demoted the site after they shipped. The /{agent} hub pages stay indexed. */
+ * core update demoted the site after they shipped. The hubs that link to them (/agents, /claude-cowork,
+ * /codex) stay indexed. */
 export const agentGuideNoindexPaths = (): string[] =>
   AGENTS.flatMap((agent) => GUIDE_NETWORKS.map((network) => agentGuideHref(agent, network)));
