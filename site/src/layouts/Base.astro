@@ -14,8 +14,10 @@ const canonicalPath = pagePath(Astro.url);
 const noindex = Astro.props.noindex || NOINDEX_PATHS.includes(canonicalPath);
 const canonical = new URL(canonicalPath, SITE.url).href;
 const { path: englishPath } = splitPath(canonicalPath);
-const alternates = TRANSLATED_PATHS.has(englishPath)
+// hreflang only between indexable pages: a noindexed page lists none, and no page points at one.
+const alternates = TRANSLATED_PATHS.has(englishPath) && !noindex
   ? [...LOCALES.map((code) => ({ hreflang: code as string, href: new URL(localePath(code, englishPath), SITE.url).href })), { hreflang: 'x-default', href: new URL(englishPath, SITE.url).href }]
+      .filter((alternate) => !NOINDEX_PATHS.includes(new URL(alternate.href).pathname))
   : [];
 const language = LANGUAGES[lang];
 const t = strings(lang);
