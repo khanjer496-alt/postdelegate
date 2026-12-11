@@ -556,6 +556,27 @@ describe('startMcp', () => {
       }
     });
 
+    it('serves no ui:// widgets on the Claude directory server', () => {
+      // the Claude server: no agent and no AI media tools
+      const claudeServer = mockServers.find(
+        (mcpServer) =>
+          mcpServer.config.name === 'PostDelegate MCP' &&
+          mcpServer.config.tools.deletePostTool &&
+          !mcpServer.config.tools.generateImageTool &&
+          !mcpServer.config.tools.ask_postdelegate
+      );
+      expect(claudeServer).toBeDefined();
+      expect(claudeServer.config.appResources).toBeUndefined();
+
+      // the other OAuth servers keep the upload widget
+      const oauthServer = mockServers.find(
+        (mcpServer) =>
+          mcpServer.config.tools.generateImageTool &&
+          !mcpServer.config.tools.ask_postdelegate
+      );
+      expect(Object.keys(oauthServer.config.appResources)).toContain('ui://postiz/upload');
+    });
+
     it('returns the agent answer as text', async () => {
       const tool = mockServers[0].config.tools.ask_postdelegate;
       const requestContext = new Map<string, string>();

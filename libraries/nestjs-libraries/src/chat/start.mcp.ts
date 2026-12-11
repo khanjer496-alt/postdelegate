@@ -234,16 +234,14 @@ export const startMcp = async (app: INestApplication) => {
     tools: chatgptDirectoryTools(tools),
   });
 
-  // a widget of a hidden tool is hidden with it
-  const { [CLIPPING_WIDGET_URI]: hiddenWidget, ...claudeAppResources } = appResources as Record<string, (typeof appResources)[typeof UPLOAD_WIDGET_URI]>;
-
+  // The Claude directory endpoint hides both widgets with their tools (the
+  // upload widget and clipping), so it serves no ui:// resources
   const claudeOauthServer = new MCPServer({
     name: 'PostDelegate MCP',
     version: '1.0.0',
     instructions: MCP_SERVER_INSTRUCTIONS,
     protocolVersion: mcpProtocolVersion,
     tools: claudeTools,
-    appResources: claudeAppResources,
   });
 
   // Self-hosted connections, built from the agent tools so the ui:// widgets

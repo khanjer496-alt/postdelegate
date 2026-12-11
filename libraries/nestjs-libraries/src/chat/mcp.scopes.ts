@@ -32,6 +32,12 @@ export const claudeHiddenTools = [
   // returns step-by-step instructions for the agent rather than data, which
   // the directory rules do not allow a tool to hand the model
   'resultsToReviewedDraftsTool',
+  // the Upload Media widget (a ui:// MCP App): without it the Claude listing is
+  // a plain connector and needs no MCP App screenshots. Media still arrives by
+  // link through uploadFromUrlTool
+  'uploadWidgetTool',
+  'uploadWidgetStatusTool',
+  'uploadWidgetTicketTool',
 ];
 
 export const requiredMcpScope = (name: string) =>
