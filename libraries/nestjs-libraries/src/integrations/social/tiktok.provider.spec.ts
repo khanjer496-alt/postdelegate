@@ -17,11 +17,12 @@ import {
   TIKTOK_DAILY_APP_LIMIT_MESSAGE,
   TIKTOK_PRIVATE_ONLY_NOTICE,
   TIKTOK_ONLY_ME_UNTIL_APPROVED_MESSAGE,
+  tikTokLocalUploadPath,
 } from '@gitroom/nestjs-libraries/integrations/social/tiktok.provider';
 import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { TikTokDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/tiktok.dto';
 import { execFileSync } from 'child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { createServer, Server } from 'http';
 import { AddressInfo } from 'net';
 import { tmpdir } from 'os';
@@ -798,5 +799,67 @@ describe('TiktokProvider post timeline refusal', () => {
         error: { code: 'ok' },
       })
     ).toBeUndefined();
+  });
+});
+
+describe('TiktokProvider local uploads', () => {
+  const previous = {
+    uploads: process.env.UPLOAD_DIRECTORY,
+    frontend: process.env.FRONTEND_URL,
+  };
+  let dir: string;
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'tiktok-local-'));
+    mkdirSync(join(dir, '2026', '12', '11'), { recursive: true });
+    writeFileSync(join(dir, '2026', '12', '11', 'clip.mp4'), Buffer.alloc(2048, 1));
+    process.env.UPLOAD_DIRECTORY = dir;
+    process.env.FRONTEND_URL = 'https://staging.example.com';
+  });
+
+  afterAll(() => {
+    process.env.UPLOAD_DIRECTORY = previous.uploads;
+    process.env.FRONTEND_URL = previous.frontend;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  // the source_info TikTok's init call receives
+  const initSource = async (path: string) => {
+    const { instance, publish } = provider({ data: creator, error: { code: 'ok' } }, 3);
+    const bodies: any[] = [];
+    const fetch = instance.fetch;
+    instance.fetch = jest.fn(async (url: string, init?: any) => {
+      if (url.includes('/init/')) bodies.push(JSON.parse(init.body));
+      return fetch(url, init);
+    }) as any;
+    await publish({ ...post(), media: [{ type: 'video', path }] });
+    expect(bodies).toHaveLength(1);
+    return bodies[0].source_info;
+  };
+
+  it('maps an existing local upload URL to the file on disk', () => {
+    expect(tikTokLocalUploadPath('https://staging.example.com/uploads/2026/12/11/clip.mp4')).toBe(
+      join(dir, '2026', '12', '11', 'clip.mp4')
+    );
+  });
+
+  it('leaves hosted, missing and escaping paths alone', () => {
+    expect(tikTokLocalUploadPath('https://media.example/2026/12/11/clip.mp4')).toBeUndefined();
+    expect(tikTokLocalUploadPath('https://staging.example.com/uploads/2026/12/11/missing.mp4')).toBeUndefined();
+    expect(tikTokLocalUploadPath('https://staging.example.com/uploads/../../etc/hostname')).toBeUndefined();
+    expect(tikTokLocalUploadPath('https://staging.example.com/uploads/%2e%2e/%2e%2e/etc/hostname')).toBeUndefined();
+    expect(tikTokLocalUploadPath('https://staging.example.com.evil/uploads/2026/12/11/clip.mp4')).toBeUndefined();
+  });
+
+  it('uploads a local video with FILE_UPLOAD instead of asking TikTok to pull the URL', async () => {
+    const source = await initSource('https://staging.example.com/uploads/2026/12/11/clip.mp4');
+    expect(source.source).toBe('FILE_UPLOAD');
+    expect(source.video_size).toBe(2048);
+    expect(source.video_url).toBeUndefined();
+  });
+
+  it('keeps PULL_FROM_URL for hosted media', async () => {
+    const source = await initSource('https://media.example/review.mp4');
+    expect(source).toEqual({ source: 'PULL_FROM_URL', video_url: 'https://media.example/review.mp4' });
   });
 });
