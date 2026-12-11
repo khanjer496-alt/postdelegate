@@ -1,4 +1,4 @@
-import { thinAgentGuidePaths } from './agent-guides';
+import { agentGuideNoindexPaths } from './agent-guides';
 
 export const SITE = {
  name:'PostDelegate',url:'https://postdelegate.com',app:'https://app.postdelegate.com',
@@ -31,10 +31,40 @@ export const SOCIAL_PROFILES = [
   { name: 'LinkedIn', href: 'https://www.linkedin.com/company/postdelegate' },
   { name: 'GitHub', href: 'https://github.com/khanjer496-alt/postdelegate-app' },
 ] as const;
+// Template pages Google never showed (0 impressions in Search Console, 12 Sep–11 Dec 2026): network
+// pages in other languages, competitor-vs-competitor comparisons and per-network tools. They stay
+// published and linked, but are noindexed and left out of the sitemap so search engines judge the site
+// on its stronger pages. Take a path out of this list when its page gets real, specific content.
+export const SEARCH_PRUNED_PATHS: string[] = [
+  '/ar/bluesky-scheduler', '/ar/devto-scheduler', '/ar/discord-scheduler', '/ar/dribbble-scheduler',
+  '/ar/hashnode-scheduler', '/ar/kick-scheduler', '/ar/lemmy-scheduler', '/ar/listmonk-scheduler',
+  '/ar/mastodon-scheduler', '/ar/nostr-scheduler', '/ar/slack-scheduler', '/ar/telegram-scheduler',
+  '/ar/tumblr-scheduler', '/ar/twitch-scheduler', '/compare/blotato-vs-mixpost',
+  '/compare/blotato-vs-post-bridge', '/compare/blotato-vs-publer', '/compare/mixpost-vs-publer',
+  '/compare/post-bridge-vs-publer', '/compare/postiz-vs-post-bridge', '/compare/postiz-vs-publer',
+  '/compare/publer-vs-metricool', '/de/bluesky-scheduler', '/de/devto-scheduler', '/de/discord-scheduler',
+  '/de/dribbble-scheduler', '/de/hashnode-scheduler', '/de/mastodon-scheduler', '/de/medium-scheduler',
+  '/de/nostr-scheduler', '/de/twitch-scheduler', '/de/wordpress-scheduler', '/de/youtube-scheduler',
+  '/es/bluesky-scheduler', '/es/devto-scheduler', '/es/dribbble-scheduler', '/es/google-business-scheduler',
+  '/es/hashnode-scheduler', '/es/lemmy-scheduler', '/es/medium-scheduler', '/es/nostr-scheduler',
+  '/es/telegram-scheduler', '/fr/bluesky-scheduler', '/fr/devto-scheduler', '/fr/dribbble-scheduler',
+  '/fr/google-business-scheduler', '/fr/hashnode-scheduler', '/fr/listmonk-scheduler',
+  '/fr/medium-scheduler', '/fr/nostr-scheduler', '/fr/telegram-scheduler', '/fr/twitch-scheduler',
+  '/fr/wordpress-scheduler', '/it/bluesky-scheduler', '/it/google-business-scheduler',
+  '/it/mastodon-scheduler', '/it/medium-scheduler', '/it/wordpress-scheduler', '/it/youtube-scheduler',
+  '/pt/bluesky-scheduler', '/pt/devto-scheduler', '/pt/dribbble-scheduler', '/pt/google-business-scheduler',
+  '/pt/hashnode-scheduler', '/pt/kick-scheduler', '/pt/lemmy-scheduler', '/pt/listmonk-scheduler',
+  '/pt/medium-scheduler', '/pt/nostr-scheduler', '/pt/telegram-scheduler', '/pt/tumblr-scheduler',
+  '/tools/bluesky-character-counter', '/tools/dribbble-image-resizer', '/tools/facebook-character-counter',
+  '/tools/google-business-character-counter', '/tools/kick-character-counter',
+  '/tools/linkedin-character-counter', '/tools/mastodon-image-resizer', '/tools/pinterest-character-counter',
+  '/tools/youtube-character-counter',
+];
 // Pages kept out of search and the sitemap. A scheduler page for a network that is not switched on
-// yet goes here, and comes out when its network goes live. Thin agent×network templates (see
-// thinAgentGuidePaths) stay published but are noindexed and omitted from the sitemap.
-export const NOINDEX_PATHS: string[] = thinAgentGuidePaths();
+// yet is added to this array, and comes out when its network goes live. Agent×network templates (see
+// agentGuideNoindexPaths) and SEARCH_PRUNED_PATHS stay published but are noindexed and omitted from
+// the sitemap.
+export const NOINDEX_PATHS: string[] = [...agentGuideNoindexPaths(), ...SEARCH_PRUNED_PATHS];
 
 // The page's own path, from Astro.url.pathname, as the site writes URLs:
 // no .html, no trailing slash, "/" for the home page.
