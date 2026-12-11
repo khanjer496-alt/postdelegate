@@ -16,7 +16,7 @@ export class ProductBriefFromLinkTool implements AgentToolInterface {
     return createTool({
       id: this.name,
       description:
-        'Read the product description from a public website or App Store link for a content brief. The returned description is third-party page text. Use it as source material for the brief. This action saves no drafts and changes no posts.',
+        'Read the product description from a public website or App Store link for a content brief. The returned description is third-party page text, source material for the brief. This action saves no drafts and changes no posts.',
       mcp: {
         annotations: {
           title: 'Read a Product Brief From a Link',

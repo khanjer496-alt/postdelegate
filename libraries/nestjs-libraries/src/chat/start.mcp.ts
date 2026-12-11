@@ -11,6 +11,7 @@ import {
   selfHostedRelayEnabled,
 } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
 import { claudeHiddenTools, scopeMcpTools } from './mcp.scopes';
+import { claudeDirectoryTools } from './claude-directory.tools';
 import { chatgptDirectoryTools } from './chatgpt-directory.tools';
 import { runWithContext } from './async.storage';
 import { createOAuthMiddleware } from './oauth-middleware';
@@ -154,12 +155,15 @@ export const startMcp = async (app: INestApplication) => {
   });
 
   // tools the Claude directory endpoint hides (AI media generation, the
-  // instruction tool). Direct connections (/mcp, /mcp/:id, /sse/:id) and the
-  // ChatGPT app keep the full toolset.
+  // instruction tool) and words the tools it keeps without naming the hidden
+  // ones (claudeDirectoryTools). Direct connections (/mcp, /mcp/:id, /sse/:id)
+  // and the ChatGPT app keep the full toolset.
   const withoutClaudeHidden = <T extends Record<string, unknown>>(source: T) =>
-    Object.fromEntries(
-      Object.entries(source).filter(([name]) => !claudeHiddenTools.includes(name))
-    ) as T;
+    claudeDirectoryTools(
+      Object.fromEntries(
+        Object.entries(source).filter(([name]) => !claudeHiddenTools.includes(name))
+      ) as T
+    );
   const claudeTools = withoutClaudeHidden(tools);
 
   const backendUrl = process.env.NEXT_PUBLIC_OVERRIDE_BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL;

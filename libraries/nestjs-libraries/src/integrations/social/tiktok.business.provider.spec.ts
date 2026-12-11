@@ -185,3 +185,26 @@ describe('TiktokBusinessProvider commercial music discovery', () => {
     ).rejects.toThrow('TikTok did not provide trending videos');
   });
 });
+
+describe('TiktokBusinessProvider rules text', () => {
+  const rules = Reflect.getMetadata(
+    'custom:rules:description',
+    TiktokBusinessProvider
+  ) as string;
+
+  it('states the platform requirements as facts', () => {
+    expect(rules).toContain('content_posting_method=DIRECT_POST publishes the post to the account');
+    expect(rules).toContain('content_posting_method=UPLOAD does not publish');
+    expect(rules).toContain('UPLOAD is the method for a post the user wants to review or edit inside the TikTok app first');
+    expect(rules).toContain('are not applied in UPLOAD mode');
+    expect(rules).toContain('autoAddMusic=no keeps a specific track');
+    expect(rules).toContain('musicSearch, given a countryCode and dateRange, returns');
+    expect(rules).toContain('the media domain must be a verified URL property of the TikTok Business app');
+  });
+
+  it('does not tell the model what to do or say', () => {
+    expect(rules).not.toMatch(
+      /\btell (the user|them)\b|\bnever tell\b|\buse DIRECT_POST unless\b|\bcall (musicSearch|trendingMusicVideos)\b|\bwhen the user wants\b/i
+    );
+  });
+});

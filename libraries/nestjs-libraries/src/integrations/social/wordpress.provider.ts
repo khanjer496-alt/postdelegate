@@ -19,7 +19,7 @@ import { string } from 'yup';
 const WORDPRESS_USER_AGENT = 'PostDelegate/1.0 (+https://postdelegate.com)';
 
 @Rules(
-  'WordPress publishes the content as an article: pictures go inside the content as <img src="..."> where they should appear, the src must be a picture from the media library (upload it with uploadFromUrlTool first), attachments are not published, the cover picture is the main_image setting'
+  'WordPress publishes the content as an article: pictures go inside the content as <img src="..."> where they should appear, the src must be a picture from the media library (a picture uploaded with uploadFromUrlTool), attachments are not published, the cover picture is the main_image setting'
 )
 export class WordpressProvider
   extends SocialAbstract

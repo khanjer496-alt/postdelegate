@@ -38,7 +38,7 @@ export class PostsListTool implements AgentToolInterface {
 Lists the workspace's posts whose publish date is between two dates (the same data as the "List Posts" API endpoint), whatever their state (scheduled, draft, published or errored).
 startDate and endDate are required, in UTC; a window from now to a year ahead covers all upcoming posts. Optional customer limits the list to one group's channels.
 Each item has the post id, its publish date, state, error (for errored posts), content, channel and current platform settings, plus a follow-up warning and the publishing dispatch status when they exist.
-When completionLabel is present, use it to describe the outcome. For example, "Sent to TikTok inbox" means the creator can finish the post in TikTok.
+completionLabel, when present, summarizes the outcome. For example, "Sent to TikTok inbox" means the creator can finish the post in TikTok.
 `,
       inputSchema: z.object({
         startDate: z

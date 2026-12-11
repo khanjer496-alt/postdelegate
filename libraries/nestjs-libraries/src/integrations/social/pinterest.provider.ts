@@ -82,7 +82,7 @@ type PinterestPendingData = {
 };
 
 @Rules(
-  'Pinterest requires at least one media, if posting a video, you must have two attachment, one for video, one for the cover picture, When posting a video, there can be only one, if posting images, there can be maximum 5'
+  'Pinterest requires at least one media, a video post needs two attachments, one for the video and one for the cover picture, and can have only one video; an image post can have at most 5 images'
 )
 export class PinterestProvider
   extends SocialAbstract

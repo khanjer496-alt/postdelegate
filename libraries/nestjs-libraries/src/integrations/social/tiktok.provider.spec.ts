@@ -863,3 +863,24 @@ describe('TiktokProvider local uploads', () => {
     expect(source).toEqual({ source: 'PULL_FROM_URL', video_url: 'https://media.example/review.mp4' });
   });
 });
+
+describe('TiktokProvider rules text', () => {
+  const rules = Reflect.getMetadata('custom:rules:description', TiktokProvider) as string;
+
+  it('states the platform requirements as facts', () => {
+    expect(rules).toContain('content_posting_method=UPLOAD does not publish');
+    expect(rules).toContain('within 24 hours or it is discarded');
+    expect(rules).toContain(
+      'content_posting_method=DIRECT_POST is only available in the PostDelegate composer, where TikTok requires the user to confirm the account, who can see the post and the Music Usage Confirmation'
+    );
+    expect(rules).toContain('a DIRECT_POST request here is refused');
+    expect(rules).toContain('can only be changed in the composer');
+    expect(rules).toContain(
+      'privacy_level, duet, stitch, comment, autoAddMusic, brand_content_toggle and brand_organic_toggle are not applied'
+    );
+  });
+
+  it('does not tell the model what to do or say', () => {
+    expect(rules).not.toMatch(/\btell the user\b|\bnever tell\b|\bleave\b.*\bout\b/i);
+  });
+});
