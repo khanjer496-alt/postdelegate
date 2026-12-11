@@ -144,6 +144,7 @@ test('commercial choices enforce disclosure and private branded content restrict
   mount();
   await ready();
   assert.equal(screen.getByTestId('tiktok-declaration').textContent, "By posting, you agree to TikTok's Music Usage Confirmation");
+  assert.equal(useLaunchStore.getState().publishDeclaration['review-channel'], 'music');
   fireEvent.change(field('privacy_level'), { target: { value: 'SELF_ONLY' } });
   fireEvent.click(field('disclose'));
   assert.equal(field('brand_content_toggle').disabled, true);
@@ -160,6 +161,8 @@ test('commercial choices enforce disclosure and private branded content restrict
   fireEvent.click(field('brand_content_toggle'));
   await screen.findByText(/will be labeled as 'Paid partnership'/);
   assert.equal(screen.getByTestId('tiktok-declaration').textContent, "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation");
+  // the same declaration variant is repeated next to the publish actions
+  assert.equal(useLaunchStore.getState().publishDeclaration['review-channel'], 'branded');
   assert.equal(Array.from(field('privacy_level').options).find((option) => option.value === 'SELF_ONLY').title, 'Branded content visibility cannot be set to private.');
   assert.equal(field('music_usage_consent').checked, false);
   assert.equal(Array.from(field('privacy_level').options).find((option) => option.value === 'SELF_ONLY').disabled, true);
@@ -173,7 +176,7 @@ test('commercial choices enforce disclosure and private branded content restrict
 
 test('UPLOAD hides direct settings and accepts a draft without direct-post privacy or consent', async () => {
   mount({ initial: { content_posting_method: 'UPLOAD' } });
-  await screen.findByText(/uploading here does not publish the post/);
+  await screen.findByText(/Open the notification in your TikTok app inbox/);
   assert.equal(document.querySelector('fieldset').hidden, true);
   assert.equal(field('music_usage_consent').checked, false);
   assert.equal(await validate(), true);
