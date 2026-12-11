@@ -645,7 +645,7 @@ export class OAuthService {
     this.assertClientSecret(app, clientSecret);
 
     if (code.startsWith('psc_')) {
-      // the directory never offers the self-hosted relay (allowsSelfHosted)
+      // a self-hosted psh_ token cannot authenticate at the directory
       if (isChatgptDirectoryResource(resource)) {
         throw new HttpException({ error: 'invalid_target' }, HttpStatus.BAD_REQUEST);
       }
