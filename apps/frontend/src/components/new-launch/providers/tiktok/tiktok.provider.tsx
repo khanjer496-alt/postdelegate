@@ -28,6 +28,7 @@ import {
   parseTikTokProfileInfo,
   TIKTOK_BRANDED_CONTENT_NOT_PRIVATE,
   TIKTOK_COMMERCIAL_SELECTION_REQUIRED,
+  TIKTOK_ONLY_ME_UNTIL_APPROVED,
   TikTokCreatorInfo,
 } from './tiktok.direct-post';
 
@@ -101,6 +102,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
   const { watch, register, setValue, formState } = useSettings();
   const { value, integration } = useIntegration();
   const setPublishBlocked = useLaunchStore((state) => state.setPublishBlocked);
+  const setPublishDeclaration = useLaunchStore((state) => state.setPublishDeclaration);
   const t = useT();
   const isBusiness = integration?.identifier === 'tiktok-business';
   const media = value?.[0]?.image || [];
@@ -219,13 +221,6 @@ const TikTokSettings: FC<{ values?: any }> = () => {
     setValue('brand_content_toggle', false, { shouldValidate: true });
   }, [isBusiness, disclose, setValue]);
 
-  // a branded choice made before the account's limits loaded is cleared
-  useEffect(() => {
-    if (!isBusiness && creatorInfo?.publicPostingAvailable === false && brandedContent) {
-      setValue('brand_content_toggle', false, { shouldValidate: true });
-    }
-  }, [isBusiness, creatorInfo?.publicPostingAvailable, brandedContent, setValue]);
-
   useEffect(() => {
     if (!isBusiness) setValue('music_usage_consent', false, { shouldValidate: true });
   }, [isBusiness, integration?.id, mediaKey, disclose, brandedContent, setValue]);
@@ -242,11 +237,25 @@ const TikTokSettings: FC<{ values?: any }> = () => {
   const settingsDisabled = isUploadMode || (!isBusiness && !creatorInfo);
   // TikTok: branded content can't be private, so each choice locks the other
   const brandedPrivate = !isBusiness && disclose && brandedContent;
-  // until TikTok approves public posting every post is "Only me", so branded
-  // content can't be picked at all
+  // until TikTok approves public posting only "Only me" posts publish; every
+  // option TikTok returns is still listed (privacy_level_options, no default)
   const onlyPrivate = !isBusiness && creatorInfo?.publicPostingAvailable === false;
-  const privateBlocksBranded = !isBusiness && (privacyLevel === 'SELF_ONLY' || onlyPrivate);
+  const privateBlocksBranded = !isBusiness && privacyLevel === 'SELF_ONLY';
   const brandedContentPolicy = disclose && brandedContent;
+
+  // TikTok's declaration is repeated next to Post now / Add to calendar, so it
+  // is always right before the publish actions, whichever tab is open
+  useEffect(() => {
+    if (!integration?.id) return;
+    setPublishDeclaration(
+      integration.id,
+      isBusiness || isUploadMode ? undefined : brandedContentPolicy ? 'branded' : 'music'
+    );
+  }, [integration?.id, isBusiness, isUploadMode, brandedContentPolicy, setPublishDeclaration]);
+
+  useEffect(() => () => {
+    if (integration?.id) setPublishDeclaration(integration.id, undefined);
+  }, [integration?.id, setPublishDeclaration]);
 
   return (
     <div className="flex flex-col gap-[16px]">
@@ -342,8 +351,8 @@ const TikTokSettings: FC<{ values?: any }> = () => {
           ))}
         </Select>
         {onlyPrivate && (
-          <div className="text-[13px]">
-            {t('tiktok_only_me_until_approved', '“Only me” is the only option until TikTok approves PostDelegate for public posting.')}
+          <div className={`text-[13px] ${directState.onlyMeRequired ? 'text-red-400' : ''}`} role={directState.onlyMeRequired ? 'alert' : undefined}>
+            {TIKTOK_ONLY_ME_UNTIL_APPROVED}
           </div>
         )}
         {brandedPrivate && <div className="text-[13px]">{TIKTOK_BRANDED_CONTENT_NOT_PRIVATE} “{privacyLabels.SELF_ONLY}” is unavailable while Branded content is selected.</div>}
@@ -405,9 +414,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
           <p className="text-[13px]">You are promoting another brand or a third party. Branded content cannot be private.</p>
           {privateBlocksBranded && (
             <p className="text-[13px]" role="status">
-              {onlyPrivate
-                ? `Branded content is unavailable until TikTok approves PostDelegate for public posting, because posts can only be “${privacyLabels.SELF_ONLY}” for now.`
-                : `Branded content is unavailable because this post is set to “${privacyLabels.SELF_ONLY}”. Choose another option under “Who can see this post?” to select it.`}
+              {`Branded content is unavailable because this post is set to “${privacyLabels.SELF_ONLY}”. Choose another option under “Who can see this post?” to select it.`}
             </p>
           )}
           {!isBusiness && directState.commercialSelectionMissing && <p className="text-red-400 text-[13px]" role="alert">{TIKTOK_COMMERCIAL_SELECTION_REQUIRED}</p>}
