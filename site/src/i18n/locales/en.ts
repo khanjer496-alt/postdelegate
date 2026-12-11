@@ -50,7 +50,7 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 
 <h2>Set up Claude, ChatGPT, Claude Code and Cursor</h2>
 <h3>Claude</h3>
-<p>Claude connects to PostDelegate as a custom connector. In Claude open Settings, then Connectors, then Add custom connector. Enter a name such as PostDelegate, paste the server address above as the server URL, choose Add and then Connect, sign in to PostDelegate and click Authorize. PostDelegate is not in Claude's connector directory, so you add it by address, and whether custom connectors are available depends on your Claude plan. The <a href="/docs/mcp/claude">Claude setup guide</a> has the details.</p>
+<p>Claude connects to PostDelegate as a custom connector. In Claude open Settings, then Connectors, then Add custom connector. Enter a name such as PostDelegate, paste the server address above as the server URL, choose Add and then Connect, sign in to PostDelegate and click Authorize. PostDelegate has been submitted to Claude's connector directory and is not listed yet, so you add it by address, and whether custom connectors are available depends on your Claude plan. The <a href="/docs/mcp/claude">Claude setup guide</a> has the details.</p>
 <h3>ChatGPT</h3>
 <p>ChatGPT also uses a custom connector. Open Settings, then Connectors, and choose Create. If you do not see a way to create a connector, look under advanced settings for a developer mode switch, or ask your workspace admin. Enter a name, paste the server address, choose OAuth for authentication and then Connect. ChatGPT registers itself with PostDelegate automatically. The <a href="/docs/mcp/chatgpt">ChatGPT setup guide</a> has the steps.</p>
 <h3>Claude Code, Cursor and other clients</h3>
@@ -73,7 +73,7 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 <p>The alternative is your workspace API key from Settings, then Agents / Dev. It works anywhere, but the key is as powerful as your account, so prefer OAuth where the client supports it. Rotating the key invalidates it everywhere. For an assistant that runs on its own, the safer choice is a scoped agent credential: a workspace admin creates one in Settings, then Global Settings, then Agent access, gives it the role Analyst, Draft-only or Publisher, an expiry (30 days by default) and the channels it may use, and can revoke it there at any time. It is sent as a Bearer header to <code>https://app.postdelegate.com/api/mcp</code>. See <a href="/docs/mcp#scoped-agent-credentials">scoped agent credentials</a>. MCP directories and clients that discover servers on their own can read the server card at <code>https://app.postdelegate.com/.well-known/mcp/server-card.json</code>.</p>
 
 <h2>What your assistant can do: the tools</h2>
-<p>The server card lists 29 tools. Your assistant discovers them by itself when it connects, and you do not call them directly. Tool names are shown exactly as the server reports them. The <a href="/docs/mcp/tools">tools reference</a> has the full detail.</p>
+<p>The server card lists 24 tools. Your assistant discovers them by itself when it connects, and you do not call them directly. Tool names are shown exactly as the server reports them. The <a href="/docs/mcp/tools">tools reference</a> has the full detail.</p>
 <h3>Channels and settings</h3>
 <ul>
 <li><code>integrationList</code> lists your connected channels, and <code>groupList</code> lists your customers. Neither changes anything.</li>

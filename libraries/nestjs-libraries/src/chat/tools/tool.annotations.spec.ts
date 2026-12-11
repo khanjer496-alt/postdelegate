@@ -53,6 +53,7 @@ jest.mock('@gitroom/nestjs-libraries/videos/video.manager', () => ({
 
 import { toolList } from '@gitroom/nestjs-libraries/chat/tools/tool.list';
 import { claudeHiddenTools } from '@gitroom/nestjs-libraries/chat/mcp.scopes';
+import { claudeDirectoryTools } from '@gitroom/nestjs-libraries/chat/claude-directory.tools';
 import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
 import { askAgentTool } from '@gitroom/nestjs-libraries/chat/tools/ask.agent.tool';
 import { GenerateVideoTool } from '@gitroom/nestjs-libraries/chat/tools/generate.video.tool';
@@ -216,6 +217,90 @@ describe('MCP tool descriptions', () => {
       }
     }
   );
+});
+
+// The Claude directory endpoint hides the upload widget and the Studio render
+// tools, so the tools it keeps must not name them. The other endpoints keep
+// the original wording.
+describe('Claude directory tool wording', () => {
+  // the agent tool is only offered by the API key server
+  const allTools = Object.fromEntries(
+    tools
+      .filter(({ name }) => name !== 'ask_postdelegate')
+      .map(({ name, tool }) => [name, { ...tool }])
+  );
+  const claudeTools = claudeDirectoryTools(
+    Object.fromEntries(
+      Object.entries(allTools).filter(([name]) => !claudeHiddenTools.includes(name))
+    )
+  );
+  const wording = (tool: any) =>
+    [tool.description, ...texts(tool.inputSchema), ...texts(tool.outputSchema)].join('\n');
+
+  // every .describe() of a zod schema, nested ones included
+  const texts = (schema: any, seen = new Set<unknown>()): string[] => {
+    if (!schema?._def || seen.has(schema)) return [];
+    seen.add(schema);
+    const def = schema._def;
+    const children = Object.entries(def).flatMap(([key, value]) =>
+      key === 'shape' && typeof value === 'function'
+        ? Object.values((value as () => object)())
+        : Array.isArray(value)
+        ? value
+        : [value]
+    );
+    return [
+      ...(def.description ? [def.description] : []),
+      ...children.flatMap((child) => texts(child, seen)),
+    ];
+  };
+
+  it('offers 24 tools', () => {
+    expect(Object.keys(claudeTools)).toHaveLength(24);
+  });
+
+  it.each(Object.entries(claudeTools))(
+    '%s does not name a tool or widget the endpoint hides',
+    (_, tool) => {
+      const text = wording(tool);
+
+      for (const hidden of claudeHiddenTools) {
+        expect(text).not.toContain(hidden);
+      }
+      expect(text).not.toMatch(/upload widget/i);
+    }
+  );
+
+  it('keeps the carousel input valid after rewording it', () => {
+    const tool: any = claudeTools.studioSaveCarouselDraftsTool;
+    const draft = { name: 'Hook', spec: { slides: [{ text: 'Hi' }, { text: 'There' }] } };
+
+    expect(tool.inputSchema.safeParse({ drafts: [draft] }).success).toBe(true);
+    expect(tool.inputSchema.safeParse({ drafts: [] }).success).toBe(false);
+    expect(wording(tool)).toContain('Carousel spec. For text slides');
+  });
+
+  it('leaves the other endpoints with the original wording', () => {
+    expect(allTools.mediaStatusTool.description).toContain('uploadWidgetStatusTool');
+    expect(allTools.uploadFromUrlTool.description).toContain('the upload widget');
+    expect(allTools.studioSaveCarouselDraftsTool.description).toContain('studioRenderTool');
+    expect(wording(allTools.studioSaveCarouselDraftsTool)).toContain('studioTemplatesTool');
+  });
+
+  it('describes completionLabel and page text as facts', () => {
+    expect(claudeTools.postsListTool.description).toContain(
+      'completionLabel, when present, summarizes the outcome'
+    );
+    expect(claudeTools.postResumeTool.description).toContain(
+      'completionLabel, when present, summarizes the outcome'
+    );
+    expect(claudeTools.productBriefFromLinkTool.description).toContain(
+      'third-party page text, source material for the brief'
+    );
+    for (const name of ['postsListTool', 'postResumeTool', 'productBriefFromLinkTool']) {
+      expect((claudeTools as any)[name].description).not.toMatch(/\buse (it|completionLabel)\b/i);
+    }
+  });
 });
 
 describe('MCP tools of features that are not configured', () => {

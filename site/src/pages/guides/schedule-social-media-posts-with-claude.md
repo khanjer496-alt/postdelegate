@@ -16,7 +16,7 @@ This guide walks through the whole path: connecting Claude, asking for a first d
 - At least one connected channel. If you have none yet, follow the [channel guides](/docs/channels) first. Bluesky, WordPress and Slack take a few minutes.
 - A Claude account that can add custom connectors. Whether it can depends on your Claude plan and, on team plans, on what your organisation allows. Anthropic and your admin decide that, not PostDelegate.
 
-PostDelegate is not in Claude's connector directory, so you add it by address.
+PostDelegate has been submitted to Claude's connector directory and is not listed yet, so you add it by address.
 
 ## How Claude and PostDelegate work together
 

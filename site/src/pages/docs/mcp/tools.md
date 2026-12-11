@@ -4,7 +4,7 @@ title: MCP tools
 description: "Every tool the PostDelegate MCP server offers for channels, posts, media and AI media: what each does, whether it changes anything and what an assistant sees."
 ---
 
-The server card lists 29 tools, and every one of them is on this page. Your assistant discovers them by itself when it connects. You do not call them directly. This page explains what each one does so you know what an assistant can and cannot do. Tool names are shown exactly as the server reports them. To teach an assistant how to use them well, give it one of the [agent files](/docs/mcp/agent-files).
+The [server card](https://app.postdelegate.com/.well-known/mcp/server-card.json) lists 24 tools, the set offered on the Claude connector address (`/mcp-oauth-claude`). The full connection addresses (`/api/mcp` and `/mcp-oauth-dynamic`) offer those 24 plus the upload widget, Studio render, `resultsToReviewedDraftsTool` and AI media tools described below. Every tool is on this page. Your assistant discovers them by itself when it connects. You do not call them directly. This page explains what each one does so you know what an assistant can and cannot do. Tool names are shown exactly as the server reports them. To teach an assistant how to use them well, give it one of the [agent files](/docs/mcp/agent-files).
 
 ## Channels and settings
 
@@ -21,6 +21,7 @@ The server card lists 29 tools, and every one of them is on this page. Your assi
 | --- | --- | --- |
 | `integrationSchedulePostTool` | Creates a draft, a scheduled post or an immediate post on one or more channels. It runs the same validation as the app and the API, and returns a post id and a preview link for each post, or a list of errors to fix. | Yes |
 | `postsListTool` | Lists your posts between two dates, with their state, errors, content, channel and settings. | No |
+| `draftSpreadTool` | Prepares a PostDelegate confirmation link for spreading selected saved drafts over the next seven days. Nothing changes until a workspace member confirms in PostDelegate. | No |
 | `postSettingsTool` | Updates the network settings of a scheduled post or draft that has not published. Content and date stay as they are. | Yes |
 | `deletePostTool` | Deletes a post and its comments on that channel. A deleted scheduled post does not publish. Deleting a published post only removes it from PostDelegate. It cannot be undone. | Yes |
 
@@ -44,7 +45,7 @@ Local files cannot be fetched by an assistant. Upload them through the app, the 
 | Tool | What it does | Changes data? |
 | --- | --- | --- |
 | `studioTemplatesTool` | Lists the Studio templates, each with a plain description and a JSON schema of its inputs. New templates appear by themselves. | No |
-| `productBriefFromLinkTool` | Reads the product description from a public website or App Store link. Use the returned text as source material before creating slides. | No |
+| `productBriefFromLinkTool` | Reads the product description from a public website or App Store link. The returned text is source material for slides. | No |
 | `studioSaveCarouselDraftsTool` | Saves up to 10 editable carousels from prepared slide copy and workspace media IDs. Returns a Studio link and project ID for each draft. | Yes |
 | `studioRenderTool` | Renders an existing Studio project by ID, or creates a project from a template, spec, and media IDs. Returns a `renderId`, or the reason it could not start. Rendering saves media to the library. | Yes |
 | `studioRenderStatusTool` | Waits up to 25 seconds for a render to finish. A completed video returns its media ID and path. A completed carousel returns each picture in slide order. | No |

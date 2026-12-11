@@ -25,7 +25,7 @@ export class StudioSaveCarouselDraftsTool implements AgentToolInterface {
         },
       },
       description:
-        'Save one to ten editable carousel projects from slide text and settings the user or assistant already prepared. Saves projects only, without rendering, scheduling or publishing. Returns project IDs and Studio links. Use a saved project ID with studioRenderTool where available.',
+        'Save one to ten editable carousel projects from slide text and settings the user or assistant already prepared. Saves projects only, without rendering, scheduling or publishing. Returns project IDs and Studio links. A saved project ID is the input of studioRenderTool, which renders the project.',
       inputSchema: z.object({
         drafts: z
           .array(
