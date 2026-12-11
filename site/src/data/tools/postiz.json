@@ -3,7 +3,7 @@
   "slug": "postiz",
   "site": "https://postiz.com",
   "pricingUrl": "https://postiz.com/pricing",
-  "checked": "2026-11-10",
+  "checked": "2026-12-11",
   "kind": { "value": "Scheduler: hosted cloud or self-hosted open source", "src": "https://postiz.com/pricing" },
   "hosting": { "value": "Postiz Cloud, or self-host it on your own server", "src": "https://postiz.com/pricing" },
   "license": { "value": "AGPL-3.0 (open source)", "src": "https://github.com/gitroomhq/postiz-app" },
@@ -22,7 +22,7 @@
   "networks": { "value": "30 listed, including Instagram, Facebook, LinkedIn, TikTok, X, YouTube, Threads, Pinterest, Reddit, Bluesky and Mastodon", "src": "https://postiz.com/pricing" },
   "api": { "value": "Public API, CLI and webhooks on every plan", "src": "https://postiz.com/pricing" },
   "mcp": { "value": "Hosted MCP server on every plan", "src": "https://postiz.com/pricing" },
-  "ai": { "value": "AI copilot on every plan, with monthly AI image, video and clipping allowances by plan", "src": "https://docs.postiz.com/cloud/plans" },
+  "ai": { "value": "AI copilot on every plan, with monthly AI video credits and clipping minutes, and AI image credits from the Team plan up", "src": "https://postiz.com/pricing" },
   "teams": { "value": "Unlimited team members on Team, Pro and Ultimate; none on Standard", "src": "https://docs.postiz.com/cloud/plans" },
   "selfHostStack": { "value": "Docker Compose with the app, PostgreSQL, Redis and Temporal (with its own PostgreSQL and Elasticsearch)", "src": "https://github.com/gitroomhq/postiz-app/blob/main/docker-compose.yaml" },
   "selfHostApps": { "value": "Self-hosters get each network's developer app approved themselves; Postiz sells help with this as an optional service", "src": "https://postiz.com/pricing" }

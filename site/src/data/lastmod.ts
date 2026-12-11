@@ -18,6 +18,9 @@ const LASTMOD: Record<string, string> = {
   '/docs/api/channels': '2026-11-30',
   '/tools': '2026-12-01',
   '/tools/tiktok-slideshow-maker': '2026-12-01',
+  '/guides/bring-your-own-openai-key': '2026-12-11',
+  '/alternatives/postiz': '2026-12-11',
+  '/compare/postiz': '2026-12-11',
 };
 
 const LANGS = new Set(['ar', 'de', 'es', 'fr', 'it', 'pt']);
