@@ -72,6 +72,13 @@ export const TIKTOK_COMMERCIAL_SELECTION_REQUIRED =
   'You need to indicate if your content promotes yourself, a third party, or both.';
 export const TIKTOK_BRANDED_CONTENT_NOT_PRIVATE =
   'Branded content visibility cannot be set to private.';
+export const TIKTOK_ONLY_ME_UNTIL_APPROVED =
+  'Until TikTok approves PostDelegate for public posting, TikTok only publishes posts set to “Only me”. Choose “Only me” to post now.';
+// TikTok's required declaration, also shown next to the publish actions.
+export const TIKTOK_MUSIC_DECLARATION =
+  "By posting, you agree to TikTok's Music Usage Confirmation";
+export const TIKTOK_BRANDED_DECLARATION =
+  "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation";
 
 // The DTO reports a missing brand choice on `disclose`, so a change to any of
 // these fields re-validates all of them.
@@ -122,13 +129,13 @@ export function getTikTokDirectPostState(input: {
 }) {
   const info = input.creatorInfo;
   const branded = input.disclose && input.brandedContent;
-  // an app TikTok has not approved for public posting can only post "Only me"
-  const privacyOptions = (info?.privacyLevelOptions || [])
-    .filter((value) => info?.publicPostingAvailable !== false || value === 'SELF_ONLY')
-    .map((value) => ({
-      value,
-      disabled: branded && value === 'SELF_ONLY',
-    }));
+  // TikTok's guidelines: the options are exactly privacy_level_options, never
+  // filtered. Until TikTok approves public posting only "Only me" publishes,
+  // which publishBlockedReason explains instead of hiding the other options.
+  const privacyOptions = (info?.privacyLevelOptions || []).map((value) => ({
+    value,
+    disabled: branded && value === 'SELF_ONLY',
+  }));
   const validDuration = input.mediaKind !== 'video' || (
     Number.isFinite(input.videoDurationSeconds) &&
     input.videoDurationSeconds! > 0 &&
@@ -150,6 +157,11 @@ export function getTikTokDirectPostState(input: {
       (input.ownBrand || input.brandedContent) &&
       !(branded && input.privacyLevel === 'SELF_ONLY')
     ),
+    // a public choice while TikTok has not approved public posting yet
+    onlyMeRequired:
+      info?.publicPostingAvailable === false &&
+      !!input.privacyLevel &&
+      input.privacyLevel !== 'SELF_ONLY',
     disclosureLabel: !input.disclose ? undefined : branded
       ? 'Paid partnership'
       : input.ownBrand ? 'Promotional content' : undefined,
@@ -192,6 +204,9 @@ export function getTikTokPublishBlockedReason(input: {
   }
   if (!state.selectedPrivacyAllowed) {
     return 'Choose who can see this TikTok post.';
+  }
+  if (state.onlyMeRequired) {
+    return TIKTOK_ONLY_ME_UNTIL_APPROVED;
   }
   if (!input.musicUsageConsent) {
     return 'Confirm that PostDelegate can upload and publish this content to TikTok.';

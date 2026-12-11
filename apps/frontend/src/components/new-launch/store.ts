@@ -50,6 +50,13 @@ interface StoreState {
   publishBlocked: Record<string, boolean>;
   // why a channel blocks publishing, shown on the disabled actions
   publishBlockedReason: Record<string, string | undefined>;
+  // a declaration a channel requires right before the publish actions
+  // (TikTok: "By posting, you agree to TikTok's Music Usage Confirmation")
+  publishDeclaration: Record<string, 'music' | 'branded' | undefined>;
+  setPublishDeclaration: (
+    integrationId: string,
+    declaration?: 'music' | 'branded'
+  ) => void;
   hide: boolean;
   setLocked: (locked: boolean, owner?: string) => void;
   setPublishBlocked: (
@@ -174,6 +181,7 @@ const initialState = {
   locks: [] as string[],
   publishBlocked: {} as Record<string, boolean>,
   publishBlockedReason: {} as Record<string, string | undefined>,
+  publishDeclaration: {} as Record<string, 'music' | 'branded' | undefined>,
   hide: false,
   integrations: [] as Integrations[],
   selectedIntegrations: [] as SelectedIntegrations[],
@@ -582,6 +590,20 @@ export const useLaunchStore = create<StoreState>()((set) => ({
             },
           };
     }),
+  setPublishDeclaration: (
+    integrationId: string,
+    declaration?: 'music' | 'branded'
+  ) =>
+    set((state) =>
+      state.publishDeclaration[integrationId] === declaration
+        ? state
+        : {
+            publishDeclaration: {
+              ...state.publishDeclaration,
+              [integrationId]: declaration,
+            },
+          }
+    ),
   setHide: (hide: boolean) =>
     set((state) => ({
       hide: hide,

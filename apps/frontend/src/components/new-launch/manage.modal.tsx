@@ -137,6 +137,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     locked,
     publishBlocked,
     publishBlockedReason,
+    publishDeclaration,
     current,
     activateExitButton,
     setHide,
@@ -161,6 +162,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       locked: state.locked,
       publishBlocked: state.publishBlocked,
       publishBlockedReason: state.publishBlockedReason,
+      publishDeclaration: state.publishDeclaration,
       activateExitButton: state.exitBlockers === 0,
     }))
   );
@@ -224,6 +226,50 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             : undefined
         )
         .find(Boolean);
+
+  // TikTok requires its declaration right before the publish button: the
+  // channels being published decide which one (Branded Content Policy wins)
+  const declarations = (
+    existingData.integration
+      ? [publishDeclaration[channel.integration]]
+      : selectedIntegrations.map(
+          ({ integration }) => publishDeclaration[integration.id]
+        )
+  ).filter(Boolean);
+  const publishDeclarationKind = declarations.includes('branded')
+    ? 'branded'
+    : declarations.length
+    ? 'music'
+    : undefined;
+  const publishDeclarationNode = publishDeclarationKind ? (
+    <p
+      className="text-[12px] leading-[16px] max-w-[260px] text-end mobile:max-w-none mobile:text-start"
+      data-testid="publish-declaration"
+    >
+      {"By posting, you agree to TikTok's "}
+      {publishDeclarationKind === 'branded' && (
+        <>
+          <a
+            className="underline"
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://www.tiktok.com/legal/page/global/bc-policy/en"
+          >
+            Branded Content Policy
+          </a>
+          {' and '}
+        </>
+      )}
+      <a
+        className="underline"
+        target="_blank"
+        rel="noopener noreferrer"
+        href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
+      >
+        Music Usage Confirmation
+      </a>
+    </p>
+  ) : null;
 
   useEffect(() => {
     if (hide) {
@@ -1252,6 +1298,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             }}
           />
         </MobileTopBar>
+        {publishDeclarationNode && (
+          <div className="hidden mobile:block px-[16px] py-[8px] border-b border-newBorder">
+            {publishDeclarationNode}
+          </div>
+        )}
         {uiV2 && (
           <div
             data-pd-composer-top=""
@@ -1623,6 +1674,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                 <ShortcutHint hint={shortcutHint} />
               </button>
             )}
+            {!addEditSets && publishDeclarationNode}
             {!addEditSets && (
               <div
                 ref={postNowRef}

@@ -99,6 +99,8 @@ test('creatorInfo returns the current account capabilities used by the composer'
     creatorUsername: 'review_account', creatorNickname: 'Review Account',
     privacyLevelOptions: ['SELF_ONLY', 'MUTUAL_FOLLOW_FRIENDS'],
     commentDisabled: false, duetDisabled: false, stitchDisabled: true, maxDurationSeconds: 60,
+    // TIKTOK_DIRECT_POST_PUBLIC is not set here: before the audit only "Only me" publishes
+    publicPostingAvailable: false,
   });
   assert.equal(Reflect.getMetadata('custom:dashboard_function', TiktokProvider.prototype, 'creatorInfo'), true);
 });
@@ -116,7 +118,7 @@ test('direct posting checks fresh creator privacy options', async () => {
 
 test('direct posting requires explicit music usage consent', async () => {
   const { instance } = provider();
-  await assert.rejects(publish(instance, post({ music_usage_consent: false })), /music|consent/i);
+  await assert.rejects(publish(instance, post({ music_usage_consent: false })), /music|consent|Confirm that PostDelegate can upload and publish/i);
 });
 
 test('direct posting refuses interactions disabled by the creator', async () => {

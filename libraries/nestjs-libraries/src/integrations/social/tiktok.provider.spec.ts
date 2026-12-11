@@ -6,12 +6,17 @@ jest.mock('@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher', () => 
   getSsrfSafeDispatcher: () => undefined,
 }));
 
+// most cases below post publicly, as an audited app can; the suite about the
+// time before the audit turns this off itself
+process.env.TIKTOK_DIRECT_POST_PUBLIC = 'true';
+
 import 'reflect-metadata';
 import { validateSync } from 'class-validator';
 import {
   TiktokProvider,
   TIKTOK_DAILY_APP_LIMIT_MESSAGE,
   TIKTOK_PRIVATE_ONLY_NOTICE,
+  TIKTOK_ONLY_ME_UNTIL_APPROVED_MESSAGE,
 } from '@gitroom/nestjs-libraries/integrations/social/tiktok.provider';
 import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { TikTokDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/tiktok.dto';
@@ -207,6 +212,20 @@ describe('TiktokProvider before the Direct Post audit', () => {
       privacyLevelOptions: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'],
       publicPostingAvailable: false,
     });
+  });
+
+  it('refuses anything but Only me before sending media to TikTok', async () => {
+    delete process.env.TIKTOK_DIRECT_POST_PUBLIC;
+    const refused = provider({ data: creator, error: { code: 'ok' } });
+    await expect(refused.publish(post())).rejects.toThrow(
+      TIKTOK_ONLY_ME_UNTIL_APPROVED_MESSAGE
+    );
+    expect(initCalls(refused.urls)).toBe(0);
+
+    const allowed = provider({ data: creator, error: { code: 'ok' } }, 12);
+    const [result] = await allowed.publish(post({ privacy_level: 'SELF_ONLY' }));
+    expect(result.status).toBe('pending');
+    expect(initCalls(allowed.urls)).toBe(1);
   });
 
   it('says nothing once TIKTOK_DIRECT_POST_PUBLIC is on', async () => {
