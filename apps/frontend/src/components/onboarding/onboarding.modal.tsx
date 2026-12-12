@@ -1,253 +1,241 @@
 'use client';
 
-import React, { FC, Fragment, useCallback, useMemo, useState } from 'react';
-import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import React, { FC, useState } from 'react';
 import useSWR from 'swr';
-import { orderBy } from 'lodash';
 import clsx from 'clsx';
-import SafeImage from '@gitroom/react/helpers/safe.image';
-import { AddProviderComponent } from '@gitroom/frontend/components/launches/add.provider.component';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
-import { useModals } from '@gitroom/frontend/components/layout/new-modal';
+import SafeImage from '@gitroom/react/helpers/safe.image';
+import {
+  AddProviderComponent,
+  isAvailableProviderList,
+} from '@gitroom/frontend/components/launches/add.provider.component';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
+import type { Integrations } from '@gitroom/frontend/components/launches/calendar.context';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import {
   ConnectAiSection,
   CopyButton,
 } from '@gitroom/frontend/components/public-api/public.component';
 
+const useAvailableProviders = () => {
+  const fetch = useFetch();
+  return useSWR('get-all-integrations-onboarding', async () => {
+    const response = await fetch('/integrations/available');
+    const result = response.ok ? await response.json() : null;
+    if (!isAvailableProviderList(result)) throw new Error('providers');
+    return result;
+  });
+};
+
+const ChannelPicker: FC = () => {
+  const { data, error, mutate } = useAvailableProviders();
+  const t = useT();
+  if (!data) {
+    return error ? (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-2 text-[14px]"
+      >
+        {t('error_occurred', 'An error occurred. Please try again.')}
+        <button
+          type="button"
+          onClick={() => mutate()}
+          className="min-h-[44px] rounded-[10px] bg-btnSimple px-4 font-semibold"
+        >
+          {t('try_again', 'Try again')}
+        </button>
+      </div>
+    ) : (
+      <p role="status" className="text-[14px]">
+        {t('loading', 'Loading')}…
+      </p>
+    );
+  }
+
+  return (
+    <AddProviderComponent
+      invite={false}
+      social={data.social}
+      article={data.article || []}
+      onboarding
+    />
+  );
+};
+
+const primary =
+  'min-h-[46px] rounded-[10px] bg-btnCta px-5 py-3 text-[15px] font-bold text-btnCtaText transition-colors hover:bg-btnCtaHover';
+
 interface OnboardingModalProps {
   onClose: () => void;
-  // closes the onboarding and opens the composer
-  onWritePost?: () => void;
+  onWritePost: () => void;
+  onFinishSetup: (identifier: string, id: string) => void;
 }
 
 export const OnboardingModal: FC<OnboardingModalProps> = ({
   onClose,
   onWritePost,
+  onFinishSetup,
 }) => {
-  const [step, setStep] = useState(1);
-  const modals = useModals();
   const t = useT();
-  // with a channel to post to, the last step leads to the first post
+  const [agents, setAgents] = useState(false);
+  const [adding, setAdding] = useState(false);
   const { data: channels } = useIntegrationList();
-  const canWritePost =
-    !!onWritePost &&
-    (channels || []).some((channel: any) => channel.state === 'ready');
-
-  const steps = useMemo(
-    () => [
-      t('connect_channels', 'Connect Channels'),
-      t('connect_agents', 'Connect Agents'),
-    ],
-    [t]
+  const destinations: Integrations[] = channels || [];
+  // Only the server's ready state means this destination can publish now.
+  const ready = destinations.filter((channel) => channel.state === 'ready');
+  const pending = destinations.find(
+    (channel) => channel.state === 'incomplete'
   );
+  const canWrite = ready.length > 0;
 
   return (
-    <div className="w-full min-h-full flex-1 p-[24px] flex relative">
+    <div className="mx-auto flex min-h-full w-full max-w-[1160px] flex-col justify-start p-3 sm:p-6">
       <style>{`#support-discord {display: none}`}</style>
-      <div className="flex flex-1 bg-newBgColorInner rounded-[20px] flex-col relative">
-        <button
-          className="outline-none absolute end-[20px] top-[20px] mantine-UnstyledButton-root mantine-ActionIcon-root hover:bg-tableBorder cursor-pointer mantine-Modal-close mantine-1dcetaa"
-          type="button"
-          onClick={modals.closeAll}
-        >
-          <svg
-            viewBox="0 0 15 15"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            width="16"
-            height="16"
-          >
-            <path
-              d="M11.7816 4.03157C12.0062 3.80702 12.0062 3.44295 11.7816 3.2184C11.5571 2.99385 11.193 2.99385 10.9685 3.2184L7.50005 6.68682L4.03164 3.2184C3.80708 2.99385 3.44301 2.99385 3.21846 3.2184C2.99391 3.44295 2.99391 3.80702 3.21846 4.03157L6.68688 7.49999L3.21846 10.9684C2.99391 11.193 2.99391 11.557 3.21846 11.7816C3.44301 12.0061 3.80708 12.0061 4.03164 11.7816L7.50005 8.31316L10.9685 11.7816C11.193 12.0061 11.5571 12.0061 11.7816 11.7816C12.0062 11.557 12.0062 11.193 11.7816 10.9684L8.31322 7.49999L11.7816 4.03157Z"
-              fill="currentColor"
-              fillRule="evenodd"
-              clipRule="evenodd"
-            ></path>
-          </svg>
-        </button>
-        <div className="flex-1 flex p-[32px]">
-          <div className="flex flex-col gap-[24px] flex-1">
-            {/* Step indicators */}
-            <div className="flex items-center justify-center gap-[16px]">
-              {steps.map((label, index) => (
-                <Fragment key={label}>
-                  {index > 0 && (
-                    <div className="w-[40px] h-[2px] bg-newSep" />
-                  )}
-                  <div className="flex items-center gap-[8px]">
-                    <div
-                      className={clsx(
-                        'w-[32px] h-[32px] rounded-full flex items-center justify-center text-[14px] font-semibold transition-colors',
-                        step === index + 1
-                          ? 'bg-boxFocused text-textItemFocused'
-                          : 'bg-newTableHeader'
-                      )}
-                    >
-                      {index + 1}
-                    </div>
-                    <span
-                      className={clsx(
-                        'text-[14px]',
-                        step === index + 1 ? 'font-medium' : 'text-textColor'
-                      )}
-                    >
-                      {label}
-                    </span>
-                  </div>
-                </Fragment>
-              ))}
-            </div>
-
-            {/* Step content */}
-            {step === 1 && (
-              <OnboardingStep1
-                onNext={() => setStep(2)}
-                onSkip={() => setStep(2)}
-              />
-            )}
-            {step === 2 && (
-              <OnboardingStep2
-                onBack={() => setStep(1)}
-                onNext={onClose}
-                onWritePost={canWritePost ? onWritePost : undefined}
-              />
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const OnboardingStep1: FC<{ onNext: () => void; onSkip: () => void }> = ({
-  onNext,
-  onSkip,
-}) => {
-  const fetch = useFetch();
-  const t = useT();
-
-  const getIntegrations = useCallback(async () => {
-    return (await fetch('/integrations/available')).json();
-  }, []);
-
-  const load = useCallback(async (path: string) => {
-    const list = (await (await fetch(path)).json()).integrations;
-    return list;
-  }, []);
-
-  const { data: integrations } = useSWR('/integrations/list', load, {
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-    revalidateIfStale: false,
-    revalidateOnMount: true,
-    refreshWhenHidden: false,
-    refreshWhenOffline: false,
-    fallbackData: [],
-  });
-
-  const sortedIntegrations = useMemo(() => {
-    return orderBy(
-      integrations,
-      ['type', 'disabled', 'identifier'],
-      ['desc', 'asc', 'asc']
-    );
-  }, [integrations]);
-
-  const { data } = useSWR('get-all-integrations-onboarding', getIntegrations);
-
-  return (
-    <div className="flex flex-col gap-[24px]">
-      <div className="flex gap-[4px] flex-col text-center">
-        <div className="text-[24px] font-semibold">
-          {t('connect_your_channels', 'Connect Your Channels')}
-        </div>
-        <div className="text-[14px] text-customColor18">
-          {t(
-            'connect_social_media_to_start',
-            'Connect your social media accounts to start scheduling posts'
-          )}
-        </div>
-      </div>
-
-      {/* Connected channels */}
-      {sortedIntegrations.length > 0 && (
-        <div className="bg-newTableHeader rounded-[8px] p-[16px]">
-          <div className="text-[14px] font-medium mb-[12px]">
-            {t('connected_channels', 'Connected Channels')} (
-            {sortedIntegrations.length})
-          </div>
-          <div className="flex flex-wrap gap-[12px]">
-            {sortedIntegrations.map((integration: any) => (
-              <div
-                key={integration.id}
-                className="flex items-center gap-[8px] bg-customColor47/30 rounded-[8px] px-[12px] py-[8px]"
-              >
-                <div className="relative w-[28px] h-[28px]">
-                  <SafeImage
-                    src={integration.picture}
-                    className="rounded-full"
-                    alt={integration.identifier}
-                    width={28}
-                    height={28}
-                  />
-                  <SafeImage
-                    src={`/icons/platforms/${integration.identifier}.png`}
-                    className="rounded-full absolute -bottom-[3px] -end-[3px] border border-fifth"
-                    alt={integration.identifier}
-                    width={14}
-                    height={14}
-                  />
-                </div>
-                <span className="text-[13px]">{integration.name}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Available platforms - using AddProviderComponent */}
-      <div className="flex flex-col gap-[12px]">
-        <div className="text-[14px] font-medium">
-          {t('click_channel_to_add', 'Click a channel to add it')}
-        </div>
-        {data && (
-          <AddProviderComponent
-            invite={false}
-            social={data.social || []}
-            article={data.article || []}
-            onboarding={true}
-          />
+      <div
+        data-pd-welcome=""
+        className={clsx(
+          'm-auto flex w-full min-w-0 flex-col gap-4 rounded-[20px] border border-newBorder bg-newBgColorInner p-4 text-newTextColor [overflow-wrap:anywhere] sm:gap-5 sm:p-7',
+          !agents && (canWrite && !adding ? 'max-w-[560px]' : 'max-w-[940px]')
         )}
-      </div>
-
-      {/* Action buttons */}
-      <div className="flex justify-end pt-[24px] mt-[8px]">
-        <button
-          onClick={onNext}
-          className="group flex items-center gap-[12px] bg-gradient-to-r from-[#622aff] to-[#8b5cf6] hover:from-[#7c3aff] hover:to-[#9d6eff] text-white font-semibold px-[32px] py-[14px] rounded-[12px] text-[16px] transition-all shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40"
-        >
-          {sortedIntegrations.length > 0
-            ? t('continue', 'Continue')
-            : t('continue_without_channels', 'Continue without channels')}
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="group-hover:translate-x-1 transition-transform"
+      >
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          {agents ? (
+            <button
+              type="button"
+              onClick={() => setAgents(false)}
+              className="min-h-[44px] rounded-[10px] bg-btnSimple px-4 text-[14px] font-semibold"
+            >
+              {t('back', 'Back')}
+            </button>
+          ) : (
+            <h2 className="text-[22px] font-bold leading-tight sm:text-[28px]">
+              {canWrite
+                ? t('connected_channels', 'Connected Channels')
+                : t('checklist_connect_channel', 'Connect a channel')}
+            </h2>
+          )}
+          <button
+            type="button"
+            aria-label={t('close', 'Close')}
+            onClick={onClose}
+            className="grid size-[44px] shrink-0 place-items-center rounded-full bg-btnSimple hover:bg-boxHover"
           >
-            <path d="M5 12h14" />
-            <path d="m12 5 7 7-7 7" />
-          </svg>
-        </button>
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+
+        {agents ? (
+          <AgentSetup
+            onNext={onClose}
+            onWritePost={canWrite ? onWritePost : undefined}
+          />
+        ) : (
+          <>
+            {canWrite && (
+              <>
+                <ul className="flex max-h-[156px] flex-col gap-2 overflow-y-auto">
+                  {ready.map((channel) => (
+                    <li
+                      key={channel.id}
+                      className="flex min-w-0 items-center gap-3 rounded-[12px] bg-newTableHeader p-3"
+                    >
+                      <SafeImage
+                        src={channel.picture}
+                        className="rounded-full"
+                        alt=""
+                        width={36}
+                        height={36}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <bdi className="block truncate text-[15px] font-semibold">
+                          {channel.name}
+                        </bdi>
+                        <span
+                          dir="ltr"
+                          className="text-[13px] capitalize text-textItemBlur"
+                        >
+                          {channel.identifier}
+                        </span>
+                      </div>
+                      <svg
+                        aria-hidden="true"
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        className="shrink-0 text-green-700 dark:text-green-400"
+                      >
+                        <path
+                          d="m5 12 4 4L19 6"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </li>
+                  ))}
+                </ul>
+                <button type="button" onClick={onWritePost} className={primary}>
+                  {t('checklist_create_post', 'Create your first post')}
+                </button>
+              </>
+            )}
+            {pending && (
+              <button
+                type="button"
+                onClick={() => onFinishSetup(pending.identifier, pending.id)}
+                className="min-h-[44px] rounded-[10px] bg-btnSimple px-3 py-2 text-[14px] font-semibold"
+              >
+                {t('attention_finish_setup', 'Finish setup')} ·{' '}
+                <bdi>{pending.name}</bdi>
+              </button>
+            )}
+            <div className="flex flex-wrap items-center gap-x-4 border-y border-newBorder py-1 text-[13px] font-semibold">
+              {canWrite && (
+                <button
+                  type="button"
+                  aria-expanded={adding}
+                  onClick={() => setAdding(!adding)}
+                  className="min-h-[44px] hover:underline"
+                >
+                  {t('add_channel', 'Add Channel')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setAgents(true)}
+                className="min-h-[44px] hover:underline"
+              >
+                {t('connect_your_ai', 'Connect your AI')}{' '}
+                <span className="font-normal text-textItemBlur">
+                  {t('approval_optional', '(optional)')}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="ms-auto min-h-[44px] hover:underline"
+              >
+                {t('go_to_calendar', 'Go to the calendar')}
+              </button>
+            </div>
+            {(!canWrite || adding) && <ChannelPicker />}
+          </>
+        )}
       </div>
     </div>
   );
@@ -258,11 +246,10 @@ const apiTab = 'API' as const;
 const connectTab = 'AI' as const;
 type OnboardingTab = typeof connectTab | typeof apiTab;
 
-const OnboardingStep2: FC<{
-  onBack: () => void;
+const AgentSetup: FC<{
   onNext: () => void;
   onWritePost?: () => void;
-}> = ({ onBack, onNext, onWritePost }) => {
+}> = ({ onNext, onWritePost }) => {
   const t = useT();
   const user = useUser();
   const { backendUrl } = useVariables();
@@ -276,11 +263,11 @@ const OnboardingStep2: FC<{
 
   const apiSection = (
     <>
-      <div className="bg-newBgColorInnerInner rounded-[12px] border border-newBorder px-[20px] py-[14px] flex flex-col gap-[8px]">
+      <div className="bg-newTableHeader rounded-[12px] border border-newBorder px-[20px] py-[14px] flex flex-col gap-[8px]">
         <div className="text-[15px] font-[600]">
           {t('api_base_url', 'API base URL')}
         </div>
-        <div className="text-[13px] text-customColor18">
+        <div className="text-[13px] text-textItemBlur">
           {t(
             'api_onboarding_description',
             'Use the PostDelegate API from your own code or any automation tool'
@@ -293,12 +280,12 @@ const OnboardingStep2: FC<{
           <CopyButton text={apiBase} label={t('copy_url', 'Copy URL')} />
         </div>
       </div>
-      <div className="bg-newBgColorInnerInner rounded-[12px] border border-newBorder overflow-hidden">
+      <div className="bg-newTableHeader rounded-[12px] border border-newBorder overflow-hidden">
         <div className="bg-newBgColorInner px-[20px] py-[14px] border-b border-newBorder">
           <div className="text-[15px] font-[600]">
             {t('api_key', 'API Key')}
           </div>
-          <div className="text-[13px] text-customColor18 mt-[2px]">
+          <div className="text-[13px] text-textItemBlur mt-[2px]">
             {t(
               'api_key_onboarding_description',
               'Send it as the Authorization header on every request'
@@ -325,12 +312,12 @@ const OnboardingStep2: FC<{
   );
 
   return (
-    <div className="flex flex-col gap-[24px] flex-1">
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="flex gap-[4px] flex-col text-center">
         <div className="text-[24px] font-semibold">
           {t('connect_your_ai_agent', 'Connect Your AI Agent')}
         </div>
-        <div className="text-[14px] text-customColor18">
+        <div className="text-[14px] text-textItemBlur">
           {t(
             'connect_agent_description',
             'Pick the agent you use and let it create and schedule posts for you'
@@ -362,7 +349,7 @@ const OnboardingStep2: FC<{
           {tab === apiTab ? apiSection : <ConnectAiSection />}
         </div>
       ) : (
-        <div className="bg-newTableHeader rounded-[8px] p-[16px] text-[14px] text-customColor18 text-center w-full max-w-[860px] mx-auto">
+        <div className="bg-newTableHeader rounded-[8px] p-[16px] text-[14px] text-textItemBlur text-center w-full max-w-[860px] mx-auto">
           {t(
             'agent_access_unavailable',
             'Agent access is not available for your current plan or role. You can set it up later under Settings > Agents / Dev.'
@@ -370,71 +357,20 @@ const OnboardingStep2: FC<{
         </div>
       )}
 
-      {/* Action buttons */}
-      <div className="flex justify-between items-center pt-[8px] mt-auto w-full max-w-[1100px] mx-auto">
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <button
-          onClick={onBack}
-          className="group flex items-center gap-[8px] bg-transparent border-2 border-newSep font-medium px-[24px] py-[12px] rounded-[12px] text-[15px] transition-all"
+          type="button"
+          onClick={onNext}
+          className="min-h-[44px] text-[14px] font-semibold hover:underline"
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="group-hover:-translate-x-1 transition-transform"
-          >
-            <path d="m12 19-7-7 7-7" />
-            <path d="M19 12H5" />
-          </svg>
-          {t('back', 'Back')}
+          {t('go_to_calendar', 'Go to the calendar')}
         </button>
-        <div className="text-[13px] text-customColor18 text-center">
-          {t(
-            'agent_settings_later',
-            'More agents and full instructions are available under Settings > Agents / Dev'
-          )}
-        </div>
-        <div className="flex items-center gap-[16px]">
-          {onWritePost && (
-            <button
-              type="button"
-              onClick={onNext}
-              className="text-[15px] font-medium text-textItemBlur hover:text-newTextColor transition-colors"
-            >
-              {t('skip_for_now', 'Skip for now')}
-            </button>
-          )}
-          <button
-            onClick={onWritePost || onNext}
-            className="group flex items-center gap-[12px] bg-gradient-to-r from-[#622aff] to-[#8b5cf6] hover:from-[#7c3aff] hover:to-[#9d6eff] text-white font-semibold px-[32px] py-[14px] rounded-[12px] text-[16px] transition-all shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40"
-          >
-            {onWritePost
-              ? t('write_your_first_post', 'Write your first post')
-              : t('continue_skip', 'Continue / Skip')}
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="group-hover:translate-x-1 transition-transform"
-            >
-              <path d="M5 12h14" />
-              <path d="m12 5 7 7-7 7" />
-            </svg>
+        {onWritePost && (
+          <button type="button" onClick={onWritePost} className={primary}>
+            {t('checklist_create_post', 'Create your first post')}
           </button>
-        </div>
+        )}
       </div>
     </div>
   );
 };
-

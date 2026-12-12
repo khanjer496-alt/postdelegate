@@ -70,7 +70,7 @@ export const FirstRunChecklist: FC = () => {
   const { integrations, posts } = useCalendar();
   const { mutate: reloadIntegrations } = useIntegrationList();
   const addChannel = useAddProvider(() => reloadIntegrations());
-  const createPost = useCreatePost();
+  const createPost = useCreatePost(undefined, true);
 
   const steps = useMemo<Step[]>(() => {
     if (!data) {
