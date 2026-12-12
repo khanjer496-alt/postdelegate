@@ -324,7 +324,7 @@ export const ListViewV2: FC = () => {
   }, [listPosts, listState]);
 
   const tabs: { key: typeof listState; label: string }[] = [
-    { key: 'all', label: t('all', 'All') },
+    { key: 'all', label: t('upcoming', 'Upcoming') },
     { key: 'scheduled', label: t('scheduled', 'Scheduled') },
     { key: 'draft', label: t('drafts', 'Drafts') },
     { key: 'published', label: t('published', 'Published') },

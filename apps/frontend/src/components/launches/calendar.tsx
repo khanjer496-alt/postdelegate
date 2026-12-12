@@ -724,8 +724,11 @@ export const ListView = () => {
       }
       groups[dateKey].push(post);
     });
-    return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
-  }, [listPosts]);
+    const newestFirst = listState === 'published' || listState === 'failed';
+    return Object.entries(groups).sort(([a], [b]) =>
+      newestFirst ? b.localeCompare(a) : a.localeCompare(b)
+    );
+  }, [listPosts, listState]);
 
   if (loading) {
     return (

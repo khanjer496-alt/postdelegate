@@ -1152,17 +1152,30 @@ describe('Paginated calendar status filters', () => {
       integration: { organizationId: 'org', id: { in: ['channel'] } },
     });
     expect(where.publishDate).toBeUndefined();
+    expect(where.intervalInDays).toBeUndefined();
     expect(post.count).toHaveBeenCalledWith({ where });
     expect([skip, take, orderBy]).toEqual([100, 100, [{ publishDate: 'desc' }, { id: 'asc' }]]);
     expect(result).toMatchObject({ total: 101, hasMore: false });
   });
-  it('retains past failures in All and keeps approval filtering on the server', async () => {
+  it.each(['all', 'scheduled'] as const)('keeps historical errors out of %s', async (state) => {
     const { repo, post } = makeRepo();
-    await repo.getPostsList('org', { state: 'all' });
-    expect(post.findMany.mock.calls[0][0].where.OR).toContainEqual({ state: 'ERROR' });
+    await repo.getPostsList('org', { state });
+    const { where, orderBy } = post.findMany.mock.calls[0][0];
+    expect(where).toMatchObject({ publishDate: { gte: expect.any(Date) }, intervalInDays: null });
+    expect(orderBy).toEqual([{ publishDate: 'asc' }, { id: 'asc' }]);
+    expect(post.count).toHaveBeenCalledWith({ where });
+  });
+
+  it('includes past and recurring roots once in the review list', async () => {
+    const { repo, post } = makeRepo();
     await repo.getPostsList('org', { state: 'review' });
-    expect(post.findMany.mock.calls[1][0].where).toMatchObject({
+    const { where } = post.findMany.mock.calls[0][0];
+    expect(where).toMatchObject({
       state: 'DRAFT', approvalStatus: { in: ['IN_REVIEW', 'CHANGES_REQUESTED'] },
+      organizationId: 'org', deletedAt: null, parentPostId: null,
     });
+    expect(where.intervalInDays).toBeUndefined();
+    expect(where.publishDate).toBeUndefined();
+    expect(post.count).toHaveBeenCalledWith({ where });
   });
 });

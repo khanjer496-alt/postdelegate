@@ -674,8 +674,8 @@ export class PostsRepository {
     const skip = page * limit;
 
     const stateFilter = query.state || 'all';
-    // Use one predicate for both count and rows, before pagination. Keep
-    // the upcoming default, but retain failed jobs even after their due date.
+    // Keep the default list focused on upcoming posts. Failed and review
+    // have their own history, with the same filter for counts and rows.
     const upcoming = { gte: dayjs.utc().toDate() };
     const stateAndDate: Prisma.PostWhereInput =
       stateFilter === 'failed'
@@ -689,10 +689,8 @@ export class PostsRepository {
         : stateFilter === 'published'
         ? { state: State.PUBLISHED }
         : {
-            OR: [
-              { state: State.ERROR },
-              { state: { in: [State.QUEUE, State.DRAFT, State.PUBLISHED] }, publishDate: upcoming },
-            ],
+            state: { in: [State.QUEUE, State.DRAFT, State.PUBLISHED, State.ERROR] },
+            publishDate: upcoming,
           };
     const orderDirection: 'asc' | 'desc' =
       stateFilter === 'published' || stateFilter === 'failed' ? 'desc' : 'asc';
@@ -702,7 +700,11 @@ export class PostsRepository {
       ...stateAndDate,
       deletedAt: null as Date | null,
       parentPostId: null as string | null,
-      intervalInDays: null as number | null,
+      // Review and recovery apply to the series root exactly once. The
+      // regular planner still leaves individual occurrences to the calendar.
+      ...(stateFilter === 'failed' || stateFilter === 'review'
+        ? {}
+        : { intervalInDays: null as number | null }),
 
       integration: {
         deletedAt: null as any,
