@@ -239,6 +239,31 @@ it('offers Grok, Grok Bot, OpenBot, Hermes and a custom client from the setup di
   expect(mockCopy).toHaveBeenLastCalledWith(header);
 });
 
+it('copies only the custom connector prompt for Meta Muse and restores URL setup for other clients', () => {
+  const entry = render(React.createElement(ConnectAiKey));
+  fireEvent.click(entry.getByRole('button', { name: 'Connect an AI assistant' }));
+  const modal = render(mockOpenModal.mock.lastCall?.[0].children);
+  fireEvent.click(modal.getByRole('button', { name: 'Meta Muse' }));
+
+  const prompt =
+    'Add PostDelegate as a custom connector using https://app.postdelegate.com/api/mcp over HTTP with OAuth. Send me the sign-in link. After I approve, list my connected channels only. Do not create or publish anything.';
+  expect(modal.getByText(prompt)).toBeTruthy();
+  expect(modal.getByRole('link', { name: 'Open Meta Muse' }).getAttribute('href')).toBe(
+    'https://muse.ai/'
+  );
+  expect(
+    modal.getByRole('link', { name: 'Read the full setup guide' }).getAttribute('href')
+  ).toBe('https://postdelegate.com/docs/mcp/clients#muse');
+  expect(modal.queryByText(/workspace-secret|YOUR_AGENT_KEY/)).toBeNull();
+  fireEvent.click(modal.getByRole('button', { name: 'Copy prompt' }));
+  expect(mockCopy).toHaveBeenLastCalledWith(prompt);
+
+  fireEvent.click(modal.getByRole('button', { name: 'OpenBot' }));
+  expect(modal.queryByText(prompt)).toBeNull();
+  fireEvent.click(modal.getByRole('button', { name: 'Copy URL' }));
+  expect(mockCopy).toHaveBeenLastCalledWith('https://app.postdelegate.com/api/mcp');
+});
+
 it('opens the key form for the current workspace and keeps the carousel in place', () => {
   const studio = render(
     React.createElement(ConnectAiKey, { title: 'Set up Studio AI' })

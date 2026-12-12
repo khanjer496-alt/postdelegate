@@ -76,6 +76,16 @@ it('offers every client exactly once in the assistant setup picker', () => {
     [...clients].sort()
   );
 });
+it('directs chat-based setup to OAuth without asking for credentials', () => {
+  const { hint } = getMcpConfig(
+    'Meta Muse',
+    'oauth',
+    'https://app.postdelegate.test/api',
+    key
+  );
+  expect(hint).toContain('custom connector with OAuth');
+  expect(hint).not.toContain('Add credentials');
+});
 it('builds the Cursor install link with the base64 server config', () => {
   const link = new URL(getCursorInstallLink(endpoint));
   expect(link.protocol).toBe('cursor:');
