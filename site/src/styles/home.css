@@ -243,39 +243,58 @@
 @media(max-width:1023px){[dir=rtl] .hero-copy{padding-right:0}}
 @media(max-width:767px){[dir=rtl] .support-bubble{left:13px}[dir=rtl] .demo-address{margin-right:8px}[dir=rtl] .relay-track{left:auto;right:30px}}
 
-.hero-workflows{max-width:520px;margin:0 0 18px;color:#d6d6d6;font-size:15px;line-height:1.6}.hero-compare{min-height:44px;display:inline-flex;align-items:center}.hero-trial-note{flex-basis:100%;max-width:520px;line-height:1.6}.hero-trial-note .note-dot{flex-shrink:0}
 
-.hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}.hero-trial-note{margin-top:4px}.hero-cta-short{display:none}@media(max-width:1023px){.hero-workflows{margin-inline:auto}}.hero-mcp{margin-top:0}
-@media(max-width:1023px){
-  .hero-actions{align-items:center;justify-content:center;width:100%}
-  .hero-trial-note{text-align:center;margin-inline:auto}
-}
-@media(max-width:767px){
-  .hero-actions{gap:8px 16px}
-  .hero-cta{width:auto;max-width:min(100%,360px);flex:none;justify-content:center;margin-inline:0;font-size:15px;padding-inline:20px 10px}
-  .hero-cta-long{display:none}
-  .hero-cta-short{display:inline}
-  .hero-compare{font-size:14px}
-  .hero-trial-note{margin-top:2px;font-size:13px;max-width:34em}
-}
-@media(max-width:430px){
-  .hero-actions{align-items:center}
-  .hero-cta{width:auto;max-width:100%}
-  .hero-description{margin-inline:auto}
-}
-
-.hero-availability{display:flex;flex-wrap:wrap;gap:3px 12px;margin:18px 0 0;font-size:14px;line-height:1.6;color:#bdbdbd}.hero-availability a{color:#c8ff4d;font-weight:700}.hero-availability span{display:block;width:100%}.hero-trial-note{display:block}@media(max-width:1023px){.hero-availability{justify-content:center}}
-
-.hero-actions{margin-top:24px}
-.hero-description{margin-top:22px}
-.hero-compare{gap:6px}
+/* The assistants link to their setup guides. The channel strip only lists
+   networks available to connect through PostDelegate. */
+.hero-assistants{display:flex;align-items:center;gap:24px;margin-bottom:22px}
+.hero-assistants a{display:inline-flex;align-items:center;gap:7px;min-height:40px;color:#eee;font-weight:700;font-size:15px}
+.hero-assistants a:first-child svg{color:#f18c6a}
+.hero-assistants a span{font-size:22px;color:#61d5b7}
+.hero-assistants a:hover{color:#c8ff4d}
+.hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-top:26px}
+.hero-compare{display:inline-flex;gap:6px;min-height:44px;align-items:center}
+.hero-trial-note{display:block;flex-basis:100%;margin-top:4px;line-height:1.6}
+.hero-description{margin-top:24px;max-width:555px;font-size:19px}
+.hero-availability{margin-top:22px;color:#bdbdbd;font-size:13px;line-height:1.55;max-width:515px}
+.hero-availability p{margin-top:12px;text-wrap:balance}
+.hero-networks{display:grid;grid-template-columns:repeat(8,max-content);gap:10px;width:fit-content}
+.hero-networks>span{display:flex}
+.hero-networks .hero-more{align-items:center;justify-content:center;width:32px;height:32px;font-size:13px;font-weight:750;border:1px solid #555;border-radius:8px;color:#f2f2f2}
+.hero-networks:hover .hero-more{border-color:#c8ff4d;color:#c8ff4d}
 .network-limits{text-align:center;color:#ccc;margin:-18px auto 26px;text-wrap:balance}
-@media(max-width:767px){
- .home-hero{padding-top:24px}
- .hero-layout{gap:22px}
- .hero-description{margin-top:16px;font-size:16px;line-height:1.55}
- .hero-actions{margin-top:20px}
- .hero-availability{font-size:13px;margin:14px auto 0;max-width:370px;text-wrap:balance}
- .hero-cta{margin-inline:0}
- .hero-compare{min-height:40px}
+@media(min-width:1024px){
+ [dir=rtl] .hero-assistants{justify-content:flex-end}
+ .home-hero h1{font-size:clamp(46px,4.55vw,68px)}
 }
+@media(max-width:1023px){
+ .hero-assistants,.hero-actions{justify-content:center}
+ .hero-availability,.hero-networks{margin-inline:auto}
+ .hero-description{margin-inline:auto}
+}
+@media(max-width:767px){
+ .home-hero{padding-top:26px}
+ .hero-assistants{gap:18px;margin-bottom:14px}
+ .hero-assistants a{font-size:14px;gap:5px}
+ .hero-layout{gap:26px}
+ .home-hero h1{font-size:clamp(34px,10.4vw,52px);line-height:1.09;max-width:17ch;letter-spacing:-.045em}
+ .hero-description{margin-top:20px;font-size:17px;line-height:1.5}
+ .hero-actions{margin-top:24px;gap:8px}
+ .hero-cta{margin-inline:0;padding-inline:22px 10px;min-height:58px;max-width:100%;gap:16px}
+ .hero-trial-note{margin-top:5px}
+ .hero-availability{max-width:370px;text-wrap:balance}
+ .hero-networks{gap:9px}
+ .hero-compare{font-size:14px;min-height:40px}
+}
+@media(max-width:510px){
+ .hero-compare{display:none}
+ .hero-networks{gap:clamp(4px,calc((100vw - 310px) / 7),10px)}
+}
+@media(max-width:355px){
+ .hero-assistants{gap:10px}
+ .hero-assistants a{font-size:13px}
+ .hero-networks{gap:4px}
+ .hero-networks>span>span,.hero-networks .hero-more{width:28px;height:28px}
+ .hero-description{font-size:16px}
+}
+.mobile-demo{display:none}
+@media(max-width:510px){.mobile-demo{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:4px;color:#d9c9ff;font-size:14px}}
