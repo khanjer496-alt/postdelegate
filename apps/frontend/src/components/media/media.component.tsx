@@ -431,6 +431,14 @@ export const MediaBox: FC<{
     []
   );
 
+  // A single or bulk delete can remove the last item on the current page.
+  const refreshAfterDelete = useCallback(async () => {
+    const result = await mutate();
+    if (typeof result?.pages === 'number' && page >= result.pages) {
+      setPage((current) => current === page ? Math.max(0, result.pages - 1) : current);
+    }
+  }, [mutate, page]);
+
   const deleteImage = useCallback(
     (media: Media) => async (e: any) => {
       e.stopPropagation();
@@ -444,12 +452,17 @@ export const MediaBox: FC<{
       ) {
         return;
       }
-      await fetch(`/media/${media.id}`, {
+      const response = await fetch(`/media/${media.id}`, {
         method: 'DELETE',
       });
-      mutate();
+      if (response.ok) {
+        setSelected((items) => items.filter((item: Media) => item.id !== media.id));
+        await refreshAfterDelete();
+      } else {
+        toaster.show(t('error_occurred', 'An error occurred. Please try again.'), 'warning');
+      }
     },
-    [mutate]
+    [fetch, refreshAfterDelete, t, toaster]
   );
 
   // phones have no hover, so the selected media are deleted together
@@ -475,13 +488,9 @@ export const MediaBox: FC<{
         )
       );
     } finally {
-      const result = await mutate();
-      // deleting a whole last page leaves nothing to show there
-      if (page >= (result?.pages || 1)) {
-        setPage(Math.max(0, (result?.pages || 1) - 1));
-      }
+      await refreshAfterDelete();
     }
-  }, [selected, mutate, page, t]);
+  }, [selected, fetch, refreshAfterDelete, t]);
 
   const btn = useMemo(() => {
     return (

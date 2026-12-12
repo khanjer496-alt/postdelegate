@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import { channelNeedsAttentionWhere } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
+import { CHANNEL_CONNECTED, channelNeedsAttentionWhere } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 
 // Every query is scoped to one organization. The checklist facts only ask
 // "is there at least one", so they read a single id instead of counting.
@@ -43,7 +43,7 @@ export class ActivationRepository {
 
   async hasChannel(organizationId: string) {
     return !!(await this._integration.model.integration.findFirst({
-      where: { organizationId, deletedAt: null },
+      where: { organizationId, ...CHANNEL_CONNECTED },
       select: { id: true },
     }));
   }
