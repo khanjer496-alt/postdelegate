@@ -12,6 +12,7 @@ import { authHref } from '../../../../../site/src/data/site';
 import { FirstBillingComponent } from './first.billing.component';
 import { MainBillingComponent } from './main.billing.component';
 import { TrialCountdown } from './trial.banner';
+import { TrialPillV2 } from '../new-layout/v2/topbar.v2';
 
 const mockFetch = jest.fn();
 const mockConfirm = jest.fn();
@@ -20,6 +21,7 @@ const mockUser = {
   id: 'example-user',
   orgId: 'example-workspace',
   isTrailing: true,
+  isLifetime: false,
   role: 'ADMIN',
   tier: pricing.FREE,
   allowTrial: true,
@@ -34,7 +36,7 @@ jest.mock('@gitroom/react/translation/get.transation.service.client', () => ({
       text.replace(/{{(\w+)}}/g, (_, key) => options[key]),
 }));
 jest.mock('@gitroom/react/helpers/variable.context', () => ({
-  useVariables: () => ({ isGeneral: true, language: 'en' }),
+  useVariables: () => ({ isGeneral: true, language: 'en', billingEnabled: true }),
 }));
 jest.mock('@gitroom/react/helpers/delete.dialog', () => ({
   deleteDialog: (...args: any[]) => mockConfirm(...args),
@@ -50,7 +52,7 @@ jest.mock('@gitroom/frontend/components/layout/android.twa', () => ({
 }));
 jest.mock('next/dynamic', () => () => () => null);
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({}),
+  useRouter: () => ({ replace: jest.fn() }),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 jest.mock('@stripe/stripe-js/pure', () => ({ loadStripe: async () => ({}) }));
@@ -138,6 +140,7 @@ afterEach(() => {
   mockConfirm.mockReset();
   mockToast.mockReset();
   mockUser.allowTrial = true;
+  mockUser.isLifetime = false;
   window.history.replaceState({}, '', '/');
 });
 
@@ -249,6 +252,29 @@ it('does not copy the trial opt-out flag into Stripe metadata', () => {
   });
   expect({ ...body }).not.toHaveProperty('skipTrial');
   expect(body.billing).toBe('PRO');
+});
+
+it('skips renewal in the top bar and billing page for a lifetime grant', () => {
+  mockUser.isLifetime = true;
+  const ui = display(
+    React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(TrialPillV2),
+      React.createElement(MainBillingComponent, {})
+    )
+  );
+  expect(mockFetch).not.toHaveBeenCalled();
+  expect(ui.container.textContent).toBe('');
+});
+
+it('still loads the trial reminder for an ordinary workspace', async () => {
+  mockFetch.mockResolvedValueOnce(
+    Response.json({ trialing: true, renewsAt: 1900000000, needsPaymentMethod: true })
+  );
+  const ui = display(React.createElement(TrialPillV2));
+  expect(await ui.findByRole('link')).toBeTruthy();
+  expect(mockFetch).toHaveBeenCalledWith('/billing/renewal');
 });
 
 it('re-enables Add card after a portal error and after an unusable response', async () => {
