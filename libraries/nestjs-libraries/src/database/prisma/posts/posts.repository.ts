@@ -674,39 +674,32 @@ export class PostsRepository {
     const skip = page * limit;
 
     const stateFilter = query.state || 'all';
-    const stateAndDate =
-      stateFilter === 'scheduled'
-        ? {
-            state: State.QUEUE,
-          }
+    // Use one predicate for both count and rows, before pagination. Keep
+    // the upcoming default, but retain failed jobs even after their due date.
+    const upcoming = { gte: dayjs.utc().toDate() };
+    const stateAndDate: Prisma.PostWhereInput =
+      stateFilter === 'failed'
+        ? { state: State.ERROR }
+        : stateFilter === 'review'
+        ? { state: State.DRAFT, approvalStatus: { in: ['IN_REVIEW', 'CHANGES_REQUESTED'] } }
+        : stateFilter === 'scheduled'
+        ? { state: State.QUEUE, publishDate: upcoming }
         : stateFilter === 'draft'
         ? { state: State.DRAFT }
         : stateFilter === 'published'
         ? { state: State.PUBLISHED }
         : {
-            state: {
-              in: [State.QUEUE, State.DRAFT, State.PUBLISHED, State.ERROR],
-            },
+            OR: [
+              { state: State.ERROR },
+              { state: { in: [State.QUEUE, State.DRAFT, State.PUBLISHED] }, publishDate: upcoming },
+            ],
           };
-
     const orderDirection: 'asc' | 'desc' =
-      stateFilter === 'published' ? 'desc' : 'asc';
+      stateFilter === 'published' || stateFilter === 'failed' ? 'desc' : 'asc';
 
     const where = {
-      AND: [
-        {
-          OR: [
-            {
-              organizationId: orgId,
-            },
-          ],
-        },
-      ],
+      organizationId: orgId,
       ...stateAndDate,
-      // Keep unscheduled drafts available after their placeholder date.
-      ...(stateFilter === 'published' || stateFilter === 'draft'
-        ? {}
-        : { publishDate: { gte: dayjs.utc().toDate() } }),
       deletedAt: null as Date | null,
       parentPostId: null as string | null,
       intervalInDays: null as number | null,
@@ -742,9 +735,7 @@ export class PostsRepository {
         where,
         skip,
         take: limit,
-        orderBy: {
-          publishDate: orderDirection,
-        },
+        orderBy: [{ publishDate: orderDirection }, { id: 'asc' }],
         select: {
           id: true,
           content: true,

@@ -284,6 +284,8 @@ export const Filters = () => {
     { value: 'scheduled', label: t('scheduled', 'Scheduled') },
     { value: 'draft', label: t('draft', 'Draft') },
     { value: 'published', label: t('published', 'Published') },
+    { value: 'review', label: t('needs_approval', 'Needs approval') },
+    { value: 'failed', label: t('status_failed', 'Failed') },
   ];
 
   const previousPage = useCallback(() => {

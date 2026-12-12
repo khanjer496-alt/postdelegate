@@ -6,6 +6,7 @@ import {
 
 const makeRepo = () => {
   const post = {
+    count: jest.fn().mockResolvedValue(101),
     findFirst: jest.fn().mockResolvedValue(null),
     findMany: jest.fn().mockResolvedValue([]),
     upsert: jest.fn().mockImplementation(async ({ where }: any) => ({
@@ -1135,5 +1136,33 @@ describe('PostsRepository.failMcpSegment error', () => {
     const { repo, stored } = make();
     await repo.failMcpSegment('org', 'root', 'child', 1, 'hash', failure('BadRequestException', 'Invalid `prisma.post.update()` invocation: https://db.internal/?password=x'));
     expect(stored()).toBe('Publication outcome needs reconciliation before retry.');
+  });
+});
+
+describe('Paginated calendar status filters', () => {
+  it('keeps old failures and counts all matching posts before pagination', async () => {
+    const { repo, post } = makeRepo();
+    post.findMany.mockResolvedValue([{ id: 'last', state: 'ERROR' }]);
+    const result = await repo.getPostsList('org', {
+      state: 'failed', page: 1, limit: 100, integrations: ['channel'],
+    });
+    const { where, skip, take, orderBy } = post.findMany.mock.calls[0][0];
+    expect(where).toMatchObject({
+      organizationId: 'org', deletedAt: null, parentPostId: null, state: 'ERROR',
+      integration: { organizationId: 'org', id: { in: ['channel'] } },
+    });
+    expect(where.publishDate).toBeUndefined();
+    expect(post.count).toHaveBeenCalledWith({ where });
+    expect([skip, take, orderBy]).toEqual([100, 100, [{ publishDate: 'desc' }, { id: 'asc' }]]);
+    expect(result).toMatchObject({ total: 101, hasMore: false });
+  });
+  it('retains past failures in All and keeps approval filtering on the server', async () => {
+    const { repo, post } = makeRepo();
+    await repo.getPostsList('org', { state: 'all' });
+    expect(post.findMany.mock.calls[0][0].where.OR).toContainEqual({ state: 'ERROR' });
+    await repo.getPostsList('org', { state: 'review' });
+    expect(post.findMany.mock.calls[1][0].where).toMatchObject({
+      state: 'DRAFT', approvalStatus: { in: ['IN_REVIEW', 'CHANGES_REQUESTED'] },
+    });
   });
 });

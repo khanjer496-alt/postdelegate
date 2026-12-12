@@ -30,7 +30,7 @@ import type { ChannelState } from '@gitroom/nestjs-libraries/database/prisma/int
 extend(isoWeek);
 extend(weekOfYear);
 
-export type ListStateFilter = 'all' | 'scheduled' | 'draft' | 'published';
+export type ListStateFilter = 'all' | 'scheduled' | 'draft' | 'published' | 'failed' | 'review';
 
 export const CalendarContext = createContext({
   startDate: newDayjs().startOf('isoWeek').format('YYYY-MM-DD'),
@@ -83,6 +83,7 @@ export const CalendarContext = createContext({
     }
   >,
   listPage: 0,
+  listTotal: 0,
   listTotalPages: 0,
   setListPage: (page: number) => {
     /** empty **/
@@ -387,6 +388,11 @@ export const CalendarWeekProvider: FC<{
   const listPosts = useMemo(() => listData?.posts || [], [listData?.posts]);
   const listTotal = listData?.total || 0;
   const listTotalPages = Math.ceil(listTotal / 100);
+  useEffect(() => {
+    if (listData && listPage > 0 && listPage >= listTotalPages) {
+      setListPage(Math.max(0, listTotalPages - 1));
+    }
+  }, [listPage, listData, listTotalPages]);
 
   const changeDate = useCallback(
     (id: string, date: dayjs.Dayjs) => {
@@ -452,6 +458,7 @@ export const CalendarWeekProvider: FC<{
         listPosts,
         listPage,
         listTotalPages,
+        listTotal,
         setListPage,
         listState,
         setListState,
