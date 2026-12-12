@@ -22,6 +22,8 @@ On macOS, Grok Bot 1.11.1 can show **Cursor** on the consent screen. Only approv
 
 If you use a [scoped agent key](/docs/mcp#scoped-agent-credentials) instead, set the **Authorization** header to `Bearer YOUR_AGENT_KEY` under **HTTP headers**. Skip sign-in when using a key. Your team may restrict custom servers.
 
+To disconnect, open **Settings → Apps → Approved Apps** in PostDelegate and revoke the matching connection. It may appear as **Cursor**. Removing the plugin in Grok Bot alone can leave its authorization active.
+
 [Copy the server URL and test prompt](/grok-bot) · [Grok Bot documentation](https://docs.grok.com/grok-bot/computer-and-apps)
 
 ## Grok Build
