@@ -94,14 +94,18 @@ export const liveIdentifierMarkdown = andJoin(AVAILABLE_NETWORKS.map((network) =
   const tick = '`' + id + '`';
   return id === 'gmb' ? `${tick} (Google Business Profile)` : tick;
 }));
+// Keep the analytics guide, comparison tables, FAQ schema and assistant files
+// aligned. Connecting a network for publishing does not grant insights access.
+export const analyticsCoverage = 'PostDelegate reads YouTube analytics live and Google Business Profile metrics by location. With the required permissions, it can also show Facebook Page insights and stats for public TikTok videos.';
 const NETWORK_COPY: Record<string, string> = {
+  '{{ANALYTICS_COVERAGE}}': analyticsCoverage,
   '{{LIVE_NETWORK_COUNT}}': String(LIVE_NETWORK_COUNT),
   '{{LIVE_NETWORK_LIST}}': liveConnectList,
   '{{WAITING_NETWORK_LIST}}': waitingConnectList,
   '{{LIVE_IDENTIFIERS}}': liveIdentifierMarkdown,
 };
 export const expandNetworkCopy = (source: string) =>
-  source.replace(/\{\{(LIVE_NETWORK_COUNT|LIVE_NETWORK_LIST|WAITING_NETWORK_LIST|LIVE_IDENTIFIERS)\}\}/g, (token) => NETWORK_COPY[token] ?? token);
+  source.replace(/\{\{(LIVE_NETWORK_COUNT|LIVE_NETWORK_LIST|WAITING_NETWORK_LIST|LIVE_IDENTIFIERS|ANALYTICS_COVERAGE)\}\}/g, (token) => NETWORK_COPY[token] ?? token);
 // Scheduler pages for a menu, in the order given with the available networks first.
 // The header and footer menus show only available networks, so a network joins them once it is marked available above.
 export const menuNetworks = (keys: string[]) => keys

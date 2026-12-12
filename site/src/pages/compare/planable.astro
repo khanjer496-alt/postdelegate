@@ -4,7 +4,7 @@ import CompareTable from '../../components/CompareTable.astro';
 import Faq from '../../components/Faq.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
+import { analyticsCoverage, AVAILABLE_NETWORKS } from '../../data/networks';
 import { tool, formatDate } from '../../data/tools';
 import AppShot from '../../components/AppShot.astro';
 const [starter, team, pro] = PLANS;
@@ -38,7 +38,7 @@ const rows = [
   },
   {
     "feature": "Analytics",
-    "us": "Included: daily history, plus a view of its own for each network that shares statistics — today YouTube, read live rather than stored, and Google Business Profile; neither feeds trends, top posts or insights yet",
+    "us": analyticsCoverage,
     "them": "A paid add-on at $14 per workspace per month; the inbox is another $9 and listening another $99"
   },
   {
@@ -76,7 +76,7 @@ const faq = [
   },
   {
     "q": "Do I need the analytics add-on?",
-    "a": "On Planable, if you want analytics at all: it is $14 per workspace per month on monthly billing, with the social inbox another $9 and listening $99. PostDelegate includes analytics in the plan, but only for networks that share statistics, which today means YouTube and Google Business Profile — so for most networks neither tool is giving you much."
+    "a": `Planable charges $14 per workspace per month for analytics on monthly billing. PostDelegate includes analytics in the plan. ${analyticsCoverage}`
   }
 ];
 const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [

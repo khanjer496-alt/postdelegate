@@ -5,7 +5,7 @@ import AppShot from '../../components/AppShot.astro';
 import Faq from '../../components/Faq.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS, connectName } from '../../data/networks';
+import { analyticsCoverage, AVAILABLE_NETWORKS, connectName } from '../../data/networks';
 const [starter, team, pro, ultimate] = PLANS;
 const available = AVAILABLE_NETWORKS.map(connectName).join(', ');
 const rows = [
@@ -53,7 +53,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
 
   <h2>Teams and approvals</h2>
   <p>On Hootsuite, content approval arrives with Advanced at $399 per user a month. On PostDelegate, team members come with {team.name}, {pro.name} and {ultimate.name}. Posts carry statuses, clients approve posts from a link without creating an account, and AI drafts arrive in their own review inbox. That makes PostDelegate a practical fit for small agencies that need client sign-off without paying enterprise prices.</p>
-  <p>Hootsuite does more beyond publishing. Every plan includes an inbox for replying to messages, and higher plans add inbox automation, message routing and social listening. PostDelegate does not have a social inbox or listening. It covers planning, approving and publishing, with analytics that keep daily history for the networks that share statistics — today YouTube, read live rather than stored, and Google Business Profile; neither feeds trends, top posts or insights yet.</p>
+  <p>Hootsuite does more beyond publishing. Every plan includes an inbox for replying to messages, and higher plans add inbox automation, message routing and social listening. PostDelegate does not have a social inbox or listening. It covers planning, approving and publishing. {analyticsCoverage}</p>
 
   <h2>Channels</h2>
   <p>Hootsuite supports Facebook, Instagram, X, LinkedIn, TikTok, YouTube, Threads, WhatsApp and Pinterest. PostDelegate connects {AVAILABLE_NETWORKS.length} networks today: {available}. Instagram, LinkedIn company Pages, Threads, and Pinterest are waiting on platform approval and cannot be connected yet. X works only through your own X developer app, and X bills you for API use. Of Hootsuite’s list, PostDelegate connects YouTube, TikTok and LinkedIn personal profiles today. See the <a href="/platforms">channel directory</a> for the current list.</p>

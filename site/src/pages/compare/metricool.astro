@@ -4,7 +4,7 @@ import CompareTable from '../../components/CompareTable.astro';
 import Faq from '../../components/Faq.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
+import { analyticsCoverage, AVAILABLE_NETWORKS } from '../../data/networks';
 import { tool, formatDate } from '../../data/tools';
 import AppShot from '../../components/AppShot.astro';
 const [starter, team, pro, ultimate] = PLANS;
@@ -28,7 +28,7 @@ const rows = [
   },
   {
     "feature": "Analytics",
-    "us": "Daily history, plus a view of its own for each network that shares statistics — today YouTube, read live rather than stored, and Google Business Profile; neither feeds trends, top posts or insights yet",
+    "us": analyticsCoverage,
     "them": "The core of the product: analytics across every connected network, competitor tracking, and Facebook, Google and TikTok ads reporting"
   },
   {
@@ -60,7 +60,7 @@ const rows = [
 const faq = [
   {
     "q": "Which has better analytics?",
-    "a": "Metricool, without qualification. Analytics is what the product is for: history across every connected network, competitor tracking, and ads reporting for Facebook, Google and TikTok alongside organic posts. PostDelegate reports only on networks that share statistics with us, which today means YouTube and Google Business Profile. If measurement is the job, this is not a close comparison."
+    "a": `Metricool has broader reporting, including competitor tracking and ad reporting for Facebook, Google and TikTok alongside organic posts. ${analyticsCoverage}`
   },
   {
     "q": "Is PostDelegate cheaper than Metricool?",
@@ -98,7 +98,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
 
   <h2>Different centres of gravity</h2>
   <p>Metricool is an analytics product that also publishes. Its plans are built around brands, its reporting covers every connected network, it tracks competitors, and it brings Facebook, Google and TikTok ads into the same view as organic posts. For an agency whose deliverable is a monthly report, that is the product.</p>
-  <p>PostDelegate is a publishing product that also reports. The calendar, composer, approvals and API are the centre, and analytics exist only where a network shares statistics with us — today YouTube and Google Business Profile. We would rather say that plainly than imply parity: if you are choosing on analytics, choose Metricool.</p>
+  <p>PostDelegate is a publishing product that also reports. The calendar, composer, approvals and API are central to the workflow. {analyticsCoverage} For teams that need competitor tracking and ad reporting, Metricool is the stronger fit.</p>
   
   <h2>Pricing, and the brand question</h2>
   <p>Metricool's unit is the brand, and a brand holds one profile per network. Plans cover up to 5, 10, 15, 25 or 50 brands: Starter at $25 or $45, Advanced at $67, $107 or $210, all on monthly billing before VAT. There is also a real free plan — one brand, twenty posts a month, thirty days of analytics, without LinkedIn or X.</p>
