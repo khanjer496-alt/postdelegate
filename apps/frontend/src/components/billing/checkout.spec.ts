@@ -2,6 +2,7 @@ import '../../../../../test/dom';
 import React, { act } from 'react';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
+import { languages } from '@gitroom/react/translation/i18n.config';
 import { plainToInstance } from 'class-transformer';
 import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
 import {
@@ -188,6 +189,71 @@ it.each(matrix)(
     });
   }
 );
+
+it('puts the first post, price and card terms before the trial action and plan grid', () => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(
+    new Date('2026-12-12T12:00:00').getTime()
+  );
+  try {
+    const ui = display(React.createElement(FirstBillingComponent));
+    const start = ui.getByRole('button', { name: 'Start free trial' });
+    const change = ui.getByRole('link', { name: 'Change plan' });
+    const grid = ui.container.querySelector(change.getAttribute('href')!)!;
+    const following = window.Node.DOCUMENT_POSITION_FOLLOWING;
+    for (const detail of [
+      ui.getByRole('heading', { name: 'Start your 7-day free trial' }),
+      ui.getByText('Next, connect a channel and schedule your first post.'),
+      ui.getByText('Starter · $19 / month'),
+      ui.getByText(/No card needed.*workspace pauses/),
+      ui.getByText('First payment on Dec 19, 2026 only if you add a card.'),
+      change,
+    ]) {
+      expect(detail.compareDocumentPosition(start) & following).toBeTruthy();
+    }
+    expect(start.compareDocumentPosition(grid) & following).toBeTruthy();
+    expect(grid.contains(ui.getByText('Choose a Plan'))).toBe(true);
+    expect(grid.parentElement?.classList.contains('tablet:flex-col')).toBe(true);
+    expect(grid.parentElement?.classList.contains('tablet:flex-col-reverse')).toBe(false);
+    expect(mockFetch).not.toHaveBeenCalled();
+  } finally {
+    now.mockRestore();
+  }
+});
+
+it('keeps the chosen tier and period through opt-out and back without submitting', async () => {
+  const ui = display(React.createElement(FirstBillingComponent));
+  fireEvent.click(ui.getByText('Yearly'));
+  fireEvent.click(ui.getByText('Pro'));
+  expect(ui.getByText('Pro · $372 / year')).toBeTruthy();
+  fireEvent.click(ui.getByRole('checkbox'));
+  expect(ui.queryByText('Start free trial')).toBeNull();
+  expect(ui.getByText('Continue to checkout')).toBeTruthy();
+  expect(ui.getByText(/First payment today/)).toBeTruthy();
+  fireEvent.click(ui.getByRole('checkbox'));
+  expect(ui.getByText('Pro · $372 / year')).toBeTruthy();
+  expect(ui.queryByText('Continue to checkout')).toBeNull();
+  expect(mockFetch).not.toHaveBeenCalled();
+
+  mockFetch.mockImplementationOnce(async () => Response.json({ trialUsed: true }));
+  await act(async () => {
+    fireEvent.click(ui.getByRole('button', { name: 'Start free trial' }));
+  });
+  expect(mockFetch).toHaveBeenCalledTimes(1);
+  const [url, init] = mockFetch.mock.calls[0];
+  expect(url).toBe('/billing/start-trial');
+  expect(JSON.parse(init.body)).toEqual({ billing: 'PRO', period: 'YEARLY' });
+});
+
+it.each(languages)('supplies the first trial and checkout copy in %s', (language) => {
+  const copy = require('../../../../../libraries/react-shared-libraries/src/translation/locales/' +
+    language + '/translation.json');
+  for (const key of [
+    'billing_start_free_trial_title', 'billing_trial_next_step', 'billing_change_plan',
+    'billing_trial_card_terms', 'billing_start_free_trial', 'billing_skip_trial',
+    'billing_first_payment', 'billing_continue_checkout',
+  ]) expect(copy[key]?.trim()).toBeTruthy();
+  expect(copy.billing_trial_first_payment).toContain('{{date}}');
+});
 
 it('does not grant a second trial and asks for a fresh confirmation after switching tiers', async () => {
   mockUser.allowTrial = false;

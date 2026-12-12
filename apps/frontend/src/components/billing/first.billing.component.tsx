@@ -10,7 +10,6 @@ import { loadStripe } from '@stripe/stripe-js/pure';
 import { OrganizationSelector } from '@gitroom/frontend/components/layout/organization.selector';
 import { LanguageComponent } from '@gitroom/frontend/components/layout/language.component';
 import { AttachToFeedbackIcon } from '@gitroom/frontend/components/new-layout/sentry.feedback.component';
-import NotificationComponent from '@gitroom/frontend/components/notifications/notification.component';
 import dynamic from 'next/dynamic';
 import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
 import {
@@ -22,11 +21,7 @@ import {
 import { capitalize } from 'lodash';
 import clsx from 'clsx';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
-import { CheckIconComponent } from '@gitroom/frontend/components/ui/check.icon.component';
-import {
-  FAQComponent,
-  FAQSection,
-} from '@gitroom/frontend/components/billing/faq.component';
+import { FAQComponent } from '@gitroom/frontend/components/billing/faq.component';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useAndroidTwa, AndroidTwaManagePlanNotice } from '@gitroom/frontend/components/layout/android.twa';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -143,27 +138,17 @@ const StartTrial: FC<{ tier: string; period: string }> = ({ tier, period }) => {
   }, [tier, period, startTrial]);
 
   return (
-    <div className="mt-[24px] p-[24px] rounded-[20px] border-[1.5px] border-newColColor flex flex-col gap-[16px]">
-      <div className="text-[24px] font-[700]">
-        {t('billing_start_free_trial_title', 'Start your 7-day free trial')}
-      </div>
-      <div className="text-[16px] text-textItemBlur">
-        {t(
-          'billing_start_free_trial_description',
-          'Try the {{plan}} plan free for 7 days, no credit card needed. Add a card any time before the trial ends to keep your plan. Without one, your workspace is paused until you choose a plan.',
-          { plan: pricing[tier]?.label || capitalize(tier) }
-        )}
-      </div>
+    <>
       {failed && <p role="alert">{t('billing_trial_failed', 'We could not start your free trial')}</p>}
       <Button
         loading={loading}
         disabled={loading}
         onClick={start}
-        className="h-[52px] rounded-[12px] text-[16px] font-[600]"
+        className="min-h-[52px] !h-auto py-[12px] rounded-[12px] text-[16px] font-[600]"
       >
         {t('billing_start_free_trial', 'Start free trial')}
       </Button>
-    </div>
+    </>
   );
 };
 
@@ -261,54 +246,20 @@ const FirstBillingInner = () => {
     []
   );
 
-  const JoinOver = () => {
-    return (
-      <>
-        <div className="text-[46px] font-[600] leading-[110%] tablet:text-[36px] mobile:!text-[30px] whitespace-pre-line text-balance">
-          {t(
-            'billing_postiz_grow_social',
-            'Grow your social presence with PostDelegate'
-          )}
-        </div>
-
-        {trial && (
-          <div className="flex mt-[32px] mb-[10px] gap-[15px] tablet:mt-[32px] tablet:mb-[32px] text-[16px] font-[500] mobile:flex-col">
-            <div className="flex gap-[8px]">
-              <div>
-                <CheckIconComponent />
-              </div>
-              <div>{t('billing_no_risk_trial', '100% No-Risk Free Trial')}</div>
-            </div>
-            <div className="flex-1 flex gap-[8px] justify-center mobile:justify-start">
-              <div>
-                <CheckIconComponent />
-              </div>
-              <div>
-                {t('billing_no_credit_card_needed', 'No credit card needed')}
-              </div>
-            </div>
-            <div className="flex gap-[8px]">
-              <div>
-                <CheckIconComponent />
-              </div>
-              <div>
-                {t('billing_cancel_anytime', 'Cancel anytime, from settings')}
-              </div>
-            </div>
-          </div>
-        )}
-      </>
-    );
-  };
+  const paidHeading = (
+    <h1 className="text-[46px] font-[600] leading-[110%] tablet:text-[36px] mobile:!text-[30px] text-balance">
+      {t('billing_postiz_grow_social', 'Grow your social presence with PostDelegate')}
+    </h1>
+  );
 
   return (
     <div className="blurMe flex flex-1 flex-col bg-newBgColorInner pb-[60px] mobile:pb-[100px]">
-      <div className="h-[92px] px-[80px] tablet:px-[32px] mobile:!px-[16px] py-[20px] flex border-b border-newColColor">
+      <div className="min-h-[92px] px-[80px] tablet:px-[32px] mobile:!px-[16px] py-[20px] mobile:py-[12px] flex flex-wrap items-center gap-[8px] border-b border-newColColor">
         <div className="flex-1 flex items-center text-textColor">
           <LogoTextComponent />
         </div>
-        <div className="flex items-center">
-          <div className="flex gap-[20px] text-textItemBlur">
+        <div className="flex min-w-0 items-center">
+          <div className="flex flex-wrap items-center gap-[20px] mobile:gap-[6px] text-textItemBlur">
             <OrganizationSelector />
             <InvoicesComponent />
             <div className="hover:text-newTextColor">
@@ -319,7 +270,6 @@ const FirstBillingInner = () => {
             <div className="w-[1px] h-[20px] bg-blockSeparator" />
             <AttachToFeedbackIcon />
             <DeveloperIconComponent />
-            {/*<NotificationComponent />*/}
             <div className="hover:text-newTextColor">
               {user?.tier.current === 'FREE' && (
                 <LogoutComponent isIcon={true} />
@@ -328,17 +278,59 @@ const FirstBillingInner = () => {
           </div>
         </div>
       </div>
-      <div className="flex px-[80px] tablet:px-[32px] mobile:!px-[16px] flex-1 flex-row tablet:flex-none tablet:flex-col-reverse">
-        <div className="flex-1 py-[40px] tablet:pt-[80px] flex flex-col pe-[40px] tablet:pe-0">
-          <div className="block tablet:hidden">
-            <JoinOver />
-          </div>
-          <div className="mt-[20px] flex flex-col gap-[12px]">
+      <div className={clsx(
+        'flex px-[80px] tablet:px-[32px] mobile:!px-[16px] flex-1 flex-row tablet:flex-none',
+        // Keep the review and opt-out together when switching to paid checkout.
+        user?.allowTrial ? 'tablet:flex-col' : 'tablet:flex-col-reverse'
+      )}>
+        <div className={clsx(
+          'flex-1 min-w-0 py-[40px] flex flex-col pe-[40px] tablet:pe-0',
+          user?.allowTrial ? 'tablet:py-[24px] mobile:!py-[16px]' : 'tablet:pt-[80px]'
+        )}>
+          {!trial && <div className={clsx(!user?.allowTrial && 'tablet:hidden')}>{paidHeading}</div>}
+          <div className={clsx(
+            'flex flex-col gap-[16px]',
+            trial
+              ? 'p-[24px] mobile:px-[14px] mobile:py-[12px] mobile:gap-[12px] rounded-[20px] border border-newColColor'
+              : 'mt-[20px]'
+          )}>
+            {trial && (
+              <div>
+                <h1 className="text-[30px] mobile:text-[24px] xs:!text-[22px] leading-tight font-[700] text-balance">
+                  {t('billing_start_free_trial_title', 'Start your 7-day free trial')}
+                </h1>
+                <p className="mt-[8px] text-[16px] mobile:text-[15px] text-textItemBlur">
+                  {t('billing_trial_next_step', 'Next, connect a channel and schedule your first post.')}
+                </p>
+              </div>
+            )}
+            <div aria-live="polite" className="flex flex-col gap-[6px]">
+              <div className="flex flex-wrap items-center justify-between gap-x-[12px]">
+                <bdi className="text-[18px] font-[600]">
+                  {pricing[tier].label} · ${period === 'YEARLY'
+                    ? pricing[tier].year_price
+                    : pricing[tier].month_price}{' '}
+                  {period === 'YEARLY' ? t('billing_per_year', '/ year') : t('billing_per_month', '/ month')}
+                </bdi>
+                {user?.allowTrial && (
+                  <a href="#first-billing-plans" className="hidden tablet:inline-flex items-center min-h-[44px] underline underline-offset-4 text-[14px]">
+                    {t('billing_change_plan', 'Change plan')}
+                  </a>
+                )}
+              </div>
+              {trial && (
+                <p className="text-[14px]">
+                  {t('billing_trial_card_terms', 'No card needed. Your workspace pauses after the trial unless you add one.')}
+                </p>
+              )}
+              <FirstPayment trial={trial} />
+            </div>
+            {trial && <StartTrial tier={tier} period={period} />}
             {user?.allowTrial && (
-              <label className="flex items-center gap-[10px] cursor-pointer">
+              <label className="flex items-center gap-[10px] min-h-[44px] text-[14px] cursor-pointer">
                 <input
                   type="checkbox"
-                  className="w-[16px] h-[16px] accent-btnCta"
+                  className="w-[18px] h-[18px] shrink-0 accent-btnCta"
                   checked={skipTrial}
                   onChange={(event) => {
                     setConfirmed(false);
@@ -348,19 +340,8 @@ const FirstBillingInner = () => {
                 {t('billing_skip_trial', 'Start paying today instead of the 7-day free trial')}
               </label>
             )}
-            <div aria-live="polite">
-              <bdi className="font-[600]">
-                {pricing[tier].label} · ${period === 'YEARLY'
-                  ? pricing[tier].year_price
-                  : pricing[tier].month_price}{' '}
-                {period === 'YEARLY' ? t('billing_per_year', '/ year') : t('billing_per_month', '/ month')}
-              </bdi>
-              <FirstPayment trial={trial} />
-            </div>
           </div>
-          {trial ? (
-            <StartTrial tier={tier} period={period} />
-          ) : !confirmed ? (
+          {!trial && (!confirmed ? (
             <Button onClick={() => setConfirmed(true)} className="mt-[16px] min-h-[48px] rounded-[12px]">
               {t('billing_continue_checkout', 'Continue to checkout')}
             </Button>
@@ -395,17 +376,15 @@ const FirstBillingInner = () => {
             />
           ) : (
             <LoadingComponent />
-          )}
+          ))}
         </div>
-        <div className="flex flex-col ps-[40px] tablet:!ps-[0] border-l border-newColColor py-[40px] mobile:!pt-[24px] tablet:border-none tablet:pb-0">
-          <div className="top-[20px] sticky">
-            <div className="hidden tablet:block">
-              <JoinOver />
-            </div>
+        <div id="first-billing-plans" tabIndex={-1} className="flex flex-col ps-[40px] tablet:!ps-[0] border-s border-newColColor py-[40px] mobile:!pt-[24px] tablet:border-none tablet:pb-0">
+          <div className="top-[20px] sticky tablet:static">
+            {!user?.allowTrial && <div className="hidden tablet:block">{paidHeading}</div>}
             <div className="flex mb-[24px] mobile:flex-col">
-              <div className="flex-1 text-[24px] font-[700]">
+              <h2 className="flex-1 text-[24px] font-[700]">
                 {t('billing_choose_plan', 'Choose a Plan')}
-              </div>
+              </h2>
               <div className="h-[44px] px-[6px] mobile:px-0 flex items-center justify-center mobile:justify-start gap-[12px] border border-newColColor rounded-[12px] select-none">
                 <button
                   type="button"
@@ -456,7 +435,7 @@ const FirstBillingInner = () => {
                     }}
                     key={key}
                     className={clsx(
-                      'cursor-pointer select-none text-start w-[266px] h-[138px] tablet:w-full tablet:h-[124px] p-[24px] tablet:p-[15px] rounded-[20px] flex flex-col',
+                      'cursor-pointer select-none text-start w-[266px] h-[138px] tablet:w-full tablet:h-auto tablet:min-h-[124px] p-[24px] tablet:p-[15px] rounded-[20px] flex flex-col',
                       key === tier
                         ? 'border-[1.5px] border-[#618DFF]'
                         : 'border-[1.5px] border-newColColor'
