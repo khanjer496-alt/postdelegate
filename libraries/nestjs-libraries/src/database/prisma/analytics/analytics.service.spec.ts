@@ -268,7 +268,7 @@ describe('AnalyticsService.getEngagement expired tokens', () => {
 });
 
 describe('AnalyticsService.aggregateEngagement', () => {
-  it('sums metrics by label across channels and skips averages', () => {
+  it('sums measured period metrics and skips averages and snapshots', () => {
     const { service } = makeService();
 
     const result = service.aggregateEngagement(
@@ -278,10 +278,12 @@ describe('AnalyticsService.aggregateEngagement', () => {
         [
           { label: 'Likes', data: [{ total: 2 }, { total: '3' }] },
           { label: 'Engagement rate', average: true, data: [{ total: 50 }] },
+          { label: 'Likes', snapshot: { date: '2026-12-01' }, data: [{ total: 20 }] },
+          { label: 'Missing', data: [] },
           { label: 'Impressions', data: [{ total: 100 }] },
         ],
         [{ label: ' likes ', data: [{ total: 5 }, { total: 'n/a' }] }],
-        [],
+        [{ label: 'Views', snapshot: { date: '2026-12-01', posts: 8 }, data: [{ total: 42 }] }],
       ],
       2
     );

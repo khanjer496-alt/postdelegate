@@ -599,6 +599,8 @@ export class PostsRepository {
         id: true,
         content: true,
         image: withPreview,
+        // Only the signed-in calendar can move/approve the version it saw.
+        updatedAt: withPreview,
         publishDate: true,
         releaseURL: true,
         releaseId: true,
@@ -672,42 +674,37 @@ export class PostsRepository {
     const skip = page * limit;
 
     const stateFilter = query.state || 'all';
-    const stateAndDate =
-      stateFilter === 'scheduled'
-        ? {
-            state: State.QUEUE,
-          }
+    // Keep the default list focused on upcoming posts. Failed and review
+    // have their own history, with the same filter for counts and rows.
+    const upcoming = { gte: dayjs.utc().toDate() };
+    const stateAndDate: Prisma.PostWhereInput =
+      stateFilter === 'failed'
+        ? { state: State.ERROR }
+        : stateFilter === 'review'
+        ? { state: State.DRAFT, approvalStatus: { in: ['IN_REVIEW', 'CHANGES_REQUESTED'] } }
+        : stateFilter === 'scheduled'
+        ? { state: State.QUEUE, publishDate: upcoming }
         : stateFilter === 'draft'
         ? { state: State.DRAFT }
         : stateFilter === 'published'
         ? { state: State.PUBLISHED }
         : {
-            state: {
-              in: [State.QUEUE, State.DRAFT, State.PUBLISHED, State.ERROR],
-            },
+            state: { in: [State.QUEUE, State.DRAFT, State.PUBLISHED, State.ERROR] },
+            publishDate: upcoming,
           };
-
     const orderDirection: 'asc' | 'desc' =
-      stateFilter === 'published' ? 'desc' : 'asc';
+      stateFilter === 'published' || stateFilter === 'failed' ? 'desc' : 'asc';
 
     const where = {
-      AND: [
-        {
-          OR: [
-            {
-              organizationId: orgId,
-            },
-          ],
-        },
-      ],
+      organizationId: orgId,
       ...stateAndDate,
-      // Keep unscheduled drafts available after their placeholder date.
-      ...(stateFilter === 'published' || stateFilter === 'draft'
-        ? {}
-        : { publishDate: { gte: dayjs.utc().toDate() } }),
       deletedAt: null as Date | null,
       parentPostId: null as string | null,
-      intervalInDays: null as number | null,
+      // Review and recovery apply to the series root exactly once. The
+      // regular planner still leaves individual occurrences to the calendar.
+      ...(stateFilter === 'failed' || stateFilter === 'review'
+        ? {}
+        : { intervalInDays: null as number | null }),
 
       integration: {
         deletedAt: null as any,
@@ -740,9 +737,7 @@ export class PostsRepository {
         where,
         skip,
         take: limit,
-        orderBy: {
-          publishDate: orderDirection,
-        },
+        orderBy: [{ publishDate: orderDirection }, { id: 'asc' }],
         select: {
           id: true,
           content: true,
@@ -1129,7 +1124,13 @@ export class PostsRepository {
     id: string,
     date: string,
     isDraft: boolean,
-    action: 'schedule' | 'update' = 'schedule'
+    action: 'schedule' | 'update' = 'schedule',
+    expected?: {
+      state: State;
+      updatedAt: Date;
+      requireFuture: boolean;
+      preventStarted: boolean;
+    }
   ) {
     const data = {
       publishDate: dayjs(date).toDate(),
@@ -1146,12 +1147,30 @@ export class PostsRepository {
         : {}),
     };
     return this._transaction.model.$transaction(async (tx) => {
+      const now = new Date();
+      if (expected?.requireFuture && data.publishDate <= now) {
+        throw new BadRequestException('Choose a future date and time.');
+      }
+      // Claim the root before touching the thread. A publish or an edit
+      // between reading the post and moving it must leave the receipt intact.
       const updated = await tx.post.update({
         where: {
           organizationId: orgId,
           id,
+          ...(expected && {
+            deletedAt: null,
+            parentPostId: null,
+            state: expected.state,
+            updatedAt: expected.updatedAt,
+            ...(expected.preventStarted ? { publishDate: { gt: now } } : {}),
+          }),
         },
         data,
+      }).catch((error) => {
+        if (expected && error?.code === 'P2025') {
+          throw new ConflictException('This post changed. Refresh the calendar and try again.');
+        }
+        throw error;
       });
       // the comments of a thread share the main post's date and state, like
       // createOrUpdatePost stores them

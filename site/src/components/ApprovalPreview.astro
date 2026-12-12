@@ -1,0 +1,78 @@
+---
+import { strings, type Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const h = strings(lang).home;
+const preview = h.preview;
+---
+<section id="approval-preview" class="hero-visual" tabindex="-1" aria-label={preview.tryApproval}>
+  <img class="workspace" src="/images/postdelegate-workspace.webp" width="1600" height="1000" fetchpriority="high" alt={h.demoAlt} />
+  <div class="review">
+    <div class="row">
+      <span class="avatar" aria-hidden="true">LC</span>
+      <div><b>Lumen Coffee</b><small>Bluesky · {preview.time}</small></div>
+      <span class="sample">{preview.sample}</span>
+    </div>
+    <div aria-live="polite" aria-atomic="true">
+      <p data-copy data-revised={preview.revised}>{preview.draft}</p>
+      <strong data-status data-approved={h.cardScheduled} data-edited={preview.edited}>{h.cardDraft}</strong>
+    </div>
+    <div data-preview-actions hidden>
+      <button type="button" data-edit data-pulse-goal="sample_edit">{preview.edit}</button>
+      <button type="button" data-approve data-pulse-goal="sample_approve">✓ {preview.approve}</button>
+      <button type="button" data-reset hidden>{preview.reset} ↺</button>
+    </div>
+  </div>
+</section>
+<script>
+  const demo = document.querySelector<HTMLElement>('#approval-preview');
+  if (demo) {
+    const copy = demo.querySelector<HTMLElement>('[data-copy]')!;
+    const status = demo.querySelector<HTMLElement>('[data-status]')!;
+    const edit = demo.querySelector<HTMLButtonElement>('[data-edit]')!;
+    const approve = demo.querySelector<HTMLButtonElement>('[data-approve]')!;
+    const reset = demo.querySelector<HTMLButtonElement>('[data-reset]')!;
+    const original = copy.textContent;
+    const draft = status.textContent;
+    demo.querySelector<HTMLElement>('[data-preview-actions]')!.hidden = false;
+    edit.addEventListener('click', () => {
+      copy.textContent = copy.dataset.revised!;
+      status.textContent = status.dataset.edited!;
+      edit.hidden = true;
+      reset.hidden = false;
+      approve.focus({ preventScroll: true });
+    });
+    approve.addEventListener('click', () => {
+      status.textContent = '✓ ' + status.dataset.approved!;
+      edit.hidden = approve.hidden = true;
+      reset.hidden = false;
+      reset.focus({ preventScroll: true });
+    });
+    reset.addEventListener('click', () => {
+      copy.textContent = original;
+      status.textContent = draft;
+      edit.hidden = approve.hidden = false;
+      reset.hidden = true;
+      edit.focus({ preventScroll: true });
+    });
+  }
+</script>
+<style>
+  section{width:min(100%,620px);margin:auto;min-width:0;text-align:start;scroll-margin-top:92px}
+  .workspace{display:block;width:100%;height:auto;border:1px solid #494652;border-radius:16px;box-shadow:0 18px 80px #0004}
+  .review{position:relative;width:min(94%,434px);margin:-12% auto 0;padding:21px 24px;border:1px solid #58555e;background:#19191d;color:#fafafa;border-radius:18px;box-shadow:0 24px 50px #0007}
+  .row,[data-preview-actions]:not([hidden]){display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .avatar{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:#eee1cc;color:#493027;font-weight:800;font-size:14px}
+  b,small,strong{display:block;line-height:1.5}
+  small,.sample{color:#c3bfcb;font-size:12px}
+  .sample{margin-inline-start:auto;border:1px solid #4b4752;padding:4px 9px;border-radius:8px}
+  p{margin:16px 0 8px;font-size:16px;line-height:1.55;min-height:3.1em;text-wrap:pretty}
+  strong{font-size:13px;color:#c8ff4d}
+  [data-preview-actions]{margin-top:15px}
+  button{padding:9px 15px;min-height:44px;border-radius:11px;border:1px solid #58565f;font-size:14px;color:white;cursor:pointer;font-weight:650;background:#25252b}
+  button:hover{border-color:#c8ff4d}
+  button:focus-visible{outline:2px solid white;outline-offset:3px}
+  [data-approve]{background:#c8ff4d;color:#141511;border-color:#c8ff4d}
+  [data-approve]:hover{background:#deff95}
+  @media(max-width:550px){.review{padding:15px;margin-top:-8%}.row{gap:7px}.sample{border:0;padding:0}.avatar{width:32px;height:32px;font-size:12px}b,p{font-size:14px}button{padding-inline:10px;font-size:13px}}
+</style>

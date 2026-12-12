@@ -768,7 +768,9 @@ export class IntegrationService {
     }
 
     const bypassCache = integrationProvider.authorizationPolicy?.bypassAnalyticsCache;
-    const getIntegrationData = bypassCache ? undefined : await ioRedis.get(`integration:${org.id}:${integration}:${days}`);
+    // Older channel cards lacked snapshot metadata and could contain placeholder changes.
+    const cacheKey = `integration:${org.id}:${integration}:analytics-v2:${days}`;
+    const getIntegrationData = bypassCache ? undefined : await ioRedis.get(cacheKey);
     if (getIntegrationData) {
       return JSON.parse(getIntegrationData);
     }
@@ -784,7 +786,7 @@ export class IntegrationService {
           const current = await this.getActiveIntegrationById(org.id, integration);
           if (!current || current.token !== getIntegration.token) return [];
         } else if (!isPartialAnalytics(loadAnalytics)) await ioRedis.set(
-          `integration:${org.id}:${integration}:${days}`,
+          cacheKey,
           JSON.stringify(loadAnalytics),
           'EX',
           !process.env.NODE_ENV || process.env.NODE_ENV === 'development'

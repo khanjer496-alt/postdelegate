@@ -39,7 +39,7 @@ These settings apply when you post directly to TikTok. They are ignored on inbox
 | Setting | Notes |
 | --- | --- |
 | Who can see this post? | Required for a direct post. The options TikTok offers for your account, such as **Everyone**, **Friends** or **Only me**. Until the Direct Post audit is finished, a direct post is published as **Only me** even if another option is selected. |
-| Title | Optional, for photo posts, up to 90 characters. On a video, the post text is the caption (up to 2,200 characters). |
+| Title | Optional, for photo posts, up to 90 characters. The PostDelegate video composer accepts up to 2,000 characters for the caption, within TikTok’s 2,200-character limit. |
 | Comments, duet and stitch | Optional toggles, on a direct post only. |
 | Branded content and AI labels | Optional disclosures on a direct post. Branded content cannot be marked **Only me**. |
 

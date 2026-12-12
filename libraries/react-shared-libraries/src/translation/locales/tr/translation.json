@@ -1,7 +1,8 @@
 {
   "sign_up_trial_pause_note": "7 gün ücretsiz · kart gerekmez · plan seçilmezse çalışma alanı duraklatılır",
-  "signup_password_rules": "3–64 karakter kullanın.",
-  "signup_company_help": "Çalışma alanınıza ad vermek için kullanılır. Zorunlu, 3–128 karakter.",
+  "signup_password_rules": "15–64 karakter kullanın.",
+  "label_workspace_name": "Çalışma alanı adı",
+  "signup_company_help": "Adınızı veya markanızı kullanın (3–128 karakter).",
   "signup_next_step": "Sonraki adım: istenirse hesabınızı etkinleştirin, ardından bir kanal bağlayın.",
   "calendar": "Takvim",
   "webhooks": "Web kancaları",

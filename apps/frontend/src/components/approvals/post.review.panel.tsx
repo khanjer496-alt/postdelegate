@@ -26,13 +26,14 @@ const actionClass =
 // client link, and the post history
 export const PostReviewPanel: FC<{
   postId: string;
+  updatedAt: string | Date;
   state?: string;
   approvalStatus?: ApprovalStatus | string | null;
   publishDate?: string | Date | null;
   // the other channels of the post, each its own post
   siblings?: ChannelPost[];
   mutate?: () => void;
-}> = ({ postId, state, approvalStatus, publishDate, siblings, mutate }) => {
+}> = ({ postId, updatedAt, state, approvalStatus, publishDate, siblings, mutate }) => {
   const t = useT();
   const modals = useModals();
   const { data: settings } = useApprovalSettings();
@@ -184,7 +185,7 @@ export const PostReviewPanel: FC<{
                           t('approval_cancel', 'Cancel')
                         )) &&
                         actions.approve(
-                          { id: postId, publishDate },
+                          { id: postId, publishDate, updatedAt },
                           false,
                           others('approve')
                         ),

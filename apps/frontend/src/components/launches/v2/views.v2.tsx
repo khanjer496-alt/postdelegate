@@ -155,10 +155,11 @@ export const WeekViewV2: FC = () => {
                 const cellDate = day.hour(hour).startOf('hour');
                 const isNowCell = day.isSame(now, 'day') && hour === now.hour();
                 const slotMinute = slots.get(hour);
-                const showSlot =
-                  slotMinute !== undefined &&
-                  cellDate.add(slotMinute, 'minute').isAfter(now) &&
-                  !taken.has(cellDate.format('YYYY-MM-DD-HH'));
+                const slot =
+                  slotMinute !== undefined && !taken.has(cellDate.format('YYYY-MM-DD-HH'))
+                    ? cellDate.minute(slotMinute)
+                    : undefined;
+                const openSlot = slot?.isAfter(now) ? slot : undefined;
                 const bestSlot = cellDate.add(59, 'minute').isAfter(now)
                   ? bestTimes.at(day.day(), hour)
                   : undefined;
@@ -172,19 +173,19 @@ export const WeekViewV2: FC = () => {
                     )}
                     style={{ minHeight: HOUR }}
                   >
-                    {showSlot && (
+                    {openSlot && (
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-[5px] rounded-[8px] border border-dashed border-pdLine2 text-[11px] text-pdInk3 flex items-center justify-center whitespace-nowrap overflow-hidden"
                       >
                         {t('open_slot', 'Open slot')}{' '}
-                        {cellDate.minute(slotMinute).format('HH:mm')}
+                        {openSlot.format('HH:mm')}
                       </div>
                     )}
                     {bestSlot && (
                       <BestTimeBadge slot={bestSlot} time={cellDate.format('ddd HH:mm')} />
                     )}
-                    <CalendarColumn getDate={cellDate} />
+                    <CalendarColumn getDate={openSlot ?? cellDate} />
                     {isNowCell && (
                       <div
                         aria-hidden="true"
@@ -307,6 +308,7 @@ export const ListViewV2: FC = () => {
     setListState,
     listPage,
     listTotalPages,
+    listTotal,
     setListPage,
   } = useCalendar();
   const { editPost, deletePost, openStatistics } = usePostActions();
@@ -317,14 +319,17 @@ export const ListViewV2: FC = () => {
       const key = fromUtc(post.publishDate).format('YYYY-MM-DD');
       (groups[key] = groups[key] || []).push(post);
     }
-    return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
-  }, [listPosts]);
+    const newestFirst = listState === 'published' || listState === 'failed';
+    return Object.entries(groups).sort(([a], [b]) => newestFirst ? b.localeCompare(a) : a.localeCompare(b));
+  }, [listPosts, listState]);
 
   const tabs: { key: typeof listState; label: string }[] = [
-    { key: 'all', label: t('all', 'All') },
+    { key: 'all', label: t('upcoming', 'Upcoming') },
     { key: 'scheduled', label: t('scheduled', 'Scheduled') },
     { key: 'draft', label: t('drafts', 'Drafts') },
     { key: 'published', label: t('published', 'Published') },
+    { key: 'review', label: t('needs_approval', 'Needs approval') },
+    { key: 'failed', label: t('status_failed', 'Failed') },
   ];
   const cols =
     '[grid-template-columns:84px_minmax(150px,1.1fr)_minmax(240px,2.6fr)_minmax(120px,1fr)_110px_130px_112px]';
@@ -350,6 +355,9 @@ export const ListViewV2: FC = () => {
             )}
           >
             {tab.label}
+            {listState === tab.key && !loading && (
+              <span className="ms-2 tabular-nums">{listTotal}</span>
+            )}
           </button>
         ))}
       </div>

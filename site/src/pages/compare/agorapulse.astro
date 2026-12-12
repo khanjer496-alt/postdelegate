@@ -4,7 +4,7 @@ import CompareTable from '../../components/CompareTable.astro';
 import Faq from '../../components/Faq.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
+import { analyticsCoverage, AVAILABLE_NETWORKS } from '../../data/networks';
 import { tool, formatDate } from '../../data/tools';
 import AppShot from '../../components/AppShot.astro';
 const [starter, team, pro, ultimate] = PLANS;
@@ -104,7 +104,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   
   <h2>What Agorapulse does that PostDelegate does not</h2>
   <p>Agorapulse is a social media management suite, not only a scheduler, and the unified inbox is its centre of gravity. Comments and direct messages across connected profiles arrive in one queue that a team can work through, assign and moderate, with saved replies and a record of who answered what. Around it sit listening, employee advocacy, competitive benchmarking and ROI reporting, several of which are separate add-ons quoted on request.</p>
-  <p>PostDelegate has none of that. It publishes: a calendar, a composer with per-network previews and limits, approvals, media, and analytics for the networks that share statistics — today YouTube and Google Business Profile. If answering your audience is as much of the job as publishing to them, that is a real gap and Agorapulse is the better tool.</p>
+  <p>PostDelegate includes a calendar, per-network previews, approvals and a media library. {analyticsCoverage} If answering your audience is as much of the job as publishing to them, that is a real gap and Agorapulse is the better tool.</p>
   
   <h2>Agents: both have MCP, and they do different things</h2>
   <p>Agorapulse is one of the few tools in this category to ship an MCP connector on all four of its current plans, so a comparison that says "most schedulers have no MCP" no longer holds. What matters is the verb. Its own help centre describes a connector that reads the inbox, listening, analytics and organisation data, and that can create drafts and calendar notes — and states that it does not publish or schedule posts. It also needs your own paid Claude, ChatGPT or Copilot Studio subscription.</p>

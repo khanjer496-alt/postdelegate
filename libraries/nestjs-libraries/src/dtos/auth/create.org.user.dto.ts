@@ -5,18 +5,64 @@ import {
   IsString,
   MaxLength,
   MinLength,
+  ValidateBy,
   ValidateIf,
 } from 'class-validator';
 import { Provider } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import { parseReferralCode } from '@gitroom/helpers/affiliate/affiliate.cookie';
 
-export class CreateOrgUserDto {
+// Applies only when setting a password. Sign-in keeps accepting existing
+// passwords. Check common sequences locally, never send a password off-site.
+export const PASSWORD_LENGTH = 'Use 15–64 characters.';
+export const PASSWORD_COMMON = 'Choose a less common password.';
+const passwordError = (value: unknown) => {
+  // Count Unicode code points rather than UTF-16 code units.
+  if (typeof value !== 'string' || value.length > 128) return PASSWORD_LENGTH;
+  const length = Array.from(value).length;
+  if (length < 15 || length > 64) return PASSWORD_LENGTH;
+  const lower = value.trim().toLowerCase();
+  if (
+    !lower ||
+    /^(.)\1+$/u.test(lower) ||
+    /^(?:password|letmein|qwerty|postdelegate|iloveyou|welcome|admin|1234567890|123456789|abc123)[0-9!@#$%_.-]*$/.test(
+      lower
+    ) ||
+    [
+      'passwordpassword',
+      'qwertyuiopasdfgh',
+      'qwertyuiopasdfghjkl',
+      'abcdefghijklmnopqrstuvwxyz',
+    ].includes(lower)
+  ) {
+    return PASSWORD_COMMON;
+  }
+};
+
+export const NewPassword = () =>
+  ValidateBy({
+    name: 'newPassword',
+    validator: {
+      validate: (value) => !passwordError(value),
+      defaultMessage: (args) => passwordError(args?.value) || PASSWORD_LENGTH,
+    },
+  });
+
+export class ActivationContext {
+  @IsOptional()
   @IsString()
-  @MinLength(3)
-  @MaxLength(64)
-  @IsDefined()
-  @ValidateIf((o) => !o.providerToken)
+  @MaxLength(100)
+  billingReturn?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2)
+  language?: string;
+}
+
+export class CreateOrgUserDto extends ActivationContext {
+  @NewPassword()
+  @ValidateIf((o) => o.provider === 'LOCAL' || !o.providerToken)
   password: string;
 
   @IsString()
@@ -30,7 +76,7 @@ export class CreateOrgUserDto {
 
   @IsEmail()
   @IsDefined()
-  @ValidateIf((o) => !o.providerToken)
+  @ValidateIf((o) => o.provider === 'LOCAL' || !o.providerToken)
   email: string;
 
   @IsString()

@@ -1581,6 +1581,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                   <>
                     <PostReviewPanel
                       postId={existingData.posts[0].id}
+                      updatedAt={existingData.posts[0].updatedAt}
                       state={existingData.posts[0].state}
                       approvalStatus={existingApproval}
                       publishDate={existingData.posts[0].publishDate}

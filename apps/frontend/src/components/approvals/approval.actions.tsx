@@ -4,6 +4,7 @@ import { FC, useCallback, useId, useState } from 'react';
 import dayjs from 'dayjs';
 import { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
@@ -133,10 +134,9 @@ const alsoOn = (others: PostRef[], t: ReturnType<typeof useT>) => {
 };
 
 // what an approval sends: it approves the version that was shown
-const approveBody = (post: PostRef) =>
-  post.updatedAt
-    ? { expectedUpdatedAt: new Date(post.updatedAt).toISOString() }
-    : {};
+const approveBody = (post: PostRef) => ({
+  expectedUpdatedAt: new Date(post.updatedAt!).toISOString(),
+});
 
 // approve, request changes, reject and submit, with the dialogs they need.
 // Each resolves to true when the post changed.
@@ -149,11 +149,24 @@ export const useApprovalActions = () => {
 
   const call = useCallback(
     async (path: string, body: Record<string, any>, fallback: string) => {
-      const response = await fetch(path, {
-        method: 'POST',
-        body: JSON.stringify(body),
-      });
+      let response: Response;
+      try {
+        response = await fetch(path, {
+          method: 'POST',
+          body: JSON.stringify(body),
+        });
+      } catch (error) {
+        if (!(error instanceof HandledResponseError)) toaster.show(fallback, 'warning');
+        return null;
+      }
       if (!response.ok) {
+        if (response.status === 409) {
+          // Refresh the cards without overwriting unsaved editor changes.
+          mutate((key) =>
+            typeof key === 'string' &&
+            (key.startsWith('/posts-') || key.startsWith('/approvals/review'))
+          );
+        }
         toaster.show(await readError(response, fallback), 'warning');
         return null;
       }
@@ -182,6 +195,17 @@ export const useApprovalActions = () => {
 
   const approve = useCallback(
     async (post: PostRef, silent = false, others: PostRef[] = []) => {
+      if (
+        [post, ...others].some(
+          (item) => !item.updatedAt || !Number.isFinite(new Date(item.updatedAt).getTime())
+        )
+      ) {
+        toaster.show(
+          t('approval_refresh_post', 'Refresh to see the latest version before approving.'),
+          'warning'
+        );
+        return false;
+      }
       const passed = [post, ...others].some(
         (p) => !!p.publishDate && dayjs(p.publishDate).isBefore(dayjs())
       );
@@ -210,11 +234,18 @@ export const useApprovalActions = () => {
       }
       // each channel's post is its own version
       for (const other of others) {
-        await call(
+        const approved = await call(
           `/approvals/posts/${other.id}/approve`,
           approveBody(other),
           t('approval_approve_failed', 'Could not approve the post')
         );
+        if (!approved) {
+          toaster.show(
+            t('approval_partial', 'Some channels were approved. Check the remaining posts in Approvals.'),
+            'warning'
+          );
+          return true;
+        }
       }
       if (!silent) {
         toaster.show(

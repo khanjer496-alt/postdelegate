@@ -154,6 +154,32 @@ export const pricing: PricingInterface = {
   },
 };
 
+// Marketing links can preselect a plan, never authorize a purchase. Only
+// return the rebuilt relative path, including when it goes into an email.
+export const billingChoice = (path?: string | null) => {
+  if (typeof path !== 'string' || !path.startsWith('/billing?') || path.length > 100) {
+    return;
+  }
+  const params = new URLSearchParams(path.slice('/billing?'.length));
+  const intent = params.get('intent');
+  if (intent !== 'trial' && intent !== 'pay') return;
+  const slug = params.get('plan');
+  const period = params.get('period');
+  const tier = Object.keys(pricing).find((key) => slug && pricing[key].slug === slug);
+  if (params.size === 1 && intent === 'pay') {
+    return { path: '/billing?intent=pay', pay: true, tier: undefined, yearly: false };
+  }
+  if (params.size !== 3 || !tier || (period !== 'monthly' && period !== 'yearly')) {
+    return;
+  }
+  return {
+    path: `/billing?intent=${intent}&plan=${slug}&period=${period}`,
+    pay: intent === 'pay',
+    tier,
+    yearly: period === 'yearly',
+  };
+};
+
 // Free plan (PD_FF_FREE_PLAN=on, off by default): a workspace without a
 // subscription keeps working with small limits instead of having to pick a
 // plan first. The FREE entry above, Stripe and the pricing page are not

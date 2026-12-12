@@ -12,7 +12,7 @@ import { SITE, CTA_LABEL } from '../../data/site';
 import { TRIAL_DAYS } from '../../data/plans';
 import { networkStatus, type Network } from '../../data/networks';
 import { CHECKED, IMAGE_SIZES, resizerGroupsFor } from '../../data/image-sizes';
-import { article, COUNTERS, UNIT_NOTES, MASTODON_NOTE, COUNTER_NETWORKS, RESIZER_NETWORKS, counterHref, resizerHref, toolName } from '../../data/network-tools';
+import { article, COUNTERS, CROP_EXAMPLES, UNIT_NOTES, MASTODON_NOTE, COUNTER_NETWORKS, RESIZER_NETWORKS, counterHref, resizerHref, toolName } from '../../data/network-tools';
 import { AGENTS, NETWORK_ASKS, agentGuideHref } from '../../data/agent-guides';
 import { SCHEDULERS } from '../../data/schedulers';
 interface Props { kind: 'counter' | 'resizer'; network: Network }
@@ -23,7 +23,9 @@ const limit = network.limit.toLocaleString('en-US');
 const sizes = IMAGE_SIZES.find((section) => section.key === network.key);
 const groups = resizerGroupsFor(network.key);
 const status = networkStatus(network);
-const pending = SCHEDULERS.find((item) => item.key === network.key)?.pending;
+const scheduler = SCHEDULERS.find((item) => item.key === network.key);
+const pending = scheduler?.pending;
+const tools = scheduler?.guides?.filter((guide) => guide.href.startsWith('/tools/'));
 const href = kind === 'counter' ? counterHref(network) : resizerHref(network);
 const a = article(n), A = a === 'an' ? 'An' : 'A';
 const unitNote = network.urlCost ? MASTODON_NOTE : UNIT_NOTES[network.unit] ?? UNIT_NOTES.codepoints;
@@ -76,13 +78,17 @@ const otherKind = kind === 'counter' ? RESIZER_NETWORKS.find((other) => other.ke
       : <ImageResizer groups={groups} />}
 
     <div class="prose-pd mt-14 max-w-3xl">
-      {counter && <>
+      {kind === 'resizer' && CROP_EXAMPLES[network.key] && <>
+        <h2>Choosing a crop for {n}</h2>
+        <p>{CROP_EXAMPLES[network.key]}</p>
+      </>}
+      {kind === 'counter' && counter && <>
         <h2>{n} character limit</h2>
         <p>{A} {n} {counter.what} can have up to {limit} characters. {counter.detail}</p>
         <h2>How this counter counts</h2>
         <p>{unitNote}</p>
       </>}
-      {sizes && <>
+      {sizes && (kind === 'resizer' || !otherKind) && <>
         <h2>{n} image sizes</h2>
         <table>
           <thead><tr><th>Image</th><th>Size</th><th>Notes</th></tr></thead>
@@ -91,15 +97,18 @@ const otherKind = kind === 'counter' ? RESIZER_NETWORKS.find((other) => other.ke
         {sizes.note && <p>{sizes.note}</p>}
         <p class="text-sm">Source{sizes.sources.length > 1 ? 's' : ''}, checked {CHECKED}: {sizes.sources.map(([label, link], i) => <>{i > 0 && ', '}<a href={link} rel="noopener">{label}</a></>)}</p>
       </>}
-      {otherKind && <p>Also for {n}: the free <a href={otherKind}>{kind === 'counter' ? `${n} image resizer` : `${n} character counter`}</a>.</p>}
+      {otherKind && (kind === 'resizer'
+        ? <p>Check your {counter.what} before posting with the <a href={otherKind}>{n} character counter</a>.</p>
+        : <p>Prepare an image for your post with the <a href={otherKind}>{n} image resizer</a>.</p>)}
+      {tools?.map((tool) => <p><a href={tool.href}>{tool.label}</a></p>)}
 
-      <h2>{status === 'unavailable' || status === 'own-app' ? `${n} and PostDelegate` : `Schedule ${n} posts`}</h2>
+      <h2>{status === 'live' ? `Schedule ${n} posts` : `${n} and PostDelegate`}</h2>
       {status === 'live'
-        ? <p>PostDelegate publishes to {n} today. Plan posts on one calendar and schedule them with the <a href={`/${network.scheduler}`}>{n} scheduler</a>{NETWORK_ASKS[network.key] && <>, or have your assistant draft them: {AGENTS.map((agent, i) => <>{i > 0 && ' · '}<a href={agentGuideHref(agent, network)}>{agent.name}</a></>)}</>}. <a href={SITE.signup} data-pulse-goal="trial_clicked">{CTA_LABEL}</a>, no card needed.</p>
+        ? <p>{network.blurb} Plan posts with the <a href={`/${network.scheduler}`}>{n} scheduler</a>{NETWORK_ASKS[network.key] && <>, or draft them with {AGENTS.map((agent, i) => <>{i > 0 && ' · '}<a href={agentGuideHref(agent, network)}>{agent.name}</a></>)}</>}. <a href={SITE.signup} data-pulse-goal="trial_clicked">{CTA_LABEL}</a>, no card needed.</p>
         : status === 'own-app'
           ? <p>PostDelegate connects {n} only through your own {n} developer app, which you create and connect from Add Channel; {n} bills that developer account for API use. See the <a href={`/docs/channels/${network.key}`}>{n} setup guide</a>.</p>
         : status === 'waiting'
-          ? <p>{n} publishing on PostDelegate opens once {pending ?? `${n} approves PostDelegate`}. Until then you can plan posts for the networks that are live today; see <a href="/platforms">platform status</a>.</p>
+          ? <p>{n} publishing on PostDelegate opens once {pending ?? `${n} approves PostDelegate`}. <a href="/platforms#waitlist-platforms-title">Get notified when {n} publishing opens</a>.</p>
           : <p>PostDelegate does not publish to {n}. See the <a href="/platforms">networks it publishes to</a>.</p>}
     </div>
 

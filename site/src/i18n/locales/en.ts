@@ -150,7 +150,7 @@ const en = {
   numberLocale: 'en-US',
   launch: {
     available: (count: number) => `${count} networks available today`,
-    examples: 'Including YouTube, Facebook Pages, Bluesky, Slack, TikTok and LinkedIn personal profiles. Publish to connected channels.',
+    examples: "Facebook Pages · LinkedIn personal profiles · TikTok inbox or private posts",
     pending: 'Coming soon · awaiting platform approval',
     modes: 'Social media scheduling with PostDelegate',
     trial: (days: number, price: number) => `After ${days} days, pick a plan to keep publishing, from $${price}/month. No card needed to start. If no plan is chosen, the workspace pauses and your posts are kept.`,
@@ -300,6 +300,17 @@ const en = {
   // The home page (HomePage.astro), top to bottom: hero, how it works, networks, features,
   // bring your own AI, pricing, compare, FAQ and the closing call to action.
   home: {
+    preview: {
+      tryApproval: "Try an approval",
+      sample: "Sample post",
+      draft: "New roast this Saturday. Join us for a free tasting.",
+      revised: "New roast this Saturday. Join us for a free tasting from 9 to 11 am.",
+      edit: "Add tasting hours",
+      approve: "Approve",
+      reset: "Start over",
+      edited: "Hours added",
+      time: "Friday · 10:00",
+    },
     title: 'PostDelegate: Social Media Scheduler for Teams and AI Agents',
     description: (days: number, count: number) => `PostDelegate helps teams plan, approve and schedule social posts to ${count} networks. Connect your AI with MCP or manage posts yourself. Try it free for ${days} days.`,
     appDescription: (days: number) => `A social media scheduler with an MCP server and REST API on every plan. Claude, ChatGPT or your own scripts draft posts, you approve them on one visual calendar, and PostDelegate publishes them on time. AI is bring-your-own: connect the assistant you already pay for over MCP, or add your own OpenAI key, and PostDelegate never charges for AI. Includes Content Studio for vertical videos and bulk video scheduling. Every plan starts with a ${days}-day free trial with no credit card needed.`,
@@ -307,7 +318,7 @@ const en = {
     orbitLabel: (count: number, names: string) => `${count} networks connect today: ${names}. Instagram, LinkedIn company Pages and other networks are waiting on approval.`,
     h1: 'Your AI drafts. ',
     h1Mark: 'You approve.',
-    lead: (count: number) => `PostDelegate is a social media scheduler. Your AI drafts posts over MCP, you approve them on one calendar, and PostDelegate publishes them to your connected channels.`,
+    lead: (count: number) => "Draft in Claude or ChatGPT. Review with your client, then schedule posts from one shared calendar.",
     trialNote: (price: number) => `No card needed. Then from $${price}/month.`,
     mcpLink: 'See how MCP works',
     orbitCore: 'Your calendar',
@@ -322,11 +333,11 @@ const en = {
     modeClassic: 'Classic scheduling',
     classicH1: 'Plan your posts. ',
     classicH1Mark: 'Publish on time.',
-    classicLead: (count: number) => `PostDelegate is a social media scheduler. Plan every post on one calendar, get it approved by your team or client, and publish to your connected channels on time.`,
+    classicLead: (count: number) => "Write a post, share it for approval and schedule it across your channels from one calendar.",
     classicCardDraftSub: 'Waiting on your approval',
     classicSteps: ['You plan it.', 'You or your client approve it.', 'PostDelegate posts it.'],
     channelsEyebrow: 'Live networks',
-    channelsTitle: (count: number) => `Schedule YouTube, Facebook, TikTok and ${count - 3} more.`,
+    channelsTitle: (count: number) => "Choose where to publish.",
     featuresEyebrow: 'Inside PostDelegate',
     featuresTitle: 'One workspace from idea to published post.',
     // same order as the cards in HomePage.astro: calendar, approvals, Content Studio, bulk video
@@ -461,7 +472,7 @@ const en = {
   },
   mcpPage: {
     title: 'Social Media MCP Server for Claude & ChatGPT | PostDelegate',
-    description: (count: number) => `Connect Claude, ChatGPT or Cursor to PostDelegate. Your AI drafts and schedules posts to ${count} networks, and nothing goes out without your OK.`,
+    description: (count: number) => "Connect Claude, ChatGPT or Cursor to your social media calendar. New workspaces require approval for AI posts by default. Try it free for 7 days.",
     eyebrow: 'MCP',
     h1: 'Social media MCP server for Claude, ChatGPT and Cursor',
     lead: 'MCP gives compatible AI tools a way to work with a publishing workspace. Bring your own assistant, sign in with PostDelegate and keep every post under your review.',

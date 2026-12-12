@@ -46,6 +46,8 @@ const makeService = (
     getPost: jest.fn(),
     getPosts: jest.fn(),
     getPostsList: jest.fn(),
+    getPostsByGroup: jest.fn(),
+    getPostsByBatch: jest.fn(),
     getPostStatusTimeline: jest.fn(),
     getConfirmedMcpPublication: jest.fn().mockResolvedValue(null),
     createComment: jest.fn().mockResolvedValue({ id: 'c-1' }),
@@ -153,6 +155,47 @@ describe('PostsService.createPublicComment organization binding', () => {
 });
 
 describe('PostsService.updateMedia organization scoping', () => {
+  it('shows normalized editor images without invalidating the versions being approved', async () => {
+    const { service, postRepository, mediaService } = makeService();
+    const root = {
+      id: 'p-1', group: 'g1', batchId: 'batch', organizationId: 'org-A',
+      integrationId: 'one', updatedAt: new Date('2026-12-12T09:00:00Z'),
+      image: JSON.stringify([{ id: 'photo', path: 'https://uploads.test/source.png' }]),
+    };
+    postRepository.getPostsByGroup.mockResolvedValue([root]);
+    postRepository.getPostsByBatch.mockResolvedValue([{
+      ...root, id: 'p-2', group: 'g2', integrationId: 'two',
+      image: JSON.stringify([{ id: 'photo' }]),
+    }]);
+    mediaService.getOrgMediaById.mockResolvedValue({
+      id: 'photo', status: 'ready', path: 'https://uploads.test/normalized.jpg',
+    });
+
+    const editor = await service.getPostsByGroup('org-A', 'g1');
+    expect(editor.siblings).toHaveLength(1);
+    for (const group of [editor, ...editor.siblings]) {
+      expect(group.posts[0].image[0].url).toBe('https://uploads.test/normalized.jpg');
+      expect(group.posts[0].updatedAt).toEqual(root.updatedAt);
+    }
+    expect(postRepository.updateImages).not.toHaveBeenCalled();
+    await service.updateMedia(root.id, root.organizationId, JSON.parse(root.image));
+    expect(postRepository.updateImages).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains the editor fallback on a failed lookup without relaxing strict publication checks', async () => {
+    const { service, postRepository, mediaService } = makeService();
+    const images = [{ id: 'photo', path: 'https://uploads.test/source.jpg' }];
+    postRepository.getPostsByGroup.mockResolvedValue([{
+      id: 'p-1', group: 'g1', organizationId: 'org-A', image: JSON.stringify(images),
+    }]);
+    mediaService.getOrgMediaById.mockRejectedValue(new Error('unavailable'));
+    const editor = await service.getPostsByGroup('org-A', 'g1');
+    expect(editor.posts[0].image).toEqual(images);
+    expect(postRepository.updateImages).not.toHaveBeenCalled();
+    await expect(service.updateMedia('p-1', 'org-A', images, false, false))
+      .rejects.toThrow('Media preparation failed');
+  });
+
   it('resolves media only inside the organization of the post', async () => {
     const { service, mediaService } = makeService();
     mediaService.getOrgMediaById.mockResolvedValue(null);
@@ -975,6 +1018,56 @@ describe('PostsService status and date changes', () => {
   });
 
   describe('changeDate', () => {
+    it('refuses a past calendar drop instead of immediately dispatching it', async () => {
+      const { service, postRepository } = makeStateService();
+      const updatedAt = past();
+      postRepository.getPostById.mockResolvedValue(stored({ state: 'QUEUE', updatedAt }));
+      await expect(
+        service.changeDate('org-1', 'p-1', past().toISOString(), 'schedule', false, member, updatedAt.toISOString())
+      ).rejects.toThrow('Choose a future date');
+      expect(postRepository.changeDate).not.toHaveBeenCalled();
+      expect(service.startWorkflow).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])('refuses a stale calendar move even if republish is %s', async (republish) => {
+      const { service, postRepository } = makeStateService();
+      postRepository.getPostById.mockResolvedValue(stored({ state: 'PUBLISHED', updatedAt: new Date() }));
+      await expect(
+        service.changeDate('org-1', 'p-1', future().toISOString(), 'schedule', republish, member, past().toISOString())
+      ).rejects.toMatchObject({ status: 409 });
+      expect(postRepository.changeDate).not.toHaveBeenCalled();
+      expect(service.startWorkflow).not.toHaveBeenCalled();
+    });
+
+    it('keeps a deliberate republish of the displayed version available', async () => {
+      const { service, postRepository } = makeStateService();
+      const updatedAt = past();
+      const date = future().toISOString();
+      postRepository.getPostById.mockResolvedValue(stored({ state: 'PUBLISHED', updatedAt }));
+      await service.changeDate('org-1', 'p-1', date, 'schedule', true, member, updatedAt.toISOString());
+      expect(postRepository.changeDate).toHaveBeenCalledWith(
+        'org-1', 'p-1', date, false, 'schedule',
+        { state: 'PUBLISHED', updatedAt, preventStarted: false, requireFuture: true }
+      );
+      expect(service.startWorkflow).toHaveBeenCalledWith('linkedin', 'p-1', 'org-1', 'QUEUE');
+    });
+
+    it('does not dispatch if the post changed during the move', async () => {
+      const { service, postRepository } = makeStateService();
+      const updatedAt = past();
+      const date = future().toISOString();
+      postRepository.getPostById.mockResolvedValue(stored({ state: 'QUEUE', updatedAt }));
+      postRepository.changeDate.mockRejectedValue({ status: 409 });
+      await expect(
+        service.changeDate('org-1', 'p-1', date, 'schedule', false, member, updatedAt.toISOString())
+      ).rejects.toMatchObject({ status: 409 });
+      expect(postRepository.changeDate).toHaveBeenCalledWith(
+        'org-1', 'p-1', date, false, 'schedule',
+        { state: 'QUEUE', updatedAt, preventStarted: true, requireFuture: true }
+      );
+      expect(service.startWorkflow).not.toHaveBeenCalled();
+    });
+
     it('answers a missing post with a 400 instead of crashing', async () => {
       const { service, postRepository } = makeStateService();
       postRepository.getPostById.mockResolvedValue(null);
@@ -993,7 +1086,8 @@ describe('PostsService status and date changes', () => {
         'p-1',
         '2030-01-01T10:00:00',
         false,
-        'update'
+        'update',
+        expect.objectContaining({ state: 'QUEUE' })
       );
       expect(service.startWorkflow).toHaveBeenCalledWith('linkedin', 'p-1', 'org-1', 'QUEUE');
     });
@@ -1032,7 +1126,8 @@ describe('PostsService status and date changes', () => {
         'p-1',
         '2030-01-01T10:00:00',
         false,
-        'update'
+        'update',
+        expect.objectContaining({ state: 'QUEUE' })
       );
       expect(service.startWorkflow).not.toHaveBeenCalled();
     });
@@ -1072,7 +1167,8 @@ describe('PostsService status and date changes', () => {
         'p-1',
         '2030-01-01T10:00:00',
         true,
-        'update'
+        'update',
+        expect.objectContaining({ state: 'ERROR' })
       );
       expect(postRepository.holdForReview).toHaveBeenCalledWith('org-1', 'g-1');
       expect(service.startWorkflow).toHaveBeenCalledWith('linkedin', 'p-1', 'org-1', 'DRAFT');

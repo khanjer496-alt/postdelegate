@@ -52,8 +52,8 @@ describe('MeasurementRepository.rows', () => {
         kind: { in: ['entitlement_applied', 'nonzero_payment'] },
       },
       {
-        occurredAt: { gte: to, lt: new Date('2026-11-10T00:00:00Z') },
-        kind: 'qualifying_schedule',
+        occurredAt: { gte: to, lt: new Date('2026-11-15T00:00:00Z') },
+        kind: { in: ['channel_connected', 'qualifying_schedule', 'publication', 'trial_started'] },
       },
     ]);
   });

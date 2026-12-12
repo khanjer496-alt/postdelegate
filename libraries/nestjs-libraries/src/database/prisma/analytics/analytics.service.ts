@@ -43,6 +43,7 @@ interface ProviderMetric {
   label: string;
   data?: Array<{ total: number | string; date?: string }>;
   average?: boolean;
+  snapshot?: { date: string; posts?: number };
 }
 
 export interface AnalyticsOverviewChannel {
@@ -619,23 +620,19 @@ export class AnalyticsService {
 
     const channelStatus = channels.map((channel, index) => {
       const result = results[index];
-      const status: AnalyticsEngagementChannel['status'] = !Array.isArray(
-        result
-      )
-        ? 'unavailable'
-        : result.length
-        ? 'ok'
-        : 'empty';
+      let status: AnalyticsEngagementChannel['status'] =
+        Array.isArray(result) ? 'empty' : 'unavailable';
 
       for (const metric of Array.isArray(result) ? result : []) {
-        // averages and rates can't be summed across channels
-        if (metric?.average || !metric?.label) {
-          continue;
-        }
-        const total = (metric.data || []).reduce((sum, point) => {
-          const value = Number(point?.total);
-          return Number.isFinite(value) ? sum + value : sum;
-        }, 0);
+        // Period totals exclude rates, current snapshots and missing values.
+        if (metric?.average || metric?.snapshot || !metric?.label) continue;
+        const measured = (metric.data || [])
+          .filter((point) => point?.total != null && point.total !== '')
+          .map((point) => Number(point.total))
+          .filter(Number.isFinite);
+        if (!measured.length) continue;
+        status = 'ok';
+        const total = measured.reduce((sum, value) => sum + value, 0);
         const key = metric.label.trim().toLowerCase();
         const current = metrics.get(key) || {
           label: metric.label.trim(),

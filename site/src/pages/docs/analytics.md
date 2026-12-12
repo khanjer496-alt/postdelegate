@@ -15,7 +15,14 @@ Two kinds of numbers appear on this page:
 - **Post counts** come from your PostDelegate calendar: how many posts were published, scheduled and failed. They cover every channel.
 - **Engagement, views and followers** come from the networks. A network only appears in these figures if it shares statistics with PostDelegate, and each network decides which numbers it shares. A count that a network does not report is left out, not shown as zero.
 
-Of the networks you can [connect today](/docs/channels), YouTube and Google Business Profile share statistics. Google does not allow YouTube statistics to be stored, so PostDelegate reads them when you look and never saves them in the daily history. YouTube channels therefore have their own view on this page and appear in [Views](#views), but do not feed trends, top posts or insights. Google Business Profile channels have their own view with each location's website clicks, phone calls, direction requests and map views. Google does not report statistics for single posts, so they do not feed trends, top posts or insights either. More networks will feed these sections as their connections open. See [Waiting on approval](/docs/channels/coming-soon).
+{{ANALYTICS_COVERAGE}}
+
+- **YouTube** shows [daily views](#views) and video statistics on demand. Watch duration is shown in minutes and seconds. Each day's view count weights its average duration and percentage watched for the selected period. PostDelegate does not save YouTube analytics in daily history.
+- **Google Business Profile** reports website clicks, phone calls, direction requests and map views for each location. It does not report individual posts. Neither of these Google channels feeds trends, top posts or insights.
+- **Facebook Pages** can show media views when the Page allows access to insights.
+- **TikTok** channel cards show a dated account snapshot and lifetime totals for up to 20 recent public videos. Changing the date range leaves those totals unchanged. Use [Views](#views) to see daily gains once enough history is available. Videos marked **Only me** are excluded.
+
+[Connecting a channel](/docs/channels) for publishing and granting access to analytics are separate steps. If a network limits the available reporting periods, choose one of the supported ranges.
 
 ## Daily history
 
@@ -37,7 +44,7 @@ History is only kept for channels whose network allows it. A channel without his
 
 ## Views
 
-**Views** charts the new views your channels get each day, like a daily bar chart per channel. Today YouTube is the network you can connect that shares view counts in this chart, so a workspace with a YouTube channel sees its views here. TikTok can also be connected, and it only lists public videos in analytics; posts set to Only me do not appear. Facebook Pages can be connected too, and a Page's media views appear here when PostDelegate has permission to read the Page's insights. Instagram will fill in once its connection opens. Other channels say "This network doesn't share view counts yet".
+**Views** charts new views per day across channels that report them. A channel without view data shows its availability in the channel list.
 
 - **Views gained**, **Best day** and **Daily average** for the range.
 - **Daily views gained**: a bar chart of new views per day across the selected channels. Hover or tap a bar to read that day. When more than one channel has views, pick channels at the top to narrow the chart, the totals and the top posts. With none picked, every channel with views counts.

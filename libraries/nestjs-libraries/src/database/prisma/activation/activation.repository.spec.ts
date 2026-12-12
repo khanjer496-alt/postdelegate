@@ -39,6 +39,8 @@ describe('ActivationRepository', () => {
     expect(integration.findFirst.mock.calls[0][0].where).toEqual({
       organizationId: 'org-A',
       deletedAt: null,
+      disabled: false,
+      inBetweenSteps: false,
     });
     expect(post.findFirst.mock.calls[0][0].where).toEqual({
       organizationId: 'org-A',

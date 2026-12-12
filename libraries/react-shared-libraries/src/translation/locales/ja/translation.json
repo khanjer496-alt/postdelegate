@@ -1,7 +1,8 @@
 {
   "sign_up_trial_pause_note": "7日間無料 · カード不要 · プラン未選択の場合はワークスペースが一時停止します",
-  "signup_password_rules": "3〜64文字で入力してください。",
-  "signup_company_help": "ワークスペースの名前に使います。必須、3〜128文字。",
+  "signup_password_rules": "15〜64文字で入力してください。",
+  "label_workspace_name": "ワークスペース名",
+  "signup_company_help": "名前またはブランド名を3〜128文字で入力してください。",
   "signup_next_step": "次に、案内があればアカウントを有効化し、チャンネルを接続してください。",
   "calendar": "カレンダー",
   "webhooks": "ウェブフック",

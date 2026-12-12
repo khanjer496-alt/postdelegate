@@ -195,3 +195,33 @@ describe('proxy (?pd_ui layout links)', () => {
     expect(response.headers.get('set-cookie') || '').not.toContain('pd_ui=');
   });
 });
+
+describe('marketing handoff', () => {
+  it.each(['ar', 'de', 'es', 'fr', 'it', 'pt', 'en'])('sets %s on first render and saves it for callbacks', async (lang) => {
+    for (const path of ['/auth', '/auth/login', '/auth/activate/token']) {
+      const response = await proxy(new NextRequest(`https://app.test${path}?lang=${lang}`, {
+        headers: { 'accept-language': 'ja', cookie: 'i18next=ru' },
+      }));
+      expect(response.headers.get('x-middleware-request-x-i18next-current-language')).toBe(lang);
+      expect(response.cookies.get('i18next')?.value).toBe(lang);
+    }
+  });
+
+  it('ignores unsupported choices and falls back to the saved preference or browser', async () => {
+    for (const cookie of ['', 'i18next=ar']) {
+      const response = await proxy(new NextRequest('https://app.test/auth?lang=unknown', {
+        headers: { 'accept-language': 'de-DE', cookie },
+      }));
+      expect(response.headers.get('x-middleware-request-x-i18next-current-language')).toBe(cookie ? 'ar' : 'de');
+    }
+  });
+
+  it('routes a signed-in visitor only to a validated plan review', async () => {
+    const target = '/billing?intent=pay&plan=pro&period=yearly';
+    const url = 'https://app.test/auth?lang=ar&returnUrl=';
+    expect(await run(url + encodeURIComponent(target), 'auth=session')).toBe('https://app.test' + target);
+    for (const bad of ['https://example.org', '/billing?finishTrial=true', target + '&foo=bar']) {
+      expect(new URL((await run(url + encodeURIComponent(bad), 'auth=session'))!).pathname).toBe('/');
+    }
+  });
+});

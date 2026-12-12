@@ -1,7 +1,7 @@
 'use client';
 
 // The v2 getting-started card (PD_FF_ONBOARDING_V2): connect a channel,
-// connect your AI, schedule a post, invite an approver. Every step is read
+// schedule a post, optionally connect AI or invite a teammate. Each step is read
 // from the workspace (GET /activation/onboarding) and ticks itself off.
 import { FC, useCallback, useEffect, useRef } from 'react';
 import clsx from 'clsx';
@@ -9,6 +9,7 @@ import useSWR from 'swr';
 import { useRouter } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { channelState } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import { useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
 import { useAddProvider } from '@gitroom/frontend/components/launches/add.provider.component';
 import { useCreatePost } from '@gitroom/frontend/components/launches/new.post';
@@ -27,7 +28,9 @@ const Check = () => (
   </svg>
 );
 
-export const OnboardingCardV2: FC = () => {
+export const OnboardingCardV2: FC<{
+  continueIntegration: (integration: any) => () => void;
+}> = ({ continueIntegration }) => {
   const t = useT();
   const fetch = useFetch();
   const router = useRouter();
@@ -46,7 +49,10 @@ export const OnboardingCardV2: FC = () => {
   const progress = onboardingProgress(data);
 
   // a channel was added or a post scheduled: check the steps again
-  const calendarState = `${integrations.length}:${posts.length}`;
+  const calendarState = [
+    ...integrations.map((channel) => channel.id + ':' + channelState(channel)),
+    ...posts.map((post) => post.id + ':' + post.state),
+  ].join(',');
   const last = useRef(calendarState);
   useEffect(() => {
     if (last.current !== calendarState) {
@@ -70,13 +76,19 @@ export const OnboardingCardV2: FC = () => {
     return null;
   }
 
-  const admin = user?.role !== 'USER';
+  const admin = !!user && user.role !== 'USER';
+  const unfinished = integrations.find((channel) => channelState(channel) === 'incomplete');
+  const order = [...ONBOARDING_ORDER];
+  if (admin) order.push('ai');
+  if (admin && user.tier?.team_members) order.push('approver');
   const steps: Record<OnboardingStepId, { title: string; hint: string; cta: string; action: () => void }> = {
     channel: {
       title: t('onboarding_v2_channel', 'Connect a channel'),
       hint: t('onboarding_v2_channel_hint', 'Link an account you post to'),
-      cta: t('onboarding_v2_channel_cta', 'Add channel'),
-      action: addChannel,
+      cta: unfinished
+        ? t('attention_finish_setup', 'Finish setup')
+        : t('onboarding_v2_channel_cta', 'Add channel'),
+      action: unfinished ? continueIntegration(unfinished) : addChannel,
     },
     ai: {
       title: t('onboarding_v2_ai', 'Connect your AI'),
@@ -96,7 +108,7 @@ export const OnboardingCardV2: FC = () => {
       title: t('onboarding_v2_approver', 'Invite an approver'),
       hint: t('onboarding_v2_approver_hint', 'A teammate or client signs off before posts go out'),
       cta: t('onboarding_v2_approver_cta', 'Invite'),
-      action: () => router.push(admin ? '/settings?tab=approvals' : '/settings?tab=teams'),
+      action: () => router.push('/settings?tab=teams'),
     },
   };
 
@@ -136,8 +148,12 @@ export const OnboardingCardV2: FC = () => {
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
-      <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2 [@media(min-width:1301px)]:grid-cols-4">
-        {ONBOARDING_ORDER.map((id, index) => {
+      <ol className={clsx(
+        'grid grid-cols-1 gap-2 sm:grid-cols-2',
+        order.length === 3 && '[@media(min-width:1301px)]:grid-cols-3',
+        order.length === 4 && '[@media(min-width:1301px)]:grid-cols-4'
+      )}>
+        {order.map((id, index) => {
           const step = steps[id];
           const done = data.steps[id];
           const blocked = !done && !!progress.blocked(id);
@@ -160,7 +176,7 @@ export const OnboardingCardV2: FC = () => {
                       done ? 'bg-[#3ddc97] text-[#0a0a0b]' : isNext ? 'bg-[#7357ff] text-white' : 'bg-pdSurface2 text-textItemBlur'
                     )}
                   >
-                    {done ? <Check /> : index + 1}
+                    {done ? <Check /> : index < progress.total ? index + 1 : '+'}
                   </span>
                   <span
                     className={clsx(
@@ -168,7 +184,7 @@ export const OnboardingCardV2: FC = () => {
                       done && 'text-textItemBlur line-through'
                     )}
                   >
-                    {step.title}
+                    {step.title} {index >= progress.total && t('approval_optional', '(optional)')}
                   </span>
                 </div>
                 <p className="mt-1 text-[12px] text-pdInk3 sm:mt-2 sm:min-h-[32px]">

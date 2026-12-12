@@ -19,6 +19,14 @@ describe('v2 onboarding progress', () => {
     expect(onboardingProgress(state({}, true)).visible).toBe(false);
     expect(onboardingProgress(undefined).visible).toBe(false);
   });
+  it('lets a solo creator finish without an AI connection or approver', () => {
+    expect(onboardingProgress(state({ channel: true }))).toMatchObject({
+      next: 'scheduled', done: 1, total: 2, percent: 50,
+    });
+    expect(onboardingProgress(state({ channel: true, scheduled: true }))).toMatchObject({
+      visible: false, done: 2, percent: 100,
+    });
+  });
   it('reports the percent done', () => {
     expect(onboardingProgress(state({ channel: true, approver: true })).percent).toBe(50);
   });

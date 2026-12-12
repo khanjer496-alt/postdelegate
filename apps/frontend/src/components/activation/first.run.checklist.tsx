@@ -4,6 +4,7 @@ import { FC, useCallback, useEffect, useMemo, useRef } from 'react';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { channelState } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import { useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
 import { useAddProvider } from '@gitroom/frontend/components/launches/add.provider.component';
 import { useCreatePost } from '@gitroom/frontend/components/launches/new.post';
@@ -120,7 +121,10 @@ export const FirstRunChecklist: FC = () => {
   const nextStep = steps.find((step) => !step.done && !step.blocked);
 
   // a channel was added or a post created, check the steps again
-  const calendarState = `${integrations.length}:${posts.length}`;
+  const calendarState = [
+    ...integrations.map((channel) => channel.id + ':' + channelState(channel)),
+    ...posts.map((post) => post.id + ':' + post.state),
+  ].join(',');
   const lastCalendarState = useRef(calendarState);
   useEffect(() => {
     if (lastCalendarState.current === calendarState) {

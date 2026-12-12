@@ -6,7 +6,7 @@ import CtaBand from '../CtaBand.astro';
 import NetworkWaitlist from '../NetworkWaitlist.astro';
 import { AVAILABLE_NETWORKS, OWN_APP_NETWORKS, WAITING_NETWORKS, connectName, type Network } from '../../data/networks';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { SITE, PAY_HREF } from '../../data/site';
+import { authHref } from '../../data/site';
 import { localeHref, localizeLinks, strings, type Lang } from '../../i18n';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
@@ -25,8 +25,8 @@ const href = (network: Network, ownApp?: boolean) => localeHref(lang, ownApp ? `
 ---
 <Base title={p.title(AVAILABLE_NETWORKS.length)} description={p.description(AVAILABLE_NETWORKS.length)} lang={lang}>
   <PageHero eyebrow={p.eyebrow} title={p.h1(AVAILABLE_NETWORKS.length)} lead={p.lead}>
-    <a href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{t.common.ctaLabel}</a>
-    <a href={PAY_HREF} data-pulse-goal="pay_clicked" class="button button-outline">{t.launch.payNow}</a>
+    <a href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked" class="button">{t.common.ctaLabel}</a>
+    <a href={authHref(lang, 'pay')} data-pulse-goal="pay_clicked" class="button button-outline">{t.launch.payNow}</a>
     <a href={localeHref(lang, '/support')} class="button button-outline">{p.ask}</a>
     <p class="platform-trial">{t.launch.trial(TRIAL_DAYS, lowestPrice)}</p>
   </PageHero>

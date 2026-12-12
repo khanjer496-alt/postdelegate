@@ -2,6 +2,8 @@ import { getT } from '@gitroom/react/translation/get.translation.service.backend
 
 export const dynamic = 'force-dynamic';
 import { ReactNode } from 'react';
+import { headers } from 'next/headers';
+import { headerName, normalizeLanguage } from '@gitroom/react/translation/i18n.config';
 import loadDynamic from 'next/dynamic';
 import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
 import { MantineWrapper } from '@gitroom/react/helpers/mantine.wrapper';
@@ -13,8 +15,9 @@ export default async function AuthLayout({
 }: {
   children: ReactNode;
 }) {
-  const t = await getT();
+  const t = await getT(undefined, { lng: normalizeLanguage((await headers()).get(headerName)) });
 
+  const [intro, ending] = t('auth_brand_title', 'Plan, publish, and grow with PostDelegate').split('PostDelegate');
   return (
     <MantineWrapper>
       <Toaster />
@@ -40,9 +43,7 @@ export default async function AuthLayout({
         </div>
         <div className="auth-brand-panel text-[36px] flex-1 pt-[88px] hidden lg:flex flex-col items-center rounded-[16px] ring-1 ring-[#262B37]">
           <div className="text-center font-[800] leading-[1.1] tracking-[-0.035em]">
-            Plan, publish, and grow
-            <br />
-            with <span className="text-[#C8FF4D]">PostDelegate</span>
+            {intro}<span className="text-[#C8FF4D]">PostDelegate</span>{ending}
           </div>
         </div>
       </div>

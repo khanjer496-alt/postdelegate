@@ -9,7 +9,7 @@ const validate = (body: Record<string, unknown>) =>
 
 const signUp = {
   email: 'new@example.com',
-  password: 'secret',
+  password: 'example test phrase',
   provider: 'LOCAL',
   company: 'Acme',
 };

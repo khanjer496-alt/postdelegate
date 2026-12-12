@@ -1208,7 +1208,7 @@ export class TiktokBusinessProvider
   async analytics(
     id: string,
     accessToken: string,
-    date: number
+    _date: number
   ): Promise<AnalyticsData[]> {
     const today = dayjs().format('YYYY-MM-DD');
 
@@ -1241,39 +1241,26 @@ export class TiktokBusinessProvider
 
       const result: AnalyticsData[] = [];
 
-      if (userStats) {
-        if (userStats.followers_count !== undefined) {
-          result.push({
-            label: 'Followers',
-            percentageChange: 0,
-            data: [{ total: String(userStats.followers_count), date: today }],
-          });
+      // Both endpoints return cumulative counts. A missing field on even
+      // one sampled video leaves that total unknown, not a measured zero.
+      const addSnapshot = (label: string, values: unknown[], videos = false) => {
+        if (!values.length) return;
+        let total = 0;
+        for (const value of values) {
+          const count = typeof value === 'string' && value.trim() ? Number(value) : value;
+          if (typeof count !== 'number' || !Number.isFinite(count)) return;
+          total += count;
         }
-
-        if (userStats.following_count !== undefined) {
-          result.push({
-            label: 'Following',
-            percentageChange: 0,
-            data: [{ total: String(userStats.following_count), date: today }],
-          });
-        }
-
-        if (userStats.total_likes !== undefined) {
-          result.push({
-            label: 'Total Likes',
-            percentageChange: 0,
-            data: [{ total: String(userStats.total_likes), date: today }],
-          });
-        }
-
-        if (userStats.videos_count !== undefined) {
-          result.push({
-            label: 'Videos',
-            percentageChange: 0,
-            data: [{ total: String(userStats.videos_count), date: today }],
-          });
-        }
-      }
+        result.push({
+          label,
+          snapshot: { date: today, ...(videos ? { posts: values.length } : {}) },
+          data: [{ total: String(total), date: today }],
+        });
+      };
+      addSnapshot('Followers', [userStats?.followers_count]);
+      addSnapshot('Following', [userStats?.following_count]);
+      addSnapshot('Total Likes', [userStats?.total_likes]);
+      addSnapshot('Videos', [userStats?.videos_count]);
 
       // Recent posts with their lifetime engagement, aggregated
       const videos = await this.loadVideoList(accessToken, id, [
@@ -1284,42 +1271,11 @@ export class TiktokBusinessProvider
         'video_views',
       ]);
 
-      if (videos && videos.length > 0) {
-        let totalViews = 0;
-        let totalLikes = 0;
-        let totalComments = 0;
-        let totalShares = 0;
-
-        for (const video of videos) {
-          totalViews += video.video_views || 0;
-          totalLikes += video.likes || 0;
-          totalComments += video.comments || 0;
-          totalShares += video.shares || 0;
-        }
-
-        result.push({
-          label: 'Views',
-          percentageChange: 0,
-          data: [{ total: String(totalViews), date: today }],
-        });
-
-        result.push({
-          label: 'Recent Likes',
-          percentageChange: 0,
-          data: [{ total: String(totalLikes), date: today }],
-        });
-
-        result.push({
-          label: 'Recent Comments',
-          percentageChange: 0,
-          data: [{ total: String(totalComments), date: today }],
-        });
-
-        result.push({
-          label: 'Recent Shares',
-          percentageChange: 0,
-          data: [{ total: String(totalShares), date: today }],
-        });
+      if (Array.isArray(videos)) {
+        addSnapshot('Views', videos.map((video) => video?.video_views), true);
+        addSnapshot('Recent Likes', videos.map((video) => video?.likes), true);
+        addSnapshot('Recent Comments', videos.map((video) => video?.comments), true);
+        addSnapshot('Recent Shares', videos.map((video) => video?.shares), true);
       }
 
       return result;

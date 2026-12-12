@@ -2,7 +2,7 @@ import '../../../../../test/dom';
 import React, { act } from 'react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
-import { fireEvent } from '@testing-library/react';
+import { fireEvent, render, cleanup } from '@testing-library/react';
 
 jest.mock('@gitroom/helpers/utils/custom.fetch', () => ({
   useFetch: () => mockFetch,
@@ -21,7 +21,8 @@ jest.mock('@hookform/resolvers/class-validator', () => ({
 }));
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({ code: 'example-code' }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 jest.mock('@gitroom/helpers/utils/use.fire.events', () => ({
   useFireEvents: () => jest.fn(),
@@ -64,6 +65,8 @@ import { RegisterAfter } from './register';
 import { Forgot } from './forgot';
 import { ForgotReturn } from './forgot-return';
 import { Activate } from './activate';
+import { AfterActivate } from './after.activate';
+import ReturnUrlComponent, { readBillingChoice, useReturnUrl } from '@gitroom/frontend/app/(app)/auth/return.url.component';
 
 const mockFetch = jest.fn();
 const cases = [
@@ -92,6 +95,11 @@ describe.each(cases)(
       const form = container.querySelector('form')!;
       // Read browser properties: missing method defaults to GET (the reported leak).
       expect(form.method).toBe('post');
+      expect(form.textContent).not.toContain('Continue With');
+      if (_name === 'register') {
+        expect(form.textContent).toContain('Workspace name');
+        expect(form.querySelector('input[name="company"]')).toBeTruthy();
+      }
       expect(form.getAttribute('action')).toBe(action);
       expect(
         container.querySelector<HTMLButtonElement>('button[type="submit"]')!
@@ -185,5 +193,71 @@ describe.each([['Login', Login, {}], ['Register', RegisterAfter, { token: '', pr
     mockVariables.neynarClientId = 'example-client-id';
     mockVariables.farcasterLoginEnabled = true;
     expect(renderToString(React.createElement(Component as any, props))).toContain('data-farcaster-login');
+  });
+});
+
+describe('registration recovery', () => {
+  afterEach(() => {
+    cleanup();
+    jest.useRealTimers();
+    window.localStorage.clear();
+    window.history.replaceState({}, '', '/');
+  });
+
+  it.each([400, 429, 0])('announces a provider failure (%i) with the company still editable', async (status) => {
+    if (!status) mockFetch.mockRejectedValueOnce(new Error('offline'));
+    else mockFetch.mockResolvedValueOnce(new Response('internal details', { status }));
+    const ui = render(React.createElement(RegisterAfter, { token: 'mock', provider: 'GOOGLE' }));
+    const company = ui.getByLabelText('Workspace name') as HTMLInputElement;
+    fireEvent.change(company, { target: { value: 'Wild Oak' } });
+    fireEvent.click(ui.getByRole('button', { name: 'Create Account' }));
+    const message = (await ui.findByRole('alert')).textContent;
+    expect(message).toMatch(status === 429 ? /too many attempts/i : /try again/i);
+    expect(message).not.toContain('internal details');
+    expect(company.value).toBe('Wild Oak');
+    expect(ui.queryByLabelText('Email')).toBeNull();
+    expect((ui.getByRole('button', { name: 'Create Account' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('keeps the billing review through an OAuth callback and consumes it once', () => {
+    const target = '/billing?intent=pay&plan=pro&period=yearly';
+    window.history.replaceState({}, '', '/auth?returnUrl=' + encodeURIComponent(target));
+    const ui = render(React.createElement(ReturnUrlComponent));
+    ui.unmount();
+    window.history.replaceState({}, '', '/auth?provider=GOOGLE&code=x');
+    expect(readBillingChoice()?.path).toBe(target);
+    let clear: () => string | null;
+    function Callback() {
+      clear = useReturnUrl().getAndClear;
+      return null;
+    }
+    render(React.createElement(Callback));
+    expect(clear!()).toBe(window.location.origin + target);
+    expect(clear!()).toBeNull();
+  });
+
+  it('retries the same activation after a lost connection and keeps expired separate', async () => {
+    mockFetch.mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(Response.json({ can: false, reason: 'expired' }));
+    const ui = render(React.createElement(AfterActivate));
+    expect((await ui.findByRole('alert')).textContent).toContain('connect');
+    fireEvent.click(ui.getByRole('button', { name: 'Try again' }));
+    expect(await ui.findByText(/link has expired/)).toBeTruthy();
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch.mock.calls[0][1].body).toBe(mockFetch.mock.calls[1][1].body);
+  });
+
+  it('waits one minute before the next deliberate resend', async () => {
+    jest.useFakeTimers();
+    mockFetch.mockImplementation(async () => Response.json({ success: true }));
+    const ui = render(React.createElement(Activate));
+    fireEvent.change(ui.getByLabelText('Email'), { target: { value: 'example@example.test' } });
+    const submit = () => fireEvent.click(ui.getByRole('button', { name: 'Resend Activation Email' }));
+    await act(async () => { submit(); });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    act(() => jest.advanceTimersByTime(60000));
+    fireEvent.click(ui.getByRole('button', { name: 'Send Again' }));
+    await act(async () => { submit(); });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 });

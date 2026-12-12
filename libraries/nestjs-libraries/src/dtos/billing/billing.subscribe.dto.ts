@@ -1,7 +1,12 @@
 import { IsIn, IsOptional } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { Exclude, Transform } from 'class-transformer';
 
 export class BillingSubscribeDto {
+  // The controller reads this boolean separately. Never copy it into
+  // subscription metadata when the provider spreads the transformed DTO.
+  @Exclude({ toClassOnly: true })
+  private declare skipTrial?: boolean;
+
   @IsIn(['MONTHLY', 'YEARLY'])
   period: 'MONTHLY' | 'YEARLY';
 

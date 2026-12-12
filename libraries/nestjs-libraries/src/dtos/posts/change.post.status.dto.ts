@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsOptional } from 'class-validator';
+import { IsBoolean, IsDateString, IsIn, IsOptional } from 'class-validator';
 
 export class ChangePostStatusDto {
   @IsIn(['draft', 'schedule'])
@@ -9,4 +9,22 @@ export class ChangePostStatusDto {
   @IsOptional()
   @IsBoolean()
   republish?: boolean;
+}
+
+export class ChangePostDateDto {
+  @IsDateString({ strict: true })
+  date: string;
+
+  // Omitted by older clients that only want to edit the date.
+  @IsOptional()
+  @IsIn(['schedule', 'update'])
+  action?: 'schedule' | 'update';
+
+  @IsOptional()
+  @IsBoolean()
+  republish?: boolean;
+
+  @IsOptional()
+  @IsDateString({ strict: true })
+  expectedUpdatedAt?: string;
 }

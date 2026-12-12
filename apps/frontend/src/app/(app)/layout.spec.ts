@@ -1,7 +1,9 @@
 import AppLayout from './layout';
 
 let mockLanguage: string | undefined;
+let mockRequested: string | undefined;
 jest.mock('next/headers', () => ({
+  headers: async () => ({ get: (key: string) => key === 'x-i18next-current-language' ? mockRequested : null }),
   cookies: async () => ({ get: () => ({ value: mockLanguage }) }),
 }));
 jest.mock('../global.scss', () => ({}));
@@ -63,6 +65,7 @@ it.each([
 ])(
   'sets server HTML attributes from i18next cookie %s',
   async (cookie, language, direction) => {
+    mockRequested = undefined;
     mockLanguage = cookie;
     const html = await AppLayout({ children: null });
     expect(html.type).toBe('html');
@@ -70,3 +73,11 @@ it.each([
     expect(html.props.dir).toBe(direction);
   }
 );
+
+it('uses the current request locale before an old saved language', async () => {
+  mockLanguage = 'fr';
+  mockRequested = 'ar';
+  const html = await AppLayout({ children: null });
+  expect(html.props.lang).toBe('ar');
+  expect(html.props.dir).toBe('rtl');
+});

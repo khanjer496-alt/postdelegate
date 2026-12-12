@@ -1481,7 +1481,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
   async analytics(
     id: string,
     accessToken: string,
-    date: number
+    _date: number
   ): Promise<AnalyticsData[]> {
     const today = dayjs().format('YYYY-MM-DD');
 
@@ -1506,7 +1506,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         if (userStats.follower_count !== undefined) {
           result.push({
             label: 'Followers',
-            percentageChange: 0,
+            snapshot: { date: today },
             data: [{ total: String(userStats.follower_count), date: today }],
           });
         }
@@ -1514,7 +1514,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         if (userStats.following_count !== undefined) {
           result.push({
             label: 'Following',
-            percentageChange: 0,
+            snapshot: { date: today },
             data: [{ total: String(userStats.following_count), date: today }],
           });
         }
@@ -1522,7 +1522,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         if (userStats.likes_count !== undefined) {
           result.push({
             label: 'Total Likes',
-            percentageChange: 0,
+            snapshot: { date: today },
             data: [{ total: String(userStats.likes_count), date: today }],
           });
         }
@@ -1530,7 +1530,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         if (userStats.video_count !== undefined) {
           result.push({
             label: 'Videos',
-            percentageChange: 0,
+            snapshot: { date: today },
             data: [{ total: String(userStats.video_count), date: today }],
           });
         }
@@ -1574,41 +1574,22 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         const videoDetails = videoQueryData?.data?.videos;
 
         if (videoDetails && videoDetails.length > 0) {
-          let totalViews = 0;
-          let totalLikes = 0;
-          let totalComments = 0;
-          let totalShares = 0;
-
-          for (const video of videoDetails) {
-            totalViews += video.view_count || 0;
-            totalLikes += video.like_count || 0;
-            totalComments += video.comment_count || 0;
-            totalShares += video.share_count || 0;
-          }
-
-          result.push({
-            label: 'Views',
-            percentageChange: 0,
-            data: [{ total: String(totalViews), date: today }],
-          });
-
-          result.push({
-            label: 'Recent Likes',
-            percentageChange: 0,
-            data: [{ total: String(totalLikes), date: today }],
-          });
-
-          result.push({
-            label: 'Recent Comments',
-            percentageChange: 0,
-            data: [{ total: String(totalComments), date: today }],
-          });
-
-          result.push({
-            label: 'Recent Shares',
-            percentageChange: 0,
-            data: [{ total: String(totalShares), date: today }],
-          });
+          // This endpoint returns lifetime counters, never gains for a range.
+          // Keep the sampled scope with each card and omit unreported metrics.
+          const addTotal = (key: string, label: string) => {
+            const counts = videoDetails.map((video: Record<string, number>) => video[key]);
+            if (!counts.every(Number.isFinite)) return;
+            const total = counts.reduce((sum: number, value: number) => sum + value, 0);
+            result.push({
+              label,
+              snapshot: { date: today, posts: counts.length },
+              data: [{ total: String(total), date: today }],
+            });
+          };
+          addTotal('view_count', 'Views');
+          addTotal('like_count', 'Recent Likes');
+          addTotal('comment_count', 'Recent Comments');
+          addTotal('share_count', 'Recent Shares');
         }
       }
 

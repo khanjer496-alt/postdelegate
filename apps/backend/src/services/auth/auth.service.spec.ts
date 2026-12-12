@@ -161,6 +161,20 @@ describe('AuthService tokens', () => {
   });
 
   describe('activation', () => {
+    it('includes only a validated plan review and locale in the activation link', async () => {
+      const { service, emails } = setup(localUser({ activated: false }));
+      const target = '/billing?intent=pay&plan=pro&period=yearly';
+      for (const billingReturn of [target, '/billing?finishTrial=true', 'https://example.org/']) {
+        emails.sendEmailSync.mockClear();
+        await service.resendActivationEmail('a@example.com', { language: 'ar', billingReturn });
+        const html = (emails.sendEmailSync.mock.calls[0] as any[])[2];
+        const url = new URL(html.match(/href="([^"]+)"/)[1]);
+        expect(url.searchParams.get('lang')).toBe('ar');
+        expect(url.searchParams.get('returnUrl')).toBe(billingReturn === target ? target : null);
+        expect(Tokens.verifyTypedJWT(url.pathname.split('/').pop()!, 'activation').id).toBe('u1');
+      }
+    });
+
     it('sends a token that carries only the id and email', async () => {
       const { service, emails } = setup(localUser({ activated: false }));
       expect(await service.resendActivationEmail('a@example.com')).toBe(true);
