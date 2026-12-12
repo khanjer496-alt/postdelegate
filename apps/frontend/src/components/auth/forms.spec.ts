@@ -95,6 +95,11 @@ describe.each(cases)(
       const form = container.querySelector('form')!;
       // Read browser properties: missing method defaults to GET (the reported leak).
       expect(form.method).toBe('post');
+      expect(form.textContent).not.toContain('Continue With');
+      if (_name === 'register') {
+        expect(form.textContent).toContain('Workspace name');
+        expect(form.querySelector('input[name="company"]')).toBeTruthy();
+      }
       expect(form.getAttribute('action')).toBe(action);
       expect(
         container.querySelector<HTMLButtonElement>('button[type="submit"]')!
@@ -203,7 +208,7 @@ describe('registration recovery', () => {
     if (!status) mockFetch.mockRejectedValueOnce(new Error('offline'));
     else mockFetch.mockResolvedValueOnce(new Response('internal details', { status }));
     const ui = render(React.createElement(RegisterAfter, { token: 'mock', provider: 'GOOGLE' }));
-    const company = ui.getByLabelText('Company') as HTMLInputElement;
+    const company = ui.getByLabelText('Workspace name') as HTMLInputElement;
     fireEvent.change(company, { target: { value: 'Wild Oak' } });
     fireEvent.click(ui.getByRole('button', { name: 'Create Account' }));
     const message = (await ui.findByRole('alert')).textContent;

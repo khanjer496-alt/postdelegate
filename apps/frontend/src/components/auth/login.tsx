@@ -101,10 +101,7 @@ export function Login() {
               {t('sign_in', 'Sign In')}
             </h1>
           </div>
-          <div className="text-[14px] mt-[32px] mb-[12px]">
-            {t('continue_with', 'Continue With')}
-          </div>
-          <div className="flex flex-col">
+          <div className="flex flex-col mt-[20px]">
             {isGeneral && genericOauth ? (
               <OauthProvider />
             ) : !isGeneral ? (

@@ -238,12 +238,7 @@ export function RegisterAfter({
               </div>
             )}
           </div>
-          {!isAfterProvider && (
-            <div className="text-[14px] mt-[32px] mb-[12px]">
-              {t('continue_with', 'Continue With')}
-            </div>
-          )}
-          <div className="flex flex-col text-[14px]">
+          <div className="flex flex-col text-[14px] mt-[20px]">
             {!isAfterProvider &&
               (!isGeneral ? (
                 <GithubProvider />
@@ -297,6 +292,7 @@ export function RegisterAfter({
                     />
                     <p
                       id="signup-password-help"
+                      hidden={!!form.formState.errors.password}
                       className="text-[13px] leading-[20px] text-[#CBD0DB] mb-[12px]"
                     >
                       {t('signup_password_rules', PASSWORD_LENGTH)}
@@ -306,20 +302,24 @@ export function RegisterAfter({
                 <Input
                   id="signup-company"
                   aria-describedby="signup-company-help signup-company-error"
-                  label="Company"
-                  translationKey="label_company"
+                  label="Workspace name"
+                  translationKey="label_workspace_name"
+                  error={form.formState.errors.company
+                    ? t('signup_company_help', 'Use your name or brand (3–128 characters).')
+                    : undefined}
                   {...form.register('company')}
                   autoComplete="organization"
                   type="text"
-                  placeholder={t('label_company', 'Company')}
+                  placeholder={t('label_workspace_name', 'Workspace name')}
                 />
                 <p
                   id="signup-company-help"
+                  hidden={!!form.formState.errors.company}
                   className="text-[13px] leading-[20px] text-[#CBD0DB]"
                 >
                   {t(
                     'signup_company_help',
-                    'Used to name your workspace. Required, 3–128 characters.'
+                    'Use your name or brand (3–128 characters).'
                   )}
                 </p>
               </div>
