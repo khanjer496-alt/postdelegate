@@ -585,18 +585,25 @@ export const AddProviderComponent: FC<AvailableProviderList & {
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const providers = useMemo(() => {
-    const words = query.toLowerCase().split(/[\s._/-]+/).filter(Boolean)
+    const separators = /[\s._/()-]+/g;
+    const words = query.toLowerCase().split(separators).filter(Boolean)
       .map((word) => word === 'pages' ? 'page' : word);
     // People often add “profile” to a network name. Keep it searchable on its own.
     if (words.length > 1 && /^profiles?$/.test(words[words.length - 1])) words.pop();
+    // A personal profile can use the base name, but must not match a page
+    // just because its name starts with the same words.
+    const personal = words[words.length - 1] === 'personal'
+      ? words.slice(0, -1).join('')
+      : '';
     return social.filter((item) => {
       if (invite && (item.isExternal || item.isWeb3 || item.isChromeExtension || item.customFields)) {
         return false;
       }
       // Match display names and identifiers even when a user types spaces
       // for punctuation, or omits the spaces in a multi-word name.
-      const name = item.name.toLowerCase().replace(/[\s._/-]+/g, '');
-      const id = item.identifier.toLowerCase().replace(/[\s._/-]+/g, '');
+      const name = item.name.toLowerCase().replace(separators, '');
+      const id = item.identifier.toLowerCase().replace(separators, '');
+      if (personal && name === personal) return true;
       return words.every((word) => name.includes(word) || id.includes(word));
     });
   }, [social, invite, query]);
