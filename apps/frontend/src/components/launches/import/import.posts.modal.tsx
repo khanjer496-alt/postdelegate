@@ -2,6 +2,7 @@
 
 import React, { FC, useCallback, useId, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { useRefreshActivation } from '@gitroom/frontend/components/activation/activation.hooks';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -437,6 +438,7 @@ export const ImportPostsModal: FC<{
 }> = ({ integrations, onImported, close }) => {
   const t = useT();
   const fetch = useFetch();
+  const refreshActivation = useRefreshActivation();
   const toaster = useToaster();
   const [step, setStep] = useState<'upload' | 'preview' | 'done'>('upload');
   const [loading, setLoading] = useState(false);
@@ -528,6 +530,7 @@ export const ImportPostsModal: FC<{
       setResult(data);
       setStep('done');
       if (data.created) {
+        refreshActivation();
         onImported();
       }
     } catch (err) {
@@ -538,7 +541,7 @@ export const ImportPostsModal: FC<{
     } finally {
       setLoading(false);
     }
-  }, [timezone, onImported]);
+  }, [timezone, onImported, refreshActivation]);
 
   const rows = useMemo(
     () =>

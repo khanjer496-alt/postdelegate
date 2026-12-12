@@ -31,6 +31,7 @@ import { RepeatComponent } from '@gitroom/frontend/components/launches/repeat.co
 import { TagsComponent } from '@gitroom/frontend/components/launches/tags.component';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
+import { useRefreshActivation } from '@gitroom/frontend/components/activation/activation.hooks';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
@@ -99,6 +100,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   const t = useT();
   const user = useUser();
   const fetch = useFetch();
+  const refreshActivation = useRefreshActivation();
   const ref = useRef(null);
   const existingData = useExistingData();
   // the v2 layout puts the channels in their own column
@@ -1026,6 +1028,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               return false;
             }
             saved = true;
+            refreshActivation();
             const output = await response.json().catch(() => []);
             if (
               Array.isArray(output) &&
@@ -1104,6 +1107,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       addEditSets,
       dummy,
       shortlinkPreferenceData,
+      refreshActivation,
       closeComposer,
     ]
   );

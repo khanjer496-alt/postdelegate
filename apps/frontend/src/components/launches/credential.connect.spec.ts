@@ -108,6 +108,8 @@ jest.mock(
 import {
   CustomVariables,
   AddProviderComponent,
+  AddProviderButton,
+  isAvailableProviderList,
 } from './add.provider.component';
 import { ContinueIntegration } from './continue.integration';
 
@@ -147,6 +149,130 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   process.env.NODE_ENV = initialNodeEnv;
+});
+
+describe('available channel picker', () => {
+  const social = [
+    { identifier: 'gmb', name: 'Google My Business' },
+    { identifier: 'linkedin-page', name: 'LinkedIn Page' },
+    { identifier: 'example_team', name: 'North Star' },
+    { identifier: 'devto', name: 'Dev.to', customFields: [{ ...variables[0], type: 'password' as const }] },
+    { identifier: 'instance', name: 'Instance', isExternal: true },
+    { identifier: 'wallet', name: 'Wallet', isWeb3: true },
+    { identifier: 'extension', name: 'Extension', isChromeExtension: true },
+  ];
+
+  it('filters onboarding by name or identifier, clears empty results and preserves the connection handoff', () => {
+    const view = render(
+      React.createElement(AddProviderComponent, {
+        social: [...social],
+        invite: false,
+        onboarding: true,
+      })
+    );
+    const input = view.getByRole('searchbox', { name: 'Search Channel' });
+    const search = (value: string) => fireEvent.change(input, { target: { value } });
+    search('  GOOGLE  business ');
+    expect(view.getByRole('button', { name: 'Google My Business' })).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'LinkedIn Page' })).toBeNull();
+    search('example team');
+    expect(view.getByRole('button', { name: 'North Star' })).toBeTruthy();
+    search('absent');
+    expect(view.getByRole('status').textContent).toMatch(/no results/i);
+    fireEvent.click(view.getByRole('button', { name: 'Clear' }));
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(view.getAllByRole('button')).toHaveLength(social.length);
+    search('Dev to');
+    fireEvent.click(view.getByRole('button', { name: 'Dev.to' }));
+    const form = mockModal.openModal.mock.calls[0][0].children.props.children;
+    expect(form.props).toMatchObject({ identifier: 'devto', onboarding: true });
+  });
+
+  it.each([
+    ['Google Business Profile', 'Google My Business'],
+    ['GMB profiles', 'Google My Business'],
+    ['Facebook Pages', 'Facebook Page'],
+    ['LinkedIn Pages', 'LinkedIn Page'],
+    ['profile', 'Team Profile'],
+  ])('finds %s using the catalog name or identifier', (query, expected) => {
+    const view = render(
+      React.createElement(AddProviderComponent, {
+        social: [
+          ...social,
+          { identifier: 'facebook', name: 'Facebook Page' },
+          { identifier: 'team-profile', name: 'Team Profile' },
+        ],
+        invite: false,
+        onboarding: true,
+      })
+    );
+    fireEvent.change(view.getByRole('searchbox'), { target: { value: query } });
+    expect(view.getByRole('button', { name: expected })).toBeTruthy();
+    // The only other button is Clear.
+    expect(view.getAllByRole('button')).toHaveLength(2);
+  });
+
+  it('never exposes ineligible channels when searching or clearing an invite picker', () => {
+    const view = render(
+      React.createElement(AddProviderComponent, { social: [...social], invite: true })
+    );
+    const input = view.getByRole('searchbox');
+    expect(view.getAllByRole('button')).toHaveLength(3);
+    for (const item of social.slice(3)) {
+      fireEvent.change(input, { target: { value: item.name } });
+      expect(view.queryByRole('button', { name: item.name })).toBeNull();
+      expect(view.getByRole('status')).toBeTruthy();
+    }
+    fireEvent.click(view.getByRole('button', { name: 'Clear' }));
+    expect(view.getAllByRole('button')).toHaveLength(3);
+  });
+
+  it('allows empty lists and omitted optional fields, but rejects malformed connection details', () => {
+    expect(isAvailableProviderList({ social: [] })).toBe(true);
+    expect(isAvailableProviderList({ social })).toBe(true);
+    expect(isAvailableProviderList({ social, article: [] })).toBe(true);
+    expect(isAvailableProviderList({ social: [null] })).toBe(false);
+    expect(isAvailableProviderList({ social: [{ ...social[0], customFields: [null] }] })).toBe(false);
+    expect(isAvailableProviderList({ social: [{ ...social[0], isExternal: 'false' }] })).toBe(false);
+    expect(isAvailableProviderList({ social, article: 'invalid' })).toBe(false);
+  });
+
+  it('opens just one picker if tapped twice during a pending request', async () => {
+    mockFetch.mockResolvedValueOnce(Response.json({ social }));
+    const view = render(React.createElement(AddProviderButton));
+    const button = view.getByRole('button', { name: 'Add Channel' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(mockModal.openModal).toHaveBeenCalledTimes(1));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['offline', 'http', 'unreadable', 'invalid'])('recovers with a fresh click after an %s failure', async (failure) => {
+    if (failure === 'offline') {
+      mockFetch.mockRejectedValueOnce(new Error('network unavailable'));
+    } else {
+      mockFetch.mockResolvedValueOnce(
+        failure === 'http' ? Response.json({ social }, { status: 503 })
+          : failure === 'unreadable' ? new Response('bad body')
+          : Response.json({ social: [{ name: 'Missing identifier' }] })
+      );
+    }
+    mockFetch.mockResolvedValueOnce(Response.json({ social }));
+    const view = render(React.createElement(AddProviderButton));
+    const button = view.getByRole('button', { name: 'Add Channel' });
+    expect(mockFetch).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(mockToast.show).toHaveBeenCalledWith(
+      'An error occurred. Please try again.', 'warning'
+    ));
+    expect(mockModal.openModal).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(mockModal.openModal).toHaveBeenCalledTimes(1));
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenLastCalledWith('/integrations/available');
+    expect(mockModal.openModal.mock.calls[0][0].children.props.social).toEqual(social);
+  });
 });
 
 it.each(custom)(

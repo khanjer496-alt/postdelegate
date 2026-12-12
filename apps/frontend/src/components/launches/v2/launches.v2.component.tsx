@@ -120,12 +120,19 @@ export const LaunchesComponentV2: FC = () => {
                 ) : null
               }
             />
-            <div className="empty:hidden px-[20px] [&>*]:mt-[12px] mobile:px-[12px]">
+            <div className="empty:hidden max-h-[45dvh] shrink-0 overflow-y-auto px-[20px] [&>*]:mt-[12px] mobile:px-[12px]">
               <NeedsAttention
                 refreshChannel={refreshChannel}
                 continueIntegration={continueIntegration}
               />
-              {onboardingV2 ? <OnboardingCardV2 continueIntegration={continueIntegration} /> : <FirstRunChecklist />}
+              {onboardingV2 ? (
+                <OnboardingCardV2
+                  continueIntegration={continueIntegration}
+                  refreshChannel={refreshChannel}
+                />
+              ) : (
+                <FirstRunChecklist />
+              )}
             </div>
             <CalendarFiltersV2>
               <CalendarV2 />
