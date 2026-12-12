@@ -252,7 +252,6 @@ const privacy = `${SITE.legal.privacy}#cookies`;
       document.body.style.paddingBottom = '';
       document.documentElement.classList.remove('cc-open');
       document.removeEventListener('keydown', onKey);
-      stopWatching();
       opener?.focus();
       opener = null;
     };
