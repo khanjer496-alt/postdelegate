@@ -155,6 +155,7 @@ const services = new Map<unknown, unknown>([
         if (resource === directoryResource) {
           if (token === 'pdt_valid') return { organization: { id: 'org-oauth' }, oauthApp: { name: 'ChatGPT' }, scope: 'mcp:read mcp:write' };
           if (token === 'pdt_readonly') return { organization: { id: 'org-read' }, scope: 'mcp:read' };
+        } else if (token.startsWith('pdt_')) {
           return null;
         }
         if (token === 'pos_valid') return { organization: { id: 'org-oauth' }, oauthApp: { name: 'Smithery' }, scope: 'mcp:read mcp:write' };
@@ -256,12 +257,18 @@ describe('startMcp', () => {
       });
     });
 
-    it.each(['key-123', `mca_${'a'.repeat(64)}`, 'psh_valid', 'pos_valid'])(
-      'requires a directory-bound OAuth grant rather than accepting %s', async (token) => {
+    it.each(['key-123', `mca_${'a'.repeat(64)}`, 'psh_valid'])(
+      'requires an OAuth grant rather than accepting %s', async (token) => {
         const response = await mcpPost(path, { Authorization: `Bearer ${token}` });
         expect(response.status).toBe(401);
       }
     );
+
+    it('accepts the unbound OAuth grant ChatGPT gets without a resource parameter', async () => {
+      const response = await mcpPost(path, { Authorization: 'Bearer pos_valid' });
+      expect(response.status).toBe(200);
+      expect(mockHttpServers.at(-1).config.tools).not.toHaveProperty('triggerTool');
+    });
 
     it.each(['/mcp', '/mcp-oauth-claude', '/mcp-oauth-dynamic', '/mcp-oauth-chatgpt'])(
       'keeps a directory-bound grant out of %s', async (otherPath) => {

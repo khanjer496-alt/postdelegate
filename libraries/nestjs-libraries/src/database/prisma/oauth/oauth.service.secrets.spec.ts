@@ -153,19 +153,22 @@ describe('OAuth secrets at rest', () => {
       await expect(service.getOrgByOAuthToken(token, claudeResource)).resolves.toBeNull();
     });
 
-    it('does not upgrade unbound grants when the token request asks for the directory', async () => {
+    it('accepts an unbound grant at the directory without upgrading it', async () => {
+      // ChatGPT authorizes without a resource parameter
       const { service } = setUpClient();
       const code = await service.createAuthorizationCode('app-1', 'user-1', 'org-1');
 
-      await expect(service.exchangeCodeForToken(
+      const response = await service.exchangeCodeForToken(
         code, 'pca_dcr', undefined, undefined, undefined, directoryResource
-      )).rejects.toMatchObject({ response: { error: 'invalid_target' } });
-      const response = await service.exchangeCodeForToken(code, 'pca_dcr');
+      );
+      expect(response.access_token).toMatch(/^pos_/);
       await expect(service.getOrgByOAuthToken(response.access_token, directoryResource))
-        .resolves.toBeNull();
+        .resolves.toMatchObject({ oauthAppId: 'app-1' });
+      await expect(service.getOrgByOAuthToken(response.access_token, claudeResource))
+        .resolves.toMatchObject({ oauthAppId: 'app-1' });
       await expect(service.refreshAccessToken(
         'pca_dcr', response.refresh_token, undefined, directoryResource
-      )).rejects.toMatchObject({ response: { error: 'invalid_target' } });
+      )).resolves.toMatchObject({ access_token: response.access_token });
     });
 
     it.each([true, false])(
