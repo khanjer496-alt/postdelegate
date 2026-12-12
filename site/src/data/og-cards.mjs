@@ -16,6 +16,8 @@
 // /es/pricing simply falls back.
 
 export const OG_CARDS = {
+  '/demo': { kicker: 'Interactive demo', title: 'Try scheduling a post and getting client approval' },
+  '/tools/social-media-scheduler-pricing': { kicker: 'Free calculator', title: 'What will your social media scheduler cost?' },
   '/guides/ai-social-media-agent-guardrails': { kicker: 'Guide', title: 'How to let an AI agent post to social media safely' },
   '/guides/bulk-schedule-social-posts-csv': { kicker: 'Guide', title: 'How to bulk schedule social posts from a CSV' },
   '/guides/client-approval-workflow': { kicker: 'Guide', title: 'A social media approval workflow for agencies' },

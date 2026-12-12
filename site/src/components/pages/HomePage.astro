@@ -60,7 +60,7 @@ const aiLinks = [
         <p class="hero-description">{h.lead(liveCount)}</p>
         <div class="hero-actions">
           <a class="hero-cta" href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked"><span>{h.startTrial(TRIAL_DAYS)}</span><span class="cta-orb" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h9m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
-          <a class="text-link hero-compare" href="#approval-preview" data-pulse-goal="approval_preview_clicked">{h.preview.tryApproval} <span aria-hidden="true">↓</span></a>
+          <a class="text-link hero-compare" href={lang === 'en' ? '/demo' : '#approval-preview'} data-pulse-goal={lang === 'en' ? 'demo_opened' : 'approval_preview_clicked'} data-pulse-goal-location="home">{h.preview.tryApproval} <span aria-hidden="true">{lang === 'en' ? '→' : '↓'}</span></a>
           <p class="hero-trial-note">{h.trialNote(lowestPrice)}</p>
         </div>
         <div class="hero-availability">
@@ -69,7 +69,7 @@ const aiLinks = [
             {liveCount > 15 && <span class="hero-more">+{liveCount - 15}</span>}
           </a>
           <p>{t.launch.examples}</p>
-          <a class="text-link mobile-demo" href="#approval-preview" data-pulse-goal="approval_preview_clicked">{h.preview.tryApproval} <span aria-hidden="true">↓</span></a>
+          <a class="text-link mobile-demo" href={lang === 'en' ? '/demo' : '#approval-preview'} data-pulse-goal={lang === 'en' ? 'demo_opened' : 'approval_preview_clicked'} data-pulse-goal-location="home">{h.preview.tryApproval} <span aria-hidden="true">{lang === 'en' ? '→' : '↓'}</span></a>
         </div>
       </div>
       <ApprovalPreview lang={lang} />

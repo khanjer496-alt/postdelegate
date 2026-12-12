@@ -53,7 +53,7 @@ const page = {
       <div class="toolbar">
         <div class="channels" role="group" aria-label="Choose a sample channel">
           {examples.map((item) => (
-            <button type="button" data-channel={item.id} aria-pressed="false"
+            <button type="button" id={item.id} data-channel={item.id} aria-pressed="false"
               data-destination={item.destination} data-name={item.network.name}
               data-draft={item.draft} data-question={item.question} data-addition={item.addition}
               data-unit={item.network.unit} data-limit={item.network.limit}>

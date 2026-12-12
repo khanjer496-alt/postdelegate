@@ -47,6 +47,7 @@ const MORE = [
 ];
 ---
 <Doc title={p.title} description={p.description} h1={p.h1} eyebrow={p.eyebrow} lead={p.lead} lang={lang}>
+  {lang === 'en' && <a slot="actions" href="/tools/social-media-scheduler-pricing" class="button" data-pulse-goal="calculator_opened" data-pulse-goal-location="compare">Calculate your monthly cost</a>}
   <div class="compare-grid">
     {VERSUS.map((card) => <CompareCard {...card} as="h2" lang={lang} />)}
   </div>

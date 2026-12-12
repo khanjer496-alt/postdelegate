@@ -7,6 +7,8 @@ export interface Scheduler {
   slug: string; key: string; name: string; h1: string; intro: string;
   /** Not-live pages only: what the connection waits on, for example "Meta approves PostDelegate". */
   pending?: string;
+  /** Optional example in the English sandbox. */
+  demo?: { href: string; label: string };
   plan: string[]; limits: string[]; docs: string;
   /** Verb phrase used in the title and headings, for example "Schedule Tumblr Posts". */
   action?: string;
@@ -146,6 +148,7 @@ export const SCHEDULERS: Scheduler[] = [
     guides: [{ href: "/guides/schedule-youtube-videos", label: "How to schedule YouTube videos" }],
   },
   {
+    demo: { href: "/demo#bluesky", label: "Try a Bluesky post" },
     slug: "bluesky-scheduler", key: "bluesky", name: "Bluesky",
     action: "Schedule Bluesky Posts",
     description: "Schedule Bluesky posts and threads with images or video from one calendar, connected with an app password. 7-day free trial, no card required.",
@@ -413,6 +416,7 @@ export const SCHEDULERS: Scheduler[] = [
     ],
   },
   {
+    demo: { href: "/demo#slack", label: "Try a Slack announcement" },
     slug: "slack-scheduler", key: "slack", name: "Slack",
     action: "Schedule Slack Messages",
     title: "How to Schedule a Message in Slack | PostDelegate",
@@ -682,6 +686,7 @@ export const SCHEDULERS: Scheduler[] = [
     ],
   },
   {
+    demo: { href: "/demo#google-business", label: "Try a Google Business update" },
     slug: "google-business-scheduler", key: "google_business", name: "Google Business Profile",
     action: "Schedule Google Business Profile Posts",
     title: "Google My Business Post Scheduler (GMB) | PostDelegate",

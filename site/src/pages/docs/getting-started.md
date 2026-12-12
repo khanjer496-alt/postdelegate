@@ -8,16 +8,18 @@ PostDelegate is a hosted social media scheduler. You write a post once, pick the
 
 <div class="callout">
 
-**Early access.** You can connect {{LIVE_NETWORK_COUNT}} networks today, including Facebook Pages and TikTok. Until TikTok finishes its Direct Post audit, posts go to the TikTok inbox or publish as private. {{WAITING_NETWORK_LIST}} are waiting on platform approval. X works only through your own X developer app, and X bills you for API use. See [Channels overview](/docs/channels) for the current list.
+You can connect {{LIVE_NETWORK_COUNT}} networks today, including Facebook Pages and TikTok. Until TikTok finishes its Direct Post audit, posts go to the TikTok inbox or publish as private. {{WAITING_NETWORK_LIST}} are waiting on platform approval. X works only through your own X developer app, and X bills you for API use. See [Channels overview](/docs/channels) for the current list.
 
 </div>
 
+Try the [interactive scheduling demo](/demo) to practice with a sample post. You can use it before you sign up.
+
 ## 1. Start your free trial
 
-After signing up, pick a plan and start your 7-day free trial. No credit card is needed. Add one any time before the trial ends to keep your plan; see [Plans and billing](/docs/billing) for what happens when the trial ends.
+After signing up, review the selected plan and choose **Start free trial** for seven days of access. If needed, use **Change plan** on mobile before starting. No credit card is needed. Add one any time before the trial ends to keep your plan; see [Plans and billing](/docs/billing) for what happens when the trial ends.
 
 1. Open [app.postdelegate.com](https://app.postdelegate.com/auth).
-2. Create an account with your email, a password and your company name (it becomes your workspace name, at least 3 characters), or use Google sign-in. If your account needs email activation, open the link in the message we send you.
+2. Create an account with your email, a password and a workspace name of at least 3 characters, or use Google sign-in. If your account needs email activation, open the link in the message we send you.
 3. Sign in at [app.postdelegate.com/auth/login](https://app.postdelegate.com/auth/login) from then on.
 
 Signing in with Google gives you access to PostDelegate. It does not connect a YouTube channel. Each publishing destination has its own connection step.
@@ -29,7 +31,7 @@ See [how the free trial works](/free-trial) or get [help signing in](/login) if 
 A channel is one destination for your posts, such as a Bluesky profile or a WordPress site.
 
 1. Open the **Calendar** page and choose **Add Channel**.
-2. Pick a network. Some networks send you to the network's own sign-in page (YouTube, Kick, Twitch, Tumblr, Dribbble, Slack, Discord, Mastodon and Google Business Profile). Others ask you to paste a credential into PostDelegate, such as an app password, an API key or a site address. For Telegram you add a bot to your chat instead.
+2. Pick the first network you plan to use. Follow the [Facebook Pages](/docs/channels/facebook), [personal LinkedIn](/docs/channels/linkedin) or [TikTok](/docs/channels/tiktok) guide for those destinations. Some networks send you to the network's own sign-in page (YouTube, Kick, Twitch, Tumblr, Dribbble, Slack, Discord, Mastodon and Google Business Profile). Others ask you to paste a credential into PostDelegate, such as an app password, an API key or a site address. For Telegram you add a bot to your chat instead.
 3. Follow the guide for your network: [YouTube](/docs/channels/youtube), [Bluesky](/docs/channels/bluesky), [DEV.to](/docs/channels/devto), [Hashnode](/docs/channels/hashnode), [Lemmy](/docs/channels/lemmy), [Listmonk](/docs/channels/listmonk), [Medium](/docs/channels/medium), [Nostr](/docs/channels/nostr), [WordPress](/docs/channels/wordpress), [Kick](/docs/channels/kick), [Twitch](/docs/channels/twitch), [Tumblr](/docs/channels/tumblr), [Dribbble](/docs/channels/dribbble), [Slack](/docs/channels/slack), [Telegram](/docs/channels/telegram), [Discord](/docs/channels/discord), [Mastodon](/docs/channels/mastodon), [Google Business Profile](/docs/channels/google-business).
 
 Your channels appear on the left of the calendar. Open a channel's menu to rename it, move it to a customer group, edit its time slots, disable it or delete it.
