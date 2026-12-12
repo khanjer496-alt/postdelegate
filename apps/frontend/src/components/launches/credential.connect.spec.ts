@@ -217,6 +217,20 @@ describe('available channel picker', () => {
     expect(view.getAllByRole('button')).toHaveLength(2);
   });
 
+  it('does not offer a Page for a personal profile search matching only the identifier', () => {
+    const view = render(
+      React.createElement(AddProviderComponent, {
+        social: [{ identifier: 'facebook', name: 'Facebook Page' }],
+        invite: false,
+      })
+    );
+    fireEvent.change(view.getByRole('searchbox'), {
+      target: { value: 'Facebook personal profile' },
+    });
+    expect(view.queryByRole('button', { name: 'Facebook Page' })).toBeNull();
+    expect(view.getByRole('status')).toBeTruthy();
+  });
+
   it('never exposes ineligible channels when searching or clearing an invite picker', () => {
     const view = render(
       React.createElement(AddProviderComponent, { social: [...social], invite: true })

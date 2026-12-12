@@ -603,7 +603,7 @@ export const AddProviderComponent: FC<AvailableProviderList & {
       // for punctuation, or omits the spaces in a multi-word name.
       const name = item.name.toLowerCase().replace(separators, '');
       const id = item.identifier.toLowerCase().replace(separators, '');
-      if (personal && (name === personal || id === personal)) return true;
+      if (personal && name === personal) return true;
       return words.every((word) => name.includes(word) || id.includes(word));
     });
   }, [social, invite, query]);
