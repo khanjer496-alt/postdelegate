@@ -165,7 +165,7 @@ const en = {
     skipToContent: 'Skip to content',
     homeLabel: 'PostDelegate home',
     // alt text of /og.png, the share image of the pages with no card of their own (src/data/og-cards.mjs)
-    ogImageAlt: 'PostDelegate logo and the line “Plan a week of posts in one sitting.” on a dark background',
+    ogImageAlt: 'PostDelegate logo and the line “Put your social media on autopilot with your favorite AI” on a dark background',
   },
   header: {
     mainNav: 'Main navigation',
@@ -311,13 +311,14 @@ const en = {
       edited: "Hours added",
       time: "Friday · 10:00",
     },
-    title: "PostDelegate | Social Media Scheduler for Creators and Teams",
-    description: (days: number, count: number) => `Plan posts for ${count} networks in one social media calendar. Customize each post, collect client feedback and schedule your week. Try PostDelegate free for ${days} days.`,
-    appDescription: (days: number) => "PostDelegate is a social media scheduler for creators and teams. Prepare a week of content in one calendar, preview each channel’s version and share a review link with a client. You can write the posts yourself or connect an AI assistant.",
+    title: (count: number) => `AI Social Media Scheduler for ${count} Networks | PostDelegate`,
+    description: (days: number, count: number) => `Connect Claude, ChatGPT, or your AI agent to plan, write, and schedule posts across ${count} networks. Review your calendar in PostDelegate. Try it free for ${days} days.`,
+    appDescription: (days: number) => `PostDelegate is a social media scheduler you can run from your AI assistant. Plan a campaign, tailor each post to its channel, and see the full schedule in one calendar. You can also write and schedule posts yourself.`,
     appFeatures: ['Visual content calendar', 'Post composer with per-channel settings', 'Content Studio: vertical 1080×1920 videos with a hook line or word-by-word captions', 'Bulk video scheduling across your posting time slots', 'Bulk post import from CSV', 'Daily views gained analytics for YouTube channels', 'YouTube publish later and AI content label', 'Media library', 'Workspaces and team members', 'MCP server and REST API on every plan', 'Bring your own AI: Claude or ChatGPT over MCP, or your own OpenAI key', 'Agent files for Claude, ChatGPT, Cursor and coding agents'],
-    h1: "Plan a week of posts ",
-    h1Mark: "in one sitting.",
-    lead: "Write once, tailor each post to its channel, and schedule it all on one calendar. Clients can approve with a link, without an account.",
+    h1: "Put your social media on autopilot with ",
+    h1Mark: "your favorite AI",
+    lead: (count: number) => `PostDelegate connects your AI to ${count} networks. Plan, write, and schedule a week of posts in one conversation. Review and approve posts in one visual calendar.`,
+    startTrial: (days: number) => `Start a ${days}-day trial for $0`,
     trialNote: (price: number) => `No card needed. Then from $${price}/month.`,
     mcpLink: 'See how MCP works',
     cardScheduled: 'Scheduled',
@@ -354,7 +355,7 @@ const en = {
     faqMark: 'questions.',
     // p: live network count and names (from networks.ts), trial days and the lowest monthly price (from plans.ts)
     faq: (p: { count: number; live: string; days: number; price: number }) => [
-      { q: 'What is PostDelegate?', a: "PostDelegate is a social media scheduler for creators and teams. Prepare a week of content in one calendar, preview each channel’s version and share a review link with a client. You can write the posts yourself or connect an AI assistant." },
+      { q: 'What is PostDelegate?', a: "PostDelegate is a social media scheduler you can run from your AI assistant. Plan a campaign, tailor each post to its channel, and see the full schedule in one calendar. You can also write and schedule posts yourself." },
       { q: 'Do I need a credit card for the trial?', a: `No. You can try any plan free for ${p.days} days without a card, or choose Pay now to skip the trial. After ${p.days} days, pick a plan to keep publishing, from $${p.price}/month. If you don’t choose a plan, your workspace pauses and your posts are kept.` },
       { q: 'Which networks can I connect?', a: `${p.count} today: ${p.live}. Instagram, Threads, LinkedIn company Pages and Pinterest are coming soon (awaiting platform approval). X works only through your own X developer app, and X bills you for API use. See <a href="/platforms">platform status</a>.` },
       { q: 'How much does the AI cost?', a: 'Nothing from us. Connect the assistant you already pay for over MCP, or add your own OpenAI key and pay OpenAI directly. There are no AI credits and no markup.' },

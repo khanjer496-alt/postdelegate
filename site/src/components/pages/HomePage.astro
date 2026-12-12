@@ -1,6 +1,7 @@
 ---
-// Lead with the shared calendar. The two writing workflows are optional
-// examples under How it works and never change the product promise.
+// Show the connected assistants and available destinations alongside
+// the workflow. Counts and links come from the same catalog as pricing.
+import NetworkBadge from '../NetworkBadge.astro';
 import Base from '../../layouts/Base.astro';
 import Faq from '../Faq.astro';
 import CtaBand from '../CtaBand.astro';
@@ -10,7 +11,7 @@ import OrbitAccent from '../OrbitAccent.astro';
 import NetworkGrid from '../NetworkGrid.astro';
 import Testimonials from '../Testimonials.astro';
 import Pricing from '../Pricing.astro';
-import { AVAILABLE_NETWORKS, connectName } from '../../data/networks';
+import { AVAILABLE_NETWORKS, FEATURED_LIVE_NETWORKS, connectName } from '../../data/networks';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
 import { SITE, authHref } from '../../data/site';
 import { localeHref, localizeLinks, strings, type Lang } from '../../i18n';
@@ -42,20 +43,34 @@ const aiLinks = [
   { label: 'REST API', href: href('/api'), glyph: '{ }' },
 ];
 ---
-<Base title={h.title} description={h.description(TRIAL_DAYS, liveCount)} jsonLd={[appLd, faqLd]} lang={lang}>
+<Base title={h.title(liveCount)} description={h.description(TRIAL_DAYS, liveCount)} jsonLd={[appLd, faqLd]} lang={lang}>
   <section class="home-hero" aria-labelledby="hero-title">
     <div class="hero-sky" aria-hidden="true"><span class="hero-grid"></span><span class="hero-glow"></span></div>
     <div class="home-wide hero-layout">
       <div class="hero-copy">
-        <p class="hero-workflows">{t.launch.modes}</p>
-        <h1 id="hero-title">{h.h1}<span class="hero-mark">{h.h1Mark}<OrbitAccent kind="arc" /></span></h1>
-        <p class="hero-description">{h.lead}</p>
-        <div class="hero-actions">
-          <a class="hero-cta" href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked"><span class="hero-cta-long">{t.common.ctaLabel}</span><span class="hero-cta-short">{t.pricing.startTrial}</span><span class="cta-orb" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h9m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
-          <a class="text-link hero-compare" href="#approval-preview" data-pulse-goal="approval_preview_clicked">{h.preview.tryApproval} <span aria-hidden="true">↓</span></a>
-          <p class="hero-trial-note">{h.ctaText(TRIAL_DAYS, lowestPrice)}</p>
+        <div class="hero-assistants" dir="ltr">
+          {aiLinks.slice(0, 3).map((link) => (
+            <a href={link.href}>
+              {link.icon ? <Icon name={link.icon} class="size-5" /> : <span aria-hidden="true">{link.glyph}</span>}
+              {link.label}
+            </a>
+          ))}
         </div>
-        <p class="hero-availability"><a href={href('/platforms')}>{t.launch.available(liveCount)} ↗</a><span>{t.launch.examples}</span></p>
+        <h1 id="hero-title">{h.h1}<span class="hero-mark">{h.h1Mark}<OrbitAccent kind="arc" /></span></h1>
+        <p class="hero-description">{h.lead(liveCount)}</p>
+        <div class="hero-actions">
+          <a class="hero-cta" href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked"><span>{h.startTrial(TRIAL_DAYS)}</span><span class="cta-orb" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h9m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
+          <a class="text-link hero-compare" href="#approval-preview" data-pulse-goal="approval_preview_clicked">{h.preview.tryApproval} <span aria-hidden="true">↓</span></a>
+          <p class="hero-trial-note">{h.trialNote(lowestPrice)}</p>
+        </div>
+        <div class="hero-availability">
+          <a class="hero-networks" href={href('/platforms')} aria-label={t.launch.available(liveCount)}>
+            {FEATURED_LIVE_NETWORKS.slice(0, 15).map((n) => <span title={connectName(n)}><NetworkBadge n={n} size="sm" /></span>)}
+            {liveCount > 15 && <span class="hero-more">+{liveCount - 15}</span>}
+          </a>
+          <p>{t.launch.examples}</p>
+          <a class="text-link mobile-demo" href="#approval-preview" data-pulse-goal="approval_preview_clicked">{h.preview.tryApproval} <span aria-hidden="true">↓</span></a>
+        </div>
       </div>
       <ApprovalPreview lang={lang} />
     </div>
@@ -66,9 +81,9 @@ const aiLinks = [
       <h2 class="eyebrow relay-title" id="steps-title">{h.stepsTitle}</h2>
         <fieldset class="mode-toggle">
           <legend class="sr-only">{h.modeLabel}</legend>
-          <input type="radio" name="home-mode" id="home-mode-classic" value="classic" checked />
+          <input type="radio" name="home-mode" id="home-mode-classic" value="classic" />
           <label for="home-mode-classic">{h.modeClassic}</label>
-          <input type="radio" name="home-mode" id="home-mode-ai" value="ai" />
+          <input type="radio" name="home-mode" id="home-mode-ai" value="ai" checked />
           <label for="home-mode-ai"><span aria-hidden="true">✦</span> {h.modeAi}</label>
         </fieldset>
       <div class="relay-wrap">

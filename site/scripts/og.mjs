@@ -83,10 +83,8 @@ const SPARK = `<path d="M1067 222q4 45 45 49-41 4-45 49-4-45-45-49 41-4 45-49" f
 // the empty bottom right instead of sitting under the words
 const SPARK_LOW = `<g transform="translate(0 248)">${SPARK}</g>`;
 
-// The brand card: the default for every page without one of its own, the home
-// page included, so its headline is the home page's (h1 and h1Mark of `home` in
-// src/i18n/locales/en.ts), with the arc under "one sitting." like the mark on the page.
-const brand = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#0d0d0d"/>${MARK}<text x="185" y="121" fill="white" font-family="sans-serif" font-size="36" font-weight="700">PostDelegate</text><text x="74" y="280" fill="white" font-family="sans-serif" font-size="80" font-weight="800">Plan a week of posts</text><text x="74" y="380" fill="#c8ff4d" font-family="sans-serif" font-size="80" font-weight="800">in one sitting.</text><path d="M189 405q205-18 425-4" stroke="#b799ff" stroke-width="5" stroke-linecap="round" fill="none"/><text x="74" y="480" fill="#bbb" font-family="sans-serif" font-size="28">One social media calendar for creators, teams and clients.</text><text x="74" y="565" fill="#fff" font-family="sans-serif" font-size="24">postdelegate.com</text>${SPARK}</svg>`;
+// The fallback share image matches the homepage promise, in two lines.
+const brand = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#0d0d0d"/>${MARK}<text x="185" y="121" fill="white" font-family="sans-serif" font-size="36" font-weight="700">PostDelegate</text><text x="74" y="265" fill="white" font-family="sans-serif" font-size="60" font-weight="800">Put your social media on</text><text x="74" y="350" fill="#c8ff4d" font-family="sans-serif" font-size="60" font-weight="800">autopilot with your favorite AI</text><path d="M490 377q215-18 408-5" stroke="#b799ff" stroke-width="5" stroke-linecap="round" fill="none"/><text x="74" y="461" fill="#ccc" font-family="sans-serif" font-size="29">Plan, write and schedule posts with Claude, ChatGPT or your own agent.</text><text x="74" y="565" fill="#fff" font-family="sans-serif" font-size="24">postdelegate.com</text>${SPARK}</svg>`;
 
 export const cardSvg = ({ kicker, title }) => {
   const { size, lines } = layout(title);
