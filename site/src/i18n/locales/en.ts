@@ -460,7 +460,8 @@ const en = {
     'grok-bot': {
       label: 'Add a Remote HTTPS connector',
       intro: 'Use Grok Bot to check your social calendar and prepare drafts in PostDelegate. Start by adding a custom connector in the desktop app.',
-      start: 'In Grok Bot, open Connect apps → Add a custom connector. Select Remote HTTPS, name it PostDelegate, paste the server URL and choose Add plugin.',
+      start: 'Already added? Open Connect apps → Your plugins → PostDelegate → Connect. Otherwise choose Connect apps → Add a custom connector, select Remote HTTPS, name it PostDelegate, paste the URL and choose Add plugin.',
+      approve: 'On Mac, the consent screen may say “Cursor”. Approve only if you started this in Grok Bot, the page is on app.postdelegate.com and the return host is www.cursor.com. Check the workspace and permissions.',
       note: 'Your team may restrict custom servers. If you need a key, use a scoped agent key in the connector’s HTTP headers.',
     },
     'muse': {
