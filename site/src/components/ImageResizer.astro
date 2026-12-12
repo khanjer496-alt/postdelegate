@@ -35,6 +35,7 @@ const radio = 'flex items-center gap-2 rounded-xl border border-line-hover bg-su
             <label class={radio}><input type="radio" name="fit" value="cover" checked class="accent-[#7357ff]" /> Cover (crop)</label>
             <label class={radio}><input type="radio" name="fit" value="contain" class="accent-[#7357ff]" /> Contain (fit)</label>
           </div>
+          <p id="fit-hint" class="mt-2 text-sm text-ink-3">Cover crops the edges to fill the frame. Contain keeps the full image and adds a background.</p>
         </fieldset>
         <div id="pos-wrap"><label for="pos" class="mb-2 block text-sm font-bold">Keep in view</label>
           <select id="pos" class={field}><option value="center">Centre</option><option value="top">Top</option><option value="bottom">Bottom</option><option value="left">Left</option><option value="right">Right</option></select>
@@ -74,6 +75,7 @@ const radio = 'flex items-center gap-2 rounded-xl border border-line-hover bg-su
   let blob: Blob | null = null;
   let version = 0;
   let sourceId = 0;
+  let selection = 0;
   // The last downscaled copy, reused while the image and the number of halving steps stay the same.
   let scaled: { id: number; steps: number; img: HTMLCanvasElement } | null = null;
 
@@ -114,16 +116,29 @@ const radio = 'flex items-center gap-2 rounded-xl border border-line-hover bg-su
   const clear = (message: string) => {
     release(); version++; blob = null; save.disabled = true;
     canvas.classList.add('hidden'); canvas.width = 0; empty.hidden = false;
+    empty.textContent = 'Choose an image to see it here.';
     info.textContent = ''; warn.textContent = message;
     drop.querySelector('span')!.textContent = 'Choose an image';
   };
 
   const load = async (f: File | undefined) => {
     if (!f) return;
+    const selected = ++selection;
+    clear('');
+    empty.textContent = 'Opening image…';
     if (!f.type.startsWith('image/')) { clear('That file is not an image. Choose a JPEG, PNG, WebP or GIF.'); return; }
     let next: ImageBitmap | HTMLImageElement;
-    try { next = await read(f); } catch { clear('This browser could not open that image. Try a JPEG or PNG.'); return; }
-    release(); source = next; sourceId++;
+    try {
+      next = await read(f);
+    } catch {
+      if (selected === selection) clear('This browser could not open that image. Try a JPEG or PNG.');
+      return;
+    }
+    if (selected !== selection) {
+      if ('close' in next) next.close();
+      return;
+    }
+    source = next; sourceId++;
     name = f.name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-').slice(0, 60) || 'image';
     drop.querySelector('span')!.textContent = f.name;
     render();
@@ -137,8 +152,11 @@ const radio = 'flex items-center gap-2 rounded-xl border border-line-hover bg-su
     $('q-wrap').hidden = !jpeg; $('transparent-wrap').hidden = jpeg;
     $('q-out').textContent = quality.value;
     sizeNote();
-    if (!source) return;
     const { w, h } = target();
+    $('fit-hint').textContent = toggles
+      ? `Keep the full image inside ${w}×${h}. Choose a background colour or use a transparent PNG.`
+      : `Fill ${w}×${h} by cropping the edges. Use Keep in view to protect the subject.`;
+    if (!source) return;
     const sw = source.width, sh = source.height;
     const cover = value('fit') === 'cover';
     const scale = cover ? Math.max(w / sw, h / sh) : Math.min(w / sw, h / sh);
@@ -186,13 +204,23 @@ const radio = 'flex items-center gap-2 rounded-xl border border-line-hover bg-su
   };
 
   let timer = 0;
-  const later = () => { clearTimeout(timer); timer = window.setTimeout(render, 150); };
+  const later = () => {
+    // A download must always match the current preview, even mid-edit.
+    version++; blob = null; save.disabled = true;
+    clearTimeout(timer);
+    timer = window.setTimeout(render, 150);
+  };
   file.addEventListener('change', () => load(file.files?.[0]));
   ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('border-brand-300'); }));
   ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, () => drop.classList.remove('border-brand-300')));
   drop.addEventListener('drop', (e) => { e.preventDefault(); load((e as DragEvent).dataTransfer?.files[0]); });
   form.addEventListener('submit', (e) => e.preventDefault());
-  form.addEventListener('change', (e) => { if (e.target === preset) adjusted = ''; render(); });
+  form.addEventListener('change', (e) => {
+    if (e.target === file) return;
+    clearTimeout(timer);
+    if (e.target === preset) adjusted = '';
+    render();
+  });
   [cw, ch, quality, bg].forEach((el) => el.addEventListener('input', later));
   [cw, ch].forEach((el) => {
     el.addEventListener('input', () => { adjusted = ''; sizeNote(); });
@@ -200,10 +228,10 @@ const radio = 'flex items-center gap-2 rounded-xl border border-line-hover bg-su
   });
   save.addEventListener('click', () => {
     if (!blob) return;
-    const { w, h } = target();
+    const { width: w, height: h } = canvas;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `${name}-${w}x${h}.${value('format') === 'image/png' ? 'png' : 'jpg'}`;
+    a.download = `${name}-${w}x${h}.${blob.type === 'image/png' ? 'png' : 'jpg'}`;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   });

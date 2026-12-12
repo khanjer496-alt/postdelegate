@@ -97,7 +97,7 @@ export const SCHEDULERS: Scheduler[] = [
     settings: [
       { label: "Content posting method", note: "Required. Post directly to TikTok, or upload to the TikTok inbox and finish the post in the TikTok app within 24 hours." },
       { label: "Who can see this post?", note: "Required for a direct post. Until the Direct Post audit is finished, a direct post is published as Only me." },
-      { label: "Title", note: "Optional, for photo posts, up to 90 characters. On a video, the post text is the caption, up to 2,200 characters." },
+      { label: "Title", note: "Optional, for photo posts, up to 90 characters. For videos, the PostDelegate composer accepts captions up to 2,000 characters." },
     ],
     limits: [
       "Until TikTok finishes its Direct Post audit, videos published directly go out as Only me.",
@@ -105,6 +105,7 @@ export const SCHEDULERS: Scheduler[] = [
       "TikTok Business is not offered on PostDelegate today.",
     ],
     docs: "/docs/channels/tiktok",
+    guides: [{ href: "/tools/tiktok-slideshow-maker", label: "Make a TikTok slideshow with a free watermarked preview" }],
     faq: [
       { q: "Can I publish a public TikTok post from PostDelegate today?", a: "You can connect TikTok and schedule videos now. Until TikTok finishes its Direct Post audit, a post sent straight to TikTok goes out as Only me (private). To publish publicly, send the video to your TikTok inbox and finish the post in the TikTok app." },
       { q: "What is an inbox upload?", a: "It sends the video to the creator inbox in the TikTok app. You open TikTok, finish the caption and privacy there, and publish it yourself. Inbox items expire after 24 hours." },

@@ -11,7 +11,7 @@ export const COUNTERS: Record<string, { what: string; detail?: string }> = {
   instagram: { what: 'caption' },
   facebook: { what: 'post', detail: 'Most of that is hidden behind “See more”, so put the point in the first lines.' },
   linkedin: { what: 'post', detail: 'LinkedIn shows the first few lines and hides the rest behind “…more”.' },
-  tiktok: { what: 'caption', detail: 'When TikTok opens on PostDelegate, it will send captions of up to 2,000 characters.' },
+  tiktok: { what: 'caption', detail: 'The PostDelegate composer accepts up to 2,000 characters. For an inbox upload, finish the caption in TikTok.' },
   youtube: { what: 'video description', detail: 'The video title is separate and can have up to 100 characters.' },
   x: { what: 'post', detail: 'Premium accounts can write up to 25,000.' },
   threads: { what: 'post' },
@@ -25,6 +25,19 @@ export const COUNTERS: Record<string, { what: string; detail?: string }> = {
   slack: { what: 'message', detail: 'PostDelegate sends up to 4,000 characters, the length Slack recommends for one message.' },
   twitch: { what: 'chat message', detail: 'Through PostDelegate a message can also go out as an announcement, highlighted in chat in Primary, Blue, Green, Orange or Purple.' },
   kick: { what: 'chat message', detail: 'Kick chat messages are text only. Through PostDelegate, extra entries in a post are sent as replies to the first message.' },
+};
+
+// Examples use the same centre crop as the resizer. All sizes are in pixels.
+export const CROP_EXAMPLES: Record<string, string> = {
+  instagram: 'For a 420×654 Reel cover, choose Instagram Reel cover. Cover trims the top and bottom of a 9:16 still. Choose Top to keep a headline visible or Contain to keep the entire frame.',
+  bluesky: 'For a 1000×1000 square, Cover trims the sides of a landscape photo. Choose Left or Right to keep a person at the edge in frame.',
+  dribbble: 'For an 800×600 shot, a centred 1000×600 design loses 100 pixels on each side. Choose Contain if your navigation or mockup reaches the edges.',
+  linkedin: 'A 1584×396 profile background is much wider than a 1200×627 link image. Check the preview before reusing one design for both, especially if the headline sits near the top.',
+  mastodon: 'For a 1500×500 header, Cover trims the top and bottom of a square photo. Choose Contain and a matching background colour to keep the entire photo.',
+  pinterest: 'For a 1000×1500 pin, a square photo fills the frame by cropping the sides. Choose Contain to keep the whole design and add space above and below it.',
+  twitch: 'A centred 1200×600 image loses 60 pixels at the top and bottom in a 1200×480 profile banner. Choose Top to keep a title along the top edge.',
+  x: 'A 1600×900 post image needs a different crop for a 1500×500 header. Use Keep in view to protect a face near the top, then check the preview.',
+  youtube: 'Choose a 1280×720 thumbnail or 3840×2160 for a larger source. Both use a 16:9 frame. Cover trims the top and bottom of a portrait, so check the position of any text.',
 };
 
 /** How each counting rule treats emoji, links and other scripts, for the counter pages. */

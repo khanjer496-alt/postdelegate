@@ -93,7 +93,7 @@ export const RESIZER_GROUPS: { label: string; items: ResizerPreset[] }[] = [
     ['bluesky', 'Bluesky square', 1000, 1000, 'bluesky'], ['ig-square', 'Instagram square', 1080, 1080, 'instagram'], ['ig-portrait', 'Instagram portrait 4:5', 1080, 1350, 'instagram'],
     ['ig-tall', 'Instagram portrait 3:4', 1080, 1440, 'instagram'], ['x', 'X landscape 16:9', 1600, 900, 'x'], ['pinterest', 'Pinterest pin 2:3', 1000, 1500, 'pinterest'],
     ['dribbble-800', 'Dribbble shot', 800, 600, 'dribbble'], ['dribbble-400', 'Dribbble shot, small', 400, 300, 'dribbble']] },
-  { label: 'Video', items: [['yt-thumb', 'YouTube thumbnail', 1280, 720, 'youtube'], ['yt-thumb-4k', 'YouTube thumbnail, full resolution', 3840, 2160, 'youtube']] },
+  { label: 'Video', items: [['ig-reel-cover', 'Instagram Reel cover', 420, 654, 'instagram'], ['yt-thumb', 'YouTube thumbnail', 1280, 720, 'youtube'], ['yt-thumb-4k', 'YouTube thumbnail, full resolution', 3840, 2160, 'youtube']] },
   { label: 'Link previews', items: [['og', 'Open Graph link image', 1200, 630, ''], ['linkedin', 'LinkedIn link image', 1200, 627, 'linkedin']] },
   { label: 'Profiles and banners', items: [['yt-banner', 'YouTube channel banner', 2560, 1440, 'youtube'], ['x-header', 'X header', 1500, 500, 'x'], ['mastodon-header', 'Mastodon header', 1500, 500, 'mastodon'],
     ['linkedin-bg', 'LinkedIn profile background', 1584, 396, 'linkedin'], ['twitch-banner', 'Twitch profile banner', 1200, 480, 'twitch']] },
