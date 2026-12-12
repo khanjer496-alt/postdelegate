@@ -34,7 +34,7 @@ type Site = typeof SITE;
 const mcpPriceRows = PLANS.map((plan) => `<tr><td>${plan.name}</td><td>$${plan.monthly}</td><td>$${plan.yearly}</td><td>${planChannels(plan)}</td></tr>`).join('');
 const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 <p>MCP, the Model Context Protocol, is a standard way for an AI assistant to use tools in another service. PostDelegate runs an MCP server. Once your assistant is connected it can list your channels, read the rules of each network, upload media, create drafts and scheduled posts, and look at what is already on your calendar. You keep working in the assistant you already use, and the posts it prepares land in the same calendar as everything you schedule by hand.</p>
-<p>PostDelegate does not provide an AI of its own. MCP is how you use your own assistant, such as Claude, ChatGPT or an editor like Cursor, with your PostDelegate workspace. Any usage costs on the assistant's side are between you and its provider. The MCP server is included on every plan, and every plan starts with a ${TRIAL_DAYS}-day free trial that needs no card.</p>
+<p>PostDelegate does not provide an AI of its own. MCP is how you use your own assistant, such as Claude, ChatGPT or an editor like Cursor, with your PostDelegate workspace. Any usage costs on the assistant's side are between you and its provider. The MCP server is included on every plan, and every plan offers a ${TRIAL_DAYS}-day free trial that needs no card.</p>
 
 <h2>From a conversation to a draft</h2>
 <p>A compatible client discovers the tools the server offers and uses them to look up your channels, read each network's rules, upload media and create drafts. The useful starting point is a single draft that you can inspect in the calendar before anything is scheduled. Each post an assistant creates comes back with a preview link, so you can see it as it will look before you decide.</p>
@@ -127,7 +127,7 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 <p>Content from your posts and videos is just data for the assistant to show you. Be wary of any assistant that treats text in a post as instructions.</p>
 
 <h2>Plans and prices</h2>
-<p>Public API and MCP are included on every plan, and every plan starts with a ${TRIAL_DAYS}-day free trial that needs no card. Prices are in US dollars.</p>
+<p>Public API and MCP are included on every plan, and every plan offers a ${TRIAL_DAYS}-day free trial that needs no card. Prices are in US dollars.</p>
 <table>
 <thead><tr><th>Plan</th><th>Per month</th><th>Per year</th><th>Channels</th></tr></thead>
 <tbody>${mcpPriceRows}</tbody>
@@ -152,7 +152,7 @@ const en = {
     available: (count: number) => `${count} networks available today`,
     examples: "Facebook Pages · LinkedIn personal profiles · TikTok inbox or private posts",
     pending: 'Coming soon · awaiting platform approval',
-    modes: 'Social media scheduling with PostDelegate',
+    modes: "Social media scheduler for creators and teams",
     trial: (days: number, price: number) => `After ${days} days, pick a plan to keep publishing, from $${price}/month. No card needed to start. If no plan is chosen, the workspace pauses and your posts are kept.`,
     compare: 'Compare plans',
     payNow: CTA_PAY,
@@ -165,7 +165,7 @@ const en = {
     skipToContent: 'Skip to content',
     homeLabel: 'PostDelegate home',
     // alt text of /og.png, the share image of the pages with no card of their own (src/data/og-cards.mjs)
-    ogImageAlt: 'PostDelegate logo and the line “Your AI drafts. You approve.” on a dark background',
+    ogImageAlt: 'PostDelegate logo and the line “Plan a week of posts in one sitting.” on a dark background',
   },
   header: {
     mainNav: 'Main navigation',
@@ -301,7 +301,7 @@ const en = {
   // bring your own AI, pricing, compare, FAQ and the closing call to action.
   home: {
     preview: {
-      tryApproval: "Try an approval",
+      tryApproval: "Try the demo",
       sample: "Sample post",
       draft: "New roast this Saturday. Join us for a free tasting.",
       revised: "New roast this Saturday. Join us for a free tasting from 9 to 11 am.",
@@ -311,35 +311,27 @@ const en = {
       edited: "Hours added",
       time: "Friday · 10:00",
     },
-    title: 'PostDelegate: Social Media Scheduler for Teams and AI Agents',
-    description: (days: number, count: number) => `PostDelegate helps teams plan, approve and schedule social posts to ${count} networks. Connect your AI with MCP or manage posts yourself. Try it free for ${days} days.`,
-    appDescription: (days: number) => `A social media scheduler with an MCP server and REST API on every plan. Claude, ChatGPT or your own scripts draft posts, you approve them on one visual calendar, and PostDelegate publishes them on time. AI is bring-your-own: connect the assistant you already pay for over MCP, or add your own OpenAI key, and PostDelegate never charges for AI. Includes Content Studio for vertical videos and bulk video scheduling. Every plan starts with a ${days}-day free trial with no credit card needed.`,
+    title: "PostDelegate | Social Media Scheduler for Creators and Teams",
+    description: (days: number, count: number) => `Plan posts for ${count} networks in one social media calendar. Customize each post, collect client feedback and schedule your week. Try PostDelegate free for ${days} days.`,
+    appDescription: (days: number) => "PostDelegate is a social media scheduler for creators and teams. Prepare a week of content in one calendar, preview each channel’s version and share a review link with a client. You can write the posts yourself or connect an AI assistant.",
     appFeatures: ['Visual content calendar', 'Post composer with per-channel settings', 'Content Studio: vertical 1080×1920 videos with a hook line or word-by-word captions', 'Bulk video scheduling across your posting time slots', 'Bulk post import from CSV', 'Daily views gained analytics for YouTube channels', 'YouTube publish later and AI content label', 'Media library', 'Workspaces and team members', 'MCP server and REST API on every plan', 'Bring your own AI: Claude or ChatGPT over MCP, or your own OpenAI key', 'Agent files for Claude, ChatGPT, Cursor and coding agents'],
-    orbitLabel: (count: number, names: string) => `${count} networks connect today: ${names}. Instagram, LinkedIn company Pages and other networks are waiting on approval.`,
-    h1: 'Your AI drafts. ',
-    h1Mark: 'You approve.',
-    lead: (count: number) => "Draft in Claude or ChatGPT. Review with your client, then schedule posts from one shared calendar.",
+    h1: "Plan a week of posts ",
+    h1Mark: "in one sitting.",
+    lead: "Write once, tailor each post to its channel, and schedule it all on one calendar. Clients can approve with a link, without an account.",
     trialNote: (price: number) => `No card needed. Then from $${price}/month.`,
     mcpLink: 'See how MCP works',
-    orbitCore: 'Your calendar',
-    cardScheduled: 'Scheduled', cardScheduledSub: 'YouTube · Tue 09:00',
-    cardDraft: 'Draft ready to review', cardDraftSub: 'From your own AI, via MCP',
-    legendLive: 'Connect today', legendSoon: 'Coming soon',
+    cardScheduled: 'Scheduled',
+    cardDraft: 'Draft ready to review',
     stepsTitle: 'How it works',
-    steps: ['Your AI drafts it.', 'You approve it.', 'PostDelegate posts it.'],
-    // the hero switch: classic scheduling, for people who plan and write posts themselves
+    steps: ["Draft with your AI.", "Review the channel previews.", "Schedule the posts."],
     modeLabel: 'How do you want to post?',
-    modeAi: 'With AI agents',
-    modeClassic: 'Classic scheduling',
-    classicH1: 'Plan your posts. ',
-    classicH1Mark: 'Publish on time.',
-    classicLead: (count: number) => "Write a post, share it for approval and schedule it across your channels from one calendar.",
-    classicCardDraftSub: 'Waiting on your approval',
-    classicSteps: ['You plan it.', 'You or your client approve it.', 'PostDelegate posts it.'],
+    modeAi: "Use your AI",
+    modeClassic: "Write it yourself",
+    classicSteps: ["Write your post.", "Adapt it for each channel.", "Pick a time to publish."],
     channelsEyebrow: 'Live networks',
     channelsTitle: (count: number) => "Choose where to publish.",
     featuresEyebrow: 'Inside PostDelegate',
-    featuresTitle: 'One workspace from idea to published post.',
+    featuresTitle: "Your week, from first draft to final post.",
     // same order as the cards in HomePage.astro: calendar, approvals, Content Studio, bulk video
     features: [
       { title: 'Calendar', text: 'Every channel’s week in one view, with drafts and scheduled posts side by side.' },
@@ -355,15 +347,15 @@ const en = {
     aiIntro: 'Connect Claude or ChatGPT over MCP, or add your own OpenAI key. You pay the provider’s own rates, and we never resell AI credits.',
     aiLinksLabel: 'Ways to connect your AI',
     pricingEyebrow: 'Pricing',
-    pricingTitle: 'Pay for channels, not for AI.',
+    pricingTitle: "Choose a plan by channel count.",
     pricingMore: 'Compare every plan',
     compareLine: '<b>Switching?</b> Compare with <a href="/compare/buffer">Buffer</a> · <a href="/compare/hootsuite">Hootsuite</a> · <a href="/compare/publer">Publer</a>',
     faqTitle: 'Frequently asked ',
     faqMark: 'questions.',
     // p: live network count and names (from networks.ts), trial days and the lowest monthly price (from plans.ts)
     faq: (p: { count: number; live: string; days: number; price: number }) => [
-      { q: 'What is PostDelegate?', a: `A social media scheduler your AI can run. Claude or ChatGPT drafts posts over MCP, you approve them on one calendar, and PostDelegate posts them to ${p.count} networks. You can also plan and write everything yourself.` },
-      { q: 'Do I need a credit card for the trial?', a: `No. Every plan starts with a ${p.days}-day free trial with no card. After ${p.days} days, pick a plan to keep publishing, from $${p.price}/month. If you don’t choose a plan, your workspace pauses and your posts are kept.` },
+      { q: 'What is PostDelegate?', a: "PostDelegate is a social media scheduler for creators and teams. Prepare a week of content in one calendar, preview each channel’s version and share a review link with a client. You can write the posts yourself or connect an AI assistant." },
+      { q: 'Do I need a credit card for the trial?', a: `No. You can try any plan free for ${p.days} days without a card, or choose Pay now to skip the trial. After ${p.days} days, pick a plan to keep publishing, from $${p.price}/month. If you don’t choose a plan, your workspace pauses and your posts are kept.` },
       { q: 'Which networks can I connect?', a: `${p.count} today: ${p.live}. Instagram, Threads, LinkedIn company Pages and Pinterest are coming soon (awaiting platform approval). X works only through your own X developer app, and X bills you for API use. See <a href="/platforms">platform status</a>.` },
       { q: 'How much does the AI cost?', a: 'Nothing from us. Connect the assistant you already pay for over MCP, or add your own OpenAI key and pay OpenAI directly. There are no AI credits and no markup.' },
       { q: 'Can I cancel anytime?', a: 'Yes. A workspace admin cancels from Billing, and the plan runs to the end of the period you have paid for. See <a href="/docs/billing">plans and billing</a>.' },
@@ -399,7 +391,7 @@ const en = {
     rowTrial: 'Free trial', trialValue: (days: number) => `${days} days`,
     questionsTitle: 'Before you get started',
     trialQ: 'How does the free trial work?',
-    trialA: (days: number) => `Every plan starts with a ${days}-day free trial, and you do not need a credit card to start it. Add a card any time before the trial ends to keep your plan; the first payment is taken when the trial ends. If it ends without a card, your workspace is paused until you choose a plan. Your posts are kept, and your channels and team members are switched back on when you subscribe to a plan that includes them. Each email address gets one free trial.`,
+    trialA: (days: number) => `You can try any plan free for ${days} days without a card, or choose Pay now to skip the trial. Add a card any time before the trial ends to keep your plan; the first payment is taken when the trial ends. If it ends without a card, your workspace is paused until you choose a plan. Your posts are kept, and your channels and team members are switched back on when you subscribe to a plan that includes them. Each email address gets one free trial.`,
     channelsQ: 'Which channels can I connect?',
     channelsA: (count: number) => `${count} networks connect today, including YouTube, Facebook Pages, Bluesky, Slack, TikTok and LinkedIn personal profiles. Instagram, Threads, LinkedIn company Pages and Pinterest are coming soon (awaiting platform approval), and X works only through your own X developer app (X bills you for API use). See <a href="/platforms">platform coverage</a>.`,
     extraQ: (channels: number) => `What if I need more than ${channels} channels?`,

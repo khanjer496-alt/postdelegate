@@ -11,13 +11,13 @@ export const GET: APIRoute = () => {
 > A social media scheduler with one visual calendar, operated independently by ${SITE.operator}.
 
 ## Current stage
-- PostDelegate is in early access. Start a 7-day free trial, no credit card needed, at ${SITE.signup}.
+- Start a 7-day free trial, no credit card needed, at ${SITE.signup}.
 - The workspace includes a calendar, composer, media library and publishing workflow.
 - Content Studio turns a video from the media library into a vertical 1080×1920 MP4 of up to 90 seconds, with a hook line (Hook over clip) or burned-in captions that light up word by word (Talking head + captions). Captions come from the workspace's own OpenAI key (Whisper, billed by OpenAI) or from a typed script. Studio edits the customer's own clips; it does not generate AI video. Included on every paid plan with fair use; the free trial includes 10 videos. Guide: ${SITE.url}/docs/studio.
 - Bulk video scheduling takes up to 50 videos at a time and spreads them over each channel's posting time slots, or one every few hours or days, with a preview of every date before anything is scheduled. Posts can also be imported from a CSV file, up to 200 per file. Guide: ${SITE.url}/docs/bulk-import.
 - Social channel connections are in rollout. A provider in the source or on a platform page is not a promise of a live hosted connection.
 - Google sign-in is separate from connecting a social publishing account.
-- Plans: Starter $19, Team $29, Pro $39 and Ultimate $79 per month ($180, $276, $372 and $756 per year, US dollars). Every plan starts with a 7-day free trial that needs no credit card. Add a card any time before the trial ends to keep the plan; the first payment is taken when the trial ends. If the trial ends without a card, the workspace is paused until a plan is chosen; posts are kept, and channels and team members are switched back on when subscribing to a plan that includes them. One free trial per email address. Details at ${SITE.url}/pricing and ${SITE.url}/docs/billing.
+- Plans: Starter $19, Team $29, Pro $39 and Ultimate $79 per month ($180, $276, $372 and $756 per year, US dollars). Eligible new users can try any plan for 7 days without a credit card or choose paid checkout. Add a card any time before the trial ends to keep the plan; the first payment is taken when the trial ends. If the trial ends without a card, the workspace is paused until a plan is chosen; posts are kept, and channels and team members are switched back on when subscribing to a plan that includes them. One free trial per email address. Details at ${SITE.url}/pricing and ${SITE.url}/docs/billing.
 - The main marketing pages (home, pricing, platforms, AI and developer pages, compare and alternatives hubs, about, support and the live network pages) are also published in Spanish, Portuguese, German, French, Arabic and Italian under ${SITE.url}/es, /pt, /de, /fr, /ar and /it. Documentation, guides and legal pages are English only.
 - Documentation is at ${SITE.url}/docs. The REST API base is https://app.postdelegate.com/api/public/v1 (OpenAPI spec: ${SITE.url}/openapi.json) and the MCP server is https://app.postdelegate.com/mcp-oauth-dynamic. PostDelegate has no official marketplace listing in Claude or ChatGPT; assistants are added as custom connectors.
 - AI writing, the Agent and AI images inside the app run on the workspace's own OpenAI API key, added by an admin in Settings → AI. The customer pays OpenAI directly; PostDelegate never charges for AI. AI video is not available. Customers can also bring their own AI assistant, such as ChatGPT or Claude, through MCP.
@@ -26,6 +26,8 @@ export const GET: APIRoute = () => {
 - Application source code (AGPL-3.0): ${SITE.source}. License details: ${SITE.url}/licenses.
 
 ## When to use PostDelegate
+- You plan a week of social posts together, adapt each version for its channel and schedule them on one calendar.
+- You need a client to review a post by link without creating an account.
 - You want an AI assistant (Claude, ChatGPT, Cursor, Claude Code, Codex) to draft and schedule posts through MCP, with drafts held for a person to approve.
 - You publish to networks that connect today: ${live}.
 - You want flat pricing by channel count (from $${PLANS[0].monthly}/month after a ${TRIAL_DAYS}-day free trial, no card) and the REST API, MCP and webhooks on every plan.

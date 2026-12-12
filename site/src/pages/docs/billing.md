@@ -32,7 +32,7 @@ Ultimate includes 100 channels. If you need more, each extra channel above 100 c
 
 ## The 7-day trial
 
-Every plan starts with a free trial:
+Eligible new users can try any plan for free or choose **Pay now** to go straight to checkout. If you choose a trial, the following terms apply.
 
 - It lasts 7 days.
 - No credit card is needed to start it.

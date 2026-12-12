@@ -25,7 +25,7 @@ for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
 }
 
 for (const path of [
-  '/docs/analytics', '/docs/channels/tiktok', '/docs/studio', '/tiktok-scheduler',
+  '/docs/billing', '/docs/analytics', '/docs/channels/tiktok', '/docs/studio', '/tiktok-scheduler',
   '/tools/tiktok-character-counter', '/tools/tiktok-slideshow-maker', '/tools/image-resizer',
   '/tools/instagram-image-resizer', '/tools/bluesky-image-resizer', '/tools/linkedin-image-resizer',
   '/tools/pinterest-image-resizer', '/tools/twitch-image-resizer', '/tools/x-image-resizer',

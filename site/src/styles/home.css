@@ -21,13 +21,13 @@
 .hero-glow{position:absolute;right:-8%;top:-10%;width:min(1000px,90vw);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#7357ff4d 0%,#7357ff1a 35%,transparent 65%)}
 .hero-layout{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);align-items:center;gap:40px}
 .hero-copy{position:relative;z-index:1;padding-left:8px}
-.home-hero h1{margin:14px 0 0;font-size:clamp(44px,5vw,74px);line-height:1.03;letter-spacing:-.055em;font-weight:800;max-width:14ch;text-wrap:balance}
+.home-hero h1{margin:14px 0 0;font-size:clamp(44px,5vw,74px);line-height:1.03;letter-spacing:-.055em;font-weight:800;max-width:16ch;text-wrap:balance}
 .hero-mark{position:relative;white-space:nowrap;color:#c8ff4d;isolation:isolate}
 .hero-mark .pd-arc{left:0;right:.12em;bottom:-.1em;height:.16em;color:#7357ff;z-index:-1}
 .hero-description{margin:30px 0 0;color:#cfcfcf;font-size:20px;line-height:1.55;max-width:520px;letter-spacing:-.015em;text-wrap:pretty}
 .hero-actions{margin-top:36px}
-/* Hero switch: AI agents (default) or classic scheduling. Same pill as the pricing billing toggle; CSS only. */
-.mode-toggle{display:flex;gap:4px;width:fit-content;margin:0 0 6px;padding:4px;border:1px solid #383838;border-radius:999px;background:#151515}
+/* Writing workflows inside How it works. */
+.mode-toggle{display:flex;gap:4px;width:fit-content;margin:0 auto 32px;padding:4px;border:1px solid #383838;border-radius:999px;background:#151515}
 .mode-toggle input{position:absolute;opacity:0;pointer-events:none}
 .mode-toggle label{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 16px;border-radius:999px;color:#b9b9b9;font-size:14px;font-weight:650;cursor:pointer;white-space:nowrap}
 .mode-toggle label span{color:#c8ff4d}
@@ -132,7 +132,7 @@
  .home-hero{padding-top:56px}
  .hero-layout{grid-template-columns:1fr;gap:34px;text-align:center}
  .hero-copy{padding-left:0}
- .home-hero h1{margin-inline:auto;max-width:13ch}
+ .home-hero h1{margin-inline:auto;max-width:16ch}
  .hero-description{margin-inline:auto}
  .hero-trial-note{justify-content:center}
  .mode-toggle{margin-inline:auto}
@@ -232,6 +232,7 @@
 }
 
 /* Right-to-left (Arabic) home page: text columns, cards and chips mirror */
+[dir=rtl] .home-hero h1{line-height:1.28}
 [dir=rtl] .hero-copy{padding-left:0;padding-right:8px}
 [dir=rtl] .hero-mark .pd-arc,[dir=rtl] .ink-underline .pd-arc{left:.1em;right:0}
 [dir=rtl] .demo-address{margin-left:0;margin-right:19px}
@@ -244,7 +245,7 @@
 
 .hero-workflows{max-width:520px;margin:0 0 18px;color:#d6d6d6;font-size:15px;line-height:1.6}.hero-compare{min-height:44px;display:inline-flex;align-items:center}.hero-trial-note{flex-basis:100%;max-width:520px;line-height:1.6}.hero-trial-note .note-dot{flex-shrink:0}
 
-.hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}.hero-trial-note{margin-top:4px}.hero-cta-short{display:none}.hero-workflows{margin-inline:auto}.hero-mcp{margin-top:0}
+.hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}.hero-trial-note{margin-top:4px}.hero-cta-short{display:none}@media(max-width:1023px){.hero-workflows{margin-inline:auto}}.hero-mcp{margin-top:0}
 @media(max-width:1023px){
   .hero-actions{align-items:center;justify-content:center;width:100%}
   .hero-trial-note{text-align:center;margin-inline:auto}

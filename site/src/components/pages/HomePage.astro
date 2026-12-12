@@ -1,8 +1,6 @@
 ---
-// The home page, kept lean: hero, how it works, networks, four features, bring your own AI,
-// pricing, compare, five questions and one closing call to action. The hero switch shows the
-// page for AI agents (default) or for classic scheduling: CSS only, like the billing toggle. The words live in
-// src/i18n (home); facts come from src/data so the page never drifts from the product.
+// Lead with the shared calendar. The two writing workflows are optional
+// examples under How it works and never change the product promise.
 import Base from '../../layouts/Base.astro';
 import Faq from '../Faq.astro';
 import CtaBand from '../CtaBand.astro';
@@ -50,16 +48,8 @@ const aiLinks = [
     <div class="home-wide hero-layout">
       <div class="hero-copy">
         <p class="hero-workflows">{t.launch.modes}</p>
-        <fieldset class="mode-toggle">
-          <legend class="sr-only">{h.modeLabel}</legend>
-          <input type="radio" name="home-mode" id="home-mode-ai" value="ai" checked />
-          <label for="home-mode-ai"><span aria-hidden="true">✦</span> {h.modeAi}</label>
-          <input type="radio" name="home-mode" id="home-mode-classic" value="classic" />
-          <label for="home-mode-classic">{h.modeClassic}</label>
-        </fieldset>
-        <h1 id="hero-title"><span class="mode-ai">{h.h1}<span class="hero-mark">{h.h1Mark}<OrbitAccent kind="arc" /></span></span>{' '}<span class="mode-classic">{h.classicH1}<span class="hero-mark">{h.classicH1Mark}<OrbitAccent kind="arc" /></span></span></h1>
-        <p class="hero-description mode-ai">{h.lead(liveCount)}</p>
-        <p class="hero-description mode-classic">{h.classicLead(liveCount)}</p>
+        <h1 id="hero-title">{h.h1}<span class="hero-mark">{h.h1Mark}<OrbitAccent kind="arc" /></span></h1>
+        <p class="hero-description">{h.lead}</p>
         <div class="hero-actions">
           <a class="hero-cta" href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked"><span class="hero-cta-long">{t.common.ctaLabel}</span><span class="hero-cta-short">{t.pricing.startTrial}</span><span class="cta-orb" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h9m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
           <a class="text-link hero-compare" href="#approval-preview" data-pulse-goal="approval_preview_clicked">{h.preview.tryApproval} <span aria-hidden="true">↓</span></a>
@@ -74,6 +64,13 @@ const aiLinks = [
   <section class="relay-section" aria-labelledby="steps-title">
     <div class="container">
       <h2 class="eyebrow relay-title" id="steps-title">{h.stepsTitle}</h2>
+        <fieldset class="mode-toggle">
+          <legend class="sr-only">{h.modeLabel}</legend>
+          <input type="radio" name="home-mode" id="home-mode-classic" value="classic" checked />
+          <label for="home-mode-classic">{h.modeClassic}</label>
+          <input type="radio" name="home-mode" id="home-mode-ai" value="ai" />
+          <label for="home-mode-ai"><span aria-hidden="true">✦</span> {h.modeAi}</label>
+        </fieldset>
       <div class="relay-wrap">
       <span class="relay-track" aria-hidden="true"><span class="relay-comet"></span></span>
       <ol class="relay">
@@ -124,7 +121,7 @@ const aiLinks = [
 
   <Testimonials lang={lang} />
 
-  <section class="section ai-section mode-ai" id="ai" aria-labelledby="ai-title">
+  <section class="section ai-section" id="ai" aria-labelledby="ai-title">
     <div class="container ai-panel reveal">
       <span class="eyebrow">{h.aiEyebrow}</span>
       <h2 class="section-heading" id="ai-title">{h.aiTitleA}{' '}<br />{h.aiTitleB}<span class="ink-circle">{h.aiMark}<OrbitAccent kind="ring" /></span></h2>
