@@ -501,3 +501,25 @@ it.each([false, true])(
     );
   }
 );
+
+it('measures seven days from activated registration without requiring a pricing view or browser identity', () => {
+  const day = 86400000;
+  const at = (d: number) => new Date(now + day * d);
+  const report = aggregateMeasurement([
+    row('registration', { occurredAt: at(0), matchedTouch: false }),
+    row('registration', { occurredAt: at(0), matchedTouch: false }),
+    row('registration', { organizationId: 'internal', internalOrTest: true, occurredAt: at(0) }),
+    row('registration', { organizationId: 'manual', occurredAt: at(0) }),
+    row('registration', { organizationId: 'immature', occurredAt: at(1) }),
+    row('channel_connected', { occurredAt: at(2) }),
+    row('qualifying_schedule', { occurredAt: at(6), humanApproval: true }),
+    row('publication', { occurredAt: at(7) }),
+    row('trial_started', { occurredAt: at(1) }),
+    row('nonzero_payment', { amountMinor: 1900, occurredAt: at(5) }),
+  ], new Set(['manual']), at(0), at(2), at(-1), at(7));
+  expect(report.activation).toEqual({
+    eligible_registrations: 2, fully_observed_7d_workspaces: 1, unattributed_7d_workspaces: 1,
+    connected_7d_workspaces: 1, scheduled_7d_workspaces: 1, published_7d_workspaces: 0,
+    trial_started_7d_workspaces: 1, paid_7d_workspaces: 0,
+  });
+});
