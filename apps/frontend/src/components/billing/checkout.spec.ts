@@ -247,7 +247,7 @@ it('does not copy the trial opt-out flag into Stripe metadata', () => {
     period: 'YEARLY',
     skipTrial: true,
   });
-  expect(body.skipTrial).toBeUndefined();
+  expect({ ...body }).not.toHaveProperty('skipTrial');
   expect(body.billing).toBe('PRO');
 });
 

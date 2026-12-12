@@ -187,7 +187,7 @@
  .switch-band{margin-top:40px}
  .switch-band p{font-size:15px;padding-block:20px}
  .switch-band b{display:block;margin:0 0 4px}
- .support-bubble{bottom:14px;right:13px;font-size:12px;padding:10px 14px 10px 12px;gap:8px;border-radius:14px}
+ .support-bubble{position:static;width:fit-content;margin:0 auto 24px;font-size:12px;padding:10px 14px 10px 12px;gap:8px;border-radius:14px}
  .support-bubble svg{width:16px;height:16px}
 }
 @media(max-width:359px){

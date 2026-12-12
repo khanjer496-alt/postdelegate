@@ -5,7 +5,7 @@ export class BillingSubscribeDto {
   // The controller reads this boolean separately. Never copy it into
   // subscription metadata when the provider spreads the transformed DTO.
   @Exclude({ toClassOnly: true })
-  skipTrial?: boolean;
+  private declare skipTrial?: boolean;
 
   @IsIn(['MONTHLY', 'YEARLY'])
   period: 'MONTHLY' | 'YEARLY';
