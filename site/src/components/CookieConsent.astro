@@ -196,34 +196,33 @@ const privacy = `${SITE.legal.privacy}#cookies`;
     // to the other corner, or on phones waits, invisible, until it scrolled away
     const covering = () => {
       const area = banner.getBoundingClientRect();
-      return Array.from(document.querySelectorAll<HTMLElement>(`main a[href^="${SITE.signup}"], main .hero-trial-note, main .trial-note, main .cta-trial-note, main [data-preview-actions]`)).some((cta) => {
+      return Array.from(document.querySelectorAll<HTMLElement>(`main a[href^="${SITE.signup}"], main .hero-trial-note, main .trial-note, main .cta-trial-note, main .plan-trial, main [data-preview-actions]`)).some((cta) => {
         const rect = cta.getBoundingClientRect();
         return rect.height > 0 && rect.bottom > area.top && rect.top < area.bottom && rect.right > area.left && rect.left < area.right;
       });
     };
-    // Re-checked while the hero animates in and as the page scrolls. To avoid
-    // jumping around, it only ever moves to the right, and once it is showing
-    // and the visitor scrolled it stays.
+    // Keep watching while scrolling. A delayed font load or switching
+    // pricing periods can move a protected element without a scroll.
     let atEnd = false;
-    let scrolled = false;
+    let watching = false;
     const reveal = () => {
+      if (!watching || banner.contains(document.activeElement)) return;
       if (innerWidth >= 640 && !atEnd && covering()) {
         atEnd = true;
         banner.classList.add('cc-end');
       }
-      const showing = banner.style.visibility !== 'hidden';
-      const hide = !(showing && scrolled) && covering();
+      const hide = covering();
       banner.style.visibility = hide ? 'hidden' : '';
       if (hide) banner.setAttribute('aria-hidden', 'true');
       else banner.removeAttribute('aria-hidden');
       document.documentElement.classList.toggle('cc-open', !hide);
     };
-    const onScroll = () => {
-      reveal();
-      scrolled = true;
-    };
+    const deferReveal = () => requestAnimationFrame(reveal);
     const stopWatching = () => {
-      removeEventListener('scroll', onScroll);
+      watching = false;
+      removeEventListener('scroll', reveal);
+      document.removeEventListener('change', reveal);
+      banner.removeEventListener('focusout', deferReveal);
       removeEventListener('resize', reveal);
     };
     const show = (view: 'banner' | 'customize') => {
@@ -232,8 +231,11 @@ const privacy = `${SITE.legal.privacy}#cookies`;
       document.body.style.paddingBottom = `${banner.offsetHeight + 16}px`;
       document.addEventListener('keydown', onKey);
       if (view === 'banner') {
+        watching = true;
         reveal();
-        addEventListener('scroll', onScroll, { passive: true });
+        addEventListener('scroll', reveal, { passive: true });
+        document.addEventListener('change', reveal);
+        banner.addEventListener('focusout', deferReveal);
         addEventListener('resize', reveal);
         setTimeout(reveal, 700);
         setTimeout(reveal, 1500);
@@ -245,6 +247,7 @@ const privacy = `${SITE.legal.privacy}#cookies`;
       }
     };
     const hide = () => {
+      stopWatching();
       banner.hidden = true;
       document.body.style.paddingBottom = '';
       document.documentElement.classList.remove('cc-open');
