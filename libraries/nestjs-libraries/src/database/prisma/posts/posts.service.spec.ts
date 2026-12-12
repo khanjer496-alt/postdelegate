@@ -46,6 +46,8 @@ const makeService = (
     getPost: jest.fn(),
     getPosts: jest.fn(),
     getPostsList: jest.fn(),
+    getPostsByGroup: jest.fn(),
+    getPostsByBatch: jest.fn(),
     getPostStatusTimeline: jest.fn(),
     getConfirmedMcpPublication: jest.fn().mockResolvedValue(null),
     createComment: jest.fn().mockResolvedValue({ id: 'c-1' }),
@@ -153,6 +155,47 @@ describe('PostsService.createPublicComment organization binding', () => {
 });
 
 describe('PostsService.updateMedia organization scoping', () => {
+  it('shows normalized editor images without invalidating the versions being approved', async () => {
+    const { service, postRepository, mediaService } = makeService();
+    const root = {
+      id: 'p-1', group: 'g1', batchId: 'batch', organizationId: 'org-A',
+      integrationId: 'one', updatedAt: new Date('2026-12-12T09:00:00Z'),
+      image: JSON.stringify([{ id: 'photo', path: 'https://uploads.test/source.png' }]),
+    };
+    postRepository.getPostsByGroup.mockResolvedValue([root]);
+    postRepository.getPostsByBatch.mockResolvedValue([{
+      ...root, id: 'p-2', group: 'g2', integrationId: 'two',
+      image: JSON.stringify([{ id: 'photo' }]),
+    }]);
+    mediaService.getOrgMediaById.mockResolvedValue({
+      id: 'photo', status: 'ready', path: 'https://uploads.test/normalized.jpg',
+    });
+
+    const editor = await service.getPostsByGroup('org-A', 'g1');
+    expect(editor.siblings).toHaveLength(1);
+    for (const group of [editor, ...editor.siblings]) {
+      expect(group.posts[0].image[0].url).toBe('https://uploads.test/normalized.jpg');
+      expect(group.posts[0].updatedAt).toEqual(root.updatedAt);
+    }
+    expect(postRepository.updateImages).not.toHaveBeenCalled();
+    await service.updateMedia(root.id, root.organizationId, JSON.parse(root.image));
+    expect(postRepository.updateImages).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains the editor fallback on a failed lookup without relaxing strict publication checks', async () => {
+    const { service, postRepository, mediaService } = makeService();
+    const images = [{ id: 'photo', path: 'https://uploads.test/source.jpg' }];
+    postRepository.getPostsByGroup.mockResolvedValue([{
+      id: 'p-1', group: 'g1', organizationId: 'org-A', image: JSON.stringify(images),
+    }]);
+    mediaService.getOrgMediaById.mockRejectedValue(new Error('unavailable'));
+    const editor = await service.getPostsByGroup('org-A', 'g1');
+    expect(editor.posts[0].image).toEqual(images);
+    expect(postRepository.updateImages).not.toHaveBeenCalled();
+    await expect(service.updateMedia('p-1', 'org-A', images, false, false))
+      .rejects.toThrow('Media preparation failed');
+  });
+
   it('resolves media only inside the organization of the post', async () => {
     const { service, mediaService } = makeService();
     mediaService.getOrgMediaById.mockResolvedValue(null);

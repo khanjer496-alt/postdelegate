@@ -867,7 +867,9 @@ export class PostsService {
     orgId: string,
     imagesList: any[],
     convertToJPEG = false,
-    persistImages = true
+    // Workers pass true to persist, or false for strict immutable preparation.
+    // An editor preview is read-only but keeps the normal display fallback.
+    persistImages: boolean | 'preview' = true
   ) {
     try {
       let imageUpdateNeeded = false;
@@ -928,7 +930,7 @@ export class PostsService {
               // SSRF-safe client as the providers' media reads
               // New immutable preparation can read an already validated local
               // upload directly. Remote assets retain the SSRF-safe transport.
-              const imageBuffer = !persistImages && !/^https?:\/\//.test(m.path)
+              const imageBuffer = persistImages === false && !/^https?:\/\//.test(m.path)
                 ? await readFile(m.path)
                 : Buffer.from((await getSsrfSafeAxios().get(m.url, { responseType: 'arraybuffer' })).data);
 
@@ -972,7 +974,7 @@ export class PostsService {
           })
       );
 
-      if (imageUpdateNeeded && persistImages) {
+      if (imageUpdateNeeded && persistImages === true) {
         await this._postRepository.updateImages(
           id,
           JSON.stringify(getImageList)
@@ -981,7 +983,7 @@ export class PostsService {
 
       return getImageList;
     } catch (err: any) {
-      if (!persistImages) throw new BadRequestException('Media preparation failed; no provider payload was sent.');
+      if (persistImages === false) throw new BadRequestException('Media preparation failed; no provider payload was sent.');
       return (imagesList || []).filter((m) =>
         this.isAllowedMediaPath(m?.path)
       );
@@ -1114,11 +1116,14 @@ export class PostsService {
                 },
               }
             : {}),
+          // Normalization can change a media path after a draft is saved.
+          // Writing it on read would invalidate the revision being reviewed.
           image: await this.updateMedia(
             post.id,
             post.organizationId,
             JSON.parse(post.image || '[]'),
-            convertToJPEG
+            convertToJPEG,
+            'preview'
           ),
         }))
       ),
