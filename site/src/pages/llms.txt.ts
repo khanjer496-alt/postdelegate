@@ -19,7 +19,7 @@ export const GET: APIRoute = () => {
 - Google sign-in is separate from connecting a social publishing account.
 - Plans: Starter $19, Team $29, Pro $39 and Ultimate $79 per month ($180, $276, $372 and $756 per year, US dollars). Eligible new users can try any plan for 7 days without a credit card or choose paid checkout. Add a card any time before the trial ends to keep the plan; the first payment is taken when the trial ends. If the trial ends without a card, the workspace is paused until a plan is chosen; posts are kept, and channels and team members are switched back on when subscribing to a plan that includes them. One free trial per email address. Details at ${SITE.url}/pricing and ${SITE.url}/docs/billing.
 - The main marketing pages (home, pricing, platforms, AI and developer pages, compare and alternatives hubs, about, support and the live network pages) are also published in Spanish, Portuguese, German, French, Arabic and Italian under ${SITE.url}/es, /pt, /de, /fr, /ar and /it. Documentation, guides and legal pages are English only.
-- Documentation is at ${SITE.url}/docs. The REST API base is https://app.postdelegate.com/api/public/v1 (OpenAPI spec: ${SITE.url}/openapi.json) and the MCP server is https://app.postdelegate.com/mcp-oauth-dynamic. PostDelegate has no official marketplace listing in Claude or ChatGPT; assistants are added as custom connectors.
+- Documentation is at ${SITE.url}/docs. The REST API base is https://app.postdelegate.com/api/public/v1 (OpenAPI spec: ${SITE.url}/openapi.json) and the MCP server is https://app.postdelegate.com/api/mcp. PostDelegate has no official marketplace listing in Claude or ChatGPT; assistants are added as custom connectors.
 - AI writing, the Agent and AI images inside the app run on the workspace's own OpenAI API key, added by an admin in Settings → AI. The customer pays OpenAI directly; PostDelegate never charges for AI. AI video is not available. Customers can also bring their own AI assistant, such as ChatGPT or Claude, through MCP.
 - TikTok: posts sent through the public API, the CLI, MCP or an AI assistant, bulk upload or CSV import always go to the creator's TikTok inbox to finish in the TikTok app. Posting directly, with the choice of who can see the post, happens only in the PostDelegate composer.
 - Connectable channels today: ${live}. Waiting on approval: ${waiting}. LinkedIn personal profiles are available; company Pages are not. Facebook Pages are available; personal Facebook profiles and groups are not. X works only through your own X developer app, and X bills you for API use.
@@ -46,14 +46,20 @@ export const GET: APIRoute = () => {
 - You want to run the software on your own server. PostDelegate is hosted; a self-hosted tool such as Postiz or Mixpost suits that better.
 
 ## Connect over MCP (copy and paste)
-Server address (sign in with PostDelegate, OAuth): https://app.postdelegate.com/mcp-oauth-dynamic
+Server address (sign in with PostDelegate, OAuth): https://app.postdelegate.com/api/mcp
 With an API key instead: https://app.postdelegate.com/api/mcp and the header "Authorization: Bearer YOUR_API_KEY". Full setup: ${SITE.url}/docs/mcp/clients
 The server card (https://app.postdelegate.com/.well-known/mcp/server-card.json) lists 24 tools: ${SITE.url}/docs/mcp/tools
 Safer for an assistant that runs on its own: a scoped agent credential (an mca_ key sent as a Bearer header to https://app.postdelegate.com/api/mcp), created by a workspace admin in Settings > Global Settings > Agent access with the role Analyst (read only), Draft-only (the default: drafts and review submissions) or Publisher (scheduling and publishing within the workspace's approval rules), an expiry (30 days by default) and optional channel limits, and revocable there. Details: ${SITE.url}/docs/mcp#scoped-agent-credentials
 
+Custom connector guides (availability depends on your account and team settings):
+- [Grok Bot, Remote HTTPS](${SITE.url}/grok-bot)
+- [Meta Muse, setup prompt](${SITE.url}/muse)
+- [OpenBot, Marketplace Apps](${SITE.url}/openbot)
+Use the sign-in flow. Keep credentials out of chat. Test by listing connected channels before asking for a draft.
+
 Claude Code:
 \`\`\`bash
-claude mcp add --transport http postdelegate https://app.postdelegate.com/mcp-oauth-dynamic
+claude mcp add --transport http postdelegate https://app.postdelegate.com/api/mcp
 \`\`\`
 Then run /mcp inside Claude Code and authenticate the postdelegate server.
 
@@ -62,7 +68,7 @@ Cursor (.cursor/mcp.json):
 {
   "mcpServers": {
     "postdelegate": {
-      "url": "https://app.postdelegate.com/mcp-oauth-dynamic"
+      "url": "https://app.postdelegate.com/api/mcp"
     }
   }
 }
@@ -74,7 +80,7 @@ Claude Desktop: the simplest route is Settings > Connectors > Add custom connect
   "mcpServers": {
     "postdelegate": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "https://app.postdelegate.com/mcp-oauth-dynamic"]
+      "args": ["-y", "mcp-remote", "https://app.postdelegate.com/api/mcp"]
     }
   }
 }

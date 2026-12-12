@@ -246,11 +246,14 @@
 
 /* The assistants link to their setup guides. The channel strip only lists
    networks available to connect through PostDelegate. */
-.hero-assistants{display:flex;align-items:center;gap:24px;margin-bottom:22px}
-.hero-assistants a{display:inline-flex;align-items:center;gap:7px;min-height:40px;color:#eee;font-weight:700;font-size:15px}
+.hero-assistants{display:grid;grid-template-columns:repeat(6,max-content);align-items:center;gap:0 16px;margin-bottom:18px}
+.hero-assistants a{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:#eee;font-weight:700;font-size:14px}
 .hero-assistants a:first-child svg{color:#f18c6a}
 .hero-assistants a span{font-size:22px;color:#61d5b7}
 .hero-assistants a:hover{color:#c8ff4d}
+@media(min-width:1024px) and (max-width:1220px),(max-width:660px){
+ .hero-assistants{grid-template-columns:repeat(3,max-content);column-gap:22px}
+}
 .hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-top:26px}
 .hero-compare{display:inline-flex;gap:6px;min-height:44px;align-items:center}
 .hero-trial-note{display:block;flex-basis:100%;margin-top:4px;line-height:1.6}
@@ -273,7 +276,7 @@
 }
 @media(max-width:767px){
  .home-hero{padding-top:26px}
- .hero-assistants{gap:18px;margin-bottom:14px}
+ .hero-assistants{gap:0 14px;margin-bottom:12px}
  .hero-assistants a{font-size:14px;gap:5px}
  .hero-layout{gap:26px}
  .home-hero h1{font-size:clamp(34px,10.4vw,52px);line-height:1.09;max-width:17ch;letter-spacing:-.045em}
@@ -290,8 +293,8 @@
  .hero-networks{gap:clamp(4px,calc((100vw - 310px) / 7),10px)}
 }
 @media(max-width:355px){
- .hero-assistants{gap:10px}
- .hero-assistants a{font-size:13px}
+ .hero-assistants{column-gap:8px}
+ .hero-assistants a{font-size:12px;gap:4px}
  .hero-networks{gap:4px}
  .hero-networks>span>span,.hero-networks .hero-more{width:28px;height:28px}
  .hero-description{font-size:16px}

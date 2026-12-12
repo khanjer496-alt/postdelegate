@@ -22,7 +22,7 @@ The address is the same for every assistant:
 https://app.postdelegate.com/api/mcp
 ```
 
-**Settings > Agents / Dev** in the app has a client picker with these steps, a Copy URL button and the one-click install buttons.
+Workspace admins can find the client picker under [Settings → Agents / Dev](https://app.postdelegate.com/settings?tab=agents). The bot guides use custom connections. Availability depends on your assistant account and team permissions.
 
 ### Which subscriptions work
 
@@ -33,8 +33,9 @@ https://app.postdelegate.com/api/mcp
 | Claude Code | Claude Pro, Max, Team, Enterprise | One command |
 | Codex | Your ChatGPT plan | [Desktop setup](/docs/mcp/clients#codex) |
 | Grok | A Grok account with custom connectors | [Custom connector](/docs/mcp/clients#grok) |
-| Grok Bot | A Grok Bot account with custom connectors | [Remote HTTPS connector](/docs/mcp/clients#grok-bot) |
-| OpenBot | Custom apps in OpenBot | [Marketplace Apps](/docs/mcp/clients#openbot) |
+| Grok Bot | A Grok Bot account with custom connectors | [Remote HTTPS connector](/grok-bot) |
+| Meta Muse | A Muse account with custom connectors | [Copy the setup prompt](/muse) |
+| OpenBot | Permission to add MCP servers | [Marketplace Apps](/openbot) |
 | Hermes | Any configured model provider | [Terminal setup](/docs/mcp/clients#hermes) |
 | Other assistant or bot | Remote MCP support | [MCP server URL or scoped key](/docs/mcp/clients#any-other-client) |
 | GitHub Copilot in VS Code | Every Copilot plan, Free included | One-click install |
@@ -124,13 +125,16 @@ On Teams and Enterprise an admin may need to allow MCP. See [Windsurf's MCP docs
 
 ### Other assistants
 
-Amp, Warp, OpenClaw, Hermes and NanoClaw are on the [clients page](/docs/mcp/clients). Any client that supports remote MCP servers over streamable HTTP with OAuth can use the same address. The Gemini app, Mistral Le Chat, Perplexity and Grok also take custom connectors, but they are not set up to sign in to PostDelegate yet.
+Amp, Warp, OpenClaw, Hermes and NanoClaw are on the [clients page](/docs/mcp/clients). Use the same server address for Streamable HTTP. For OAuth, the client needs a compatible sign-in callback. If sign-in fails, check the [client instructions](/docs/mcp/clients) or use a scoped key where the assistant supports HTTP headers.
 
 ## Pick your assistant
 
 <div class="card-grid">
 <a href="/docs/mcp/claude"><strong>Claude</strong><span>Add a custom connector in claude.ai.</span></a>
 <a href="/docs/mcp/chatgpt"><strong>ChatGPT</strong><span>Add a custom connector in ChatGPT.</span></a>
+<a href="/grok-bot"><strong>Grok Bot</strong><span>Set up a remote HTTPS connector.</span></a>
+<a href="/muse"><strong>Meta Muse</strong><span>Copy a custom connector prompt.</span></a>
+<a href="/openbot"><strong>OpenBot</strong><span>Add a server in Marketplace.</span></a>
 <a href="/docs/mcp/clients"><strong>Claude Code, Cursor and others</strong><span>JSON, TOML and command-line setup.</span></a>
 <a href="/docs/mcp/tools"><strong>Tools reference</strong><span>What the server lets an assistant do.</span></a>
 </div>
@@ -147,11 +151,10 @@ The MCP server lives under the API origin, `https://app.postdelegate.com/api`. I
 | --- | --- | --- |
 | `https://app.postdelegate.com/api/mcp` | Sign in with PostDelegate (OAuth), or an API key as `Authorization: Bearer YOUR_API_KEY` (the bare key works too) | **Recommended.** Every assistant in [Connect any AI](#connect-any-ai), plus clients and scripts that set a header. |
 | `https://app.postdelegate.com/mcp-oauth-dynamic` | Sign in with PostDelegate (OAuth) | The older sign-in address. It keeps working for connections set up with it. |
-| `https://app.postdelegate.com/api/mcp/YOUR_API_KEY` | API key inside the address | Clients that can only take a URL. |
 
-Settings > Agents / Dev in the app shows these with your own values filled in, ready to copy. If it shows a different base address than this page, use the one from the app.
+Keep secrets out of URLs and chat. Use the sign-in flow or set a scoped key in your client’s HTTP headers.
 
-MCP directories and clients that discover servers on their own read the server card at `https://app.postdelegate.com/.well-known/mcp/server-card.json` (also served as `/.well-known/mcp.json`) and the OAuth metadata at `https://app.postdelegate.com/.well-known/oauth-protected-resource`.
+MCP directories and clients that discover servers on their own read the server card at `https://app.postdelegate.com/.well-known/mcp/server-card.json` (also served as `/.well-known/mcp.json`) and the OAuth metadata at `https://app.postdelegate.com/.well-known/oauth-protected-resource/api/mcp`.
 
 Other addresses exist for directory listings of specific assistants (`/mcp-oauth-claude`, which leaves out AI image, video and Studio tools and the upload widget; `/mcp-oauth-chatgpt`; `/mcp-oauth`) and a legacy server-sent-events address (`/sse/YOUR_API_KEY`). You should not need them.
 
@@ -164,12 +167,12 @@ For an assistant that should only draft, or only see some channels, use a [scope
 You add the server address to your assistant. The assistant opens a PostDelegate page in your browser, you sign in and approve, and the assistant gets its own token for your workspace. You never copy an API key.
 
 - The client registers itself using dynamic client registration and PKCE (S256). The scopes are `mcp:read` and `mcp:write`.
-- Web assistants may register callback addresses on claude.ai, claude.com, chatgpt.com or openai.com (and their subdomains). Hosted PostDelegate supports the exact published Grok, Grok Bot, and Cursor web callback URLs. Self-hosted instances can add exact callback URLs through `MCP_EXTRA_REDIRECT_URIS`. Local tools can register `http://localhost`, `http://127.0.0.1` or `http://[::1]` callbacks, or a private-use scheme such as `cursor://`, as native apps do.
+- Web assistants may register callback addresses on claude.ai, claude.com, chatgpt.com or openai.com (and their subdomains). Other hosted clients need an approved callback URL. Self-hosted instances can add exact callback URLs through `MCP_EXTRA_REDIRECT_URIS`. Local tools can register `http://localhost`, `http://127.0.0.1` or `http://[::1]` callbacks, or a private-use scheme such as `cursor://`, as native apps do.
 - Approvals appear under **Settings > Apps > Approved Apps**. Choose **Revoke** to cut an assistant off. These tokens do not expire on their own, so revoking is how you end access.
 
 ### API key
 
-Use the workspace [API key](/docs/api#authentication) from **Settings > Agents / Dev**. This works anywhere, but the key is as powerful as your account: it can schedule, publish and delete on every channel, and it does not expire. Prefer a [scoped agent credential](#scoped-agent-credentials), or OAuth where the client supports it. At `/mcp` send it as `Authorization: Bearer YOUR_API_KEY`. The bare key, the way the REST API takes it, works at `/mcp` too.
+Use the workspace [API key](/docs/api#authentication) from **Settings > Agents / Dev**. This key grants broad access. It can schedule, publish and delete on every channel, and it does not expire. Prefer a [scoped agent credential](#scoped-agent-credentials), or OAuth where the client supports it. At `/mcp` send it as `Authorization: Bearer YOUR_API_KEY`. The bare key, the way the REST API takes it, works at `/mcp` too.
 
 Rotating the key invalidates it everywhere.
 
@@ -210,7 +213,7 @@ An assistant connected over MCP can do what the tools allow, which includes sche
 
 ## Plans
 
-The API key and MCP setup live in **Settings > Agents / Dev**, which appears when your plan includes the API. See [Plans and billing](/docs/billing).
+The API key and MCP setup live in **Settings > Agents / Dev** for workspace admins on API-enabled plans. See [Plans and billing](/docs/billing).
 
 ## Troubleshooting
 

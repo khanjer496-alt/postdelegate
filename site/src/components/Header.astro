@@ -1,4 +1,5 @@
 ---
+import { BOT_GUIDES } from '../data/agent-guides';
 import Logo from './Logo.astro';
 import Flag from './Flag.astro';
 import { authHref, pagePath } from '../data/site';
@@ -22,6 +23,7 @@ const groups: { label: string; channels?: boolean; links: { label: string; href:
     { label: h.agents, href: href('/agents'), description: h.agentsText },
     { label: h.claude, href: href('/claude-cowork'), description: h.claudeText },
     { label: h.codex, href: href('/codex'), description: h.codexText },
+    ...BOT_GUIDES.map(({ slug, name }) => ({ label: name, href: href(`/${slug}`), description: t.botPage[slug].label })),
     { label: h.mcp, href: href('/mcp'), description: h.mcpText },
   ] },
   { label: h.resourcesGroup, links: [

@@ -133,6 +133,9 @@ export const OG_CARDS = {
   // are typed here, so update them with plans.ts
   '/pricing': { kicker: 'Pricing', title: 'Plans from $19. Try any of them free for 7 days.' },
   '/platforms': { kicker: 'Networks', title: 'Every network PostDelegate posts to' },
+  '/grok-bot': { kicker: 'Custom connector', title: 'Connect Grok Bot to PostDelegate' },
+  '/muse': { kicker: 'Custom connector', title: 'Connect Meta Muse to PostDelegate' },
+  '/openbot': { kicker: 'Custom connector', title: 'Connect OpenBot to PostDelegate' },
   '/mcp': { kicker: 'For agents', title: 'The MCP server for social media' },
   '/agents': { kicker: 'For agents', title: 'Let your AI assistant run your social media' },
   '/api': { kicker: 'Developers', title: 'The PostDelegate API' },

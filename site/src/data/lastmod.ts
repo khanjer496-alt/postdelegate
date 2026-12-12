@@ -1,7 +1,8 @@
 // Use dates of substantive edits. Omit unknown dates rather than guessing
 // that an English edit also updated every translation or every template.
 const LASTMOD: Record<string, string> = {
-  '/agents': '2026-12-02',
+  '/docs/mcp': '2026-12-12',
+  '/docs/mcp/clients': '2026-12-12',
   '/login': '2026-12-02',
   '/about': '2026-11-30',
   '/support': '2026-11-30',
@@ -30,6 +31,10 @@ for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
   LASTMOD[lang || '/'] = auditRelease;
   LASTMOD[lang + '/pricing'] = auditRelease;
   LASTMOD[lang + '/mcp'] = auditRelease;
+  LASTMOD[lang + '/agents'] = auditRelease;
+  LASTMOD[lang + '/grok-bot'] = auditRelease;
+  LASTMOD[lang + '/muse'] = auditRelease;
+  LASTMOD[lang + '/openbot'] = auditRelease;
 }
 
 for (const path of [
