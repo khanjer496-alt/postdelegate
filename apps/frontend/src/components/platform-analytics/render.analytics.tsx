@@ -1,4 +1,4 @@
-import { FC, useCallback, useMemo, useState } from 'react';
+import { FC, useCallback } from 'react';
 import { Integration } from '@prisma/client';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -12,6 +12,9 @@ interface AnalyticsDataItem {
   data: Array<{ total: number; date: string }>;
   average?: boolean;
   percentageChange?: number;
+  unit?: 'seconds' | 'percent';
+  rangeAverage?: number;
+  snapshot?: { date: string; posts?: number };
 }
 
 const TrendIndicator: FC<{ value: number; average?: boolean }> = ({
@@ -51,13 +54,21 @@ const TrendIndicator: FC<{ value: number; average?: boolean }> = ({
 
 const AnalyticsCard: FC<{
   item: AnalyticsDataItem;
-  total: string | number;
   index: number;
-}> = ({ item, total, index }) => {
+}> = ({ item, index }) => {
   const colorVariants = ['purple', 'green', 'blue'] as const;
   const color = colorVariants[index % colorVariants.length];
 
-  const hasDataPoints = item.data.length >= 1;
+  const t = useT();
+  const hasDataPoints = !item.snapshot && item.data.length > 1;
+  const sum = item.data.reduce((acc, point) => acc + point.total, 0);
+  const value = item.average ? item.rangeAverage ?? sum / item.data.length : sum;
+  const seconds = Math.round(value);
+  const total = item.unit === 'seconds'
+    ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+    : item.average
+    ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value) + '%'
+    : new Intl.NumberFormat().format(Math.round(value));
 
   return (
     <div className="group relative">
@@ -87,18 +98,29 @@ const AnalyticsCard: FC<{
               {item.label}
             </span>
           </div>
-          {item.percentageChange !== undefined && (
-            <TrendIndicator value={item.percentageChange} average={item.average} />
+          {Number.isFinite(item.percentageChange) && (
+            <TrendIndicator value={item.percentageChange!} average={item.unit === 'percent'} />
           )}
         </div>
 
+        {item.snapshot && (
+          <p className="px-[16px] text-[13px] text-newTableText">
+            {item.snapshot.posts === 1
+              ? t('analytics_snapshot_video', 'Lifetime total for the latest public video as of {{date}}', { date: item.snapshot.date })
+              : item.snapshot.posts
+              ? t('analytics_snapshot_videos', 'Lifetime total for the latest {{posts}} public videos as of {{date}}', {
+                  posts: item.snapshot.posts, date: item.snapshot.date,
+                })
+              : t('analytics_snapshot_account', 'Account total as of {{date}}', { date: item.snapshot.date })}
+          </p>
+        )}
         {/* Content */}
         {hasDataPoints ? (
           <>
             {/* Chart */}
             <div className="flex-1 px-[12px] py-[8px]">
               <div className="h-[120px] relative">
-                <ChartSocial data={item.data} color={color} key={`chart-${index}`} />
+                <ChartSocial data={item.data} color={color} average={item.average} />
               </div>
             </div>
 
@@ -168,38 +190,43 @@ const EmptyState: FC<{ onRefresh: () => void }> = ({ onRefresh }) => {
   );
 };
 
+const useChannelAnalytics = (id: string, days: number) => {
+  const fetch = useFetch();
+  const load = useCallback(async () => {
+    const response = await fetch(`/analytics/${id}?date=${days}`);
+    if (!response.ok) throw new Error('Analytics unavailable');
+    const data = await response.json();
+    if (!Array.isArray(data)) throw new Error('Analytics unavailable');
+    // Some providers send numeric strings. Missing series and missing points
+    // are not measurements, but a measured zero belongs on the chart.
+    return data.flatMap((item: AnalyticsDataItem) => {
+      if (!item?.label || !Array.isArray(item.data)) return [];
+      const points = item.data.flatMap((point) => {
+        if (point?.total == null || !String(point.total).trim()) return [];
+        const total = Number(point.total);
+        return Number.isFinite(total) ? [{ date: point.date, total }] : [];
+      });
+      return points.length ? [{ ...item, data: points }] : [];
+    });
+  }, [fetch, id, days]);
+
+  return useSWR(`/analytics-${id}-${days}`, load, {
+    shouldRetryOnError: false,
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    revalidateIfStale: false,
+    revalidateOnMount: true,
+  });
+};
+
 export const RenderAnalytics: FC<{
   // recentPosts: the provider can list its recent posts (from /integrations/list)
   integration: Integration & { recentPosts?: boolean };
   date: number;
 }> = (props) => {
   const { integration, date } = props;
-  const [loading, setLoading] = useState(true);
   const fetch = useFetch();
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await fetch(`/analytics/${integration.id}?date=${date}`);
-      if (!response.ok) throw new Error('Analytics unavailable');
-      const data = await response.json();
-      if (!Array.isArray(data)) throw new Error('Analytics unavailable');
-      return data;
-    } finally {
-      setLoading(false);
-    }
-  }, [integration, date]);
-
-  const { data, error } = useSWR(`/analytics-${integration?.id}-${date}`, load, {
-    shouldRetryOnError: false,
-    refreshInterval: 0,
-    refreshWhenHidden: false,
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-    revalidateIfStale: false,
-    refreshWhenOffline: false,
-    revalidateOnMount: true,
-  });
+  const { data: items, error, isLoading } = useChannelAnalytics(integration.id, date);
 
   const refreshChannel = useCallback(
     (
@@ -223,27 +250,7 @@ export const RenderAnalytics: FC<{
 
   const t = useT();
 
-  // an error answer (an object) reads as no analytics, never as a list
-  const items: AnalyticsDataItem[] | undefined =
-    data === undefined ? undefined : Array.isArray(data) ? data : [];
-
-  const totals = useMemo(() => {
-    return items?.map((p: AnalyticsDataItem) => {
-      // Totals arrive as numbers or numeric strings. String addition would
-      // hide a real total, so each point is read as a number first.
-      const sum = (p?.data || []).reduce((acc: number, curr: { total: number | string }) => {
-        const numeric = typeof curr?.total === 'number' ? curr.total : Number(curr?.total);
-        return acc + (Number.isFinite(numeric) ? numeric : 0);
-      }, 0);
-      const value = p.average ? sum / (p.data.length || 1) : sum;
-      if (p.average) {
-        return value.toFixed(2) + '%';
-      }
-      return new Intl.NumberFormat().format(Math.round(value));
-    });
-  }, [items]);
-
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center py-[48px]">
         <LoadingComponent />
@@ -266,13 +273,18 @@ export const RenderAnalytics: FC<{
     <div className="flex flex-col gap-[16px]">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[16px]">
         {items?.length === 0 && (
-          <EmptyState onRefresh={refreshChannel(integration as any)} />
+          integration.refreshNeeded ? (
+            <EmptyState onRefresh={refreshChannel(integration as any)} />
+          ) : (
+            <p role="status" className="col-span-full py-[24px] text-center text-newTableText">
+              {t('analytics_no_measurements', 'No measurements for the last {{days}} days.', { days: date })}
+            </p>
+          )
         )}
         {items?.map((item: AnalyticsDataItem, index: number) => (
           <AnalyticsCard
             key={`analytics-${index}`}
             item={item}
-            total={totals?.[index] ?? ''}
             index={index}
           />
         ))}

@@ -20,13 +20,15 @@ export function mergeDataPoints(data: TotalList[], numPoints: number): TotalList
 
 export const ChartSocial: FC<{
   data: TotalList[];
+  average?: boolean;
   color?: 'purple' | 'green' | 'blue';
 }> = (props) => {
-  const { data, color = 'purple' } = props;
+  const { data, average, color = 'purple' } = props;
   const [mode] = useCookie('mode', 'dark');
 
   const list = useMemo(() => {
-    const merged = data.length < 7 ? data : mergeDataPoints(data, 7);
+    // Summing a bucket of daily averages invents a larger duration or rate.
+    const merged = average || data.length < 7 ? data : mergeDataPoints(data, 7);
     if (merged.length === 1) {
       return [
         // duplicating single datapoints metrics for chart to display a line on analytics
@@ -35,7 +37,7 @@ export const ChartSocial: FC<{
       ];
     }
     return merged;
-  }, [data]);
+  }, [data, average]);
 
   const ref = useRef<any>(null);
   const chart = useRef<null | DrawChart>(null);
@@ -148,7 +150,7 @@ export const ChartSocial: FC<{
     return () => {
       chart?.current?.destroy();
     };
-  }, []);
+  }, [list, color, mode]);
 
   return <canvas className="w-full h-full" ref={ref} />;
 };

@@ -188,7 +188,14 @@ export interface PostComment {
 export interface AnalyticsData {
   label: string;
   data: Array<{ total: string; date: string }>;
-  percentageChange: number;
+  // Omit when there is no measured comparison with the preceding period.
+  percentageChange?: number;
+  average?: boolean;
+  unit?: 'seconds' | 'percent';
+  // Averages across the period must account for unequal daily traffic.
+  rangeAverage?: number;
+  // Totals as of one date, independent of the selected reporting period.
+  snapshot?: { date: string; posts?: number };
 }
 
 // A post read back from the platform for the channel analytics view. Counts
