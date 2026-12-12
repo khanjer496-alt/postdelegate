@@ -42,7 +42,7 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 <h2>Connect your assistant in four steps</h2>
 <ol>
 <li><strong>Create a workspace.</strong> Start your free trial and sign in to PostDelegate. You need an account because the assistant signs in as you.</li>
-<li><strong>Copy the server address.</strong> The recommended address is <code>https://app.postdelegate.com/mcp-oauth-dynamic</code>. Settings, then Agents / Dev in the app shows the addresses with your own values filled in, ready to copy.</li>
+<li><strong>Copy the server address.</strong> The recommended address is <code>https://app.postdelegate.com/api/mcp</code>. Workspace admins can copy the URL in Settings under Agents / Dev.</li>
 <li><strong>Add it to your assistant.</strong> In Claude and ChatGPT this is a custom connector. In Claude Code and Cursor it is one command or a few lines of configuration. The next section has each one.</li>
 <li><strong>Sign in with PostDelegate.</strong> The assistant opens a PostDelegate page in your browser, you sign in and click Authorize, and the assistant gets its own token for your workspace. You never copy an API key.</li>
 </ol>
@@ -56,17 +56,16 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 <h3>Claude Code, Cursor and other clients</h3>
 <p><a href="/docs/mcp/clients#claude-code">Install the PostDelegate plugin in Claude Code</a> to connect your workspace and add a skill that guides you through drafting and reviewing posts.</p>
 <p>For Claude Code, add the server with one command, then run <code>/mcp</code> inside Claude Code to authenticate it:</p>
-<pre><code>claude mcp add postdelegate --transport http "https://app.postdelegate.com/mcp-oauth-dynamic"</code></pre>
+<pre><code>claude mcp add postdelegate --transport http "https://app.postdelegate.com/api/mcp"</code></pre>
 <p>Cursor takes the same address in <code>.cursor/mcp.json</code> under <code>mcpServers</code>, or through a one-click install link on the <a href="/docs/mcp/clients">clients page</a>. That page also has copy-paste configuration for Claude Desktop, VS Code, Codex, Windsurf and other clients, using either sign in with PostDelegate or an API key.</p>
 
 <h2>Server addresses and the ways to sign in</h2>
-<p>The MCP server uses the streamable HTTP transport. Three addresses cover every kind of client:</p>
+<p>The MCP server uses the streamable HTTP transport. Use the first address for new connections.</p>
 <table>
 <thead><tr><th>Address</th><th>Sign-in</th><th>Use it for</th></tr></thead>
 <tbody>
-<tr><td><code>https://app.postdelegate.com/mcp-oauth-dynamic</code></td><td>Sign in with PostDelegate (OAuth)</td><td>Recommended. Claude, ChatGPT, Claude Code, Cursor and any client that can register itself.</td></tr>
-<tr><td><code>https://app.postdelegate.com/api/mcp</code></td><td>API key as a Bearer header, or OAuth</td><td>Clients and scripts that can set a header.</td></tr>
-<tr><td><code>https://app.postdelegate.com/api/mcp/YOUR_API_KEY</code></td><td>API key inside the address</td><td>Clients that can only take a URL.</td></tr>
+<tr><td><code>https://app.postdelegate.com/api/mcp</code></td><td>Sign in with PostDelegate (OAuth) or use a Bearer header</td><td>Recommended for custom connectors, coding assistants and scripts.</td></tr>
+<tr><td><code>https://app.postdelegate.com/mcp-oauth-dynamic</code></td><td>Sign in with PostDelegate (OAuth)</td><td>Existing OAuth connections.</td></tr>
 </tbody>
 </table>
 <p>With sign in with PostDelegate, the client registers itself using dynamic client registration and PKCE, and asks for the scopes <code>mcp:read</code> and <code>mcp:write</code>. Approvals appear under Settings, then Apps, then Approved Apps, where you can choose Revoke to cut an assistant off. These tokens do not expire on their own, so revoking is how you end access.</p>
@@ -442,6 +441,40 @@ const en = {
     ownAppCard: 'Connect it with an app you create yourself',
     ownAppLabel: 'Your own app',
     googleNote: 'A Google login creates access to PostDelegate; it does not connect a YouTube channel or Google Business Profile. Each publishing destination has its own connection flow.',
+  },
+  botPage: {
+    title: 'Custom MCP connectors',
+    heading: (name: string) => `Connect ${name} to PostDelegate`,
+    settings: 'Open PostDelegate',
+    help: (name: string) => `${name} help`,
+    signIn: 'Approve workspace access',
+    approve: 'Sign in on app.postdelegate.com. Check the workspace and permissions before you approve. Keep passwords and API keys out of chat.',
+    check: 'Check your channels',
+    verify: 'Compare the result with Channels in PostDelegate. If needed, send this request.',
+    test: 'List my connected PostDelegate channels only. Do not create, schedule or publish anything.',
+    copyUrl: 'Copy URL',
+    copyPrompt: 'Copy prompt',
+    copied: 'Copied',
+    manual: 'Copy manually',
+    setupPrompt: (url: string) => `Add PostDelegate as a custom connector using ${url} over HTTP with OAuth. Send me the sign-in link. After I approve, list my connected channels only. Do not create or publish anything.`,
+    'grok-bot': {
+      label: 'Add a Remote HTTPS connector',
+      intro: 'Use Grok Bot to check your social calendar and prepare drafts in PostDelegate. Start by adding a custom connector in the desktop app.',
+      start: 'In Grok Bot, open Connect apps → Add a custom connector. Select Remote HTTPS, name it PostDelegate, paste the server URL and choose Add plugin.',
+      note: 'Your team may restrict custom servers. If you need a key, use a scoped agent key in the connector’s HTTP headers.',
+    },
+    'muse': {
+      label: 'Ask Muse to add a connector',
+      intro: 'Ask Meta Muse to connect to your PostDelegate workspace in chat. Check your channels before asking for a draft.',
+      start: 'Send this prompt in Muse. Open the sign-in link it offers.',
+      note: 'Custom connectors depend on your Muse account. Meta does not review these connections. Check the permissions carefully.',
+    },
+    'openbot': {
+      label: 'Add a custom app',
+      intro: 'Connect OpenBot to your PostDelegate calendar through a custom app. Check which accounts your agents can see before asking for a draft.',
+      start: 'Open Marketplace → Apps → Add custom. Name the server PostDelegate, enter the URL, save it and choose Sign in.',
+      note: 'You need permission to add servers. Connected apps may be available to all agents on your server.',
+    },
   },
   agentsPage: {
     title: 'AI agents and automation — PostDelegate',

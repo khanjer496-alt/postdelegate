@@ -1,10 +1,10 @@
 ---
 layout: ../../../layouts/DocsLayout.astro
-title: Claude Code, Cursor and other MCP clients
-description: Copy-paste MCP configuration for Claude Code, Cursor, Claude Desktop, VS Code, Codex, Windsurf and other clients, using sign-in with PostDelegate or an API key.
+title: Bots, Claude Code, Cursor and other MCP clients
+description: Add Grok Bot, Meta Muse, OpenBot, Claude Code, Cursor and other MCP clients to PostDelegate. Test your connection before asking for a post.
 ---
 
-These examples show how to connect each MCP client to PostDelegate. In the app, open **Settings > Agents / Dev** for setup instructions. The configuration formats belong to each client and may change, so if a client rejects a snippet, check its own MCP documentation and use the address and header from this page.
+These examples show how to connect each MCP client to PostDelegate. Workspace admins can also open [Settings → Agents / Dev](https://app.postdelegate.com/settings?tab=agents) for setup instructions. The configuration formats belong to each client and may change, so if a client rejects a snippet, check its own MCP documentation and use the address and header from this page.
 
 Use **sign in with PostDelegate** when the client supports OAuth. For bots and clients that use headers, create a [scoped agent key](/docs/mcp#scoped-agent-credentials) in your workspace. The examples using `YOUR_API_KEY` show the workspace key from **Settings > Agents / Dev**. Store keys outside your project files.
 
@@ -14,7 +14,9 @@ Open [Grok Connectors](https://grok.com/connectors), choose **New Connector**, t
 
 ## Grok Bot
 
-Open **Connect apps > Add a custom connector**. Choose **Remote HTTPS**, name it PostDelegate, enter `https://app.postdelegate.com/api/mcp`, and choose **Add plugin**. Complete the sign-in or enter a scoped agent key in the connector's **HTTP headers**. [Grok Bot documentation](https://docs.grok.com/grok-bot/computer-and-apps)
+In the desktop app, open **Connect apps > Add a custom connector**. Choose **Remote HTTPS**, name it PostDelegate, enter `https://app.postdelegate.com/api/mcp`, and choose **Add plugin**. Sign in to PostDelegate when prompted. If you use a [scoped agent key](/docs/mcp#scoped-agent-credentials) instead, set the **Authorization** header to `Bearer YOUR_AGENT_KEY` under **HTTP headers**. Skip sign-in when using a key. Your team may restrict custom servers.
+
+[Copy the server URL and test prompt](/grok-bot) · [Grok Bot documentation](https://docs.grok.com/grok-bot/computer-and-apps)
 
 ## Grok Build
 
@@ -26,9 +28,19 @@ grok mcp add --transport http postdelegate https://app.postdelegate.com/api/mcp
 
 In Grok Build, open `/mcps`, select `postdelegate`, and press `i` to sign in. [Grok Build documentation](https://docs.grok.com/build/features/mcp-servers)
 
+## Muse
+
+If your Meta Muse account allows custom connectors, [copy the setup prompt](/muse) or send this in Muse.
+
+> Add PostDelegate as a custom connector using https://app.postdelegate.com/api/mcp over HTTP with OAuth. Send me the sign-in link. After I approve, list my connected channels only. Do not create or publish anything.
+
+Sign in on `app.postdelegate.com` and check the workspace and requested access before approving. Compare the result with **Channels** in PostDelegate. Keep keys and passwords out of chat. Meta does not review custom connectors. [How Muse works with connectors](https://www.meta.com/en-gb/help/superintelligence/1687253048996149/)
+
 ## OpenBot
 
-In [OpenBot](https://openbot.run/), open **Marketplace > Apps > Add custom**, add `https://app.postdelegate.com/api/mcp`, and connect your PostDelegate workspace. Open your agent and ask it to list your PostDelegate channels. [OpenBot setup updates](https://openbot.run/changelog)
+In [OpenBot](https://openbot.run/), open **Marketplace > Apps > Add custom**. Name the server PostDelegate, enter `https://app.postdelegate.com/api/mcp`, save, and choose **Sign in**. You need permission to add MCP servers. Apps can be shared across agents on that server.
+
+Choose **Test connection**, then ask your agent to list your PostDelegate channels. [Copy the server URL and test prompt](/openbot) · [OpenBot setup updates](https://openbot.run/changelog)
 
 ## Claude Code
 

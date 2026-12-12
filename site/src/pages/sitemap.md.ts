@@ -12,6 +12,7 @@ const titles = new Map<string, string>([
   ...DOC_SECTIONS.flatMap((section) => section.items).map((item) => [item.href, item.title] as [string, string]),
   ...GUIDES.map((guide) => [`/guides/${guide.slug}`, guide.title] as [string, string]),
   ...SCHEDULERS.map((scheduler) => [`/${scheduler.slug}`, `${scheduler.name} scheduler`] as [string, string]),
+  ['/grok-bot', 'Grok Bot setup'], ['/muse', 'Meta Muse setup'], ['/openbot', 'OpenBot setup'],
   ['/api', 'REST API'], ['/mcp', 'MCP server'], ['/agents', 'AI agents'], ['/claude-cowork', 'Claude'], ['/codex', 'Codex and coding agents'],
   ['/platforms', 'Platform status'], ['/press', 'Press'], ['/docs', 'Documentation'], ['/guides', 'Guides'], ['/tools', 'Free tools'], ['/compare', 'Compare schedulers'],
   ['/alternatives', 'Scheduler alternatives'], ['/best', 'Best-of lists'],
