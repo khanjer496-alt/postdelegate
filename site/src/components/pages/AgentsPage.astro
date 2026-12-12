@@ -1,4 +1,5 @@
 ---
+import BotLinks from '../BotLinks.astro';
 import Doc from '../../layouts/Doc.astro';
 import { authHref } from '../../data/site';
 import { AGENTS, GUIDE_NETWORKS, agentGuideHref } from '../../data/agent-guides';
@@ -12,6 +13,7 @@ const guides = ['/mcp', '/api', '/claude-cowork', '/codex'].map((href, index) =>
 <Doc title={p.title} description={p.description} h1={p.h1} eyebrow={p.eyebrow} lead={p.lead} lang={lang}>
   <a slot="actions" href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked" class="button">{t.common.ctaLabel}</a>
   <a slot="actions" href="/docs" class="button button-outline">{p.readDocs}</a>
+  <BotLinks lang={lang} />
   <div class="document-grid">
     {guides.map((guide) => <a href={guide.href} class="document-card"><h2>{guide.title}</h2><p>{guide.text}</p><span>{p.explore}</span></a>)}
   </div>

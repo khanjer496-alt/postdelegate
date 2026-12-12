@@ -1,0 +1,117 @@
+---
+import Base from '../../layouts/Base.astro';
+import CtaBand from '../CtaBand.astro';
+import { BOT_GUIDES, OAUTH_URL } from '../../data/agent-guides';
+import { SITE } from '../../data/site';
+import { localeHref, strings, type Lang } from '../../i18n';
+interface Props { lang: Lang; slug: (typeof BOT_GUIDES)[number]['slug'] }
+const { lang, slug } = Astro.props;
+const t = strings(lang);
+const p = t.botPage;
+const bot = BOT_GUIDES.find((item) => item.slug === slug)!;
+const setup = p[slug];
+const heading = p.heading(bot.name);
+const steps = [
+  { title: setup.label, text: setup.start, snippets: bot.setup === 'prompt' ? [p.setupPrompt(OAUTH_URL), OAUTH_URL] : [OAUTH_URL] },
+  { title: p.signIn, text: p.approve, snippets: [] },
+  { title: p.check, text: p.verify, snippets: [p.test] },
+];
+const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
+  { '@type': 'ListItem', position: 1, name: t.header.agents, item: SITE.url + localeHref(lang, '/agents') },
+  { '@type': 'ListItem', position: 2, name: bot.name, item: SITE.url + localeHref(lang, `/${slug}`) },
+] };
+---
+<Base title={`${heading} | MCP`} description={setup.intro} lang={lang} jsonLd={[crumbs]}>
+  <section class="container guide">
+    <div class="intro">
+      <a class="eyebrow" href={localeHref(lang, '/agents')}><img src={bot.image} width="24" height="24" alt="" />{t.header.agents}</a>
+      <h1 class="display">{heading}</h1>
+      <p class="lead">{setup.intro}</p>
+      <p class="note">{setup.note}</p>
+      <div class="actions">
+        <a class="button" href={`${SITE.app}/settings?tab=agents`}>{p.settings}<span aria-hidden="true">↗</span></a>
+        <a class="button button-outline" href={`/docs/mcp/clients#${slug}`}>{t.mcpPage.readDocs}</a>
+      </div>
+    </div>
+    <div class="panel">
+      <ol>
+        {steps.map((step, index) => (
+          <li>
+            <span class="number" aria-hidden="true">{index + 1}</span>
+            <div>
+              <h2 id={`step-${index}`}>{step.title}</h2>
+              <p>{step.text}</p>
+              {step.snippets.map((value) => (
+                <div class="snippet">
+                  <code dir={value === OAUTH_URL ? 'ltr' : undefined}>{value}</code>
+                  <button type="button" aria-describedby={`step-${index}`} hidden data-bot-copy data-done={p.copied} data-failed={p.manual}>
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /><path d="M4 13H3a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2h8a1 1 0 0 1 1 1v1" /></svg>
+                    <span aria-live="polite">{value === OAUTH_URL ? p.copyUrl : p.copyPrompt}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div class="help">
+        <a class="text-link" href={bot.help}>{p.help(bot.name)}<span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </section>
+  <CtaBand lang={lang} />
+</Base>
+<style>
+  .guide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); align-items: center; gap: clamp(36px, 6vw, 90px); padding-top: 72px; }
+  .eyebrow { display: inline-flex; gap: 10px; align-items: center; }
+  .eyebrow:hover { text-decoration: underline; text-underline-offset: 4px; }
+  h1 { margin: 16px 0 22px; font-size: clamp(38px, 4.8vw, 62px); line-height: 1.14; overflow-wrap: anywhere; }
+  .lead { font-size: 18px; text-wrap: pretty; }
+  .note { margin-top: 18px; color: var(--muted); font-size: 14px; line-height: 1.65; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+  .panel { background: radial-gradient(ellipse at 92% -35%, #452d78, transparent 55%), #171717; }
+  li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 14px; }
+  li + li { margin-top: 24px; }
+  .number { display: grid; place-items: center; height: 30px; color: #d6caff; background: #312845; border-radius: 50%; font-size: 14px; font-weight: 700; }
+  h2 { font-size: 18px; font-weight: 750; line-height: 1.5; letter-spacing: -.02em; }
+  li p { margin: 6px 0 0; color: #d6d6d6; font-size: 14px; line-height: 1.65; }
+  .snippet { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 12px; background: #101010; border: 1px solid #414141; border-radius: 14px; padding: 10px 12px; }
+  code { font-family: inherit; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; user-select: all; }
+  code[dir=ltr] { font-family: var(--font-mono); font-size: 13px; color: #e5dcff; }
+  button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-inline-start: auto; padding: 8px 14px; border-radius: 99px; color: #101010; background: #c8ff4d; font-size: 13px; font-weight: 750; }
+  button[hidden] { display: none; }
+  button:hover { background: #dcff8a; }
+  .help { margin-top: 22px; border-top: 1px solid #383838; color: #d5caff; font-size: 14px; }
+  .text-link { padding-top: 14px; min-height: 44px; }
+  @media (max-width: 900px) {
+    .guide { grid-template-columns: minmax(0, 1fr); max-width: 640px; gap: 32px; padding-top: 42px; }
+    .lead { font-size: 16px; }
+  }
+  @media (max-width: 540px) {
+    .panel { padding: 20px 16px; }
+    li { grid-template-columns: 26px minmax(0, 1fr); gap: 10px; }
+    .number { height: 26px; }
+    h2 { font-size: 17px; }
+    .actions .button { font-size: 14px; padding-inline: 16px; }
+  }
+</style>
+<script>
+  document.querySelectorAll<HTMLButtonElement>('[data-bot-copy]').forEach((button) => {
+    const code = button.previousElementSibling!;
+    const label = button.querySelector('span')!;
+    const original = label.textContent;
+    let timer: number;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? '');
+        label.textContent = button.dataset.done!;
+      } catch {
+        window.getSelection()?.selectAllChildren(code);
+        label.textContent = button.dataset.failed!;
+      }
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => { label.textContent = original; }, 3000);
+    });
+  });
+</script>

@@ -19,7 +19,16 @@ export interface Agent {
 }
 
 // /api/mcp takes both sign in with PostDelegate and an API key; /mcp-oauth-dynamic keeps working too.
-const OAUTH_URL = 'https://app.postdelegate.com/api/mcp';
+export const OAUTH_URL = 'https://app.postdelegate.com/api/mcp';
+
+// Custom connectors only. These setup guides do not imply a marketplace listing.
+// The Grok Bot symbol follows the app picker. Muse and OpenBot use their public favicons:
+// https://muse.ai/images/favicon/app-squiggle.svg and https://openbot.run/favicon-32x32.png
+export const BOT_GUIDES = [
+  { slug: 'grok-bot', name: 'Grok Bot', setup: 'url', image: '/images/grok-bot.svg', help: 'https://docs.grok.com/grok-bot/computer-and-apps' },
+  { slug: 'muse', name: 'Meta Muse', setup: 'prompt', image: '/images/muse.svg', help: 'https://www.meta.com/en-gb/help/superintelligence/1687253048996149/' },
+  { slug: 'openbot', name: 'OpenBot', setup: 'url', image: '/images/openbot.png', help: 'https://openbot.run/changelog' },
+] as const;
 
 export const AGENTS: Agent[] = [
   {

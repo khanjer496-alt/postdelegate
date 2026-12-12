@@ -63,7 +63,7 @@ export const DOC_SECTIONS: DocSection[] = [
     { title: 'MCP overview', href: '/docs/mcp', description: 'Endpoints, sign-in options and how your assistant connects.' },
     { title: 'Claude', href: '/docs/mcp/claude', description: 'Add PostDelegate as a custom connector in Claude.' },
     { title: 'ChatGPT', href: '/docs/mcp/chatgpt', description: 'Add PostDelegate as a custom connector in ChatGPT.' },
-    { title: 'Claude Code, Cursor and others', href: '/docs/mcp/clients', description: 'Configuration for terminal and editor MCP clients.' },
+    { title: 'Bots and other MCP clients', href: '/docs/mcp/clients', description: 'Connect Grok Bot, Meta Muse, OpenBot, Claude Code, Cursor and other MCP clients.' },
     { title: 'MCP tools', href: '/docs/mcp/tools', description: 'Every tool the server offers and what it does.' },
     { title: 'Agent files', href: '/docs/mcp/agent-files', description: 'A Claude skill, AGENTS.md, ChatGPT instructions and a Cursor rule to load by URL.' },
   ] },

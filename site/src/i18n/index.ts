@@ -3,6 +3,7 @@
 // with the strings in ./locales. Every other page (docs, guides, legal, tools, the
 // individual compare pages) stays English, and links to it from a translated page go
 // to the English page.
+import { BOT_GUIDES } from '../data/agent-guides';
 import { LIVE_SCHEDULERS } from '../data/schedulers';
 import en, { type Dict } from './locales/en';
 import es from './locales/es';
@@ -41,6 +42,7 @@ export const TRANSLATED_SCHEDULERS = LIVE_SCHEDULERS.filter((scheduler) =>
 export const TRANSLATED_PATHS = new Set([
   '/', '/pricing', '/platforms', '/agents', '/mcp', '/claude-cowork', '/codex', '/api',
   '/compare', '/alternatives', '/about', '/support',
+  ...BOT_GUIDES.map((guide) => `/${guide.slug}`),
   ...TRANSLATED_SCHEDULERS.map((s) => `/${s.slug}`),
 ]);
 

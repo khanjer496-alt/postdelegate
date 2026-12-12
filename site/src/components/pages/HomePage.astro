@@ -6,6 +6,7 @@ import Base from '../../layouts/Base.astro';
 import Faq from '../Faq.astro';
 import CtaBand from '../CtaBand.astro';
 import ApprovalPreview from '../ApprovalPreview.astro';
+import { BOT_GUIDES } from '../../data/agent-guides';
 import Icon from '../Icon.astro';
 import OrbitAccent from '../OrbitAccent.astro';
 import NetworkGrid from '../NetworkGrid.astro';
@@ -35,10 +36,15 @@ const featureMeta = [
 ];
 const [calendar, ...features] = h.features.map((f, i) => ({ ...f, ...featureMeta[i], href: href(featureMeta[i].href) }));
 // Bring your own AI: where each assistant connects.
-const aiLinks = [
+type AssistantLink = { label: string; href: string; icon?: string; glyph?: string; image?: string };
+const assistants: AssistantLink[] = [
   { label: 'Claude', href: href('/claude-cowork'), icon: 'claude' },
   { label: 'ChatGPT', href: href('/docs/mcp/chatgpt'), glyph: '❋' },
   { label: 'Cursor', href: href('/codex'), icon: 'cursor' },
+  ...BOT_GUIDES.map(({ name, slug, image }) => ({ label: name, href: href(`/${slug}`), image })),
+];
+const aiLinks: AssistantLink[] = [
+  ...assistants,
   { label: 'MCP', href: href('/mcp'), glyph: '↗' },
   { label: 'REST API', href: href('/api'), glyph: '{ }' },
 ];
@@ -49,9 +55,9 @@ const aiLinks = [
     <div class="home-wide hero-layout">
       <div class="hero-copy">
         <div class="hero-assistants" dir="ltr">
-          {aiLinks.slice(0, 3).map((link) => (
+          {assistants.map((link) => (
             <a href={link.href}>
-              {link.icon ? <Icon name={link.icon} class="size-5" /> : <span aria-hidden="true">{link.glyph}</span>}
+              {link.image ? <img src={link.image} width="20" height="20" alt="" /> : link.icon ? <Icon name={link.icon} class="size-5" /> : <span aria-hidden="true">{link.glyph}</span>}
               {link.label}
             </a>
           ))}
@@ -142,7 +148,7 @@ const aiLinks = [
       <h2 class="section-heading" id="ai-title">{h.aiTitleA}{' '}<br />{h.aiTitleB}<span class="ink-circle">{h.aiMark}<OrbitAccent kind="ring" /></span></h2>
       <p class="section-intro">{h.aiIntro}</p>
       <ul class="ai-links" aria-label={h.aiLinksLabel}>
-        {aiLinks.map((link) => <li><a href={link.href}><span class="ai-glyph" aria-hidden="true">{link.icon ? <Icon name={link.icon} class="size-4" /> : link.glyph}</span>{link.label}<span class="ai-arrow" aria-hidden="true">↗</span></a></li>)}
+        {aiLinks.map((link) => <li><a href={link.href}><span class="ai-glyph" aria-hidden="true">{link.image ? <img src={link.image} width="18" height="18" alt="" /> : link.icon ? <Icon name={link.icon} class="size-4" /> : link.glyph}</span>{link.label}<span class="ai-arrow" aria-hidden="true">↗</span></a></li>)}
       </ul>
     </div>
   </section>
