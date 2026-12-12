@@ -217,6 +217,22 @@ export const showMediaBox = (
 };
 const CHUNK_SIZE = 1024 * 1024;
 const MAX_UPLOAD_SIZE = 1024 * 1024 * 1024; // 1 GB
+const useMediaPage = (page: number, debouncedSearch: string) => {
+  const fetch = useFetch();
+  const loadMedia = useCallback(async () => {
+    const params = new URLSearchParams({ page: String(page + 1) });
+    if (debouncedSearch.trim()) {
+      params.set('search', debouncedSearch.trim());
+    }
+    return (await fetch(`/media?${params.toString()}`)).json();
+  }, [fetch, page, debouncedSearch]);
+  // Returning from an emptied page must fetch a fresh page count even
+  // when the previous page was loaded just before the delete.
+  return useSWR(`get-media-${page}-${debouncedSearch}`, loadMedia, {
+    dedupingInterval: 0,
+  });
+};
+
 export const MediaBox: FC<{
   setMedia: (params: { id: string; path: string }[]) => void;
   standalone?: boolean;
@@ -233,17 +249,7 @@ export const MediaBox: FC<{
   useEffect(() => {
     setPage(0);
   }, [debouncedSearch]);
-  const loadMedia = useCallback(async () => {
-    const params = new URLSearchParams({ page: String(page + 1) });
-    if (debouncedSearch.trim()) {
-      params.set('search', debouncedSearch.trim());
-    }
-    return (await fetch(`/media?${params.toString()}`)).json();
-  }, [page, debouncedSearch]);
-  const { data, mutate, isLoading } = useSWR(
-    `get-media-${page}-${debouncedSearch}`,
-    loadMedia
-  );
+  const { data, mutate, isLoading } = useMediaPage(page, debouncedSearch);
   const [selected, setSelected] = useState([]);
   const exceedsSelectionLimit =
     maxSelected !== undefined && selected.length > maxSelected;
