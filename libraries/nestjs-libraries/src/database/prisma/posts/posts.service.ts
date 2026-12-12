@@ -8,6 +8,7 @@ import { createHash } from 'crypto';
 import { assertAgentPostWrite, agentDraftOnly } from '../../../chat/agent-credential.policy';
 import {
   BadRequestException,
+  ConflictException,
   HttpException,
   ServiceUnavailableException,
   Injectable,
@@ -3521,11 +3522,18 @@ export class PostsService {
     republish = false,
     // who moves it: a failed or published post queued again goes through the
     // approval rules like any other schedule. Internal callers pass nothing.
-    actor?: ApprovalActor
+    actor?: ApprovalActor,
+    expectedUpdatedAt?: string
   ) {
     const getPostById = await this.getStoredRootPost(orgId, id);
     if (getPostById.mcpWorkflowVersion === 114) throw new BadRequestException('Unschedule this tracked MCP post before changing its schedule; review the new revision before resuming.');
 
+    if (
+      expectedUpdatedAt &&
+      getPostById.updatedAt.getTime() !== new Date(expectedUpdatedAt).getTime()
+    ) {
+      throw new ConflictException('This post changed. Refresh the calendar and try again.');
+    }
 
     // schedule restarts the workflow: refused for a post that went out or is
     // going out, unless asked. update only moves the date, see below.
@@ -3539,6 +3547,15 @@ export class PostsService {
     const queued =
       getPostById.state !== 'DRAFT' &&
       (action === 'schedule' || getPostById.state === 'QUEUE');
+    const expected = {
+      state: getPostById.state,
+      updatedAt: getPostById.updatedAt,
+      requireFuture: actor?.type === 'user' && queued,
+      preventStarted: getPostById.state === 'QUEUE' && !republish && action === 'schedule',
+    };
+    if (expected.requireFuture && !dayjs(date).isAfter(dayjs())) {
+      throw new BadRequestException('Choose a future date and time.');
+    }
     if (queued) {
       await this.checkStoredPostingLimits(orgId, getPostById, date);
     }
@@ -3563,7 +3580,7 @@ export class PostsService {
       // checked before the new time is written, holdStoredPost checks again
       this.assertCanHold(getPostById);
       // the new time is kept, the post waits as a draft until approved
-      await this._postRepository.changeDate(orgId, id, date, true, 'update');
+      await this._postRepository.changeDate(orgId, id, date, true, 'update', expected);
       return this.holdStoredPost(orgId, getPostById, actor!, decision);
     }
 
@@ -3583,7 +3600,8 @@ export class PostsService {
       id,
       date,
       getPostById.state === 'DRAFT',
-      action
+      action,
+      expected
     );
 
     // schedule (re)starts it; update moves a queued post, the workflow

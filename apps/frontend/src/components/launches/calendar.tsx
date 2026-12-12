@@ -64,6 +64,7 @@ import copy from 'copy-to-clipboard';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import {
   fromUtc,
+  moveToCalendarDay,
   newDayjs,
 } from '@gitroom/frontend/components/layout/set.timezone';
 import { Button } from '@gitroom/react/form/button';
@@ -869,15 +870,37 @@ export const CalendarColumn: FC<{
     drop: async (item: any) => {
       if (isBeforeNow) return;
 
-      // Find the post to check its state
+      // Use the revision from drag start even if SWR refreshed meanwhile.
       const post = posts.find((p) => p.id === item.id);
+      if (!post || !item.updatedAt || post.updatedAt !== item.updatedAt) {
+        reloadCalendarView();
+        toaster.show(t('calendar_post_changed', 'This post changed. Refresh the calendar and try again.'), 'warning');
+        return;
+      }
+      const target = display === 'month'
+        ? moveToCalendarDay(getDate, item.publishDate)
+        : getDate;
+      if (!target) {
+        toaster.show(
+          t('calendar_time_skipped', 'That time does not exist on this day. Choose a different time.'),
+          'warning'
+        );
+        return;
+      }
+      const validTarget = () => {
+        if (target.isAfter(newDayjs())) return true;
+        toaster.show(t('calendar_choose_future', 'Choose a future date and time.'), 'warning');
+        return false;
+      };
+      if (!validTarget()) return;
+
       let action: 'schedule' | 'update' = 'schedule';
+      let republish = false;
 
       // Check if post is already published or queued in the past
       if (
-        post &&
-        (post.state === 'PUBLISHED' ||
-          (post.state === 'QUEUE' && dayjs().isAfter(dayjs.utc(post.publishDate))))
+        post.state === 'PUBLISHED' ||
+        (post.state === 'QUEUE' && dayjs().isAfter(dayjs.utc(post.publishDate)))
       ) {
         const whatToDo = await new Promise<'schedule' | 'update' | 'cancel'>(
           (resolve) => {
@@ -892,7 +915,7 @@ export const CalendarColumn: FC<{
                       'This post was already published. Republishing will publish it again to'
                     )}{' '}
                     {post.integration?.name}{' '}
-                    {t('republish_at', 'at')} {getDate.format('DD/MM/YYYY HH:mm')}.
+                    {t('republish_at', 'at')} {target.format('DD/MM/YYYY HH:mm')}.
                     {(!!item.interval || !!post.intervalInDays) && (
                       <div className="mt-[10px]">
                         {t(
@@ -938,11 +961,13 @@ export const CalendarColumn: FC<{
         if (whatToDo === 'cancel') {
           return;
         }
+        if (!validTarget()) return;
         action = whatToDo;
+        republish = whatToDo === 'schedule';
       }
 
       if (!item.interval) {
-        changeDate(item.id, getDate);
+        changeDate(item.id, target);
       }
       // a move that fails puts the post back where it was
       const rollback = () => {
@@ -955,11 +980,10 @@ export const CalendarColumn: FC<{
         const response = await fetch(`/posts/${item.id}/date`, {
           method: 'PUT',
           body: JSON.stringify({
-            date: getDate.utc().format('YYYY-MM-DDTHH:mm:ss'),
+            date: target.toISOString(),
             action,
-            // published posts always confirm via the modal before reaching here;
-            // for QUEUE posts the flag is a no-op on the server
-            ...(action === 'schedule' ? { republish: true } : {}),
+            expectedUpdatedAt: item.updatedAt,
+            ...(republish ? { republish: true } : {}),
           }),
         });
         if (!response.ok) {
@@ -986,14 +1010,13 @@ export const CalendarColumn: FC<{
         }
         return;
       }
-      if (item.interval || action === 'schedule') {
-        reloadCalendarView();
-      }
+      // A date-only edit also changes the revision used by the next drag.
+      reloadCalendarView();
     },
     collect: (monitor) => ({
       canDrop: isBeforeNow ? false : !!monitor.canDrop() && !!monitor.isOver(),
     }),
-  }), [posts, isBeforeNow]);
+  }), [posts, isBeforeNow, getDate, display, reloadCalendarView, changeDate, modal, fetch, toaster, t]);
 
   const addModal = useCallback(async () => {
     const set: any = !sets.length
@@ -1289,7 +1312,6 @@ const CalendarItem: FC<{
     duplicatePost,
     copyDebugJson,
     post,
-    date,
     isBeforeNow,
     state,
     display,
@@ -1313,13 +1335,14 @@ const CalendarItem: FC<{
       item: {
         id: post.id,
         interval: !!post.intervalInDays,
-        date,
+        publishDate: post.publishDate,
+        updatedAt: post.updatedAt,
       },
       collect: (monitor) => ({
         opacity: monitor.isDragging() ? 0 : 1,
       }),
     }),
-    []
+    [post.id, post.intervalInDays, post.publishDate, post.updatedAt]
   );
   // the card shows the first line of the post, the preview the full text
   const text = useMemo(

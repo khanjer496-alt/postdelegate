@@ -155,10 +155,11 @@ export const WeekViewV2: FC = () => {
                 const cellDate = day.hour(hour).startOf('hour');
                 const isNowCell = day.isSame(now, 'day') && hour === now.hour();
                 const slotMinute = slots.get(hour);
-                const showSlot =
-                  slotMinute !== undefined &&
-                  cellDate.add(slotMinute, 'minute').isAfter(now) &&
-                  !taken.has(cellDate.format('YYYY-MM-DD-HH'));
+                const slot =
+                  slotMinute !== undefined && !taken.has(cellDate.format('YYYY-MM-DD-HH'))
+                    ? cellDate.minute(slotMinute)
+                    : undefined;
+                const openSlot = slot?.isAfter(now) ? slot : undefined;
                 const bestSlot = cellDate.add(59, 'minute').isAfter(now)
                   ? bestTimes.at(day.day(), hour)
                   : undefined;
@@ -172,19 +173,19 @@ export const WeekViewV2: FC = () => {
                     )}
                     style={{ minHeight: HOUR }}
                   >
-                    {showSlot && (
+                    {openSlot && (
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-[5px] rounded-[8px] border border-dashed border-pdLine2 text-[11px] text-pdInk3 flex items-center justify-center whitespace-nowrap overflow-hidden"
                       >
                         {t('open_slot', 'Open slot')}{' '}
-                        {cellDate.minute(slotMinute).format('HH:mm')}
+                        {openSlot.format('HH:mm')}
                       </div>
                     )}
                     {bestSlot && (
                       <BestTimeBadge slot={bestSlot} time={cellDate.format('ddd HH:mm')} />
                     )}
-                    <CalendarColumn getDate={cellDate} />
+                    <CalendarColumn getDate={openSlot ?? cellDate} />
                     {isNowCell && (
                       <div
                         aria-hidden="true"

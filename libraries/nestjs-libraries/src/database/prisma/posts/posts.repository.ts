@@ -599,6 +599,8 @@ export class PostsRepository {
         id: true,
         content: true,
         image: withPreview,
+        // Only the signed-in calendar can move/approve the version it saw.
+        updatedAt: withPreview,
         publishDate: true,
         releaseURL: true,
         releaseId: true,
@@ -1129,7 +1131,13 @@ export class PostsRepository {
     id: string,
     date: string,
     isDraft: boolean,
-    action: 'schedule' | 'update' = 'schedule'
+    action: 'schedule' | 'update' = 'schedule',
+    expected?: {
+      state: State;
+      updatedAt: Date;
+      requireFuture: boolean;
+      preventStarted: boolean;
+    }
   ) {
     const data = {
       publishDate: dayjs(date).toDate(),
@@ -1146,12 +1154,30 @@ export class PostsRepository {
         : {}),
     };
     return this._transaction.model.$transaction(async (tx) => {
+      const now = new Date();
+      if (expected?.requireFuture && data.publishDate <= now) {
+        throw new BadRequestException('Choose a future date and time.');
+      }
+      // Claim the root before touching the thread. A publish or an edit
+      // between reading the post and moving it must leave the receipt intact.
       const updated = await tx.post.update({
         where: {
           organizationId: orgId,
           id,
+          ...(expected && {
+            deletedAt: null,
+            parentPostId: null,
+            state: expected.state,
+            updatedAt: expected.updatedAt,
+            ...(expected.preventStarted ? { publishDate: { gt: now } } : {}),
+          }),
         },
         data,
+      }).catch((error) => {
+        if (expected && error?.code === 'P2025') {
+          throw new ConflictException('This post changed. Refresh the calendar and try again.');
+        }
+        throw error;
       });
       // the comments of a thread share the main post's date and state, like
       // createOrUpdatePost stores them

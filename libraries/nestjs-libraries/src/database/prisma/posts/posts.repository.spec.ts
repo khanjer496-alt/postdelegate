@@ -695,6 +695,38 @@ describe('PostsRepository state and date of a thread', () => {
     return { repo, post, transaction };
   };
 
+  it('only includes the revision on the signed-in calendar response', async () => {
+    const { repo, post } = makeRepo();
+    const query = { startDate: '2026-01-01', endDate: '2026-01-07', customer: '' };
+    await repo.getPosts('org-1', query);
+    await repo.getPosts('org-1', query, true);
+    expect(post.findMany.mock.calls[0][0].select.updatedAt).toBe(false);
+    expect(post.findMany.mock.calls[1][0].select.updatedAt).toBe(true);
+  });
+
+  it('claims a still-future queued revision before changing any replies', async () => {
+    const { repo, post } = makeThreadRepo();
+    const updatedAt = new Date('2026-12-12T14:01:00Z');
+    post.update.mockRejectedValueOnce({ code: 'P2025' });
+    await expect(repo.changeDate('org-1', 'p-1', '2030-01-01T10:00:00Z', false, 'schedule', {
+      state: 'QUEUE', updatedAt, requireFuture: true, preventStarted: true,
+    })).rejects.toMatchObject({ status: 409 });
+    expect(post.update.mock.calls[0][0].where).toEqual({
+      organizationId: 'org-1', id: 'p-1', deletedAt: null, parentPostId: null,
+      state: 'QUEUE', updatedAt, publishDate: { gt: expect.any(Date) },
+    });
+    expect(post.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('refuses a drop that expired while waiting for admission', async () => {
+    const { repo, post } = makeThreadRepo();
+    await expect(repo.changeDate('org-1', 'p-1', '2020-01-01T10:00:00Z', false, 'schedule', {
+      state: 'QUEUE', updatedAt: new Date(), requireFuture: true, preventStarted: true,
+    })).rejects.toThrow('Choose a future date');
+    expect(post.update).not.toHaveBeenCalled();
+    expect(post.updateMany).not.toHaveBeenCalled();
+  });
+
   it('a reschedule moves the comments with the main post and clears the old attempt', async () => {
     const { repo, post, transaction } = makeThreadRepo();
     await repo.changeDate('org-1', 'p-1', '2030-01-01T10:00:00', false, 'schedule');
