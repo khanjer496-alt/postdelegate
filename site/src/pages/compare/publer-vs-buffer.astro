@@ -7,6 +7,7 @@ const faq = [
   { q: 'Is Publer cheaper than Buffer?', a: 'For solo use, usually yes. On monthly billing, 10 accounts cost $36 on Publer Professional and $60 on Buffer Essentials, and 30 cost $108 against $135. With a team the gap closes: 30 accounts and three extra people come to $198 on Publer Business and $195 on Buffer Team.' },
   { q: 'Does Publer’s free plan include X?', a: 'No. Publer’s free plan connects 3 social accounts but not X, which needs a paid plan because of the cost of X’s API. Buffer’s pricing page lists no such exclusion for its free plan of 3 channels.' },
   { q: 'Which has an API?', a: 'Both, on different terms. Buffer gives API keys on every plan, Free included, with monthly request limits per channel that rise with the plan. Publer’s API is for eligible Business and Enterprise customers, and Publer says it has no public API open to everyone.' },
+  { q: 'Can I upload a CSV to Buffer?', a: 'Yes. Free accepts up to 10 posts per channel per upload, limited by the remaining queue slots. Paid plans accept up to 100. Bulk upload excludes YouTube and video posts.' },
   { q: 'Which has an MCP server?', a: 'Both. Buffer includes its MCP server on every plan, Free included. Publer lists API and MCP access on Business and Enterprise.' },
   { q: 'Which is better for agencies?', a: 'It depends on the ratio of accounts to people. Many accounts and few people favour Publer, because accounts cost less and every tenth one is free. Many people favour Buffer Team, which includes unlimited users for its per-channel price. Both put approval workflows on their team tier.' },
 ];
@@ -24,11 +25,11 @@ const links = [
 ];
 ---
 <CompareTool
-  a="publer" b="buffer" published="2026-11-02"
+  a="publer" b="buffer" published="2026-11-02" updated="2026-12-12"
   title="Publer vs Buffer (2026): Price, Free Plan, Features"
   description="Publer vs Buffer: free plans and the X catch, per-account vs per-channel pricing, bulk CSV, RSS, approvals, API and MCP. Worked monthly costs, sources linked."
   h1="Publer vs Buffer: which scheduler suits you?"
-  shortAnswer="Pick Buffer if you want the API and MCP on every plan, Free included, a comment inbox, or a team plan with unlimited users. Pick Publer if you want a lower bill as accounts grow, bulk CSV scheduling and RSS automation. At 10 accounts on monthly billing, Publer Professional costs $36 and Buffer Essentials $60."
+  shortAnswer="Pick Buffer if you want the API and MCP on every plan, Free included, a comment inbox, or a team plan with unlimited users. Pick Publer for larger CSV batches and RSS automation. At 10 accounts on monthly billing, Publer Professional costs $36 and Buffer Essentials $60."
   costIntro="Both charge by the account, so the question is the rate. Publer Professional works out at about $4 an account with every tenth free; Buffer Essentials is $6 a channel for the first ten, then cheaper. Solo, Publer stays ahead at every size below."
   fitIntro={`PostDelegate prices like neither: flat plans by channel count, from $${starter.monthly} for ${starter.channels} channels, with team members from the $${team.monthly} plan and the API and MCP on every plan. The catch today is reach. It connects YouTube, Bluesky, Telegram, WordPress and ${AVAILABLE_NETWORKS.length - 4} more networks, but Instagram, Threads, LinkedIn company Pages and Pinterest are still waiting on approval and X works only through your own X developer app, so it is not yet a swap for either tool. Every plan starts with a ${TRIAL_DAYS}-day trial and no card.`}
   faq={faq} links={links}
@@ -54,24 +55,27 @@ const links = [
     <li><strong>X.</strong> Publer Free cannot connect X at all. Buffer's pricing page lists no such limit.</li>
     <li><strong>Pinterest.</strong> On Publer Free, a Pinterest account needs at least 100 followers or a claimed website.</li>
     <li><strong>History and drafts.</strong> Publer Free keeps published posts for 24 hours and holds 25 drafts. Buffer Free keeps 30 days of analytics.</li>
-    <li><strong>Automation.</strong> Buffer Free includes an API key (1,000 requests per channel a month) and its MCP server. Publer Free includes neither.</li>
+    <li><strong>Automation.</strong> Buffer Free includes API access and MCP, with 1,000 requests per channel per 30 days, up to 3,000 in total. Publer Free includes neither.</li>
     <li><strong>Comments.</strong> Buffer Free includes its community inbox for replying to comments.</li>
   </ul>
 
   <h2>Bulk, RSS and recycling</h2>
-  <p>This is where Publer pulls ahead. Its paid plans can schedule up to 500 posts at once from a CSV file, and Professional includes unlimited RSS automations that turn new articles into posts. Business adds automatic recycling of evergreen posts, recurring posts and spintax, which varies the wording each time a post repeats. Buffer has a reorderable queue, duplicate posts and channel groups for picking several accounts at once, but we did not find bulk CSV upload or RSS auto-posting on its pricing page.</p>
+  <p>Publer’s paid plans can schedule up to 500 posts at once from a CSV file, and Professional includes unlimited RSS automations that turn new articles into posts. Business adds automatic recycling of evergreen posts, recurring posts and spintax, which varies the wording each time a post repeats.</p>
+  <p>Buffer supports <a href="https://support.buffer.com/en-us/articles/how-to-upload-posts-in-bulk-to-buffer-cTIhl4mv6H">CSV uploads</a> on all plans. Free accepts up to 10 posts per channel per upload, subject to the available queue slots. Paid plans accept up to 100 per channel per upload. Videos and YouTube posts are excluded from bulk upload.</p>
 
   <h2>Teams and approvals</h2>
   <p>Buffer's Free and Essentials plans are for one user. Team adds unlimited users, approval workflows and custom permissions. Publer lets you add members to any paid plan at a per-member price, and Business adds advanced collaboration with approval workflows.</p>
 
   <h2>API and MCP</h2>
-  <p>Buffer is the more open of the two. API access comes with every plan: one key and 1,000 requests per channel a month on Free, three keys on Essentials and five on Team, with higher limits. Its MCP server is on every plan too. Publer restricts both to Business and Enterprise customers in good standing and says it has no public API for everyone, so automation starts on Business, from $10 a month for one account (about $7 per account after that).</p>
+  <p>Buffer includes API access and <a href="https://buffer.com/mcp">MCP</a> on every plan. API keys and MCP connections share <a href="https://developers.buffer.com/guides/api-limits.html">request limits</a> that vary by plan and channel count. Publer restricts both to Business and Enterprise customers in good standing and says it has no public API for everyone, so automation starts on Business, from $10 a month for one account (about $7 per account after that).</p>
 
   <h2>Analytics and inbox</h2>
-  <p>Buffer includes analytics on every plan, with 30 days of history on Free and unlimited history, reports you can export as CSV or PDF and custom UTM parameters on paid plans. Branded reports are on Team. Its community inbox handles comments across ten networks on every plan. Publer's analytics insights and reports, best times to post, competitor analysis and hashtag analytics are on Business. We did not find a comment inbox on Publer's pricing page.</p>
+  <p><a href="https://buffer.com/pricing">Buffer Insights</a> shows 30 days of history on Free and two years on Essentials and Team. Buffer also lets you reply to comments on supported networks. Publer's analytics insights and reports, best times to post, competitor analysis and hashtag analytics are on Business. We did not find a comment inbox on Publer's pricing page.</p>
 
   <h2>Networks</h2>
-  <p>They overlap on eleven: Facebook, Instagram, TikTok, X, Threads, LinkedIn, Pinterest, Mastodon, Google Business Profile, YouTube and Bluesky. Publer adds Telegram and WordPress, including self-hosted WordPress. Buffer adds Substack. On Publer, Facebook covers profiles, pages, locations and groups, and LinkedIn covers profiles and pages.</p>
+  <p>They overlap on eleven: Facebook, Instagram, TikTok, X, Threads, LinkedIn, Pinterest, Mastodon, Google Business Profile, YouTube and Bluesky. Publer adds Telegram and WordPress, including self-hosted WordPress. Buffer supports <a href="https://support.buffer.com/en-us/articles/supported-channels-LM3P7Y4zsp">Substack Notes</a>. Its YouTube support is limited to <a href="https://support.buffer.com/en-us/articles/using-youtube-shorts-with-buffer-Jl8iR6jIck">Shorts</a>. On Publer, Facebook covers profiles, pages, locations and groups, and LinkedIn covers profiles and pages.</p>
+
+  <p class="pv-small">We checked Buffer’s <a href="https://support.buffer.com/en-us/articles/buffer-pricing-and-features-6pJrOPuzIt">monthly rates</a>, upload limits, API access, Insights history and supported channels on December 12, 2026.</p>
 
   <h2>Where Publer wins</h2>
   <ul>
@@ -88,7 +92,7 @@ const links = [
     <li>A free plan with no X exclusion listed, and 30 days of analytics.</li>
     <li>A comment inbox on every plan.</li>
     <li>Unlimited users on Team, which gets cheaper than Publer as headcount grows.</li>
-    <li>Substack publishing.</li>
+    <li>Substack Notes publishing.</li>
   </ul>
 
   <h2>What to check before you switch</h2>

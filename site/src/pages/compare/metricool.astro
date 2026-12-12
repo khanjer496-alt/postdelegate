@@ -14,7 +14,7 @@ const rows = [
   {
     "feature": "Pricing model",
     "us": "A flat monthly price per plan with a set number of channels",
-    "them": "Per brand: plans cover up to 5, 10, 15, 25 or 50 brands, each holding one profile per network. X is a paid add-on per account"
+    "them": "Per brand, with one profile per network in each brand. X is an add-on on paid web plans."
   },
   {
     "feature": "Monthly plans",
@@ -29,7 +29,7 @@ const rows = [
   {
     "feature": "Analytics",
     "us": analyticsCoverage,
-    "them": "The core of the product: analytics across every connected network, competitor tracking, and Facebook, Google and TikTok ads reporting"
+    "them": "Competitor tracking and analytics, with 30 days of history on Free and unlimited history from Starter"
   },
   {
     "feature": "Ads reporting",
@@ -54,7 +54,7 @@ const rows = [
   {
     "feature": "API and MCP",
     "us": "Public REST API, webhooks and an MCP server on every plan",
-    "them": "The Metricool API on Advanced and Custom only; an MCP server on every plan including Free"
+    "them": "MCP scheduling on all plans, including Free. API access and sending posts for review require Advanced or Custom."
   }
 ];
 const faq = [
@@ -64,19 +64,19 @@ const faq = [
   },
   {
     "q": "Is PostDelegate cheaper than Metricool?",
-    "a": `It depends entirely on how your accounts divide into brands. A Metricool brand holds one profile per network, so ten accounts across two businesses may be two brands at $25, while ten single-network brands reach the $45 tier. PostDelegate charges for channels regardless of how they group: $${team.monthly} for ten, $${pro.monthly} for thirty. At thirty, Metricool ranges from $25 to $210 depending on that split.`
+    "a": `For ten channels, PostDelegate ${team.name} costs $${team.monthly} a month. For one person managing two brands with five networks each, Metricool Starter costs $25. Ten Google Business Profile locations require ten Metricool brands, at $45 on Starter. With team approvals or direct API access, Metricool Advanced starts at $67. These are monthly USD rates before tax and add-ons.`
   },
   {
     "q": "Does Metricool support X?",
-    "a": "As a paid add-on per account, not included in the plan. PostDelegate connects X only through your own X developer app, and X bills that developer account for API use, including analytics reads. If X is a big part of your reporting, Metricool covers more of it."
+    "a": "Yes. New paid plans bought on the Metricool website add $10 per connected X account per month. PostDelegate connects X through your own X developer app, and X bills your developer account for API usage."
   },
   {
     "q": "Do both have an MCP server?",
-    "a": "Yes, and both put it on every plan, which is still rare. Metricool's is included even on the free plan. The difference is what sits behind it: theirs reaches analytics and reporting data, ours schedules and publishes with a review inbox for assistant-written drafts."
+    "a": "Yes. Both tools let an assistant schedule through MCP. Metricool includes MCP on Free within plan limits. Sending posts to reviewers requires Advanced or Custom. In new PostDelegate workspaces, MCP posts sent for publication require approval by default. Admins can change the rule."
   },
   {
     "q": "When is PostDelegate the better choice?",
-    "a": "When publishing breadth matters more than measurement depth: blogs, developer communities, chat platforms and newsletters that Metricool does not reach, a flat price that does not depend on how accounts group into brands, and an API on every plan rather than on Advanced and above."
+    "a": "PostDelegate is a good fit if you publish to WordPress, DEV.to, Discord or Slack, or want REST API access on an entry plan. Check whether the networks you use are available before switching."
   }
 ];
 const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
@@ -84,45 +84,46 @@ const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', it
   { '@type': 'ListItem', position: 2, name: 'PostDelegate vs Metricool', item: `${SITE.url}/compare/metricool` }] };
 const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) };
 ---
-<Doc title="Metricool alternative: PostDelegate vs Metricool compared" description="PostDelegate vs Metricool: analytics depth against publishing breadth, per-brand pricing, AI credits or your own key, two MCP servers, and the X add-on." h1="PostDelegate vs Metricool." eyebrow="Compare" lead="Metricool leads with analytics and ads reporting; PostDelegate leads with publishing and an API. On the thing Metricool is best at, it is genuinely better than us, and this page says so." jsonLd={[crumbs, faqLd]}>
+<Doc title="Metricool alternative: PostDelegate vs Metricool compared" description="Compare Metricool and PostDelegate costs for ten channels, Google Business Profile locations, AI scheduling, approvals, analytics and API access." h1="PostDelegate vs Metricool." eyebrow="Compare" lead={`Ten Google Business Profile locations cost $45 a month on Metricool Starter and $${team.monthly} on PostDelegate ${team.name}. Ten profiles spread across two brands can cost just $25 on Metricool Starter.`} jsonLd={[crumbs, faqLd]}>
   <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
   <a slot="actions" href={them.site} class="button button-outline" target="_blank" rel="noreferrer">Visit Metricool</a>
 
+  <p><a href="/tools/social-media-scheduler-pricing">Calculate monthly costs for your channels and brands</a> across Metricool, PostDelegate, Buffer and Postiz.</p>
   <h2>At a glance</h2>
   <CompareTable other="Metricool" rows={rows} />
   <AppShot
     shot="calendar"
     caption="PostDelegate's calendar in month view: the connected channels down the side, and what is scheduled, day by day."
   />
-  <p>Metricool prices checked on {formatDate(them.checked)}, monthly billing, USD, from <a href={them.pricingUrl} target="_blank" rel="noopener">its pricing page</a>. PostDelegate prices come from <a href="/pricing">our own pricing page</a>.</p>
+  <p>We checked <a href={them.pricingUrl}>Metricool’s monthly USD prices</a>, <a href="https://help.metricool.com/how-to-create-posts-with-metricools-ai-text-generator-sv0j8">AI credits</a> and <a href="https://help.metricool.com/plans-add-ons-and-api-access-explained-xux1u">API access</a> on {formatDate(them.checked)}. Examples use list prices before tax, add-ons or discounts. See <a href="/pricing">PostDelegate plans</a>.</p>
 
-  <h2>Different centres of gravity</h2>
-  <p>Metricool is an analytics product that also publishes. Its plans are built around brands, its reporting covers every connected network, it tracks competitors, and it brings Facebook, Google and TikTok ads into the same view as organic posts. For an agency whose deliverable is a monthly report, that is the product.</p>
+  <h2>Which reports do you need?</h2>
+  <p>Metricool tracks competitors and brings Facebook, Google and TikTok ad reporting alongside organic performance. Free includes 30 days of analytics. Starter adds PDF and PowerPoint reports and unlimited analytics history. Metrics depend on the accounts you connect.</p>
   <p>PostDelegate is a publishing product that also reports. The calendar, composer, approvals and API are central to the workflow. {analyticsCoverage} For teams that need competitor tracking and ad reporting, Metricool is the stronger fit.</p>
   
-  <h2>Pricing, and the brand question</h2>
-  <p>Metricool's unit is the brand, and a brand holds one profile per network. Plans cover up to 5, 10, 15, 25 or 50 brands: Starter at $25 or $45, Advanced at $67, $107 or $210, all on monthly billing before VAT. There is also a real free plan — one brand, twenty posts a month, thirty days of analytics, without LinkedIn or X.</p>
-  <p>That makes any per-account comparison depend on your structure rather than your count. Ten accounts belonging to two businesses are two brands, which fits Starter at $25. Ten accounts on ten different single-network brands reach the $45 tier. Thirty accounts can be anything from $25 to $210 depending on the same split, and X adds a per-account charge on top.</p>
-  <p>PostDelegate charges for channels and does not care how they group: ${starter.monthly} for five, ${team.monthly} for ten, ${pro.monthly} for thirty, ${ultimate.monthly} for a hundred. Simpler to predict, and cheaper at the top of that range; not necessarily cheaper at the bottom, where Metricool's free plan and $25 tier are hard to beat.</p>
+  <h2>What counts as a brand?</h2>
+  <p>Each <a href="https://help.metricool.com/whats-a-brand-in-metricool-and-how-does-it-work-5l78b">Metricool brand</a> holds one profile per network. For example, one business can connect one Facebook Page and one YouTube channel under the same brand. A second Facebook Page needs another brand. Each Google Business Profile location also needs its own brand.</p>
+  <p>For ten accounts across two brands, one person could pay $25 on Metricool Starter if the accounts fit those slots. For ten Google Business Profile locations, Starter costs $45 a month. With team approvals or direct API access, both examples need Advanced, starting at $67 for up to 15 brands. New paid web subscriptions add <a href="https://help.metricool.com/metricool-add-ons-whats-available-and-how-theyre-billed-jscss">$10 a month per X account</a>.</p>
+  <p>PostDelegate counts <a href="/docs/channels/google-business">each location</a> as one channel. The monthly price is ${starter.monthly} for up to five channels, ${team.monthly} for ten, ${pro.monthly} for thirty and ${ultimate.monthly} for a hundred. The ten-channel plan includes teammates. X uses your own developer account, with API usage billed by X.</p>
   
   <h2>Agents and APIs</h2>
-  <p>Both ship an MCP server on every plan, and Metricool includes its on the free plan, which is a generous place to put it. The two serve different ends: Metricool's connects an assistant to the data it is best at — analytics and reporting — while PostDelegate's schedules and publishes, with an AI review inbox so drafts an assistant wrote wait for a person.</p>
-  <p>The APIs run the other way round from the analytics story. Metricool's API is on Advanced and Custom only, so the cheaper plans have the MCP server but not the API. PostDelegate puts the REST API and webhooks on every plan alongside the MCP server. If you intend to build on top of the tool rather than only talk to it through an assistant, that is the line to check.</p>
+  <p>Both services let AI assistants schedule posts. <a href="https://help.metricool.com/mcp-limits-and-plan-requirements-h72jg">Metricool MCP</a> can read analytics and create or edit scheduled posts on all plans, including Free. To <a href="https://help.metricool.com/how-to-schedule-a-post-at-different-times-on-each-network-using-metricools-mcp-8tmhd">send a post to reviewers through MCP</a>, you need Advanced or Custom.</p>
+  <p>PostDelegate includes <a href="/docs/api">REST API access</a>, webhooks and <a href="/docs/mcp">MCP</a> on every subscription. In new workspaces, a person approves posts from MCP assistants before publication by default. Admins can change that rule in <a href="/docs/approvals#posts-from-ai-agents">Approvals</a>. API and CLI posts have a separate approval setting.</p>
 
   <h2>Where Metricool is the better pick</h2>
   <ul>
-    <li>Analytics is the deliverable: history across every network, competitor tracking and ads reporting in one place.</li>
+    <li>You need competitor tracking and customizable reports for clients.</li>
     <li>You report on Facebook, Google or TikTok ads alongside organic posts.</li>
     <li>Your accounts group neatly into brands, where the per-brand price works out lower.</li>
-    <li>You want a free plan rather than a trial, with an MCP server included in it.</li>
-    <li>You publish to Instagram, LinkedIn, Threads, Pinterest or Twitch today.</li>
+    <li>You want a free plan that includes MCP scheduling.</li>
+    <li>You need to publish to Instagram, LinkedIn company Pages, Threads or Pinterest. These connections are <a href="/platforms">pending on PostDelegate</a>.</li>
   </ul>
 
   <h2>Where PostDelegate fits</h2>
   <ul>
-    <li>Publishing breadth: blogs, developer communities, chat platforms and newsletters Metricool does not reach.</li>
+    <li>You publish articles to WordPress or DEV.to, send newsletters through Listmonk or schedule community updates for Slack and Discord.</li>
     <li>A flat price that does not change with how your accounts divide into brands.</li>
-    <li>An API and webhooks on every plan, not only on Advanced and above.</li>
+    <li>You need a public API and webhooks on the entry plan.</li>
     <li>Client approval links that need no account, and a review step for AI-written drafts.</li>
   </ul>
 

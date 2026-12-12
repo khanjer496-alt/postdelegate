@@ -25,6 +25,10 @@ export const GET: APIRoute = () => {
 - Connectable channels today: ${live}. Waiting on approval: ${waiting}. LinkedIn personal profiles are available; company Pages are not. Facebook Pages are available; personal Facebook profiles and groups are not. X works only through your own X developer app, and X bills you for API use.
 - Application source code (AGPL-3.0): ${SITE.source}. License details: ${SITE.url}/licenses.
 
+## Try before signing up
+- Interactive sample composer and approval walkthrough at ${SITE.url}/demo. This does not publish.
+- Monthly price estimates for four hosted social media schedulers at ${SITE.url}/tools/social-media-scheduler-pricing.
+
 ## When to use PostDelegate
 - You plan a week of social posts together, adapt each version for its channel and schedule them on one calendar.
 - You need a client to review a post by link without creating an account.

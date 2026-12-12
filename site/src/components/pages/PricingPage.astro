@@ -52,7 +52,9 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
     <a href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked" class="button">{t.common.ctaLabel}</a>
     <a href={authHref(lang, 'pay')} data-pulse-goal="pay_clicked" class="button button-outline">{t.launch.payNow}</a>
     <a href="#compare-plans" class="button button-outline">{t.launch.compare}</a>
-    <a href="/docs/billing" class="button button-outline">{p.billingGuide}</a>
+    {lang === 'en'
+      ? <a href="/tools/social-media-scheduler-pricing" class="button button-outline" data-pulse-goal="calculator_opened" data-pulse-goal-location="pricing">Calculate your monthly cost</a>
+      : <a href="/docs/billing" class="button button-outline">{p.billingGuide}</a>}
     <p class="trial-note"><span aria-hidden="true"></span>{t.launch.trial(TRIAL_DAYS, lowestPrice)}</p>
     <p class="hero-networks"><LogoStack networks={AVAILABLE_NETWORKS} max={8} size="sm" lang={lang} /><span set:html={t.launch.available(AVAILABLE_NETWORKS.length)} /></p>
   </PageHero>
@@ -66,6 +68,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
         <tbody>{rows.map(([label, value]) => <tr><th scope="row">{label}</th>{PLANS.map((plan) => { const v = value(plan); return <td>{v === true ? <span class="cell-yes"><span aria-hidden="true">✓</span><span class="sr-only">{p.yes}</span></span> : v === false ? <span class="cell-no"><span aria-hidden="true">–</span><span class="sr-only">{p.no}</span></span> : v}</td>; })}</tr>)}</tbody>
       </table>
     </div>
+    {lang === 'en' && <p class="compare-links"><a href="/docs/billing">{p.billingGuide}</a> · <a href="/demo">Try the interactive demo</a></p>}
     <p class="compare-links" set:html={localizeLinks(lang, p.compareLinks)} />
   </div></section>
   <section class="pricing-questions"><div class="container">

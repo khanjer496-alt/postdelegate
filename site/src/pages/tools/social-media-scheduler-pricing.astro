@@ -1,0 +1,265 @@
+---
+import Base from '../../layouts/Base.astro';
+import Faq from '../../components/Faq.astro';
+import { PLANS, TRIAL_DAYS } from '../../data/plans';
+import { authHref, SITE } from '../../data/site';
+import { tieredMonthly, tool } from '../../data/tools';
+
+const path = '/tools/social-media-scheduler-pricing';
+const title = 'Social Media Scheduler Pricing Calculator | PostDelegate';
+const description = 'Compare monthly costs for PostDelegate, Buffer, Postiz and Metricool by channel count, brand count and team access. Get a shareable estimate without signing up.';
+const buffer = tool('buffer');
+const metricool = tool('metricool');
+const postiz = tool('postiz');
+const limit = 100;
+// Monthly hosted prices in USD, verified against the linked plan tables on December 12, 2026.
+// Precompute the cumulative Buffer bands once. Never apply the last rate to every channel.
+const prices = {
+  postdelegate: PLANS.map((plan) => ({
+    name: plan.name, slug: plan.slug, limit: plan.channels, monthly: plan.monthly, team: plan.teamMembers,
+  })),
+  buffer: {
+    solo: Array.from({length: limit}, (_, n) => tieredMonthly(buffer, 'essentials', n + 1)),
+    team: Array.from({length: limit}, (_, n) => tieredMonthly(buffer, 'team', n + 1)),
+  },
+  postiz: [
+    { name: 'Standard', limit: 5, monthly: 29, team: false },
+    { name: 'Team', limit: 10, monthly: 39, team: true },
+    { name: 'Pro', limit: 30, monthly: 49, team: true },
+    { name: 'Ultimate', limit: 100, monthly: 99, team: true },
+  ],
+  metricool: [
+    { name: 'Starter', limit: 5, monthly: 25, team: false },
+    { name: 'Starter', limit: 10, monthly: 45, team: false },
+    { name: 'Advanced', limit: 15, monthly: 67, team: true },
+    { name: 'Advanced', limit: 25, monthly: 107, team: true },
+    { name: 'Advanced', limit: 50, monthly: 210, team: true },
+  ],
+};
+const examples = [
+  { name: 'Creator', count: 3, brands: 1, team: false },
+  { name: 'Small team', count: 10, brands: 2, team: true },
+  { name: 'Agency', count: 30, brands: 10, team: true },
+];
+const initial = [
+  { name: SITE.name, path: '/pricing', plan: prices.postdelegate[0].name, price: prices.postdelegate[0].monthly },
+  { name: buffer.name, path: '/compare/buffer', plan: 'Essentials', price: prices.buffer.solo[4] },
+  { name: 'Postiz Cloud', path: '/compare/postiz', plan: prices.postiz[0].name, price: prices.postiz[0].monthly },
+  { name: metricool.name, path: '/compare/metricool', plan: 'Starter · 5 brands', price: prices.metricool[0].monthly },
+];
+const faq = [
+  { q: 'What counts as a channel?', a: 'Count each connected destination once. Two Facebook Pages and three YouTube channels count as five. For Slack, one connected workspace counts as one channel in PostDelegate.' },
+  { q: 'When do I need team access?', a: 'Choose team access when more than one person needs a login to manage the calendar. A client who only reviews a PostDelegate approval link does not need a workspace login.' },
+  { q: 'Does the total include AI?', a: 'These are subscription prices. PostDelegate does not sell AI credits. You can use your existing assistant or supply your own OpenAI key. The AI provider may charge you separately.' },
+  { q: 'Can I use a free plan instead?', a: 'Check Buffer Free for up to three channels and ten queued posts per channel. Metricool Free covers one brand and up to 20 posts a month, excluding LinkedIn and X. This calculator compares paid hosted plans only.' },
+];
+const jsonLd = [
+  { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'Social media scheduler pricing calculator',
+    applicationCategory: 'BusinessApplication', operatingSystem: 'Any', url: SITE.url + path, description,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } },
+  { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(({q,a}) => ({
+    '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a },
+  })) },
+];
+---
+<Base title={title} description={description} jsonLd={jsonLd}>
+  <div class="container-x calc">
+    <header>
+      <a class="eyebrow" href="/tools">Free tools ↗</a>
+      <h1>Social media scheduler <span>pricing calculator</span></h1>
+      <p>Compare four paid plans for the accounts you manage. No signup needed.</p>
+    </header>
+    <section class="workspace" aria-label="Monthly price comparison" id="estimate" data-prices={JSON.stringify(prices)}>
+      <noscript>The example shows five channels for one brand and one user. Enable JavaScript to change the numbers.</noscript>
+      <div class="inputs">
+        <fieldset>
+          <legend>Start with an example</legend>
+          <div class="presets">
+            {examples.map((e) => <button type="button" data-pulse-goal="scheduler_cost_example" data-pulse-goal-example={e.name} data-size={e.count} data-brands={e.brands} data-team={e.team ? '1' : '0'}>{e.name}</button>)}
+          </div>
+        </fieldset>
+        <div class="numbers">
+          <label for="profiles">Channels
+            <input id="profiles" type="number" inputmode="numeric" min="1" max={limit} value="5" required aria-describedby="field-help input-error" />
+          </label>
+          <label for="brands">Brand slots
+            <input id="brands" type="number" inputmode="numeric" min="1" max={limit} value="1" required aria-describedby="field-help input-error" />
+          </label>
+        </div>
+        <p id="field-help">Count each social profile as a channel. Metricool allows one profile per network in each brand. Five Facebook Pages need five brand slots.</p>
+        <label class="toggle"><input type="checkbox" id="team" /> More than one team member</label>
+        <p id="input-error" role="alert" hidden></p>
+      </div>
+      <div class="result" data-pulse-scroll="scheduler_cost_viewed">
+        <div class="top"><h2>Monthly cost</h2><small>USD · paid plans</small></div>
+        <div id="totals" aria-live="polite" aria-atomic="true">
+          {initial.map((row, i) => (
+            <div class="price-row">
+              <div class="line">
+                <a href={row.path}>{row.name}</a>
+                <span class="tier">{row.plan}</span>
+                <strong>${row.price}</strong>
+              </div>
+              <div class="rail" aria-hidden="true"><i style={`width:${row.price / Math.max(...initial.map((item) => item.price)) * 100}%`}></i></div>
+            </div>
+          ))}
+        </div>
+        <p id="slot-limit" hidden>This estimate allows up to ten different social networks per Metricool brand, excluding X. Check your brand slots or ask Metricool about add-ons.</p>
+        <div id="actions">
+          <div class="links">
+            {PLANS.map((plan,i) => (
+              <a class="button" data-plan={plan.slug} hidden={i !== 0}
+                href={authHref('en','trial',plan.slug,'monthly')}
+                data-pulse-goal="plan_clicked" data-pulse-goal-location="pricing_calculator"
+                data-pulse-goal-plan={plan.slug} data-pulse-goal-period="monthly">Try {plan.name} free →</a>
+            ))}
+            <button type="button" id="copy" data-pulse-goal="estimate_copy_clicked">Copy estimate link</button>
+          </div>
+          <p id="terms" class="trial-note">{TRIAL_DAYS} days free · No card · Then $<span id="plan-rate">{PLANS[0].monthly}</span>/month if you subscribe.</p>
+          <p id="copied" role="status"></p>
+          <input aria-label="Estimate link" id="fallback" readonly hidden />
+        </div>
+      </div>
+    </section>
+    <p class="scope">Monthly billing before taxes, introductory offers and add-ons. Estimates assume supported channels. <a href="/platforms">Check channel availability</a> before choosing a plan.</p>
+    <article class="prose-pd">
+      <h2>Why five profiles can cost less than three</h2>
+      <p>Imagine a coffee shop with five different social profiles. One person writes and schedules every post. With five channels, PostDelegate Starter costs ${PLANS[0].monthly} a month. Buffer Essentials costs ${prices.buffer.solo[4]} a month, while Postiz Cloud Standard is ${prices.postiz[0].monthly}. If the shop only has three channels, Buffer Essentials is ${prices.buffer.solo[2]}, a dollar less than Starter. A flat plan starts to pay off as you add channels.</p>
+      <p>Now give a second person access. Even with only three profiles, the lowest PostDelegate plan with team access is Team at ${PLANS[1].monthly}. That costs more than five profiles managed by a single person on Starter. If you only need a client to sign off, try a <a href="/demo">sample client review</a> before deciding how many people need access.</p>
+      <h2>How each price is calculated</h2>
+      <p><strong>PostDelegate and Postiz Cloud.</strong> We use the first monthly plan with enough channels and, when selected, team access. A sixth channel moves you from Starter to Team on PostDelegate. A self-hosted Postiz installation has different costs and is outside this comparison. See <a href="/pricing">PostDelegate plans</a> and <a href="https://docs.postiz.com/cloud/plans">Postiz’s plan table</a>.</p>
+      <p><strong>Buffer.</strong> Each price band applies only to channels inside it. For 12 channels on Essentials, the first ten cost $6 each. The last two cost $4 each, for a monthly total of ${prices.buffer.solo[11]}. Choosing team access changes the calculation to the Team rates. See <a href="https://support.buffer.com/en-us/articles/buffer-pricing-and-features-6pJrOPuzIt">Buffer’s monthly channel rates</a>.</p>
+      <p><strong>Metricool.</strong> Count brand slots separately. An agency with three clients and one profile on each of four networks per client would enter 12 channels and three brands. An agency with 12 profiles on a single network would enter 12 for both. The first setup fits Starter for solo management. The second needs Advanced. Team access also requires Advanced. Over 50 brand slots, request a quote. See <a href="https://help.metricool.com/whats-a-brand-in-metricool-and-how-does-it-work-5l78b">how brands work</a> and <a href={metricool.pricingUrl}>Metricool pricing</a>.</p>
+      <h2>Which tool fits your workflow?</h2>
+      <p>Check publishing formats and access before comparing prices. A YouTube channel that needs full videos and one that only needs Shorts have different requirements. Check how approvals work, whether a client needs a login and what happens when a channel disconnects. Review each comparison for <a href="/compare/buffer">Buffer</a>, <a href="/compare/postiz">Postiz</a> and <a href="/compare/metricool">Metricool</a>.</p>
+      <p class="stamp">Prices checked December 12, 2026 by PostDelegate. Results reflect the inputs above. They exclude annual discounts, AI usage charges and optional network fees such as X access.</p>
+      <h2>Common questions</h2>
+      <Faq items={faq} />
+    </article>
+  </div>
+</Base>
+<script>
+  const root = document.getElementById('estimate')!;
+  const model = JSON.parse(root.dataset.prices!);
+  const profiles = root.querySelector<HTMLInputElement>('#profiles')!;
+  const brands = root.querySelector<HTMLInputElement>('#brands')!;
+  const team = root.querySelector<HTMLInputElement>('#team')!;
+  const error = root.querySelector<HTMLElement>('#input-error')!;
+  const rows = root.querySelectorAll<HTMLElement>('.price-row');
+  const links = root.querySelectorAll<HTMLAnchorElement>('[data-plan]');
+  const copy = root.querySelector<HTMLButtonElement>('#copy')!;
+  const status = root.querySelector<HTMLElement>('#copied')!;
+  const fallback = root.querySelector<HTMLInputElement>('#fallback')!;
+  type Offer = {name:string; slug?:string; limit:number; monthly:number; team:boolean};
+  const choose = (plans: Offer[], units: number) => plans.find((p) => p.limit >= units && (!team.checked || p.team));
+  const update = () => {
+    const n = profiles.valueAsNumber, b = brands.valueAsNumber;
+    const message = !profiles.validity.valid || !brands.validity.valid
+      ? 'Enter a whole number from 1 to 100 in both fields.'
+      : b > n ? 'Each brand slot needs at least one channel. Reduce the brand count or add channels.' : '';
+    status.textContent = '';
+    fallback.hidden = true;
+    error.hidden = !message;
+    error.textContent = message;
+    root.querySelector<HTMLElement>('#totals')!.hidden = !!message;
+    root.querySelector<HTMLElement>('#actions')!.hidden = !!message;
+    if (message) {
+      root.querySelector<HTMLElement>('#slot-limit')!.hidden = true;
+      return;
+    }
+    const ours = choose(model.postdelegate,n)!;
+    const byBrand = choose(model.metricool,b);
+    const options = [
+      ours,
+      {name:team.checked ? 'Team' : 'Essentials',monthly:model.buffer[team.checked?'team':'solo'][n-1]},
+      choose(model.postiz,n)!,
+      n > b * 10 ? {name:'Check brand slots',monthly:null} :
+        byBrand ? {name:byBrand.name+' · '+byBrand.limit+' brands',monthly:byBrand.monthly} : {name:'Custom',monthly:null},
+    ];
+    const max = Math.max(...options.map((item) => item.monthly || 0));
+    rows.forEach((row,i) => {
+      const {monthly,name}=options[i];
+      row.querySelector('.tier')!.textContent=name;
+      row.querySelector('strong')!.textContent=monthly ? '$'+monthly : name==='Custom' ? 'Quote' : '—';
+      row.querySelector('i')!.style.width=((monthly||0)/max*100)+'%';
+    });
+    for (const a of links) a.hidden = a.dataset.plan !== ours.slug;
+    root.querySelector('#plan-rate')!.textContent = String(ours.monthly);
+    root.querySelector<HTMLElement>('#slot-limit')!.hidden = n <= b * 10;
+  };
+  const loadEstimate = () => {
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    if (fragment.has('channels') && fragment.has('brands')) {
+      profiles.value = fragment.get('channels')!;
+      brands.value = fragment.get('brands')!;
+      team.checked = fragment.get('team') === '1';
+    }
+    update();
+  };
+  window.addEventListener('hashchange', loadEstimate);
+  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-size]')) {
+    button.addEventListener('click',()=>{
+      profiles.value = button.dataset.size!;
+      brands.value = button.dataset.brands!;
+      team.checked = button.dataset.team === '1';
+      update();
+    });
+  }
+  root.addEventListener('input',update);
+  copy.addEventListener('click',async()=>{
+    const url=new URL(location.pathname,location.origin);
+    url.hash=new URLSearchParams({channels:profiles.value,brands:brands.value,team:team.checked?'1':'0'}).toString();
+    try { await navigator.clipboard.writeText(url.href); status.textContent='Estimate link copied.'; }
+    catch { fallback.value=url.href;fallback.hidden=false;fallback.select();status.textContent='Select and copy this link.'; }
+  });
+  loadEstimate();
+</script>
+<style>
+  .calc{max-width:1080px;padding-block:52px 96px}
+  header{text-align:center;margin:auto auto 34px;max-width:790px}
+  h1{font-size:clamp(35px,5vw,60px);letter-spacing:-.05em;font-weight:800;line-height:1.09;margin:12px auto 16px;text-wrap:balance}
+  h1 span{color:#c8ff4d}
+  header p,.scope,.inputs p,.result p,small,.tier{color:#bfbec6}
+  header p{font-size:17px;line-height:1.6;text-wrap:balance}
+  .workspace{display:grid;grid-template-columns:2fr 3fr;background:#161618;border:1px solid #38383e;border-radius:24px;overflow:hidden}
+  .inputs,.result{padding:clamp(18px,3.2vw,38px);min-width:0}
+  .inputs{border-inline-end:1px solid #39393c;background:#1b1b1e}
+  legend,label,h2{font-weight:700;line-height:1.4}
+  legend,label{font-size:15px}
+  .presets,.links,.top,.line,.toggle{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .presets{margin:14px 0 26px;gap:7px}
+  .presets button,#copy{border-radius:40px;padding:10px 13px;min-height:44px;background:#242427;border:1px solid #46464b;font-size:13px;font-weight:650}
+  .presets button:hover,#copy:hover{border-color:#c8ff4d}
+  .numbers{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  input[type=number],#fallback{margin-top:9px;width:100%;min-width:0;background:#101012;border:1px solid #4c4c53;border-radius:12px;padding:12px}
+  input[type=number]{font-weight:700;font-size:26px;font-variant-numeric:tabular-nums}
+  .inputs p,.result p,.scope,.stamp{line-height:1.6;font-size:14px;margin-top:12px}
+  .toggle{margin-top:18px;min-height:44px;cursor:pointer;flex-wrap:nowrap}
+  .toggle input{width:22px;height:22px;accent-color:#c8ff4d;flex:none}
+  #input-error{color:#ffbca8}
+  .top{justify-content:space-between;margin-bottom:20px}
+  .top h2{font-size:22px;letter-spacing:-.03em}
+  .price-row{margin-top:17px}
+  .line a{font-size:16px;font-weight:700}
+  .line a:hover,.scope a{color:#d5c6ff;text-decoration:underline;text-underline-offset:3px}
+  .tier{font-size:13px}
+  .line strong{margin-inline-start:auto;font-weight:760;font-size:20px;font-variant-numeric:tabular-nums}
+  .rail{background:#2b2b30;height:6px;margin-top:7px;border-radius:6px}
+  i{display:block;background:#aa95f9;height:100%;border-radius:inherit}
+  .price-row:first-child i,.links a{background:#c8ff4d}
+  .links{margin-top:28px}
+  .scope{text-align:center;text-wrap:balance}
+  article{max-width:780px;margin:60px auto 0}
+  .stamp{font-size:14px}
+  #copied:empty{margin:0}
+  @media(max-width:830px){
+    .calc{max-width:620px;padding-block:34px 56px}
+    .workspace{grid-template-columns:1fr}
+    .inputs{border-inline-end:0;border-bottom:1px solid #39393c}
+    .presets{margin-bottom:16px}
+    header p{font-size:16px}
+    .tier{order:3;flex-basis:100%;margin-top:-8px}
+    .price-row{margin-top:13px}
+    .links>*{flex:auto}
+  }
+</style>

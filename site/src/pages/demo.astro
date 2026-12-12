@@ -1,0 +1,386 @@
+---
+import Base from '../layouts/Base.astro';
+import AppShot from '../components/AppShot.astro';
+import NetworkBadge from '../components/NetworkBadge.astro';
+import { AVAILABLE_NETWORKS } from '../data/networks';
+import { PLANS, TRIAL_DAYS } from '../data/plans';
+import { SITE, authHref } from '../data/site';
+
+const examples = [
+  {
+    id: 'bluesky',
+    destination: 'Lumen Coffee · @lumencoffee.example',
+    draft: 'Our first bag of the new roast is open. Come taste it with us at the River Street café this Saturday. ☕',
+    question: 'Can we tell people what time the tasting starts?',
+    addition: 'Drop in from 10 am to noon.',
+    setup: 'Connect a profile with a Bluesky app password. Use a thread for the tasting notes and a reply for the next event.',
+  },
+  {
+    id: 'google-business',
+    destination: 'Lumen Coffee · River Street',
+    draft: 'Join us at our River Street café this Saturday from 10 am to noon for a free tasting of our new roast.',
+    question: 'Do people need a reservation?',
+    addition: 'No reservation needed. Just stop by the counter.',
+    setup: 'Select a verified location you manage. This example is a standard update. Use an event post in the app if you need separate start and end times.',
+  },
+  {
+    id: 'slack',
+    destination: 'PostDelegate · #store-team',
+    draft: 'Saturday tasting at River Street, 10 am to noon. Please set up the sample table by 9:30 and leave the front counter clear.',
+    question: 'Where should the opening team report missing supplies?',
+    addition: 'Reply in this thread if we need more cups.',
+    setup: 'Choose the workspace and channel. Messages come from the PostDelegate app. For a private channel, invite the app before scheduling.',
+  },
+].map((example) => ({
+  ...example,
+  network: AVAILABLE_NETWORKS.find((n) => n.scheduler === example.id + '-scheduler')!,
+}));
+const description = 'Try a social media scheduling demo for Slack, Bluesky or Google Business Profile. Edit a sample post, review client feedback and preview its scheduled time.';
+const page = {
+  '@context': 'https://schema.org', '@type': 'WebPage', name: 'Social media scheduling demo',
+  url: SITE.url + '/demo', description, isPartOf: { '@id': SITE.url + '/#website' },
+};
+---
+<Base title="Social media scheduling and approval demo | PostDelegate" description={description} jsonLd={[page]}>
+  <div class="container-x demo">
+    <header>
+      <span class="eyebrow">Interactive demo</span>
+      <h1 class="display">Schedule a sample post</h1>
+      <p>Help Lumen Coffee announce a tasting. Edit the draft, pick a time and try the client review.</p>
+    </header>
+    <noscript>Turn on JavaScript to try the demo, or read the channel guides below.</noscript>
+    <section id="studio" aria-label="Sample post composer" hidden data-preview-actions>
+      <div class="toolbar">
+        <div class="channels" role="group" aria-label="Choose a sample channel">
+          {examples.map((item) => (
+            <button type="button" id={item.id} data-channel={item.id} aria-pressed="false"
+              data-destination={item.destination} data-name={item.network.name}
+              data-draft={item.draft} data-question={item.question} data-addition={item.addition}
+              data-unit={item.network.unit} data-limit={item.network.limit}>
+              <NetworkBadge n={item.network} size="xs" />
+              <span>{item.network.name}</span>
+            </button>
+          ))}
+        </div>
+        <span class="preview-only">Preview only · Nothing is sent</span>
+      </div>
+      <div class="panes">
+        <div class="editor">
+          <div class="row">
+            <label for="draft">Your draft</label>
+            <button type="button" id="reset" class="quiet">Reset sample</button>
+          </div>
+          <textarea id="draft" dir="auto" rows="5" spellcheck="false" autocomplete="off"
+            aria-describedby="privacy counter draft-error"></textarea>
+          <div class="row meta">
+            <span id="privacy">Use sample text only. Leave out private details.</span>
+            <span id="counter"></span>
+          </div>
+          <p class="error" id="draft-error" role="alert" hidden></p>
+          <label for="when">Posting time</label>
+          <input id="when" type="datetime-local" required aria-describedby="zone when-error" />
+          <div id="zone" class="meta"></div>
+          <p class="error" id="when-error" role="alert" hidden></p>
+        </div>
+        <section class="review" aria-labelledby="preview-title">
+          <div class="row">
+            <h2 id="preview-title">Client preview</h2>
+            <span id="state" role="status"></span>
+          </div>
+          <div class="paper">
+            <div class="identity">
+              <span class="avatar" aria-hidden="true">LC</span>
+              <div><strong id="destination"></strong><small id="network"></small></div>
+            </div>
+            <p id="message" dir="auto"></p>
+            <div class="slot">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5 2 2 4-4"/>
+              </svg>
+              <time id="time-label"></time>
+            </div>
+          </div>
+          <div id="feedback" hidden>
+            <p><strong>Sample client note</strong> · <span id="question"></span></p>
+            <p id="suggestion"></p>
+            <button type="button" id="apply" class="quiet" aria-describedby="question suggestion">Apply suggestion</button>
+          </div>
+          <div id="actions">
+            <button type="button" id="request">Request changes</button>
+            <button type="button" id="approve">Approve sample</button>
+          </div>
+          <div id="receipt" tabindex="-1" hidden>
+            <h3>✓ Scheduled in the demo</h3>
+            <p id="summary"></p>
+            <p>Nothing was published. Copy the text to use it in your own calendar.</p>
+          </div>
+          <div class="row tools">
+            <button type="button" id="copy" class="quiet">
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3h13v2"/>
+              </svg>
+              Copy post
+            </button>
+            <a id="setup" class="quiet" href="/docs/channels">Setup guide</a>
+          </div>
+          <p id="copy-status" role="status"></p>
+        </section>
+      </div>
+    </section>
+    <div class="next">
+      <div>
+        <h2>Ready to use your own calendar?</h2>
+        <p class="trial-note">No card needed. <a href="/pricing">Plans from ${Math.min(...PLANS.map((p) => p.monthly))}/month</a> after the trial.</p>
+      </div>
+      <a href={authHref('en', 'trial')} class="button" data-pulse-goal="trial_clicked" data-pulse-goal-location="demo">Start your {TRIAL_DAYS}-day free trial <span aria-hidden="true">↗</span></a>
+    </div>
+    <section class="guide" aria-labelledby="setup-title">
+      <div>
+        <h2 id="setup-title">One event, three audiences</h2>
+        {examples.map(({ id, network, setup }) => (
+          <p><a href={'/docs/channels/' + id}>{network.name}</a> · {setup}</p>
+        ))}
+        <p>In PostDelegate, <a href="/docs/approvals">a client approval link</a> lets a reviewer request changes without a workspace account. A post in review stays on hold. If its time has passed, approving it publishes it right away.</p>
+      </div>
+      <AppShot shot="composer" caption="In the app, customize the text for each channel and check the preview before scheduling. The demo above uses a simplified text preview." />
+    </section>
+  </div>
+</Base>
+
+<script>
+  import { captionLength } from '../scripts/caption-count';
+
+  const studio = document.querySelector<HTMLElement>('#studio')!;
+  const el = <T extends HTMLElement = HTMLElement>(id: string) => studio.querySelector<T>('#' + id)!;
+  const channels = Array.from(studio.querySelectorAll<HTMLButtonElement>('[data-channel]'));
+  const draft = el<HTMLTextAreaElement>('draft');
+  const when = el<HTMLInputElement>('when');
+  const approve = el<HTMLButtonElement>('approve');
+  const request = el<HTMLButtonElement>('request');
+  const apply = el<HTMLButtonElement>('apply');
+  const copy = el<HTMLButtonElement>('copy');
+  const setup = el<HTMLAnchorElement>('setup');
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const format = new Intl.DateTimeFormat('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+    hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  });
+  const localInput = (date: Date) =>
+    new Date(date.valueOf() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  // Announce the Saturday tasting on the preceding Friday.
+  const sampleTime = () => {
+    const friday = new Date();
+    friday.setDate(friday.getDate() + ((5 - friday.getDay() + 7) % 7 || 7));
+    friday.setHours(9, 30, 0, 0);
+    return localInput(friday);
+  };
+  const samples = channels.map(({ dataset }) => ({
+    channel: dataset.channel!, destination: dataset.destination!, name: dataset.name!,
+    question: dataset.question!, addition: dataset.addition!, draft: dataset.draft!,
+    unit: dataset.unit!, limit: Number(dataset.limit),
+    text: dataset.draft!, time: sampleTime(),
+    original: null as string | null, approved: false,
+  }));
+  let sample = samples[0];
+  el('zone').textContent = 'Your local time · ' + zone.replaceAll('_', ' ');
+
+  function render() {
+    const { text, time, original, approved } = sample;
+    const limit = sample.limit;
+    const unit = sample.unit === 'graphemes' && !Intl.Segmenter ? 'codepoints' : sample.unit;
+    const length = captionLength(text, { unit });
+    const count = length.toLocaleString('en-US');
+    el('counter').textContent = count + ' / ' + limit.toLocaleString('en-US');
+    const error = !text.trim() ? 'Enter a sample post.' : length > limit
+      ? 'Shorten your sample by ' + (length - limit) + (length === limit + 1 ? ' character.' : ' characters.') : '';
+    const date = new Date(time);
+    const valid = Number.isFinite(date.getTime()) && localInput(date) === time;
+    const timeError = !valid ? 'Choose a valid local date and time.' :
+      !approved && date.getTime() <= Date.now() ? 'Choose a future time for the sample.' : '';
+    for (const [field, message] of [[draft, error], [when, timeError]] as const) {
+      field.setAttribute('aria-invalid', String(!!message));
+      const warning = el(field.id + '-error');
+      warning.hidden = !message;
+      warning.textContent = message;
+    }
+    el('message').textContent = text || 'Your draft will appear here.';
+    el('time-label').textContent = valid ? format.format(date) : 'Choose a time';
+    if (valid) el('time-label').setAttribute('datetime', date.toISOString());
+    else el('time-label').removeAttribute('datetime');
+    const needsEdit = original !== null && text.trim() === original;
+    el('state').textContent = approved ? 'Approved' : needsEdit ? 'Changes requested' : 'In review';
+    el('feedback').hidden = approved || original === null;
+    el('suggestion').hidden = !needsEdit;
+    apply.hidden = !needsEdit;
+    request.hidden = original !== null;
+    approve.disabled = !!error || !!timeError || needsEdit;
+    request.disabled = !!error;
+    copy.disabled = !text.trim();
+    el('actions').hidden = approved;
+    el('receipt').hidden = !approved;
+    if (approved) el('summary').textContent = sample.name + ' · ' + format.format(date);
+  }
+
+  function select(index: number) {
+    sample = samples[index];
+    channels.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+    draft.value = sample.text;
+    when.value = sample.time;
+    el('destination').textContent = sample.destination;
+    el('network').textContent = sample.name;
+    el('question').textContent = sample.question;
+    el('suggestion').textContent = '“' + sample.addition + '”';
+    setup.href = '/docs/channels/' + sample.channel;
+    setup.textContent = 'Set up ' + sample.name;
+    el('copy-status').textContent = '';
+    render();
+  }
+
+  function fromLink() {
+    const channel = location.hash.slice(1) || new URLSearchParams(location.search).get('channel');
+    select(Math.max(0, samples.findIndex((item) => item.channel === channel)));
+  }
+  channels.forEach((button, index) => button.addEventListener('click', () => {
+    history.replaceState(history.state, '', '#' + samples[index].channel);
+    select(index);
+  }));
+  window.addEventListener('hashchange', fromLink);
+  draft.addEventListener('input', () => {
+    sample.text = draft.value;
+    sample.approved = false;
+    el('copy-status').textContent = '';
+    render();
+  });
+  when.addEventListener('input', () => {
+    sample.time = when.value;
+    sample.approved = false;
+    render();
+  });
+  request.addEventListener('click', () => {
+    sample.original = sample.text.trim();
+    render();
+    apply.focus();
+  });
+  apply.addEventListener('click', () => {
+    draft.value = draft.value.trimEnd() + ' ' + sample.addition;
+    draft.dispatchEvent(new Event('input'));
+    if (approve.disabled) draft.focus();
+    else approve.focus();
+  });
+  approve.addEventListener('click', () => {
+    render();
+    if (approve.disabled || sample.approved) return;
+    sample.approved = true;
+    render();
+    el('receipt').focus();
+    // One fixed channel identifier. No draft, time, or user-entered data.
+    const pulse = (window as Window & { pulse?: (name: string, props: object) => void }).pulse;
+    pulse?.('demo_completed', { channel: sample.channel });
+  });
+  el('reset').addEventListener('click', () => {
+    sample.text = sample.draft;
+    sample.time = sampleTime();
+    sample.approved = false;
+    sample.original = null;
+    select(samples.indexOf(sample));
+    draft.focus();
+  });
+  copy.addEventListener('click', async () => {
+    const text = draft.value;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (draft.value === text) el('copy-status').textContent = 'Post copied.';
+    } catch {
+      draft.focus();
+      draft.select();
+      el('copy-status').textContent = 'Text selected. Use your device’s Copy command.';
+    }
+  });
+  fromLink();
+  studio.hidden = false;
+</script>
+
+<style>
+  .demo{max-width:1060px;padding-block:clamp(28px,4vw,58px) 78px}
+  h1{font-size:clamp(34px,4.2vw,56px);margin-block:10px 14px}
+  header p,.guide p,.trial-note{color:var(--muted);line-height:1.65;text-wrap:pretty}
+  header p{font-size:clamp(16px,1.6vw,18px)}
+  #studio{margin-top:28px;border:1px solid #3d3a47;border-radius:22px;background:#151418;overflow:hidden;box-shadow:0 18px 50px #0003}
+  .toolbar,.channels,.row,.next,.identity,.slot,#actions,button{display:flex;align-items:center;gap:10px}
+  .toolbar,.row,.next{justify-content:space-between}
+  .toolbar{padding:14px 24px;border-bottom:1px solid #38363f;flex-wrap:wrap;background:#1d1c21}
+  button{min-height:44px;justify-content:center;font-size:14px;font-weight:700;line-height:1.3}
+  button:disabled{cursor:not-allowed;opacity:.46}
+  button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #c8ff4d;outline-offset:2px}
+  .channels button,#actions button{padding:9px 15px;border-radius:12px;border:1px solid #54515d}
+  .channels button{background:#151418;color:#d7d5e1}
+  .channels button:hover,#request:not(:disabled):hover{border-color:#a89ac7}
+  .channels button[aria-pressed=true]{border-color:#b49bff;background:#322650;color:white}
+  .preview-only,.meta,.tools,#copy-status{color:#bbb9c5;font-size:13px;line-height:1.5}
+  .panes,.guide{display:grid;grid-template-columns:1fr 1fr}
+  .editor,.review{padding:18px clamp(18px,2.5vw,32px) 24px;min-width:0}
+  .review{border-left:1px solid #38363f;background:#1c1b21}
+  .row{min-height:44px;margin-bottom:6px;flex-wrap:wrap}
+  label,.review h2{font-size:17px;font-weight:700;letter-spacing:-.02em}
+  .quiet{font-size:13px;color:#d6c9ff;font-weight:650;text-decoration:underline;text-underline-offset:4px}
+  .quiet:hover,.guide a:hover,.trial-note a:hover{color:white}
+  textarea,input{display:block;padding:14px 16px;border-radius:12px;border:1px solid #55515f;background:#100f13;color:white;width:100%;min-width:0;max-width:100%;font-size:16px}
+  textarea{line-height:1.65;min-height:148px;resize:vertical;field-sizing:fixed}
+  input{margin:10px 0 5px;min-height:52px}
+  .meta.row{margin:9px 0 17px;align-items:start;min-height:0;flex-wrap:nowrap}
+  #counter{flex-shrink:0;font-variant-numeric:tabular-nums}
+  .error{font-size:14px;color:#ffb7b7;margin:5px 0 12px}
+  [aria-invalid=true]{border-color:#ff9c9c}
+  #state{font-size:13px;font-weight:700;color:#d0bfff}
+  .paper{background:#faf9f6;color:#24222a;border-radius:14px;padding:20px 22px;box-shadow:0 3px 10px #0002;overflow-wrap:anywhere}
+  .identity{line-height:1.45;font-size:14px}
+  .avatar{display:grid;place-items:center;width:42px;height:42px;flex-shrink:0;border-radius:50%;background:#643e25;color:#fff0d8;font-size:15px;font-weight:800;letter-spacing:-.05em}
+  small{display:block;color:#5c5960;font-size:13px}
+  #message{white-space:pre-wrap;line-height:1.55;margin-block:16px 20px;min-height:3.1em;max-height:13em;overflow-y:auto}
+  .slot{border-top:1px dashed #c7c4ce;padding-top:14px;color:#484450;font-size:13px;font-weight:650}
+  .slot svg{flex-shrink:0}
+  #actions{margin-top:18px}
+  #actions button{flex:1;min-height:48px}
+  #actions #approve{color:#10100f;background:#c8ff4d;border-color:transparent}
+  #actions #approve:not(:disabled):hover{background:#deff8a}
+  #receipt,#feedback{margin-top:14px;padding:12px 16px;background:#302944;border-radius:12px;font-size:14px;line-height:1.55}
+  #suggestion{margin-top:8px;color:#dfd5ff}
+  #receipt{background:#222d1b;color:#ecf6df}
+  #receipt h3{color:#c8ff4d;font-size:16px;font-weight:800}
+  #receipt p:last-child{margin-top:6px;color:#c7d6bc}
+  .tools{margin:7px 0 0}
+  .tools a{min-height:44px;display:inline-flex;align-items:center}
+  .next{gap:20px;padding:28px 0 36px}
+  .next h2,.guide h2{font-size:clamp(21px,2vw,26px);font-weight:750;letter-spacing:-.03em;line-height:1.25}
+  .trial-note{margin-top:7px;font-size:15px}
+  .guide a,.trial-note a{color:#d1bfff;text-decoration:underline;text-underline-offset:3px}
+  .guide{border-top:1px solid var(--line);padding-top:40px;align-items:center;gap:48px}
+  .guide p{font-size:15px;margin-top:14px}
+  @media(max-width:850px){
+    .toolbar{padding:14px 18px}
+    .channels{gap:6px}
+    .channels button{padding:8px 12px;font-size:13px}
+    .guide{gap:18px}
+  }
+  @media(max-width:760px){
+    .panes,.guide{grid-template-columns:1fr}
+    .review{border-left:0;border-top:1px solid #38363f}
+    .toolbar{justify-content:center}
+    .editor,.review{padding:12px 17px 18px}
+    .next{align-items:start;flex-direction:column}
+    #studio{margin-top:20px}
+  }
+  @media(max-width:540px){
+    .toolbar{padding:12px 10px}
+    .channels{width:100%;align-items:stretch}
+    .channels button{flex:1;padding:6px 3px;flex-direction:column;gap:5px;font-size:12px}
+    .channels button:nth-child(2){flex:1.35}
+    .paper{padding:16px}
+    .preview-only,.meta,.tools .quiet{font-size:12px}
+    .tools{gap:4px}
+    #actions button{padding:9px 6px;font-size:13px}
+    .next .button{width:100%}
+    .guide{gap:0}
+    textarea{padding:12px;min-height:120px}
+  }
+</style>

@@ -4,7 +4,7 @@ const faq = [
   { q: 'Is Postiz free?', a: 'The code is. Postiz is open source under AGPL-3.0, so you can run it on your own server without paying a license fee; you pay for the server and do the upkeep. Postiz Cloud has no free plan: it starts at $29 a month after a 7-day trial, and the trial asks for a payment method.' },
   { q: 'Does Buffer have a free plan?', a: 'Yes. Buffer Free connects up to 3 channels for one user, with 10 scheduled posts per channel at a time. Paid plans start with a 14-day trial.' },
   { q: 'Which is cheaper for 10 accounts?', a: 'Postiz. Ten channels fit the Postiz Team plan at $39 a month with unlimited team members. On Buffer, ten channels cost $60 a month on Essentials (one user) or $120 on Team, on monthly billing.' },
-  { q: 'Can Claude or ChatGPT post through Postiz or Buffer?', a: 'Both have an MCP server. Buffer includes it on every plan, Free included, and posts from an assistant land in your Buffer queue. Postiz includes its MCP server, CLI and API on every Cloud plan.' },
+  { q: 'Can Claude or ChatGPT post through Postiz or Buffer?', a: 'Both have an MCP server. Buffer includes it on every plan, Free included, and an assistant can create drafts or schedule posts. Postiz includes its MCP server, CLI and API on every Cloud plan.' },
   { q: 'Do I need a server to use Postiz?', a: 'Only if you self-host. Postiz Cloud runs it for you. Self-hosting means running the Docker Compose stack (the app, PostgreSQL, Redis and Temporal) and registering your own developer app with each social network.' },
   { q: 'What does AGPL mean for me as a user?', a: 'Very little if you just use Postiz. AGPL-3.0 lets anyone run, study and change the code. The main duty kicks in if you change it and let other people use your changed version over a network: you then have to offer them your source code. This is a plain summary, not legal advice.' },
 ];
@@ -24,7 +24,7 @@ const links = [
 ];
 ---
 <CompareTool
-  a="postiz" b="buffer" published="2026-11-02"
+  a="postiz" b="buffer" published="2026-11-02" updated="2026-12-12"
   title="Postiz vs Buffer (2026): Price, Networks, AI and MCP"
   description="Postiz vs Buffer compared on pricing at 3, 10 and 30 accounts, networks, self-hosting, API and MCP. Prices checked on each vendor's own pricing page."
   h1="Postiz vs Buffer: which scheduler fits how you post?"
@@ -34,7 +34,7 @@ const links = [
   faq={faq} links={links}
 >
   <h2>Networks</h2>
-  <p>Both cover the networks most people start with: Instagram, Facebook, LinkedIn, TikTok, X, YouTube, Threads, Pinterest, Bluesky, Mastodon and Google Business Profile. Buffer lists 12 networks in total, and Substack is one Postiz does not list. Postiz lists 30, and most of the extra ones are community and publishing destinations: Reddit, Discord, Telegram, Slack, Twitch, Kick, Lemmy, Nostr, WordPress, Medium, Hashnode, DEV.to and Listmonk newsletters, among others.</p>
+  <p>Both cover the networks most people start with: Instagram, Facebook, LinkedIn, TikTok, X, YouTube, Threads, Pinterest, Bluesky, Mastodon and Google Business Profile. Buffer supports <a href="https://support.buffer.com/en-us/articles/supported-channels-LM3P7Y4zsp">Substack Notes</a>. Its YouTube connection supports <a href="https://support.buffer.com/en-us/articles/using-youtube-shorts-with-buffer-Jl8iR6jIck">Shorts only</a>. Postiz lists 30, and most of the extra ones are community and publishing destinations: Reddit, Discord, Telegram, Slack, Twitch, Kick, Lemmy, Nostr, WordPress, Medium, Hashnode, DEV.to and Listmonk newsletters, among others.</p>
   <p>A network on a vendor's list does not promise that every account type works. Personal profiles, company pages and creator accounts often connect differently, so test the exact accounts you manage during the trial.</p>
 
   <h2>Self-hosting and licensing</h2>
@@ -49,17 +49,19 @@ const links = [
   <p>If that sounds like a weekend project you would enjoy, self-hosting Postiz is a real option. If not, the cloud plans exist for exactly that reason.</p>
 
   <h2>AI, API and MCP</h2>
-  <p>Both are ready for AI assistants. Buffer includes its MCP server on every plan, Free included, and says posts from an assistant land in your queue as drafts or scheduled posts for you to review. Its API comes with request limits per channel that rise with the plan. Postiz includes a hosted MCP server, a CLI, the public API and webhooks on every Cloud plan.</p>
+  <p>Both are ready for AI assistants. Buffer includes <a href="https://developers.buffer.com/guides/integrations/mcp.html">MCP</a> on every plan, including Free. An assistant can create drafts, schedule or edit posts and fetch analytics. API keys and MCP connections share <a href="https://developers.buffer.com/guides/api-limits.html">request limits</a>. Postiz includes a hosted MCP server, a CLI, the public API and webhooks on every Cloud plan.</p>
   <p>For writing inside the app, Buffer bundles its AI Assistant on every plan. Postiz bundles an AI copilot plus monthly allowances for AI images, AI videos and video clipping that grow with the plan.</p>
 
   <h2>Teams and approvals</h2>
-  <p>Buffer's Free and Essentials plans are for one user. Team adds unlimited members and content approval workflows, at $12 per channel a month. Postiz includes unlimited team members from its Team plan ($39 for 10 channels) upwards; its Standard plan has none.</p>
+  <p>Buffer's Free and Essentials plans are for one user. Team adds unlimited members and approval workflows. The first ten channels cost $12 each per month, with lower rates for additional channels. Postiz includes unlimited team members from its Team plan ($39 for 10 channels) upwards; its Standard plan has none.</p>
+
+  <p>We checked Buffer’s <a href="https://support.buffer.com/en-us/articles/buffer-pricing-and-features-6pJrOPuzIt">monthly rates</a>, supported channels and MCP tools on December 12, 2026. We also verified <a href="https://docs.postiz.com/cloud/plans">Postiz Cloud plans</a> and the <a href="https://docs.postiz.com/cloud/trial">trial payment method requirement</a> that day.</p>
 
   <h2>Where Buffer wins</h2>
   <ul>
     <li>A free plan for up to 3 channels, and the lowest paid price for small setups: 3 channels on Essentials cost $18 a month.</li>
     <li>A longer trial: 14 days on its paid plans.</li>
-    <li>Substack publishing, and content approval workflows on its Team plan.</li>
+    <li>Substack Notes publishing and approval workflows on Team.</li>
     <li>MCP access even on the free plan.</li>
   </ul>
 

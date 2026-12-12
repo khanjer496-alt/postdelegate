@@ -90,7 +90,7 @@ Use the ids and labels these return in a post's `settings`. A `404` with `Tool n
 
 ### `GET /social/:integration`
 
-Starts a connection for a network that signs in on the network's own page, which today means `youtube`, `kick`, `twitch`, `tumblr`, `dribbble`, `slack`, `discord`, `mastodon` and `gmb`. It returns the address to open.
+Starts a connection for a network that signs in on its own page and returns the address to open. Examples include `youtube`, `slack`, `discord` and `gmb`. Check the [channel guide](/docs/channels) for each network’s sign-in method and use its API identifier. Networks that require an external instance URL cannot start a connection through this endpoint.
 
 ```bash
 curl https://app.postdelegate.com/api/public/v1/social/youtube \
