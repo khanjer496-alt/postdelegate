@@ -196,7 +196,7 @@ internal fun ChannelsScreen(
     LaunchedEffect(returned) {
         val result = returned ?: return@LaunchedEffect
         notice = result.message
-        noticeIsError = result.matched && !result.success
+        noticeIsError = result.isError
         onReturnShown()
     }
 
