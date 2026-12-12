@@ -6,6 +6,7 @@ import { Button } from '@gitroom/react/form/button';
 import { Input } from '@gitroom/react/form/input';
 import { useEffect, useMemo, useState } from 'react';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
+import { PASSWORD_COMMON, PASSWORD_LENGTH } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { ForgotReturnPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot-return.password.dto';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { errorMessage } from '@gitroom/frontend/components/launches/import/import.posts.modal';
@@ -88,6 +89,13 @@ export function ForgotReturn({ token }: { token: string }) {
           <>
             <div className="space-y-4 text-textColor">
               <Input
+                id="reset-password"
+                aria-describedby="reset-password-help reset-password-error"
+                error={form.formState.errors.password?.type === 'newPassword'
+                  ? form.formState.errors.password.message === PASSWORD_COMMON
+                    ? t('password_too_common', PASSWORD_COMMON)
+                    : t('signup_password_rules', PASSWORD_LENGTH)
+                  : undefined}
                 label="New Password"
                 translationKey="label_new_password"
                 {...form.register('password')}
@@ -95,6 +103,9 @@ export function ForgotReturn({ token }: { token: string }) {
                 autoComplete="new-password"
                 placeholder={t('label_password', 'Password')}
               />
+              <p id="reset-password-help" className="text-[13px] text-textItemBlur">
+                {t('signup_password_rules', PASSWORD_LENGTH)}
+              </p>
               <Input
                 label="Repeat Password"
                 translationKey="label_repeat_password"

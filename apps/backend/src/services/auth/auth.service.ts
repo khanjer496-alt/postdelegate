@@ -1,7 +1,8 @@
 import { MeasurementService } from '@gitroom/nestjs-libraries/database/prisma/measurement/measurement.service';
 import { HttpException, Injectable } from '@nestjs/common';
 import { Provider, User } from '@prisma/client';
-import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
+import { billingChoice } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import { ActivationContext, CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { LoginUserDto } from '@gitroom/nestjs-libraries/dtos/auth/login.user.dto';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
@@ -119,7 +120,7 @@ export class AuthService {
         await this._emailService.sendEmailSync(
           body.email,
           'Activate your account',
-          this.activationEmail(create.users[0].user)
+          this.activationEmail(create.users[0].user, body)
         );
         return obj;
       }
@@ -326,13 +327,21 @@ export class AuthService {
     });
   }
 
-  private activationEmail(user: Pick<User, 'id' | 'email'>) {
+  private activationEmail(user: Pick<User, 'id' | 'email'>, context?: ActivationContext) {
+    // Opening the email on a different device must keep the review screen.
+    // Carry no arbitrary return targets, tracking parameters or payment instructions.
+    const query = new URLSearchParams();
+    const choice = billingChoice(context?.billingReturn);
+    if (choice) query.set('returnUrl', choice.path);
+    if (context?.language && /^[a-z]{2}$/.test(context.language)) {
+      query.set('lang', context.language);
+    }
     const token = AuthChecker.signTypedJWT('activation', {
       id: user.id,
       email: user.email,
     });
     return `Welcome to PostDelegate! Confirm your email address to activate your account.${emailButton(
-      `${process.env.FRONTEND_URL}/auth/activate/${token}`,
+      `${process.env.FRONTEND_URL}/auth/activate/${token}${query.size ? '?' + query : ''}`,
       'Activate my account'
     )}The link expires in 2 days. If you did not create this account, you can ignore this email.`;
   }
@@ -439,7 +448,7 @@ export class AuthService {
     return { jwt: await this.jwt(user), userId: user.id };
   }
 
-  async resendActivationEmail(email: string) {
+  async resendActivationEmail(email: string, context?: ActivationContext) {
     const user = await this._userService.getUserByEmail(email);
 
     if (!user || user.activated) {
@@ -449,7 +458,7 @@ export class AuthService {
     this.sendInBackground(
       user.email,
       'Activate your account',
-      this.activationEmail(user)
+      this.activationEmail(user, context)
     );
 
     return true;

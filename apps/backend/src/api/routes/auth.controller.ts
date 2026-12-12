@@ -335,7 +335,7 @@ export class AuthController {
   @Post('/resend-activation')
   async resendActivation(@Body() body: ResendActivationDto) {
     try {
-      await this._authService.resendActivationEmail(body.email);
+      await this._authService.resendActivationEmail(body.email, body);
     } catch (e) {}
 
     return {

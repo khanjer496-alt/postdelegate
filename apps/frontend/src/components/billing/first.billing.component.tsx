@@ -1,6 +1,7 @@
 'use client';
 
 import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import useSWR, { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
@@ -14,6 +15,7 @@ import dynamic from 'next/dynamic';
 import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
 import {
   allowsExtraChannels,
+  billingChoice,
   MAX_EXTRA_CHANNELS,
   pricing,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
@@ -127,10 +129,14 @@ const StartTrial: FC<{ tier: string; period: string }> = ({ tier, period }) => {
   const startTrial = useStartTrial();
   const [loading, setLoading] = useState(false);
 
+  const [failed, setFailed] = useState(false);
   const start = useCallback(async () => {
+    setFailed(false);
     setLoading(true);
     try {
       await startTrial(tier, period);
+    } catch {
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -148,14 +154,44 @@ const StartTrial: FC<{ tier: string; period: string }> = ({ tier, period }) => {
           { plan: pricing[tier]?.label || capitalize(tier) }
         )}
       </div>
+      {failed && <p role="alert">{t('billing_trial_failed', 'We could not start your free trial')}</p>}
       <Button
         loading={loading}
+        disabled={loading}
         onClick={start}
         className="h-[52px] rounded-[12px] text-[16px] font-[600]"
       >
         {t('billing_start_free_trial', 'Start free trial')}
       </Button>
     </div>
+  );
+};
+
+// Checkout is a user action. Visiting a billing link or switching plans
+// must not create a Stripe session or consume the trial.
+const useEmbeddedCheckout = (
+  key: string | null,
+  load: () => Promise<{ client_secret?: string; auto_apply_coupon?: string; blocked?: boolean }>
+) => useSWR(key, load, {
+  revalidateOnFocus: false,
+  revalidateOnReconnect: false,
+  revalidateIfStale: false,
+  shouldRetryOnError: false,
+});
+
+export const FirstPayment: FC<{ trial: boolean }> = ({ trial }) => {
+  const t = useT();
+  const { language } = useVariables();
+  return (
+    <p className="text-[14px] text-textItemBlur">
+      {trial
+        ? t('billing_trial_first_payment', 'First payment on {{date}} only if you add a card.', {
+            date: new Date(Date.now() + 7 * 86400000).toLocaleDateString(language || 'en', {
+              day: 'numeric', month: 'short', year: 'numeric',
+            }),
+          })
+        : t('billing_first_payment', 'First payment today. Check the final amount at checkout.')}
+    </p>
   );
 };
 
@@ -166,8 +202,13 @@ const FirstBillingInner = () => {
   const pulse_vid = usePulseVisitor();
   const [stripe, setStripe] = useState<null | Promise<Stripe>>(null);
   const [stripeFailed, setStripeFailed] = useState(false);
-  const [tier, setTier] = useState('STANDARD');
-  const [period, setPeriod] = useState('MONTHLY');
+  const params = useSearchParams();
+  const choice = billingChoice('/billing?' + params.toString());
+  const [tier, setTier] = useState(choice?.tier || 'STANDARD');
+  const [period, setPeriod] = useState(choice?.yearly ? 'YEARLY' : 'MONTHLY');
+  const [skipTrial, setSkipTrial] = useState(!!choice?.pay);
+  const [confirmed, setConfirmed] = useState(false);
+  const trial = !!user?.allowTrial && !skipTrial;
   const fetch = useFetch();
   const { mutate } = useSWRConfig();
   const t = useT();
@@ -183,35 +224,30 @@ const FirstBillingInner = () => {
   }, []);
 
   const loadCheckout = useCallback(async () => {
-    return (
-      await fetch('/billing/embedded', {
-        method: 'POST',
-        body: JSON.stringify({
-          billing: tier,
-          period: period,
-          ...(datafast_visitor_id && datafast_session_id
-            ? { datafast_visitor_id, datafast_session_id }
-            : {}),
-          ...(dub ? { dub } : {}),
-          ...(fbc && hasConsent('analytics') ? { fbc } : {}),
-          ...(fbp && hasConsent('analytics') ? { fbp } : {}),
-          ...(pulse_vid ? { pulse_vid } : {}),
-        }),
-      })
-    ).json();
-  }, [tier, period, pulse_vid]);
+    const response = await fetch('/billing/embedded', {
+      method: 'POST',
+      body: JSON.stringify({
+        billing: tier,
+        period,
+        skipTrial: true,
+        ...(datafast_visitor_id && datafast_session_id
+          ? { datafast_visitor_id, datafast_session_id }
+          : {}),
+        ...(dub ? { dub } : {}),
+        ...(fbc && hasConsent('analytics') ? { fbc } : {}),
+        ...(fbp && hasConsent('analytics') ? { fbp } : {}),
+        ...(pulse_vid ? { pulse_vid } : {}),
+      }),
+    });
+    if (!response.ok) throw new Error('Checkout unavailable');
+    const result = await response.json();
+    if (!result?.blocked && !result?.client_secret) throw new Error('Checkout unavailable');
+    return result;
+  }, [fetch, tier, period, pulse_vid, dub, fbc, fbp, datafast_visitor_id, datafast_session_id]);
 
-  // a trial starts without a card, so no checkout is created for it
-  const { data, isLoading } = useSWR(
-    user?.allowTrial ? null : `/billing-${tier}-${period}`,
-    loadCheckout,
-    {
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-      revalidateIfStale: false,
-      refreshWhenOffline: false,
-      refreshWhenHidden: false,
-    }
+  const { data, isLoading, error, mutate: retry } = useEmbeddedCheckout(
+    confirmed && !trial ? `/billing/embedded/${user?.orgId}/${tier}/${period}` : null,
+    loadCheckout
   );
 
   useEffect(() => {
@@ -235,7 +271,7 @@ const FirstBillingInner = () => {
           )}
         </div>
 
-        {!!user?.allowTrial && (
+        {trial && (
           <div className="flex mt-[32px] mb-[10px] gap-[15px] tablet:mt-[32px] tablet:mb-[32px] text-[16px] font-[500] mobile:flex-col">
             <div className="flex gap-[8px]">
               <div>
@@ -297,8 +333,44 @@ const FirstBillingInner = () => {
           <div className="block tablet:hidden">
             <JoinOver />
           </div>
-          {user?.allowTrial ? (
+          <div className="mt-[20px] flex flex-col gap-[12px]">
+            {user?.allowTrial && (
+              <label className="flex items-center gap-[10px] cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="w-[16px] h-[16px] accent-btnCta"
+                  checked={skipTrial}
+                  onChange={(event) => {
+                    setConfirmed(false);
+                    setSkipTrial(event.target.checked);
+                  }}
+                />
+                {t('billing_skip_trial', 'Start paying today instead of the 7-day free trial')}
+              </label>
+            )}
+            <div aria-live="polite">
+              <bdi className="font-[600]">
+                {pricing[tier].label} · ${period === 'YEARLY'
+                  ? pricing[tier].year_price
+                  : pricing[tier].month_price}{' '}
+                {period === 'YEARLY' ? t('billing_per_year', '/ year') : t('billing_per_month', '/ month')}
+              </bdi>
+              <FirstPayment trial={trial} />
+            </div>
+          </div>
+          {trial ? (
             <StartTrial tier={tier} period={period} />
+          ) : !confirmed ? (
+            <Button onClick={() => setConfirmed(true)} className="mt-[16px] min-h-[48px] rounded-[12px]">
+              {t('billing_continue_checkout', 'Continue to checkout')}
+            </Button>
+          ) : error ? (
+            <div role="alert" className="mt-[16px]">
+              {t('error_occurred', 'An error occurred. Please try again.')}
+              <Button onClick={() => retry()} className="mt-[12px] rounded-[12px]">
+                {t('try_again', 'Try again')}
+              </Button>
+            </div>
           ) : data?.blocked ? (
             <div className="mt-[24px] p-[24px] rounded-[20px] border-[1.5px] border-newColColor text-[16px] font-[500]">
               {t(
@@ -313,8 +385,9 @@ const FirstBillingInner = () => {
                 'The payment form could not be loaded. Please disable ad blockers or privacy extensions for this page and reload.'
               )}
             </div>
-          ) : !isLoading && data && stripe ? (
+          ) : !isLoading && data?.client_secret && stripe ? (
             <EmbeddedBilling
+              key={data.client_secret}
               stripe={stripe}
               secret={data.client_secret}
               showCoupon={period === 'MONTHLY'}
@@ -334,41 +407,56 @@ const FirstBillingInner = () => {
                 {t('billing_choose_plan', 'Choose a Plan')}
               </div>
               <div className="h-[44px] px-[6px] mobile:px-0 flex items-center justify-center mobile:justify-start gap-[12px] border border-newColColor rounded-[12px] select-none">
-                <div
+                <button
+                  type="button"
+                  aria-pressed={period === 'MONTHLY'}
                   className={clsx(
                     'h-[32px] mobile:flex-1 rounded-[6px] text-[16px] px-[12px] flex justify-center items-center',
                     period === 'MONTHLY'
                       ? 'bg-boxFocused text-textItemFocused'
                       : 'cursor-pointer'
                   )}
-                  onClick={() => setPeriod('MONTHLY')}
+                  onClick={() => {
+                    setConfirmed(false);
+                    setPeriod('MONTHLY');
+                  }}
                 >
                   {t('billing_monthly', 'Monthly')}
-                </div>
-                <div
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={period === 'YEARLY'}
                   className={clsx(
                     'gap-[10px] h-[32px] mobile:flex-1 rounded-[6px] text-[16px] px-[12px] flex justify-center items-center',
                     period === 'YEARLY'
                       ? 'bg-boxFocused text-textItemFocused'
                       : 'cursor-pointer'
                   )}
-                  onClick={() => setPeriod('YEARLY')}
+                  onClick={() => {
+                    setConfirmed(false);
+                    setPeriod('YEARLY');
+                  }}
                 >
                   <div>{t('billing_yearly', 'Yearly')}</div>
                   <div className="bg-[#AA0FA4] text-[white] px-[8px] rounded-[4px] mobile:hidden">
                     {t('billing_20_percent_off', '20% Off')}
                   </div>
-                </div>
+                </button>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-[8px] mobile:!grid-cols-2 tablet:grid-cols-4">
               {price.map(
                 ([key, value]) => (
-                  <div
-                    onClick={() => setTier(key)}
+                  <button
+                    type="button"
+                    aria-pressed={key === tier}
+                    onClick={() => {
+                      setConfirmed(false);
+                      setTier(key);
+                    }}
                     key={key}
                     className={clsx(
-                      'cursor-pointer select-none w-[266px] h-[138px] tablet:w-full tablet:h-[124px] p-[24px] tablet:p-[15px] rounded-[20px] flex flex-col',
+                      'cursor-pointer select-none text-start w-[266px] h-[138px] tablet:w-full tablet:h-[124px] p-[24px] tablet:p-[15px] rounded-[20px] flex flex-col',
                       key === tier
                         ? 'border-[1.5px] border-[#618DFF]'
                         : 'border-[1.5px] border-newColColor'
@@ -390,7 +478,7 @@ const FirstBillingInner = () => {
                         ? t('billing_per_month', '/ month')
                         : t('billing_per_year', '/ year')}
                     </div>
-                  </div>
+                  </button>
                 ),
                 []
               )}

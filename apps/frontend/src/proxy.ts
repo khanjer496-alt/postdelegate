@@ -14,6 +14,7 @@ import {
   isAndroidTwaReferrer,
 } from '@gitroom/helpers/utils/android.twa';
 import acceptLanguage from 'accept-language';
+import { billingChoice } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import {
   cookieName,
   headerName,
@@ -67,8 +68,12 @@ export async function proxy(request: NextRequest) {
     request.headers.get('auth') ||
     nextUrl.searchParams.get('loggedAuth');
   const savedLanguage = request.cookies.get(cookieName)?.value;
+  const selected =
+    /^\/auth(?:\/login|\/activate\/[^/]+)?\/?$/.test(nextUrl.pathname) &&
+    nextUrl.searchParams.get('lang');
   const lng = normalizeLanguage(
-    savedLanguage ||
+    (selected && languages.includes(selected) && selected) ||
+      savedLanguage ||
       acceptLanguage.get(
         request.headers.get('Accept-Language') ||
           request.headers.get('accept-language')
@@ -89,7 +94,7 @@ export async function proxy(request: NextRequest) {
   if (lng) {
     topResponse.headers.set(cookieName, lng);
   }
-  if (savedLanguage && savedLanguage !== lng) {
+  if (savedLanguage !== lng) {
     topResponse.cookies.set(cookieName, lng, { path: '/' });
   }
 
@@ -204,7 +209,14 @@ export async function proxy(request: NextRequest) {
 
   // If the url is /auth and the cookie exists, redirect to /
   if (nextUrl.pathname.startsWith('/auth') && authCookie) {
-    return redirectTo(new URL(`/${url}`, nextUrl.href));
+    const choice = nextUrl.pathname === '/auth' && !androidTwaLaunch
+      ? billingChoice(nextUrl.searchParams.get('returnUrl'))
+      : undefined;
+    const redirect = redirectTo(new URL(choice?.path || `/${url}`, nextUrl.href));
+    if (selected && languages.includes(selected)) {
+      redirect.cookies.set(cookieName, lng, { path: '/' });
+    }
+    return redirect;
   }
   if (nextUrl.pathname.startsWith('/auth') && !authCookie) {
     if (org) {

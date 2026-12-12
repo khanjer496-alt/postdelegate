@@ -5,8 +5,10 @@ import { FormProvider, SubmitHandler, useForm } from 'react-hook-form';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Button } from '@gitroom/react/form/button';
 import { Input } from '@gitroom/react/form/input';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
+import { readBillingChoice } from '@gitroom/frontend/app/(app)/auth/return.url.component';
 
 type ResendInputs = {
   email: string;
@@ -19,6 +21,7 @@ const COOLDOWN_SECONDS = 60;
 export function Activate() {
   const t = useT();
   const fetch = useFetch();
+  const { language } = useVariables();
   const [loading, setLoading] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
@@ -36,17 +39,12 @@ export function Activate() {
     return () => clearInterval(timer);
   }, [cooldown]);
 
-  const resetToForm = useCallback(() => {
-    setStatus('idle');
-    setCooldown(COOLDOWN_SECONDS);
-  }, []);
-
   const onSubmit: SubmitHandler<ResendInputs> = async (data) => {
     setLoading(true);
     try {
       const response = await fetch('/auth/resend-activation', {
         method: 'POST',
-        body: JSON.stringify(data),
+        body: JSON.stringify({ ...data, language, billingReturn: readBillingChoice()?.path }),
       });
       const result = await response.json();
       if (result.success) {
@@ -56,7 +54,9 @@ export function Activate() {
         setStatus('already_activated');
       } else {
         form.setError('email', {
-          message: result.message || t('failed_to_resend', 'Failed to resend activation email'),
+          message: response.status === 429
+            ? t('too_many_attempts', 'Too many attempts. Please wait a few minutes and try again.')
+            : t('failed_to_resend', 'Failed to resend activation email'),
         });
       }
     } catch (e) {
@@ -102,7 +102,7 @@ export function Activate() {
               </p>
             ) : (
               <Button
-                onClick={resetToForm}
+                onClick={() => setStatus('idle')}
                 className="rounded-[10px] !h-[52px]"
               >
                 {t('send_again', 'Send Again')}

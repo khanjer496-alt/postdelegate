@@ -53,10 +53,11 @@ export const useAddPaymentMethod = () => {
         ),
         'warning'
       );
-      return;
+      return false;
     }
     window.location.href = portal;
-  }, []);
+    return true;
+  }, [fetch, t, toaster]);
 };
 
 // Whole days left, rounded up like the trial emails, never negative
@@ -85,7 +86,7 @@ const TrialCountdownInner: FC<{ orgId: string }> = ({ orgId }) => {
     setLoading(true);
     try {
       await addPaymentMethod();
-    } catch (err) {
+    } finally {
       setLoading(false);
     }
   }, [addPaymentMethod]);

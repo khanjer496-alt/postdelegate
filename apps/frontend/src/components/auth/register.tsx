@@ -9,7 +9,9 @@ import { Button } from '@gitroom/react/form/button';
 import { Input } from '@gitroom/react/form/input';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
-import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
+import { billingChoice } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import { readBillingChoice } from '@gitroom/frontend/app/(app)/auth/return.url.component';
+import { CreateOrgUserDto, PASSWORD_COMMON, PASSWORD_LENGTH } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { GithubProvider } from '@gitroom/frontend/components/auth/providers/github.provider';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
@@ -44,7 +46,7 @@ export function Register() {
   const [error, setError] = useState('');
   useEffect(() => {
     if (provider && code) {
-      load();
+      load().catch(() => setError(t('activation_network_error', 'We couldn’t connect. Try again.')));
     }
   }, []);
   const load = useCallback(async () => {
@@ -120,15 +122,6 @@ export function Register() {
     />
   );
 }
-function getHelpfulReasonForRegistrationFailure(httpCode: number) {
-  switch (httpCode) {
-    case 400:
-      return 'Email already exists';
-    case 404:
-      return 'Your browser got a 404 when trying to contact the API, the most likely reasons for this are the NEXT_PUBLIC_BACKEND_URL is set incorrectly, or the backend is not running.';
-  }
-  return 'Unhandled error: ' + httpCode;
-}
 export function RegisterAfter({
   token,
   provider,
@@ -147,8 +140,10 @@ export function RegisterAfter({
     farcasterLoginEnabled,
     appleClientId,
     billingEnabled,
+    language,
   } = useVariables();
   const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState('');
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
   const router = useRouter();
@@ -157,6 +152,8 @@ export function RegisterAfter({
   const [datafast_visitor_id] = useCookie('datafast_visitor_id');
   // the affiliate code of the link, used when the referral cookie was declined
   const searchParams = useSearchParams();
+  const paying = billingChoice(searchParams?.get('returnUrl'))?.pay ||
+    (hydrated && !!token && readBillingChoice()?.pay);
   const ref =
     androidTwa === false ? parseReferralCode(searchParams?.get('ref')) : undefined;
   const isAfterProvider = useMemo(() => {
@@ -174,6 +171,7 @@ export function RegisterAfter({
   });
   const fetchData = useFetch();
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
+    setFailure('');
     setLoading(true);
     try {
       const response = await fetchData('/auth/register', {
@@ -185,6 +183,8 @@ export function RegisterAfter({
           : {}),
         body: JSON.stringify({
           ...data,
+          billingReturn: readBillingChoice()?.path,
+          language,
           datafast_visitor_id,
           acquisition: permittedAcquisition(
             acquisition || searchParams?.get('pd_touch')
@@ -197,27 +197,22 @@ export function RegisterAfter({
         await track(TrackEnum.CompleteRegistration).catch(() => {});
         if (response.headers.get('activate') === 'true') {
           router.push('/auth/activate');
-        } else {
+        } else if (!response.headers.get('onboarding')) {
+          // The shared response handler already navigates on onboarding.
           router.push('/auth/login');
         }
         return;
       }
-      form.setError('email', {
-        message:
-          response.status === 400
-            ? (await response.text()) ||
-              t('error_occurred', 'An error occurred. Please try again.')
-            : response.status === 429
-            ? t(
-                'too_many_attempts',
-                'Too many attempts. Please wait a few minutes and try again.'
-              )
-            : t('error_occurred', 'An error occurred. Please try again.'),
-      });
-    } catch (e) {
-      form.setError('email', {
-        message: t('error_occurred', 'An error occurred. Please try again.'),
-      });
+      const duplicate = response.status === 400 && (await response.text()) === 'Email already exists';
+      setFailure(
+        duplicate
+          ? t('email_already_exists', 'Email already exists')
+          : response.status === 429
+          ? t('too_many_attempts', 'Too many attempts. Please wait a few minutes and try again.')
+          : t('error_occurred', 'An error occurred. Please try again.')
+      );
+    } catch {
+      setFailure(t('activation_network_error', 'We couldn’t connect. Try again.'));
     } finally {
       setLoading(false);
     }
@@ -237,16 +232,17 @@ export function RegisterAfter({
             </h1>
             {billingEnabled && androidTwa === false && (
               <div className="text-[14px] text-textItemBlur mt-[8px]">
-                {t(
-                  'sign_up_trial_pause_note',
-                  '7 days free · no card · workspace pauses if no plan is chosen'
-                )}
+                {paying
+                  ? t('auth_review_plan', 'Review your plan and price before checkout.')
+                  : t('sign_up_trial_pause_note', '7 days free · no card · workspace pauses if no plan is chosen')}
               </div>
             )}
           </div>
-          <div className="text-[14px] mt-[32px] mb-[12px]">
-            {t('continue_with', 'Continue With')}
-          </div>
+          {!isAfterProvider && (
+            <div className="text-[14px] mt-[32px] mb-[12px]">
+              {t('continue_with', 'Continue With')}
+            </div>
+          )}
           <div className="flex flex-col text-[14px]">
             {!isAfterProvider &&
               (!isGeneral ? (
@@ -286,6 +282,11 @@ export function RegisterAfter({
                     />
                     <Input
                       id="signup-password"
+                      error={form.formState.errors.password
+                        ? form.formState.errors.password.message === PASSWORD_COMMON
+                          ? t('password_too_common', PASSWORD_COMMON)
+                          : t('signup_password_rules', PASSWORD_LENGTH)
+                        : undefined}
                       aria-describedby="signup-password-help signup-password-error"
                       label="Password"
                       translationKey="label_password"
@@ -298,7 +299,7 @@ export function RegisterAfter({
                       id="signup-password-help"
                       className="text-[13px] leading-[20px] text-[#CBD0DB] mb-[12px]"
                     >
-                      {t('signup_password_rules', 'Use 3–64 characters.')}
+                      {t('signup_password_rules', PASSWORD_LENGTH)}
                     </p>
                   </>
                 )}
@@ -352,6 +353,7 @@ export function RegisterAfter({
                   'Next: activate your account if prompted, then connect a channel.'
                 )}
               </p>
+              {failure && <p role="alert" className="text-[14px] text-red-400">{failure}</p>}
               <div className="text-center mt-6">
                 <div className="w-full flex">
                   <Button
