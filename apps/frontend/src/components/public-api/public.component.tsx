@@ -12,7 +12,7 @@ import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal'
 import { McpClientIcon } from '@gitroom/frontend/components/public-api/mcp.client.icons';
 import clsx from 'clsx';
 
-// These clients accept a server URL in their connector settings.
+// These clients accept a server URL in settings or in chat.
 export const remoteMcpClients = {
   Claude:
     'In Claude go to Customize > Connectors > Add custom connector and paste this URL.',
@@ -20,6 +20,7 @@ export const remoteMcpClients = {
     'In ChatGPT open Plugins, click + > Add custom MCP server and paste this URL.',
   Grok: 'In Grok Connectors, choose New Connector, then Custom.',
   'Grok Bot': 'In Grok Bot, add a custom Remote HTTPS connector.',
+  'Meta Muse': 'Ask Muse in chat to add this URL as a custom connector with OAuth.',
   OpenBot: 'In OpenBot Marketplace, open Apps and choose Add custom.',
   'Other MCP client': 'Add this URL as a Streamable HTTP server.',
 } as const;
@@ -69,9 +70,12 @@ export const getMcpConfig = (
   apiKey: string
 ): { config: string; hint: string } => {
   if (isRemoteMcpClient(client)) {
+    const setup = aiClientSetups.find((item) => item.client === client);
     return {
       config: getMcpOauthUrl(mcpBase),
-      hint: remoteMcpClients[client] + ' Add credentials in the connector settings.',
+      hint: setup?.prompt
+        ? remoteMcpClients[client]
+        : remoteMcpClients[client] + ' Add credentials in the connector settings.',
     };
   }
 
@@ -345,6 +349,7 @@ export interface AiClientSetup {
   plan?: TranslatedText;
   // the steps before signing in, the generic config steps when missing
   steps?: TranslatedText[];
+  prompt?: TranslatedText;
   install?: (url: string) => { label: string; href: string }[];
   guideUrl?: string;
   label?: TranslatedText;
@@ -441,6 +446,20 @@ export const aiClientSetups: AiClientSetup[] = [
     ],
     guideUrl: `${mcpDocsUrl}/clients#grok-bot`,
     agentKeySetup: true,
+  },
+  {
+    client: 'Meta Muse',
+    prompt: [
+      'ai_client_muse_prompt',
+      'Add PostDelegate as a custom connector using {{url}} over HTTP with OAuth. Send me the sign-in link. After I approve, list my connected channels only. Do not create or publish anything.',
+    ],
+    steps: [
+      [
+        'ai_client_muse_step_1',
+        'Paste the prompt into a new Muse chat and open the sign-in link. Keep passwords and API keys out of chat.',
+      ],
+    ],
+    guideUrl: `${mcpDocsUrl}/clients#muse`,
   },
   {
     client: 'OpenBot',
@@ -551,6 +570,7 @@ const webConnectorSettings: Partial<Record<RemoteMcpClient, string>> = {
   Claude: 'https://claude.ai/customize/connectors',
   ChatGPT: 'https://chatgpt.com/plugins',
   Grok: 'https://grok.com/connectors',
+  'Meta Muse': 'https://muse.ai/',
 };
 
 export const ConnectAiSection: FC<{
@@ -574,6 +594,12 @@ export const ConnectAiSection: FC<{
     ? webConnectorSettings[setup.client]
     : undefined;
   const installLinks = setup.install?.(oauthUrl) || [];
+  const prompt =
+    setup.prompt &&
+    t(...setup.prompt, {
+      url: oauthUrl,
+      interpolation: { escapeValue: false },
+    });
 
   const snippet =
     isRemoteMcpClient(setup.client) || setup.client === 'Codex'
@@ -661,13 +687,31 @@ export const ConnectAiSection: FC<{
         )}
         <div className="flex flex-col gap-[6px]">
           <div className="text-[13px] font-[600] text-textItemBlur">
-            {t('mcp_server_url', 'MCP server URL')}
+            {prompt
+              ? t('ai_setup_prompt', 'Setup prompt')
+              : t('mcp_server_url', 'MCP server URL')}
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-[8px]">
-            <code dir="ltr" className="min-w-0 max-w-full select-all bg-newBgColorInner border border-newBorder rounded-[8px] px-[12px] min-h-[36px] py-[8px] flex items-center text-[13px] break-all">
-              {oauthUrl}
-            </code>
-            <CopyButton text={oauthUrl} label={t('copy_url', 'Copy URL')} />
+            {prompt ? (
+              <p
+                dir="auto"
+                className="min-w-0 max-w-full select-all rounded-[8px] border border-newBorder bg-newBgColorInner px-3 py-2 text-sm leading-relaxed [overflow-wrap:anywhere]"
+              >
+                {prompt}
+              </p>
+            ) : (
+              <code dir="ltr" className="min-w-0 max-w-full select-all bg-newBgColorInner border border-newBorder rounded-[8px] px-[12px] min-h-[36px] py-[8px] flex items-center text-[13px] break-all">
+                {oauthUrl}
+              </code>
+            )}
+            <CopyButton
+              text={prompt || oauthUrl}
+              label={
+                prompt
+                  ? t('ai_setup_copy_prompt', 'Copy prompt')
+                  : t('copy_url', 'Copy URL')
+              }
+            />
             {settingsUrl && (
               <a
                 href={settingsUrl}

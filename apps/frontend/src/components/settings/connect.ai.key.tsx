@@ -238,7 +238,7 @@ export const ConnectAiKey: FC<{
               <p className="mt-1 max-w-[55ch] text-sm leading-relaxed text-textItemBlur">
                 {t(
                   'ai_workflow_chat_description',
-                  'Connect Claude, ChatGPT, Codex, Grok, OpenBot, Hermes or another MCP client. Available actions depend on your plan and workspace permissions.'
+                  'Connect Claude, ChatGPT, Codex, Grok, Grok Bot, Meta Muse, OpenBot, Hermes or another MCP client. Available actions depend on your plan and workspace permissions.'
                 )}
               </p>
             </div>
