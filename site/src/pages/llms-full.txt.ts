@@ -11,7 +11,7 @@ export const GET: APIRoute = () => {
   const waiting = WAITING_NETWORKS.map((network) => network.name).join(', ');
   const body = `# PostDelegate: product facts
 
-PostDelegate is an independently operated social media scheduler.
+PostDelegate is an agentic AI scheduler for social media. It supports both connected AI agents and manual scheduling.
 Alternate name: Post Delegate
 Operator: ${SITE.operator}
 Founded: 9 September 2026
