@@ -363,7 +363,8 @@ const dict: Dict = {
     'grok-bot': {
       label: 'Aggiungi un connettore HTTPS remoto',
       intro: 'Usa Grok Bot per consultare il calendario e preparare bozze in PostDelegate. Inizia con un connettore personalizzato nell’app desktop.',
-      start: 'In Grok Bot apri Connect apps → Add a custom connector. Scegli Remote HTTPS, assegna il nome PostDelegate, incolla l’URL del server e seleziona Add plugin.',
+      start: 'Se lo hai già aggiunto, apri Connect apps → Your plugins → PostDelegate → Connect. Altrimenti scegli Connect apps → Add a custom connector e Remote HTTPS. Assegna il nome PostDelegate, incolla l’URL e scegli Add plugin.',
+      approve: 'Su Mac può apparire “Cursor”. Conferma solo se hai avviato la connessione in Grok Bot, la pagina è su app.postdelegate.com e il dominio di ritorno è www.cursor.com. Controlla lo spazio di lavoro e i permessi.',
       note: 'Il team può limitare i server personalizzati. Se serve una chiave, usa una chiave agente con permessi limitati nelle intestazioni HTTP del connettore.',
     },
     'muse': {

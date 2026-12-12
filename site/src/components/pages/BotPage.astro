@@ -13,7 +13,7 @@ const setup = p[slug];
 const heading = p.heading(bot.name);
 const steps = [
   { title: setup.label, text: setup.start, snippets: bot.setup === 'prompt' ? [p.setupPrompt(OAUTH_URL), OAUTH_URL] : [OAUTH_URL] },
-  { title: p.signIn, text: p.approve, snippets: [] },
+  { title: p.signIn, text: 'approve' in setup ? setup.approve : p.approve, snippets: [] },
   { title: p.check, text: p.verify, snippets: [p.test] },
 ];
 const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [

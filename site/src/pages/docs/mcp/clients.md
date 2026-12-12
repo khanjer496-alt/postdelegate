@@ -14,7 +14,13 @@ Open [Grok Connectors](https://grok.com/connectors), choose **New Connector**, t
 
 ## Grok Bot
 
-In the desktop app, open **Connect apps > Add a custom connector**. Choose **Remote HTTPS**, name it PostDelegate, enter `https://app.postdelegate.com/api/mcp`, and choose **Add plugin**. Sign in to PostDelegate when prompted. If you use a [scoped agent key](/docs/mcp#scoped-agent-credentials) instead, set the **Authorization** header to `Bearer YOUR_AGENT_KEY` under **HTTP headers**. Skip sign-in when using a key. Your team may restrict custom servers.
+If you already added PostDelegate, open **Connect apps → Your plugins → PostDelegate → Connect**. You only need to add it once.
+
+For a new connection, open **Connect apps → Add a custom connector** in the desktop app. Choose **Remote HTTPS**, name it PostDelegate, enter `https://app.postdelegate.com/api/mcp` and choose **Add plugin**.
+
+On macOS, Grok Bot 1.11.1 can show **Cursor** on the consent screen. Only approve a request you started in Grok Bot. Check that the page is on `app.postdelegate.com`, the return address is `https://www.cursor.com/agents/mcp/oauth/callback` and the workspace and permissions match. Cancel if anything differs.
+
+If you use a [scoped agent key](/docs/mcp#scoped-agent-credentials) instead, set the **Authorization** header to `Bearer YOUR_AGENT_KEY` under **HTTP headers**. Skip sign-in when using a key. Your team may restrict custom servers.
 
 [Copy the server URL and test prompt](/grok-bot) · [Grok Bot documentation](https://docs.grok.com/grok-bot/computer-and-apps)
 

@@ -343,7 +343,8 @@ const dict: Dict = {
     'grok-bot': {
       label: 'أضف موصّل HTTPS عن بُعد',
       intro: 'استخدم Grok Bot لمراجعة تقويم منشوراتك وإعداد المسودات في PostDelegate. ابدأ بإضافة موصّل مخصّص في تطبيق الكمبيوتر.',
-      start: 'في Grok Bot، افتح Connect apps ثم Add a custom connector. اختر Remote HTTPS وسمِّ الموصّل PostDelegate. ألصق رابط الخادم واختر Add plugin.',
+      start: 'أضفت الموصّل من قبل؟ افتح Connect apps ثم Your plugins ثم PostDelegate واختر Connect. للإضافة لأول مرة، اختر Add a custom connector ثم Remote HTTPS. سمِّه PostDelegate وألصق الرابط واختر Add plugin.',
+      approve: 'على Mac، قد يظهر اسم «Cursor». لا توافق إلا إذا بدأت الطلب بنفسك في Grok Bot، وكانت الصفحة على app.postdelegate.com وكان نطاق العودة www.cursor.com. راجع مساحة العمل والصلاحيات.',
       note: 'قد يقيّد فريقك إضافة الخوادم المخصّصة. إذا احتجت إلى مفتاح، استخدم مفتاح وكيل محدود الصلاحيات في ترويسات HTTP للموصّل.',
     },
     'muse': {
