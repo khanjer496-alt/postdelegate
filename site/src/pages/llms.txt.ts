@@ -8,7 +8,7 @@ export const GET: APIRoute = () => {
   const waiting = WAITING_NETWORKS.map((network) => network.name).join(', ');
   const body = `# PostDelegate
 
-> A social media scheduler with one visual calendar, operated independently by ${SITE.operator}.
+> An agentic AI scheduler for social media with one visual calendar, operated independently by ${SITE.operator}.
 
 ## Current stage
 - Start a 7-day free trial, no credit card needed, at ${SITE.signup}.
