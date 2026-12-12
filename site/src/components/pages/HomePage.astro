@@ -6,15 +6,15 @@
 import Base from '../../layouts/Base.astro';
 import Faq from '../Faq.astro';
 import CtaBand from '../CtaBand.astro';
-import NetworkBadge from '../NetworkBadge.astro';
+import ApprovalPreview from '../ApprovalPreview.astro';
 import Icon from '../Icon.astro';
 import OrbitAccent from '../OrbitAccent.astro';
 import NetworkGrid from '../NetworkGrid.astro';
 import Testimonials from '../Testimonials.astro';
 import Pricing from '../Pricing.astro';
-import { NETWORKS, AVAILABLE_NETWORKS, WAITING_NETWORKS, connectName, type Network } from '../../data/networks';
+import { AVAILABLE_NETWORKS, connectName } from '../../data/networks';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { SITE, PAY_HREF } from '../../data/site';
+import { SITE, authHref } from '../../data/site';
 import { localeHref, localizeLinks, strings, type Lang } from '../../i18n';
 import '../../styles/home.css';
 interface Props { lang: Lang }
@@ -27,15 +27,6 @@ const lowestPrice = Math.min(...PLANS.map((p) => p.monthly));
 const faq = h.faq({ count: liveCount, live: AVAILABLE_NETWORKS.map(connectName).join(', '), days: TRIAL_DAYS, price: lowestPrice });
 const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.replace(/<[^>]+>/g, '') } })) };
 const appLd = { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'PostDelegate', applicationCategory: 'BusinessApplication', operatingSystem: 'Web', url: SITE.url, description: h.appDescription(TRIAL_DAYS), featureList: h.appFeatures, inLanguage: lang, image: new URL('/og.png', SITE.url).href, screenshot: { '@type': 'ImageObject', url: new URL('/images/postdelegate-workspace.webp', SITE.url).href, width: 1600, height: 1000, caption: h.demoAlt }, offers: { '@type': 'AggregateOffer', priceCurrency: 'USD', lowPrice: lowestPrice, highPrice: Math.max(...PLANS.map((p) => p.monthly)), offerCount: PLANS.length } };
-// Hero orbit: live networks on the bright inner rings, networks waiting on approval greyed
-// out on the dashed outer ring.
-const innerKeys = ['youtube', 'bluesky', 'slack', 'wordpress'];
-const orbitInner = AVAILABLE_NETWORKS.filter((n) => innerKeys.includes(n.key));
-const orbitMiddle = AVAILABLE_NETWORKS.filter((n) => !innerKeys.includes(n.key));
-const orbitOuter = WAITING_NETWORKS;
-// The comet sits in the gap halfway round the middle ring, whatever its size.
-const cometAngle = (Math.floor(orbitMiddle.length / 2) - 0.5) * 360 / orbitMiddle.length;
-const orbitLabel = h.orbitLabel(liveCount, AVAILABLE_NETWORKS.map(connectName).join(', '));
 // Features: the calendar card carries the real workspace screenshot; the other three get a stroke icon.
 const featureMeta = [
   { href: '/docs/posts' },
@@ -49,13 +40,13 @@ const aiLinks = [
   { label: 'Claude', href: href('/claude-cowork'), icon: 'claude' },
   { label: 'ChatGPT', href: href('/docs/mcp/chatgpt'), glyph: '❋' },
   { label: 'Cursor', href: href('/codex'), icon: 'cursor' },
+  { label: 'MCP', href: href('/mcp'), glyph: '↗' },
   { label: 'REST API', href: href('/api'), glyph: '{ }' },
 ];
 ---
 <Base title={h.title} description={h.description(TRIAL_DAYS, liveCount)} jsonLd={[appLd, faqLd]} lang={lang}>
   <section class="home-hero" aria-labelledby="hero-title">
     <div class="hero-sky" aria-hidden="true"><span class="hero-grid"></span><span class="hero-glow"></span></div>
-    <OrbitAccent kind="planet" class="hero-star-one" />
     <div class="home-wide hero-layout">
       <div class="hero-copy">
         <p class="hero-workflows">{t.launch.modes}</p>
@@ -69,28 +60,14 @@ const aiLinks = [
         <h1 id="hero-title"><span class="mode-ai">{h.h1}<span class="hero-mark">{h.h1Mark}<OrbitAccent kind="arc" /></span></span>{' '}<span class="mode-classic">{h.classicH1}<span class="hero-mark">{h.classicH1Mark}<OrbitAccent kind="arc" /></span></span></h1>
         <p class="hero-description mode-ai">{h.lead(liveCount)}</p>
         <p class="hero-description mode-classic">{h.classicLead(liveCount)}</p>
-        <p class="hero-availability"><strong>{t.launch.available(liveCount)}</strong><span>YouTube · Facebook · TikTok · Bluesky · Slack</span></p>
         <div class="hero-actions">
-          <a class="hero-cta" href={SITE.signup} data-pulse-goal="trial_clicked"><span class="hero-cta-long">{t.common.ctaLabel}</span><span class="hero-cta-short">{t.pricing.startTrial}</span><span class="cta-orb" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h9m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
-          <div class="hero-secondary">
-            <a class="text-link hero-pay" href={PAY_HREF} data-pulse-goal="pay_clicked">{t.launch.payNow}</a>
-            <a class="text-link hero-compare" href={`${href('/pricing')}#compare-plans`}>{t.launch.compare}</a>
-          </div>
+          <a class="hero-cta" href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked"><span class="hero-cta-long">{t.common.ctaLabel}</span><span class="hero-cta-short">{t.pricing.startTrial}</span><span class="cta-orb" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h9m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
+          <a class="text-link hero-compare" href="#approval-preview" data-pulse-goal="approval_preview_clicked">{h.preview.tryApproval} <span aria-hidden="true">↓</span></a>
           <p class="hero-trial-note">{h.ctaText(TRIAL_DAYS, lowestPrice)}</p>
-          <a class="text-link hero-mcp mode-ai" href={href('/mcp')}>{h.mcpLink} <span aria-hidden="true">↗</span></a>
         </div>
+        <p class="hero-availability"><a href={href('/platforms')}>{t.launch.available(liveCount)} ↗</a><span>{t.launch.examples}</span></p>
       </div>
-      <div class="hero-visual">
-        <div class="orbit" role="img" aria-label={orbitLabel}>
-          <span class="orbit-ring ring-outer" style="--r:46.5cqw">{orbitOuter.map((n, i) => <span class="orbit-slot" style={`--a:${i * 360 / orbitOuter.length + 15}deg`}><span class="orbit-body orbit-soon"><NetworkBadge n={n} size="sm" /></span></span>)}</span>
-          <span class="orbit-ring ring-middle" style="--r:34cqw">{orbitMiddle.map((n, i) => <span class="orbit-slot" style={`--a:${i * 360 / orbitMiddle.length}deg`}><span class="orbit-body orbit-live"><NetworkBadge n={n} size="md" /></span></span>)}<span class="orbit-slot" style={`--a:${cometAngle}deg`}><span class="orbit-comet"></span></span></span>
-          <span class="orbit-ring ring-inner" style="--r:21.5cqw">{orbitInner.map((n, i) => <span class="orbit-slot" style={`--a:${i * 90 + 45}deg`}><span class="orbit-body orbit-live"><NetworkBadge n={n} size="md" /></span></span>)}</span>
-          <span class="orbit-core"><img src="/mark.svg?v=orbit-slot" width="56" height="56" alt="" /><b>{h.orbitCore}</b></span>
-          <span class="orbit-card orbit-card-scheduled"><i class="card-check">✓</i><span><b>{h.cardScheduled}</b><small>{h.cardScheduledSub}</small></span></span>
-          <span class="orbit-card orbit-card-draft"><i class="card-spark">✦</i><span><b>{h.cardDraft}</b><small class="mode-ai">{h.cardDraftSub}</small><small class="mode-classic">{h.classicCardDraftSub}</small></span></span>
-        </div>
-        <p class="orbit-legend"><span><i class="legend-live" aria-hidden="true"></i>{h.legendLive}</span><span><i class="legend-soon" aria-hidden="true"></i>{h.legendSoon}</span></p>
-      </div>
+      <ApprovalPreview lang={lang} />
     </div>
   </section>
 
@@ -114,6 +91,7 @@ const aiLinks = [
   <section class="section networks-section" id="channels" aria-labelledby="channels-title">
     <div class="container">
       <div class="section-head reveal"><span class="eyebrow">{h.channelsEyebrow}</span><h2 class="section-heading" id="channels-title">{h.channelsTitle(liveCount)}</h2></div>
+      <p class="network-limits">{t.launch.examples}</p>
       <NetworkGrid compact lang={lang} />
     </div>
   </section>

@@ -235,7 +235,7 @@ def check_page(html, route, signup):
     require(len(page.titles) == 1 and 0 < len(page.titles[0]) <= 65, route + ': title count/length')
     require(len(page.descriptions) == 1 and 130 <= len(page.descriptions[0]) <= 160,
             route + ': description length')
-    require(signup in page.ctas, route + ': inherited trial CTA/hook')
+    require(signup in page.ctas or signup + '?lang=en' in page.ctas, route + ': inherited trial CTA/hook')
     schemas = [item for item in page.schemas if item.get('@type') == 'FAQPage']
     require(len(schemas) == 1, route + ': FAQPage count')
     expected = [(text(item['name']), text(item['acceptedAnswer']['text']))

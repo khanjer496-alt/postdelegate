@@ -1,30 +1,36 @@
-// lastmod values for the XML sitemap. Cornerstone pages we edited on a known date get that
-// date; everything else uses a conservative site-wide floor so we do not stamp today on
-// every generated URL. Paths are English (no /{lang} prefix).
-const DEFAULT_LASTMOD = '2026-11-26';
-
+// Use dates of substantive edits. Omit unknown dates rather than guessing
+// that an English edit also updated every translation or every template.
 const LASTMOD: Record<string, string> = {
-  '/': '2026-12-02',
   '/agents': '2026-12-02',
   '/free-trial': '2026-12-02',
   '/login': '2026-12-02',
   '/about': '2026-11-30',
   '/support': '2026-11-30',
   '/press': '2026-11-30',
-  '/pricing': '2026-11-30',
   '/docs': '2026-12-02',
   '/docs/getting-started': '2026-12-02',
   '/docs/channels': '2026-11-30',
   '/docs/api/channels': '2026-11-30',
   '/tools': '2026-12-01',
-  '/tools/tiktok-slideshow-maker': '2026-12-01',
+  '/google-business-scheduler': '2026-12-11',
+  '/discord-scheduler': '2026-12-11',
+  '/slack-scheduler': '2026-12-11',
 };
 
-const LANGS = new Set(['ar', 'de', 'es', 'fr', 'it', 'pt']);
+const auditRelease = '2026-12-12';
+for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
+  LASTMOD[lang || '/'] = auditRelease;
+  LASTMOD[lang + '/pricing'] = auditRelease;
+  LASTMOD[lang + '/mcp'] = auditRelease;
+}
 
-export const lastmodFor = (pathname: string): string => {
-  const path = pathname.replace(/\/+$/, '') || '/';
-  const parts = path.split('/').filter(Boolean);
-  const bare = parts[0] && LANGS.has(parts[0]) ? (parts.slice(1).length ? `/${parts.slice(1).join('/')}` : '/') : path;
-  return LASTMOD[bare] ?? LASTMOD[path] ?? DEFAULT_LASTMOD;
-};
+for (const path of [
+  '/docs/analytics', '/docs/channels/tiktok', '/docs/studio', '/tiktok-scheduler',
+  '/tools/tiktok-character-counter', '/tools/tiktok-slideshow-maker', '/tools/image-resizer',
+  '/tools/instagram-image-resizer', '/tools/bluesky-image-resizer', '/tools/linkedin-image-resizer',
+  '/tools/pinterest-image-resizer', '/tools/twitch-image-resizer', '/tools/x-image-resizer',
+  '/tools/youtube-image-resizer',
+]) LASTMOD[path] = auditRelease;
+
+export const lastmodFor = (pathname: string): string | undefined =>
+  LASTMOD[pathname.replace(/\/+$/, '') || '/'];

@@ -1,6 +1,6 @@
 ---
 import Logo from './Logo.astro';
-import { SITE, SOCIAL_PROFILES } from '../data/site';
+import { SITE, authHref, SOCIAL_PROFILES } from '../data/site';
 import { menuNetworks } from '../data/networks';
 import { FEATURED_ON } from '../data/featured';
 import { localeHref, strings, type Lang } from '../i18n';
@@ -16,7 +16,7 @@ const schedulers = [
   [f.moreNetworks, '/platforms'] as const,
 ];
 const columns: { title: string; links: readonly (readonly [string, string])[]; cookieSettings?: boolean }[] = [
-  { title: f.product, links: [[f.features, '/#features'], [f.pricing, '/pricing'], [f.channels, '/platforms'], [t.common.ctaShort, SITE.signup], [f.trialDetails, '/free-trial'], [f.signIn, SITE.login], [f.signInHelp, '/login']] },
+  { title: f.product, links: [[f.features, '/#features'], [f.pricing, '/pricing'], [f.channels, '/platforms'], [t.common.ctaShort, authHref(lang, 'trial')], [f.trialDetails, '/free-trial'], [f.signIn, authHref(lang, 'login')], [f.signInHelp, '/login']] },
   { title: f.aiDevelopers, links: [[f.documentation, '/docs'], [t.header.agents, '/agents'], [f.claude, '/claude-cowork'], [f.codex, '/codex'], [f.mcp, '/mcp'], [f.restApi, '/api'], [f.apiReference, '/docs/api'], [f.mcpSetup, '/docs/mcp']] },
   { title: f.schedulers, links: schedulers },
   { title: f.resources, links: [[f.guides, '/guides'], [f.tools, '/tools'], [f.captionChecker, '/tools/caption-checker'], [f.compare, '/compare'], [f.alternatives, '/alternatives'], [f.best, '/best'], [f.changelog, '/changelog'], [f.roadmap, '/roadmap'], [f.about, '/about'], [f.brand, '/brand'], [f.press, '/press'], [f.support, '/support'], [f.status, '/status']] },
@@ -26,7 +26,7 @@ const columns: { title: string; links: readonly (readonly [string, string])[]; c
 <footer class="site-footer">
   <div class="footer-inner">
     <div class="footer-intro"><a href={localeHref(lang, '/')} aria-label={t.common.homeLabel}><Logo /></a><p>{f.taglineA}<br />{f.taglineB}</p><a class="footer-email" href={`mailto:${SITE.email}`}>{SITE.email}</a></div>
-    <div class="footer-columns">{columns.map((column) => <div><p class="footer-label">{column.title}</p><ul>{column.links.map(([label, href]) => <li><a href={localeHref(lang, href)} data-pulse-goal={href === SITE.signup ? 'signup_clicked' : undefined} data-pulse-goal-location={href === SITE.signup ? 'footer' : undefined}>{label}</a></li>)}{column.cookieSettings && <li><button type="button" class="cookie-settings" data-cookie-settings>{f.cookieSettings}</button></li>}</ul></div>)}</div>
+    <div class="footer-columns">{columns.map((column) => <div><p class="footer-label">{column.title}</p><ul>{column.links.map(([label, href]) => <li><a href={localeHref(lang, href)} data-pulse-goal={href === authHref(lang, 'trial') ? 'signup_clicked' : undefined} data-pulse-goal-location={href === authHref(lang, 'trial') ? 'footer' : undefined}>{label}</a></li>)}{column.cookieSettings && <li><button type="button" class="cookie-settings" data-cookie-settings>{f.cookieSettings}</button></li>}</ul></div>)}</div>
     <div class="footer-extra">
       <div class="footer-social"><p class="footer-label">{f.follow}</p><ul>{SOCIAL_PROFILES.map((profile) => <li><a href={profile.href} rel="me noopener" target="_blank">{profile.name}</a></li>)}</ul></div>
       {FEATURED_ON.length > 0 && (

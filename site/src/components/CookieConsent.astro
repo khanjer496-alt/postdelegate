@@ -196,7 +196,7 @@ const privacy = `${SITE.legal.privacy}#cookies`;
     // to the other corner, or on phones waits, invisible, until it scrolled away
     const covering = () => {
       const area = banner.getBoundingClientRect();
-      return Array.from(document.querySelectorAll<HTMLElement>(`main a[href^="${SITE.signup}"]`)).some((cta) => {
+      return Array.from(document.querySelectorAll<HTMLElement>(`main a[href^="${SITE.signup}"], main .hero-trial-note, main .trial-note, main .cta-trial-note, main [data-preview-actions]`)).some((cta) => {
         const rect = cta.getBoundingClientRect();
         return rect.height > 0 && rect.bottom > area.top && rect.top < area.bottom && rect.right > area.left && rect.left < area.right;
       });
