@@ -203,6 +203,27 @@ describe('TikTok viewsMetric', () => {
     expect(metricOf(data, provider.viewsMetric.post![0])?.data[0].total).toBe('77');
   });
 
+  it.each([7, 30])('marks Business account and video totals separately from the %i-day range', async (days) => {
+    const provider = new TiktokBusinessProvider();
+    provider.fetch = jest.fn()
+      .mockResolvedValueOnce(json({ code: 0, data: {
+        followers_count: 15, following_count: 0, total_likes: '9', videos_count: null,
+      } }))
+      .mockResolvedValueOnce(json({ code: 0, data: { videos: [
+        { item_id: 'a', video_views: '41', likes: 0, comments: 2, shares: '' },
+        { item_id: 'b', video_views: 8, likes: 0, shares: 4 },
+      ] } }));
+
+    const data = await provider.analytics('id', 'token', days);
+    expect(labels(data)).toEqual(['Followers', 'Following', 'Total Likes', 'Views', 'Recent Likes']);
+    expect(metricOf(data, 'Following')?.data[0].total).toBe('0');
+    expect(metricOf(data, 'Followers')?.snapshot).toEqual({ date: expect.any(String) });
+    expect(metricOf(data, 'Views')?.snapshot).toEqual({ date: expect.any(String), posts: 2 });
+    expect(metricOf(data, 'Views')?.data[0].total).toBe('49');
+    expect(metricOf(data, 'Recent Likes')?.data[0].total).toBe('0');
+    expect(data.every((metric) => metric.snapshot && metric.percentageChange === undefined)).toBe(true);
+  });
+
   it('does the same for TikTok Business', async () => {
     const provider = new TiktokBusinessProvider();
     provider.fetch = jest.fn(async () =>
