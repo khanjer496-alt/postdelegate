@@ -194,6 +194,9 @@ describe('available channel picker', () => {
     ['GMB profiles', 'Google My Business'],
     ['Facebook Pages', 'Facebook Page'],
     ['LinkedIn Pages', 'LinkedIn Page'],
+    ['LinkedIn (personal)', 'LinkedIn'],
+    ['LinkedIn personal profiles', 'LinkedIn'],
+    ['North Star (Personal)', 'North Star'],
     ['profile', 'Team Profile'],
   ])('finds %s using the catalog name or identifier', (query, expected) => {
     const view = render(
@@ -201,6 +204,7 @@ describe('available channel picker', () => {
         social: [
           ...social,
           { identifier: 'facebook', name: 'Facebook Page' },
+          { identifier: 'linkedin', name: 'LinkedIn' },
           { identifier: 'team-profile', name: 'Team Profile' },
         ],
         invite: false,
