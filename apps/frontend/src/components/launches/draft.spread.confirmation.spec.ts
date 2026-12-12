@@ -11,11 +11,13 @@ Object.defineProperties(globalThis, {
   document: { configurable: true, value: dom.window.document },
   navigator: { configurable: true, value: dom.window.navigator },
 });
-const { fireEvent, render, screen, waitFor } = require('@testing-library/react');
-const { SWRConfig } = require('swr');
+const { act, cleanup, fireEvent, render, renderHook, screen, waitFor } = require('@testing-library/react');
+const { default: useSWR, SWRConfig } = require('swr');
+import { useDraftSpread } from './draft.spread';
 import { DraftSpreadConfirmation } from './draft.spread.confirmation';
 
 const request = jest.fn();
+const useTestProgress = (key: string, load: () => Promise<unknown>) => useSWR(key, load);
 
 jest.mock('@gitroom/helpers/utils/custom.fetch', () => ({
   useFetch: () => request,
@@ -38,7 +40,7 @@ jest.mock('@gitroom/react/form/button', () => ({
 }));
 jest.mock('./calendar.context', () => ({
   useCalendar: () => ({
-    listState: 'all',
+    listState: 'draft',
     listPosts: [],
     reloadCalendarView: jest.fn(),
   }),
@@ -59,6 +61,7 @@ const show = () => render(
 
 describe('Calendar confirmation opened from MCP', () => {
   beforeEach(() => request.mockReset());
+  afterEach(cleanup);
   afterAll(() => dom.window.close());
 
   it('loads only a preview until the user selects Spread across the week', async () => {
@@ -90,6 +93,38 @@ describe('Calendar confirmation opened from MCP', () => {
       workspaceKey: 'workspace-key', postIds: ['draft-1'], timezone: 'America/New_York',
     });
     expect(await screen.findByText('0 scheduled, 1 sent for approval, 0 skipped.')).toBeTruthy();
+  });
+
+  it.each([
+    ['/activation/checklist', 'scheduled', false, 2],
+    ['/activation/onboarding', 'scheduled', false, 2],
+    ['/activation/onboarding', 'in_review', false, 2],
+    ['/activation/onboarding', 'skipped', false, 1],
+    ['/activation/onboarding', 'failed', false, 1],
+    ['/activation/checklist', 'scheduled', true, 1],
+    ['/activation/onboarding', 'scheduled', true, 1],
+  ] as const)('refreshes active %s from the List result %s (dismissed %s)', async (key, status, dismissed, reads) => {
+    // No calendar rows change. Only the server can say whether a held draft
+    // actually counts as scheduled.
+    const load = jest.fn(async () => ({
+      dismissed, steps: { channel: true, scheduled: !!request.mock.calls.length && status === 'scheduled' },
+    }));
+    request.mockResolvedValueOnce({
+      ok: status !== 'failed', json: async () => ({ posts: [{ id: 'draft-1', status }] }),
+    });
+    const { result } = renderHook(() => ({
+      spread: useDraftSpread(),
+      progress: useTestProgress(key, load).data,
+    }), {
+      wrapper: ({ children }: any) => createElement(SWRConfig, {
+        value: { provider: () => new Map(), loadingTimeout: 0 },
+      }, children),
+    });
+    await waitFor(() => expect(result.current.progress?.steps.scheduled).toBe(false));
+    act(() => result.current.spread.select('draft-1', 'Example', true));
+    await act(async () => { await result.current.spread.submit(); });
+    expect(load).toHaveBeenCalledTimes(reads);
+    expect(result.current.progress.steps.scheduled).toBe(!dismissed && status === 'scheduled');
   });
 
   it('shows the workspace boundary without offering a scheduling action', async () => {

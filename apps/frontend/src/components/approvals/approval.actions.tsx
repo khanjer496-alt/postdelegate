@@ -3,6 +3,7 @@
 import { FC, useCallback, useId, useState } from 'react';
 import dayjs from 'dayjs';
 import { useSWRConfig } from 'swr';
+import { useRefreshActivation } from '@gitroom/frontend/components/activation/activation.hooks';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -143,6 +144,7 @@ const approveBody = (post: PostRef) => ({
 export const useApprovalActions = () => {
   const t = useT();
   const fetch = useFetch();
+  const refreshActivation = useRefreshActivation();
   const toaster = useToaster();
   const modals = useModals();
   const { mutate } = useSWRConfig();
@@ -232,6 +234,8 @@ export const useApprovalActions = () => {
       if (!result) {
         return false;
       }
+      // The first channel succeeded even if a sibling subsequently fails.
+      refreshActivation();
       // each channel's post is its own version
       for (const other of others) {
         const approved = await call(
@@ -257,7 +261,7 @@ export const useApprovalActions = () => {
       }
       return true;
     },
-    [call, t, toaster]
+    [call, t, toaster, refreshActivation]
   );
 
   const askComment = useCallback(

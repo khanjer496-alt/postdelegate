@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { Post } from '@prisma/client';
 import clsx from 'clsx';
+import { useRefreshActivation } from '@gitroom/frontend/components/activation/activation.hooks';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
@@ -24,6 +25,7 @@ export const useDraftSpread = (
   requested?: { workspaceKey: string; drafts: DraftSpreadPreview[] }
 ) => {
   const fetch = useFetch();
+  const refreshActivation = useRefreshActivation();
   const { listState, listPosts, reloadCalendarView } = useCalendar();
   const [selected, setSelected] = useState(
     () =>
@@ -64,6 +66,7 @@ export const useDraftSpread = (
         throw new Error();
       }
       const { posts }: { posts: DraftSpreadResult[] } = await response.json();
+      if (posts.some((post) => post.status !== 'skipped')) refreshActivation();
       setResult(posts);
       setSelected(
         new Map(

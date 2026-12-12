@@ -19,7 +19,14 @@ const mockToast = jest.fn();
 const mockClose = jest.fn();
 const mockMutate = jest.fn();
 jest.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mockFetch }));
-jest.mock('swr', () => ({ useSWRConfig: () => ({ mutate: mockMutate }) }));
+jest.mock('swr', () => ({
+  useSWRConfig: () => ({
+    mutate: mockMutate,
+    cache: new Map([['/activation/onboarding', { data: {
+      dismissed: false, steps: { channel: true, scheduled: false },
+    } }]]),
+  }),
+}));
 jest.mock('./approvals.hooks', () => ({
   ...jest.requireActual('./approvals.hooks'),
   useApprovalSettings: () => ({ data: { canApprove: true } }),
@@ -61,6 +68,7 @@ describe('approval from the composer', () => {
     mockFetch.mockResolvedValue({ ok: true, json: async () => ({ state: 'QUEUE' }) });
     approve();
     await waitFor(() => expect(mockClose).toHaveBeenCalledTimes(1));
+    expect(mockMutate).toHaveBeenCalledWith('/activation/onboarding');
     expect(mockFetch.mock.calls.map(([path, options]) => [path, JSON.parse(options.body)])).toEqual([
       ['/approvals/posts/primary/approve', { expectedUpdatedAt: primary }],
       ['/approvals/posts/sibling/approve', { expectedUpdatedAt: sibling }],
@@ -74,6 +82,7 @@ describe('approval from the composer', () => {
     approve();
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Review the latest version.', 'warning'));
     expect(mockMutate).toHaveBeenCalledWith(expect.any(Function));
+    expect(mockMutate).not.toHaveBeenCalledWith('/activation/onboarding');
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockClose).not.toHaveBeenCalled();
   });
@@ -84,6 +93,7 @@ describe('approval from the composer', () => {
       .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({}) });
     approve();
     await waitFor(() => expect(mockClose).toHaveBeenCalledTimes(1));
+    expect(mockMutate).toHaveBeenCalledWith('/activation/onboarding');
     expect(mockToast).toHaveBeenLastCalledWith(expect.stringContaining('Some channels'), 'warning');
     expect(mockToast).not.toHaveBeenCalledWith(expect.any(String), 'success');
   });
