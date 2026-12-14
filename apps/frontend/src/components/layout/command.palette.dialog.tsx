@@ -31,6 +31,7 @@ import { useCreatePost } from '@gitroom/frontend/components/launches/new.post';
 import {
   CustomVariables,
   useAddProvider,
+  useWeb3Launcher,
 } from '@gitroom/frontend/components/launches/add.provider.component';
 import { BotPicture } from '@gitroom/frontend/components/launches/bot.picture';
 import { SettingsModal } from '@gitroom/frontend/components/launches/settings.modal';
@@ -160,6 +161,7 @@ export const CommandPaletteDialog: FC<{ onClose: () => void }> = ({
   const fetch = useFetch();
   const toast = useToaster();
   const modal = useModals();
+  const openWeb3Launcher = useWeb3Launcher();
   const { mutate } = useSWRConfig();
   const { billingEnabled } = useVariables();
   const { all: menuItems } = useMenuItem();
@@ -251,9 +253,11 @@ export const CommandPaletteDialog: FC<{ onClose: () => void }> = ({
           `/integrations/social/${integration.identifier}?refresh=${integration.internalId}`
         )
       ).json();
+      // a provider connected in the app (no redirect) reconnects there too
+      if (url && openWeb3Launcher(integration.identifier, url)) return;
       window.location.href = url;
     },
-    [t, fetch, modal, router]
+    [t, fetch, modal, router, openWeb3Launcher]
   );
 
   const groups = useMemo((): PaletteGroup[] => {

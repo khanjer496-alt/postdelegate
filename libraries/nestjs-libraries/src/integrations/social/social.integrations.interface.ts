@@ -191,6 +191,21 @@ export interface IAuthenticator {
     id: string,
     accessToken: string
   ): Promise<boolean | undefined>; // Whether the token holds the messaging permission, undefined when the platform can't tell. Never throws
+  messageTemplates?(
+    id: string,
+    accessToken: string
+  ): Promise<MessageTemplate[]>; // The channel's message templates with their review status (PD_FF_MESSAGES). Throws MessagingFailed
+  createMessageTemplate?(
+    id: string,
+    accessToken: string,
+    template: NewMessageTemplate
+  ): Promise<MessageTemplate>; // Submits a text-only template for the platform's review. Throws MessagingFailed
+  sendMessageTemplate?(
+    id: string,
+    accessToken: string,
+    recipientId: string,
+    template: { name: string; language: string }
+  ): Promise<{ id: string; conversationId?: string }>; // Sends an approved template (conversationId: the platform's id of the person, when it differs from recipientId) to one person, also outside the reply window. Not idempotent and never retried. Throws MessagingFailed
   changeNickname?(
     id: string,
     accessToken: string,
@@ -279,7 +294,59 @@ export interface ConversationMessage {
   text: string;
   createdAt: string; // ISO 8601
   own: boolean;
+  // own messages of stored inboxes: sent, delivered, read or failed, and why
+  status?: string;
+  error?: string;
 }
+
+// A message template of the channel (WhatsApp), with the platform's review
+// status: APPROVED, PENDING, REJECTED, PAUSED, DISABLED…
+export interface MessageTemplate {
+  id: string;
+  name: string;
+  language: string;
+  category: string;
+  status: string;
+  body: string;
+  // how many {{n}} variables the body has; only templates without any can be
+  // sent from the inbox
+  variables: number;
+  rejectedReason?: string;
+}
+
+export interface NewMessageTemplate {
+  name: string;
+  language: string;
+  category: 'UTILITY' | 'MARKETING';
+  body: string;
+}
+
+// What a messaging webhook delivered (messagesByWebhook providers): a message
+// someone sent to the channel, or the delivery status of one the channel sent.
+// channelId is the channel's internalId. `error` is a provider-authored
+// sentence, never the platform's response.
+export type MessagingWebhookEvent =
+  | {
+      type: 'message';
+      channelId: string;
+      // the platform account the channel belongs to (its rootInternalId)
+      accountId?: string;
+      conversationId: string;
+      participantName: string;
+      message: { id: string; text: string; createdAt: string };
+    }
+  | {
+      type: 'status';
+      channelId: string;
+      accountId?: string;
+      messageId: string;
+      status: string;
+      error?: string;
+      // the other person and when the status happened, so a status that
+      // arrives before the sent message was stored can still be kept
+      conversationId?: string;
+      sentAt?: string;
+    };
 
 export interface ConversationThread {
   participant: MessageParticipant;
@@ -379,6 +446,9 @@ export type AuthTokenDetails = {
     value: any;
     regex?: string;
   }[];
+  // the platform account the channel belongs to (stored as rootInternalId),
+  // when it is not the channel's own id
+  rootInternalId?: string;
 };
 
 export interface ISocialMediaIntegration {
@@ -618,6 +688,31 @@ export interface SocialProvider
   // shown when the platform refuses messages for a permission the account
   // itself controls (e.g. Instagram's "Allow access to messages")
   messagingAccessHint?: string;
+  // A channel used only by the Messages inbox: never offered to the composer,
+  // and every post to it is refused
+  messagingOnly?: boolean;
+  // Inbound messages arrive by webhook and are stored (DirectMessage); the
+  // inbox reads them from the database instead of listConversations /
+  // conversationMessages. The webhook is verified and parsed by the provider
+  messagesByWebhook?: boolean;
+  // the platform routes its webhook by account, so the account can be live
+  // in one workspace only: connecting it in a second one is refused
+  exclusiveChannel?: boolean;
+  messagesWebhookChallenge?(
+    query: Record<string, string | undefined>
+  ): string | undefined; // the challenge to echo when the platform verifies the webhook URL, undefined to refuse
+  messagesWebhookValid?(
+    rawBody: Buffer | undefined,
+    headers: Record<string, string | string[] | undefined>
+  ): boolean; // whether a webhook delivery is signed by the platform
+  parseMessagesWebhook?(body: any): MessagingWebhookEvent[];
+  // shown with the channel in the Messages inbox, e.g. who bills its messages
+  messagingNotice?: { text: string; url?: string; urlLabel?: string };
+  // shown before a template is sent, e.g. that the platform charges for it
+  templateNotice?: string;
+  // false hides the provider from everyone and stops its webhook: its
+  // feature flag is off
+  featureEnabled?(): boolean;
   externalUrl?: (
     url: string
   ) => Promise<{ client_id: string; client_secret: string }>;

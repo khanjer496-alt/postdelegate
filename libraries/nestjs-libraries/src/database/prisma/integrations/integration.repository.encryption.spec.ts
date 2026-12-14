@@ -81,6 +81,7 @@ const makeStore = (initial: any[]) => {
     plugs: { updateMany: jest.fn() },
     commentReplyRule: { deleteMany: jest.fn() },
     commentAutoReply: { deleteMany: jest.fn() },
+    directMessage: { deleteMany: jest.fn() },
   };
   const repo = new IntegrationRepository(
     { model: { integration } } as any,
@@ -90,6 +91,7 @@ const makeStore = (initial: any[]) => {
     {} as any,
     {} as any,
     { model: { $transaction: async (fn: any) => fn(tx) } } as any,
+    {} as any,
     {} as any
   );
   return { repo, rows, integration, post, tx };

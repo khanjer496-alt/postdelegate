@@ -129,6 +129,57 @@ export const useAddProvider = (update?: () => void, invite?: boolean) => {
     }
   }, [trigger, openModal, t, toaster, invite, update]);
 };
+// The in-app connect launcher of a provider that has one (web3List), opened
+// with the connect state the backend returned (`nonce`), for a new channel or
+// a reconnect (`?refresh=`). false: the provider has no launcher.
+export const useWeb3Launcher = () => {
+  const modal = useModals();
+  const toaster = useToaster();
+  return useCallback(
+    (
+      identifier: string,
+      nonce: string,
+      options: { onboarding?: boolean; isMobile?: boolean } = {}
+    ) => {
+      const launcher = web3List.find((item) => item.identifier === identifier);
+      if (!launcher) return false;
+      const { component: Web3Providers } = launcher;
+      modal.openModal({
+        title: `Add ${capitalize(identifier)}`,
+        withCloseButton: true,
+        ...(options.isMobile ? { removeLayout: true, fullScreen: true } : {}),
+        classNames: {
+          modal: 'bg-transparent text-textColor',
+        },
+        children: (
+          <div
+            {...(options.isMobile ? { className: 'h-full bg-black p-[20px]' } : {})}
+          >
+            <Web3Providers
+              onComplete={(code, newState) => {
+                const target = handoffConnectCode(
+                  identifier,
+                  newState,
+                  code,
+                  !!options.onboarding
+                );
+                if (!target) {
+                  toaster.show('Could not prepare a secure connection. Enable session storage in this tab and try again.', 'warning');
+                  return;
+                }
+                window.location.href = target;
+              }}
+              nonce={nonce}
+            />
+          </div>
+        ),
+      });
+      return true;
+    },
+    [modal, toaster]
+  );
+};
+
 export const AddProviderButton: FC<{
   update?: () => void;
 }> = (props) => {
@@ -612,6 +663,7 @@ export const AddProviderComponent: FC<AvailableProviderList & {
   const router = useRouter();
   const fetch = useFetch();
   const modal = useModals();
+  const openWeb3Launcher = useWeb3Launcher();
   const getSocialLink = useCallback(
     (
         invite: boolean,
@@ -631,9 +683,6 @@ export const AddProviderComponent: FC<AvailableProviderList & {
       async () => {
         const onboardingParam = onboarding ? 'onboarding=true' : '';
         const openWeb3 = async () => {
-          const { component: Web3Providers } = web3List.find(
-            (item) => item.identifier === identifier
-          )!;
           const response = await fetch(
             `/integrations/social/${identifier}${
               onboarding ? '?onboarding=true' : ''
@@ -655,31 +704,7 @@ export const AddProviderComponent: FC<AvailableProviderList & {
             );
             return;
           }
-          modal.openModal({
-            title: `Add ${capitalize(identifier)}`,
-            withCloseButton: true,
-            ...(isMobile ? { removeLayout: true, fullScreen: true } : {}),
-            classNames: {
-              modal: 'bg-transparent text-textColor',
-            },
-            children: (
-              <div
-                {...(isMobile ? { className: 'h-full bg-black p-[20px]' } : {})}
-              >
-                <Web3Providers
-                  onComplete={(code, newState) => {
-                    const target = handoffConnectCode(identifier, newState, code, !!onboarding);
-                    if (!target) {
-                      toaster.show('Could not prepare a secure connection. Enable session storage in this tab and try again.', 'warning');
-                      return;
-                    }
-                    window.location.href = target;
-                  }}
-                  nonce={url}
-                />
-              </div>
-            ),
-          });
+          openWeb3Launcher(identifier, url, { onboarding: !!onboarding, isMobile });
           return;
         };
         const gotoIntegration = async (externalUrl?: string) => {
@@ -916,7 +941,7 @@ export const AddProviderComponent: FC<AvailableProviderList & {
         }
         await gotoIntegration();
       },
-    [onboarding]
+    [onboarding, openWeb3Launcher]
   );
 
   const t = useT();

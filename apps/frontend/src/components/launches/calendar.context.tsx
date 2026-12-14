@@ -111,6 +111,8 @@ export interface Integrations {
   dataDeletionNotice?: string;
   // the provider's word up front, shown in the composer while it is picked
   composerNotice?: string;
+  // a channel only the Messages inbox uses (WhatsApp): never offered to post
+  messagingOnly?: boolean;
   originalName?: string;
   id: string;
   disabled?: boolean;

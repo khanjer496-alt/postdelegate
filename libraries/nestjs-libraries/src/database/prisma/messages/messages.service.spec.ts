@@ -57,15 +57,26 @@ const setup = (thread: any = { participant, messages: [message()] }, over: any =
   const integrationService = {
     getIntegrationById: jest.fn().mockResolvedValue(integration),
     getIntegrationsList: jest.fn().mockResolvedValue([integration]),
+    getMessagingChannelsByInternalId: jest.fn().mockResolvedValue([]),
   };
   const manager = { getSocialIntegration: jest.fn().mockReturnValue(provider) };
   const refresh = { refresh: jest.fn() };
+  const repository = {
+    conversations: jest.fn().mockResolvedValue([]),
+    thread: jest.fn().mockResolvedValue([]),
+    saveMessages: jest.fn().mockResolvedValue({ count: 1 }),
+    saveSent: jest.fn().mockResolvedValue({}),
+    updateStatus: jest.fn().mockResolvedValue({ count: 1 }),
+    deleteOlderThan: jest.fn().mockResolvedValue({ found: 3, count: 3 }),
+    hasConversation: jest.fn().mockResolvedValue(true),
+  };
   const service = new MessagesService(
     integrationService as any,
     manager as any,
-    refresh as any
+    refresh as any,
+    repository as any
   );
-  return { service, provider, integration, integrationService, manager, refresh };
+  return { service, provider, integration, integrationService, manager, refresh, repository };
 };
 
 const status = async (promise: Promise<unknown>) => {
@@ -113,6 +124,9 @@ describe('MessagesService', () => {
         windowHours: 24,
         maxBytes: 1000,
         maxChars: null,
+        templates: false,
+        notice: null,
+        templateNotice: null,
       },
     ]);
     manager.getSocialIntegration.mockReturnValue({
@@ -370,5 +384,437 @@ describe('MessagesService', () => {
     });
     expect(await status(service.send('org-1', 'int-1', 'conv-1', 'Hello'))).toBe(502);
     expect(provider.sendConversationMessage).not.toHaveBeenCalled();
+  });
+});
+
+// a provider whose messages arrive by webhook and are stored (WhatsApp)
+const stored = (row: any = {}) => ({
+  platformMessageId: 'wamid.in-1',
+  conversationId: '15550001111',
+  participantName: 'Customer',
+  own: false,
+  text: 'Hello',
+  status: null,
+  error: null,
+  sentAt: new Date('2026-12-14T10:00:00.000Z'),
+  ...row,
+});
+const template = (over: any = {}) => ({
+  id: 't-1',
+  name: 'order_ready',
+  language: 'en_US',
+  category: 'UTILITY',
+  status: 'APPROVED',
+  body: 'Your order is ready.',
+  variables: 0,
+  ...over,
+});
+const webhookSetup = () => {
+  const ctx = setup(undefined, {
+    listConversations: undefined,
+    conversationMessages: undefined,
+    messagesByWebhook: true,
+    messageMaxBytes: undefined,
+    messageMaxChars: 4096,
+    featureEnabled: () => true,
+    messageTemplates: jest.fn().mockResolvedValue([template()]),
+    createMessageTemplate: jest.fn().mockResolvedValue(template({ status: 'PENDING' })),
+    sendMessageTemplate: jest.fn().mockResolvedValue({ id: 'wamid.t-1' }),
+    messagesWebhookChallenge: jest.fn().mockReturnValue('challenge-1'),
+    messagesWebhookValid: jest.fn().mockReturnValue(true),
+    parseMessagesWebhook: jest.fn().mockReturnValue([]),
+    messagingNotice: { text: 'Meta bills messages', url: 'https://business.facebook.com/latest/billing_hub/' },
+    templateNotice: 'Meta charges templates',
+  });
+  ctx.integration.providerIdentifier = 'whatsapp';
+  ctx.integration.internalId = 'phone-1';
+  return ctx;
+};
+
+describe('MessagesService stored inbox', () => {
+  it('lists the channel with its billing and template notices', async () => {
+    const { service } = webhookSetup();
+    expect((await service.channels('org-1'))[0]).toMatchObject({
+      identifier: 'whatsapp',
+      templates: true,
+      notice: { text: 'Meta bills messages' },
+      templateNotice: 'Meta charges templates',
+    });
+  });
+
+  it('hides the channel while its feature flag is off', async () => {
+    const { service, provider } = webhookSetup();
+    provider.featureEnabled = () => false;
+    expect(await service.channels('org-1')).toEqual([]);
+    expect(await status(service.conversations('org-1', 'int-1'))).toBe(404);
+  });
+
+  it('reads conversations and threads from the database, scoped to the workspace', async () => {
+    const { service, repository } = webhookSetup();
+    repository.conversations.mockResolvedValue([stored()]);
+    expect(await service.conversations('org-1', 'int-1')).toEqual({
+      access: 'granted',
+      conversations: [
+        {
+          id: '15550001111',
+          participant: { id: '15550001111', name: 'Customer' },
+          snippet: 'Hello',
+          updatedAt: '2026-12-14T10:00:00.000Z',
+        },
+      ],
+    });
+    expect(repository.conversations).toHaveBeenCalledWith('org-1', 'int-1', 25);
+
+    repository.thread.mockResolvedValue([
+      stored({ platformMessageId: 'wamid.out-1', own: true, text: 'Hi!', status: 'failed', error: 'Billing', sentAt: new Date('2026-12-14T10:05:00.000Z') }),
+      stored(),
+    ]);
+    const thread = await service.messages('org-1', 'int-1', '15550001111');
+    expect(repository.thread).toHaveBeenCalledWith('org-1', 'int-1', '15550001111', 50);
+    expect(thread.messages.map((item) => item.id)).toEqual(['wamid.in-1', 'wamid.out-1']);
+    expect(thread.messages[1]).toMatchObject({ own: true, status: 'failed', error: 'Billing' });
+    expect(thread.canReply).toBe(true);
+  });
+
+  it('sends inside the 24-hour window and stores the sent message', async () => {
+    const { service, provider, repository } = webhookSetup();
+    repository.thread.mockResolvedValue([stored()]);
+    await service.send('org-1', 'int-1', '15550001111', 'On its way');
+    expect(provider.sendConversationMessage).toHaveBeenCalledWith(
+      'phone-1',
+      'token',
+      '15550001111',
+      'On its way'
+    );
+    expect(repository.saveSent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        integrationId: 'int-1',
+        conversationId: '15550001111',
+        platformMessageId: 'sent-1',
+        text: 'On its way',
+      })
+    );
+  });
+
+  it('reads the stored inbox without refreshing the token, and refreshes it to send', async () => {
+    const { service, repository, integration, refresh } = webhookSetup();
+    integration.tokenExpiration = new Date(Date.now() - 1000);
+    repository.thread.mockResolvedValue([stored()]);
+    await service.conversations('org-1', 'int-1');
+    await service.messages('org-1', 'int-1', '15550001111');
+    expect(refresh.refresh).not.toHaveBeenCalled();
+    refresh.refresh.mockResolvedValue({ accessToken: 'fresh' });
+    await service.send('org-1', 'int-1', '15550001111', 'Hi');
+    expect(refresh.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends with the current token when the weekly check could not reach the platform', async () => {
+    const { service, provider, repository, integration, refresh, integrationService } = webhookSetup();
+    integration.tokenExpiration = new Date(Date.now() - 1000);
+    repository.thread.mockResolvedValue([stored()]);
+    // a full refresh (it is the only one this channel gets), which left the
+    // channel ready
+    refresh.refresh.mockResolvedValue(false);
+    await service.send('org-1', 'int-1', '15550001111', 'Hi');
+    expect(refresh.refresh).toHaveBeenCalledWith(integration, '', false);
+    expect(provider.sendConversationMessage).toHaveBeenCalledWith('phone-1', 'token', '15550001111', 'Hi');
+    // the platform rejected the token: the channel waits for a reconnect
+    integrationService.getIntegrationById
+      .mockResolvedValueOnce(integration)
+      .mockResolvedValueOnce({ ...integration, refreshNeeded: true });
+    expect(await status(service.send('org-1', 'int-1', '15550001111', 'Hi'))).toBe(409);
+    expect(provider.sendConversationMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes stored messages older than a year', async () => {
+    const { service, repository } = webhookSetup();
+    expect(await service.deleteExpiredMessages()).toEqual({ deleted: 3 });
+    const before: Date = repository.deleteOlderThan.mock.calls[0][0];
+    const days = (Date.now() - before.getTime()) / 86400000;
+    expect(Math.round(days)).toBe(365);
+  });
+
+  it('deletes them 5,000 at a time with a heartbeat after each page', async () => {
+    const { service, repository } = webhookSetup();
+    repository.deleteOlderThan
+      .mockResolvedValueOnce({ found: 5000, count: 5000 })
+      .mockResolvedValueOnce({ found: 5000, count: 4999 })
+      .mockResolvedValueOnce({ found: 12, count: 12 });
+    const heartbeat = jest.fn();
+    expect(await service.deleteExpiredMessages(heartbeat)).toEqual({ deleted: 10011 });
+    expect(repository.deleteOlderThan).toHaveBeenCalledTimes(3);
+    expect(repository.deleteOlderThan.mock.calls.every((call: any[]) => call[1] === 5000)).toBe(true);
+    expect(heartbeat).toHaveBeenCalledTimes(3);
+  });
+
+  it('only reads and answers a stored conversation of the channel, never listing the platform', async () => {
+    const { service, provider, repository } = webhookSetup();
+    repository.hasConversation.mockResolvedValue(false);
+    expect(await status(service.messages('org-1', 'int-1', '15550009999'))).toBe(404);
+    // a free-form message to a number nobody wrote from is refused
+    expect(await status(service.send('org-1', 'int-1', '15550009999', 'Hi'))).toBe(404);
+    expect(provider.sendConversationMessage).not.toHaveBeenCalled();
+    expect(repository.hasConversation).toHaveBeenCalledWith('org-1', 'int-1', '15550009999');
+    expect(repository.thread).not.toHaveBeenCalled();
+  });
+
+  it('reads and answers a stored conversation with a message from the other person', async () => {
+    const { service, provider, repository } = webhookSetup();
+    repository.thread.mockResolvedValue([stored()]);
+    expect(await service.messages('org-1', 'int-1', '15550001111')).toMatchObject({
+      canReply: true,
+      closesAt: '2026-12-15T10:00:00.000Z',
+    });
+    await service.send('org-1', 'int-1', '15550001111', 'Thanks!');
+    expect(provider.sendConversationMessage).toHaveBeenCalledWith('phone-1', 'token', '15550001111', 'Thanks!');
+  });
+
+  it('treats a stored conversation with no message from them as closed, not unknown', async () => {
+    const { service, provider, repository } = webhookSetup();
+    // only a template the channel sent: the person never wrote
+    repository.thread.mockResolvedValue([stored({ own: true, text: 'Your order shipped' })]);
+    const thread = await service.messages('org-1', 'int-1', '15550001111');
+    expect(thread.canReply).toBe(false);
+    expect(thread).not.toHaveProperty('unknown');
+    expect(await status(service.send('org-1', 'int-1', '15550001111', 'Hi'))).toBe(409);
+    expect(provider.sendConversationMessage).not.toHaveBeenCalled();
+  });
+
+  it('refuses a free-form reply outside the window', async () => {
+    const { service, provider, repository } = webhookSetup();
+    repository.thread.mockResolvedValue([
+      stored({ sentAt: new Date('2026-12-13T11:00:00.000Z') }),
+    ]);
+    expect(await status(service.send('org-1', 'int-1', '15550001111', 'Hi'))).toBe(409);
+    expect(provider.sendConversationMessage).not.toHaveBeenCalled();
+  });
+
+  it('shows a billing failure plainly with its own status', async () => {
+    const { service, provider, repository } = webhookSetup();
+    repository.thread.mockResolvedValue([stored()]);
+    provider.sendConversationMessage.mockRejectedValue(
+      new MessagingFailed('billing', 'Add a payment method in Meta Billing Hub')
+    );
+    const err = await service
+      .send('org-1', 'int-1', '15550001111', 'Hi')
+      .catch((e) => e);
+    // never 402, which the app shows as PostDelegate's own plan limit
+    expect(err.getStatus()).toBe(422);
+    expect(err.message).toBe('Add a payment method in Meta Billing Hub');
+  });
+
+  it('sends one approved template without variables to one number', async () => {
+    const { service, provider, repository } = webhookSetup();
+    const sent = await service.sendTemplate('org-1', 'int-1', {
+      to: '+1 (555) 000-2222',
+      name: 'order_ready',
+      language: 'en_US',
+    });
+    expect(provider.sendMessageTemplate).toHaveBeenCalledWith('phone-1', 'token', '15550002222', {
+      name: 'order_ready',
+      language: 'en_US',
+    });
+    expect(sent).toMatchObject({ id: 'wamid.t-1', conversationId: '15550002222', own: true });
+    expect(repository.saveSent).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: '15550002222', text: 'Your order is ready.' })
+    );
+  });
+
+  it('files the template under the id WhatsApp gives the person', async () => {
+    const { service, provider, repository } = webhookSetup();
+    provider.sendMessageTemplate.mockResolvedValue({ id: 'wamid.t-2', conversationId: '5511900001111' });
+    const sent = await service.sendTemplate('org-1', 'int-1', {
+      to: '+55 11 0000-1111',
+      name: 'order_ready',
+      language: 'en_US',
+    });
+    expect(sent.conversationId).toBe('5511900001111');
+    expect(repository.saveSent).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: '5511900001111' })
+    );
+  });
+
+  it('sends a template to someone already in a conversation by their id', async () => {
+    const { service, provider, repository } = webhookSetup();
+    repository.thread.mockResolvedValue([stored({ conversationId: 'US.123' })]);
+    await service.sendTemplate('org-1', 'int-1', { to: 'US.123', name: 'order_ready', language: 'en_US' });
+    expect(provider.sendMessageTemplate).toHaveBeenCalledWith('phone-1', 'token', 'US.123', expect.anything());
+  });
+
+  it('refuses templates that are not approved or need variables', async () => {
+    const { service, provider } = webhookSetup();
+    provider.messageTemplates.mockResolvedValue([
+      template({ status: 'PENDING' }),
+      template({ name: 'with_vars', variables: 1 }),
+    ]);
+    expect(
+      await status(service.sendTemplate('org-1', 'int-1', { to: '15550002222', name: 'order_ready', language: 'en_US' }))
+    ).toBe(400);
+    expect(
+      await status(service.sendTemplate('org-1', 'int-1', { to: '15550002222', name: 'with_vars', language: 'en_US' }))
+    ).toBe(400);
+    expect(
+      await status(service.sendTemplate('org-1', 'int-1', { to: 'not a number!', name: 'order_ready', language: 'en_US' }))
+    ).toBe(400);
+    // not a phone number and nobody the channel has talked to
+    expect(
+      await status(service.sendTemplate('org-1', 'int-1', { to: '12', name: 'order_ready', language: 'en_US' }))
+    ).toBe(400);
+    expect(provider.sendMessageTemplate).not.toHaveBeenCalled();
+  });
+
+  it('submits a text template and refuses bad names or variables', async () => {
+    const { service, provider } = webhookSetup();
+    await service.createTemplate('org-1', 'int-1', {
+      name: 'Order_Ready',
+      language: 'en_US',
+      category: 'UTILITY',
+      body: ' Your order is ready. ',
+    });
+    expect(provider.createMessageTemplate).toHaveBeenCalledWith('phone-1', 'token', {
+      name: 'order_ready',
+      language: 'en_US',
+      category: 'UTILITY',
+      body: 'Your order is ready.',
+    });
+    expect(
+      await status(service.createTemplate('org-1', 'int-1', { name: 'bad name', language: 'en_US', category: 'UTILITY', body: 'x' }))
+    ).toBe(400);
+    expect(
+      await status(service.createTemplate('org-1', 'int-1', { name: 'ok', language: 'en_US', category: 'UTILITY', body: 'Hi {{1}}' }))
+    ).toBe(400);
+  });
+
+  it('takes ids with a dot but never a bare dot path', async () => {
+    const { service, repository } = webhookSetup();
+    await service.messages('org-1', 'int-1', 'US.1234567890');
+    expect(repository.thread).toHaveBeenCalledWith('org-1', 'int-1', 'US.1234567890', 50);
+    expect(await status(service.messages('org-1', 'int-1', '..'))).toBe(400);
+  });
+
+  it('has no templates for providers without them', async () => {
+    const { service } = setup();
+    expect(await status(service.templates('org-1', 'int-1'))).toBe(404);
+  });
+});
+
+describe('MessagesService webhook', () => {
+  const raw = Buffer.from(JSON.stringify({ object: 'whatsapp_business_account' }));
+  const env = process.env;
+  beforeEach(() => {
+    process.env = { ...env, PD_FF_MESSAGES: 'on' };
+  });
+  afterEach(() => {
+    process.env = env;
+  });
+
+  it('stays closed while the Messages inbox is off', async () => {
+    const { service, provider } = webhookSetup();
+    delete process.env.PD_FF_MESSAGES;
+    expect(() => service.webhookChallenge('whatsapp', {})).toThrow(NotFoundException);
+    expect(await status(service.webhook('whatsapp', raw, {}))).toBe(404);
+    expect(provider.messagesWebhookValid).not.toHaveBeenCalled();
+  });
+
+  it('echoes the challenge only for a webhook provider that accepts it', () => {
+    const { service, provider, manager } = webhookSetup();
+    expect(service.webhookChallenge('whatsapp', { 'hub.challenge': 'c' })).toBe('challenge-1');
+    provider.messagesWebhookChallenge.mockReturnValue(undefined);
+    expect(() => service.webhookChallenge('whatsapp', {})).toThrow(NotFoundException);
+    manager.getSocialIntegration.mockReturnValue({ identifier: 'x' });
+    expect(() => service.webhookChallenge('x', {})).toThrow(NotFoundException);
+  });
+
+  it('refuses an unsigned delivery and an unknown or switched-off provider', async () => {
+    const { service, provider, manager } = webhookSetup();
+    provider.messagesWebhookValid.mockReturnValue(false);
+    expect(await status(service.webhook('whatsapp', raw, {}))).toBe(401);
+    expect(provider.parseMessagesWebhook).not.toHaveBeenCalled();
+    provider.featureEnabled = () => false;
+    expect(await status(service.webhook('whatsapp', raw, {}))).toBe(404);
+    manager.getSocialIntegration.mockReturnValue(undefined);
+    expect(await status(service.webhook('nope', raw, {}))).toBe(404);
+  });
+
+  it('stores a message for every workspace with that number, and applies statuses', async () => {
+    const { service, provider, repository, integrationService } = webhookSetup();
+    integrationService.getMessagingChannelsByInternalId.mockImplementation(async (_: string, id: string) =>
+      id === 'phone-1'
+        ? [
+            { id: 'int-1', organizationId: 'org-1' },
+            { id: 'int-2', organizationId: 'org-2' },
+          ]
+        : []
+    );
+    provider.parseMessagesWebhook.mockReturnValue([
+      {
+        type: 'message',
+        channelId: 'phone-1',
+        accountId: 'waba-1',
+        conversationId: '15550001111',
+        participantName: 'Customer',
+        message: { id: 'wamid.in-1', text: 'Hello', createdAt: '2026-12-14T10:00:00.000Z' },
+      },
+      {
+        type: 'message',
+        channelId: 'phone-1',
+        accountId: 'waba-1',
+        conversationId: '15550001111',
+        participantName: 'Customer',
+        message: { id: 'wamid.in-2', text: 'Still there?', createdAt: '2026-12-14T10:01:00.000Z' },
+      },
+      {
+        type: 'status',
+        channelId: 'phone-1',
+        accountId: 'waba-1',
+        messageId: 'wamid.out-1',
+        status: 'failed',
+        error: 'Billing',
+        conversationId: '15550001111',
+        sentAt: '2026-12-14T10:02:00.000Z',
+      },
+      { type: 'status', channelId: 'phone-unknown', accountId: 'waba-1', messageId: 'wamid.x', status: 'read' },
+    ]);
+    expect(await service.webhook('whatsapp', raw, {})).toEqual({ received: 4 });
+    // one lookup per number and account, matched on both
+    expect(integrationService.getMessagingChannelsByInternalId).toHaveBeenCalledTimes(2);
+    expect(integrationService.getMessagingChannelsByInternalId).toHaveBeenCalledWith('whatsapp', 'phone-1', 'waba-1');
+    // every message of the delivery in one write
+    expect(repository.saveMessages).toHaveBeenCalledTimes(1);
+    expect(repository.saveMessages).toHaveBeenCalledWith([
+      expect.objectContaining({ organizationId: 'org-1', integrationId: 'int-1', own: false, platformMessageId: 'wamid.in-1' }),
+      expect.objectContaining({ organizationId: 'org-2', integrationId: 'int-2', own: false, platformMessageId: 'wamid.in-1' }),
+      expect.objectContaining({ integrationId: 'int-1', platformMessageId: 'wamid.in-2' }),
+      expect.objectContaining({ integrationId: 'int-2', platformMessageId: 'wamid.in-2' }),
+    ]);
+    expect(repository.updateStatus).toHaveBeenCalledTimes(1);
+    expect(repository.updateStatus).toHaveBeenCalledWith(
+      [
+        { id: 'int-1', organizationId: 'org-1' },
+        { id: 'int-2', organizationId: 'org-2' },
+      ],
+      'wamid.out-1',
+      'failed',
+      'Billing',
+      { conversationId: '15550001111', sentAt: new Date('2026-12-14T10:02:00.000Z') }
+    );
+  });
+
+  it('answers 503 when the delivery cannot be stored, so Meta retries it', async () => {
+    const { service, provider, repository, integrationService } = webhookSetup();
+    integrationService.getMessagingChannelsByInternalId.mockResolvedValue([{ id: 'int-1', organizationId: 'org-1' }]);
+    provider.parseMessagesWebhook.mockReturnValue([
+      {
+        type: 'message',
+        channelId: 'phone-1',
+        conversationId: '1',
+        participantName: '',
+        message: { id: 'w', text: '', createdAt: '2026-12-14T10:00:00.000Z' },
+      },
+    ]);
+    repository.saveMessages.mockRejectedValue(new Error('db down'));
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await status(service.webhook('whatsapp', raw, {}))).toBe(503);
   });
 });

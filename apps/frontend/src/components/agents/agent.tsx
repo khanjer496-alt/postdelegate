@@ -100,7 +100,8 @@ export const AgentList: FC<{ onChange: (arr: any[]) => void }> = ({
 
   const sortedIntegrations = useMemo(() => {
     return orderBy(
-      data || [],
+      // a channel only the Messages inbox uses takes no posts
+      (data || []).filter((p: any) => !p.messagingOnly),
       ['type', 'disabled', 'identifier'],
       ['desc', 'asc', 'asc']
     );

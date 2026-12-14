@@ -16,6 +16,7 @@ import { NotificationsRepository } from '@gitroom/nestjs-libraries/database/pris
 import {
   CHANNEL_CONNECTED,
   CHANNEL_DISCONNECTED,
+  CHANNEL_READY,
   CHANNEL_LOCKED_BY_PLAN,
   DISABLED_BY_PLAN,
   DISABLED_BY_USER,
@@ -70,7 +71,8 @@ export class IntegrationRepository {
     private _customers: PrismaRepository<'customer'>,
     private _mentions: PrismaRepository<'mentions'>,
     private _transaction: PrismaTransaction,
-    private _notificationsRepository: NotificationsRepository
+    private _notificationsRepository: NotificationsRepository,
+    private _directMessages: PrismaRepository<'directMessage'>
   ) {
     // throws on a malformed key, warns once when tokens stay plaintext
     TokenEncryption.warnIfDisabled();
@@ -455,6 +457,42 @@ export class IntegrationRepository {
     });
   }
 
+  // The channels that connected this platform account, for a platform
+  // webhook that names only the account: every channel that is not deleted,
+  // also one that is turned off or waits for a reconnect, so no message is
+  // lost meanwhile. accountId: the platform account the channel belongs to
+  // (rootInternalId), when the webhook names it too
+  getMessagingChannelsByInternalId(
+    providerIdentifier: string,
+    internalId: string,
+    accountId?: string
+  ) {
+    return this._integration.model.integration.findMany({
+      where: {
+        deletedAt: null,
+        providerIdentifier,
+        internalId,
+        ...(accountId ? { rootInternalId: accountId } : {}),
+      },
+      select: { id: true, organizationId: true },
+    });
+  }
+
+  // a channel of this platform account in another workspace that is not
+  // deleted (also one that is off or waits for a reconnect: its webhooks are
+  // still stored there, see getMessagingChannelsByInternalId)
+  getChannelElsewhere(org: string, providerIdentifier: string, internalId: string) {
+    return this._integration.model.integration.findFirst({
+      where: {
+        deletedAt: null,
+        providerIdentifier,
+        internalId,
+        organizationId: { not: org },
+      },
+      select: { id: true },
+    });
+  }
+
   async getIntegrationByInternalId(org: string, internalId: string) {
     return this.decryptRow(
       await this._integration.model.integration.findFirst({
@@ -543,7 +581,8 @@ export class IntegrationRepository {
     refresh?: string,
     timezone?: number,
     customInstanceDetails?: string,
-    newDeletedGeneration = false
+    newDeletedGeneration = false,
+    rootInternalId?: string
   ) {
     const postTimes = timezone
       ? {
@@ -579,7 +618,7 @@ export class IntegrationRepository {
         ...postTimes,
         organizationId: org,
         refreshNeeded: false,
-        rootInternalId: internalId,
+        rootInternalId: rootInternalId || internalId,
         ...(customInstanceDetails ? { customInstanceDetails } : {}),
         additionalSettings: additionalSettings
           ? JSON.stringify(additionalSettings)
@@ -605,6 +644,7 @@ export class IntegrationRepository {
           ? { tokenExpiration: new Date(Date.now() + expiresIn * 1000) }
           : {}),
         internalId,
+        ...(rootInternalId ? { rootInternalId } : {}),
         organizationId: org,
         deletedAt: null,
         refreshNeeded: false,
@@ -700,6 +740,17 @@ export class IntegrationRepository {
       { id, deletedAt: null, inBetweenSteps: false },
       expectedToken,
       { inBetweenSteps: true }
+    );
+  }
+
+  // the next token check of a channel, moved to `until` (a check that could
+  // not reach the platform tries again then)
+  postponeRefresh(org: string, id: string, expectedToken: string, until: Date) {
+    return this.updateManyIfTokenMatches(
+      this._integration.model.integration,
+      { id, organizationId: org, deletedAt: null, refreshNeeded: false },
+      expectedToken,
+      { tokenExpiration: until }
     );
   }
 
@@ -1115,6 +1166,11 @@ export class IntegrationRepository {
       },
     });
 
+    // the stored direct messages of the channel (Messages inbox) go with it
+    await this._directMessages.model.directMessage.deleteMany({
+      where: { integrationId: id, organizationId: org },
+    });
+
     if (!count && clearCredentials) {
       await this._integration.model.integration.updateMany({
         where: {
@@ -1140,6 +1196,12 @@ export class IntegrationRepository {
       data: {
         deletedAt: new Date(),
       },
+    });
+
+    // the stored direct messages (other people's words and numbers) go with
+    // the account, whichever channel they came to
+    await this._directMessages.model.directMessage.deleteMany({
+      where: { organizationId: org },
     });
 
     const integrations = await this._integration.model.integration.findMany({
@@ -1317,6 +1379,8 @@ export class IntegrationRepository {
       await tx.commentReplyRule.deleteMany({ where: { integrationId: id, organizationId: org } });
       // claims outlive their rule (so a comment is answered once), so they go separately
       await tx.commentAutoReply.deleteMany({ where: { integrationId: id, organizationId: org } });
+      // the stored WhatsApp conversations of the channel (Messages inbox)
+      await tx.directMessage.deleteMany({ where: { integrationId: id, organizationId: org } });
       return tx.integration.updateMany({
         where: { id, organizationId: org, ...CHANNEL_DISCONNECTED },
         data: { token: '', refreshToken: null, tokenExpiration: null, name: 'Disconnected channel', internalId: `erased_${id}`, rootInternalId: null, profile: null, picture: null, additionalSettings: '[]', customInstanceDetails: null },

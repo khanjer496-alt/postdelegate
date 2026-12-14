@@ -81,6 +81,7 @@ import { SmartLinksController } from '@gitroom/backend/api/routes/smartlinks.con
 import { PublicSmartLinksController } from '@gitroom/backend/api/routes/public.smartlinks.controller';
 import { CommentsController } from '@gitroom/backend/api/routes/comments.controller';
 import { messagesControllers } from '@gitroom/backend/api/routes/messages.controller';
+import { PublicMessagesWebhookController } from '@gitroom/backend/api/routes/public.messages.webhook.controller';
 import { ContentReportsController } from '@gitroom/backend/api/routes/content.reports.controller';
 import { AdminContentReportsController } from '@gitroom/backend/api/routes/admin.content.reports.controller';
 import { PublicContentReportsController } from '@gitroom/backend/api/routes/public.content.reports.controller';
@@ -150,6 +151,7 @@ const authenticatedController = [
         PublicWaitlistController,
         PublicApprovalsController,
         PublicSmartLinksController,
+        PublicMessagesWebhookController,
         MonitorController,
         EnterpriseController,
         NoAuthIntegrationsController,

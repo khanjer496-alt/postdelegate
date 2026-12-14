@@ -28,6 +28,10 @@ import { ConfigurationChecker } from '@gitroom/helpers/configuration/configurati
 import { ANDROID_TWA_HEADER } from '@gitroom/helpers/utils/android.twa';
 import { startMcp } from '@gitroom/nestjs-libraries/chat/start.mcp';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import {
+  MESSAGES_WEBHOOK_PATH,
+  messagesWebhookBody,
+} from '@gitroom/backend/api/routes/public.messages.webhook.controller';
 
 async function start() {
   const appCors: CorsOptions = {
@@ -129,6 +133,9 @@ async function start() {
       json({ limit: '2mb' })(req, res, next);
     }
   );
+
+  // a messaging webhook (WhatsApp): its signature is checked over the raw body
+  app.use(MESSAGES_WEBHOOK_PATH, messagesWebhookBody);
 
   app.use(cookieParser());
   app.use(compression());

@@ -2375,6 +2375,7 @@ export class PostsService {
         const provider = identifier
           ? this._integrationManager.getSocialIntegration(identifier)
           : undefined;
+        this.assertTakesPosts(provider);
         if (!provider?.settingsOutsideComposer) {
           return post;
         }
@@ -2385,6 +2386,16 @@ export class PostsService {
         return { ...post, settings: result.settings };
       })
     );
+  }
+
+  // a channel only the Messages inbox uses (messagingOnly) takes no posts,
+  // not even a draft
+  private assertTakesPosts(provider?: { name: string; messagingOnly?: boolean }) {
+    if (provider?.messagingOnly) {
+      throw new BadRequestException(
+        `${provider.name} is only used for the Messages inbox, it can't take posts. Pick another channel.`
+      );
+    }
   }
 
   async createPost(
@@ -2409,6 +2420,16 @@ export class PostsService {
         ...body,
         posts: await this.applyOutsideComposerRules(orgId, body.posts),
       };
+    } else {
+      // the composer never offers such a channel, a crafted request is
+      // refused the same way (mapTypeToPost set __type from the channel)
+      for (const post of body.posts) {
+        this.assertTakesPosts(
+          this._integrationManager.getSocialIntegration(
+            (post.settings as any)?.__type
+          )
+        );
+      }
     }
 
     // One agent save at a time per workspace, for MCP saves only (new ones, or
@@ -3894,7 +3915,10 @@ export class PostsService {
     ).filter(
       (f) =>
         !f.disabled &&
-        !['reddit', 'reddit-own-key'].includes(f.providerIdentifier)
+        !['reddit', 'reddit-own-key'].includes(f.providerIdentifier) &&
+        // a channel only the Messages inbox uses takes no posts
+        !this._integrationManager.getSocialIntegration(f.providerIdentifier)
+          ?.messagingOnly
     );
 
     // const posts = chunk(body.posts, getAllIntegrations.length);

@@ -50,6 +50,10 @@ const EXEMPT: Record<string, string> = {
   'auth.controller.ts#oauthExists': 'pre-auth login, param is a provider name',
   // provider webhooks authenticate by signature, not by session
   'payment.controller.ts#webhook': 'Stripe webhook, verified by signature',
+  'public.messages.webhook.controller.ts#webhook':
+    'platform webhook: the app-secret HMAC (POST) or the verify token (GET) is the capability',
+  'public.messages.webhook.controller.ts#challenge':
+    'platform webhook: the app-secret HMAC (POST) or the verify token (GET) is the capability',
   // superadmin only, and the resources are global rather than per-tenant
   'admin.controller.ts#markAffiliatePaid': 'superadmin, global resource',
   'admin.controller.ts#setReviewStatus': 'superadmin, global resource',

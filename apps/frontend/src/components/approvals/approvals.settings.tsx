@@ -191,7 +191,10 @@ export const ApprovalsSettings: FC = () => {
   }
 
   const isAdminRole = (role: string) => role === 'ADMIN' || role === 'SUPERADMIN';
-  const channels = (integrations || []).filter((p: any) => !p.disabled);
+  // a channel only the Messages inbox uses takes no posts
+  const channels = (integrations || []).filter(
+    (p: any) => !p.disabled && !p.messagingOnly
+  );
 
   return (
     <div className="flex flex-col gap-[16px] text-newTextColor">

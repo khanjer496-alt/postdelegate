@@ -308,6 +308,7 @@ export class NoAuthIntegrationsController {
       username,
       additionalSettings,
       scopeWarnings,
+      rootInternalId,
       // eslint-disable-next-line no-async-promise-executor
     } = await new Promise<AuthTokenDetails>(async (res) => {
       try {
@@ -454,6 +455,22 @@ export class NoAuthIntegrationsController {
       integration
     );
 
+    // a channel live in one workspace only: whether this workspace had it
+    // already decides, after the write, if a racing connect is undone
+    const exclusiveExisted = integrationProvider.exclusiveChannel
+      ? !!(await this._integrationService.getIntegrationByInternalId(
+          org.id,
+          String(id)
+        ))
+      : false;
+    if (integrationProvider.exclusiveChannel) {
+      await this._integrationService.checkExclusiveChannel(
+        org.id,
+        integration,
+        String(id)
+      );
+    }
+
     await this.checkChannelLimit(org, refresh || String(id));
 
     if (refresh && String(id) !== String(refresh)) {
@@ -508,8 +525,19 @@ export class NoAuthIntegrationsController {
           ? writeCustomInstanceDetails(
               Buffer.from(body.code, 'base64').toString()
             )
-          : undefined
+          : undefined,
+        rootInternalId
       );
+
+    if (integrationProvider.exclusiveChannel) {
+      await this._integrationService.keepExclusiveChannel(
+        org.id,
+        integration,
+        String(id),
+        createUpdate.id,
+        exclusiveExisted
+      );
+    }
 
     this._refreshIntegrationService
       .startRefreshWorkflow(org.id, createUpdate.id, integrationProvider)

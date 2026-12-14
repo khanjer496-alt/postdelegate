@@ -262,4 +262,8 @@ export const ERASURE_DECISIONS: Record<string, ErasureDecision> = {
     scope: 'org',
     note: 'deleted by workspace, also claims of deleted rules; comment and reply ids only',
   },
+  DirectMessage: {
+    scope: 'org',
+    note: 'deleted, stored WhatsApp messages of the Messages inbox (text, sender name and number)',
+  },
 };

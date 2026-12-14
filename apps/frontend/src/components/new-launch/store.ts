@@ -551,9 +551,10 @@ export const useLaunchStore = create<StoreState>()((set) => ({
       ...state,
       ...initialState,
     })),
+  // a channel only the Messages inbox uses is never offered to post to
   setAllIntegrations: (integrations: Integrations[]) =>
     set((state) => ({
-      integrations: integrations,
+      integrations: integrations.filter((p) => !p.messagingOnly),
     })),
   setTab: (tab: 0 | 1) =>
     set((state) => ({

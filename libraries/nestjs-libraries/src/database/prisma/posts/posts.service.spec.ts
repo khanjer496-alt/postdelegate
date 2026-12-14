@@ -820,6 +820,127 @@ describe('PostsService TikTok Direct Post outside the composer', () => {
   });
 });
 
+describe('PostsService channel only the Messages inbox uses', () => {
+  const make = () => {
+    const postRepository = {
+      getPostById: jest.fn().mockResolvedValue(null),
+      createOrUpdatePost: jest.fn().mockResolvedValue({
+        posts: [{ id: 'p-1', state: 'DRAFT', content: 'hi' }],
+      }),
+      acquireAgentAdmission: jest.fn().mockResolvedValue({}),
+      releaseAgentAdmission: jest.fn().mockResolvedValue({ count: 1 }),
+      mcpWorkflowVersion: jest.fn().mockResolvedValue(null),
+    };
+    const integrationService = {
+      getIntegrationById: jest.fn(async (_org: string, id: string) =>
+        id === 'i-inbox' ? { id, providerIdentifier: 'messages-only' } : null
+      ),
+      getIntegrationsList: jest.fn().mockResolvedValue([
+        { id: 'i-x', providerIdentifier: 'x', disabled: false },
+        { id: 'i-inbox', providerIdentifier: 'messages-only', disabled: false },
+      ]),
+    };
+    const service = new PostsService(
+      postRepository as any,
+      {
+        getSocialIntegration: (identifier: string) =>
+          identifier === 'messages-only'
+            ? { name: 'Inbox network', messagingOnly: true }
+            : { name: 'X' },
+      } as any,
+      integrationService as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {
+        assertAgentGuardrails: jest.fn().mockResolvedValue(undefined),
+        decide: jest.fn().mockResolvedValue({ hold: false }),
+        afterSave: jest.fn().mockResolvedValue({ submitted: false }),
+        notifyApprovers: jest.fn().mockResolvedValue(undefined),
+      } as any,
+      { recordPublished: jest.fn() } as any,
+      { getProviderPostsLimits: jest.fn().mockResolvedValue(null) } as any,
+      {} as any,
+      measurement as any
+    );
+    return { service, postRepository, integrationService };
+  };
+  const body = (settings: any) =>
+    ({
+      type: 'draft',
+      date: '2026-12-02T10:00:00',
+      shortLink: false,
+      tags: [],
+      posts: [
+        {
+          integration: { id: 'i-inbox' },
+          group: 'g',
+          settings,
+          value: [{ id: 'v-1', content: 'hi', image: [] }],
+        },
+      ],
+    } as any);
+
+  it('refuses it outside the composer, even a draft', async () => {
+    const { service, postRepository } = make();
+    await expect(
+      service.createPost('org-1', body({ __type: 'messages-only' }), 'API', false, {
+        type: 'agent',
+        source: 'Claude (MCP)',
+      } as any)
+    ).rejects.toThrow('Inbox network is only used for the Messages inbox');
+    expect(postRepository.createOrUpdatePost).not.toHaveBeenCalled();
+  });
+
+  it('refuses it when a request carries no __type yet', async () => {
+    const { service, integrationService } = make();
+    await expect(
+      service.applyOutsideComposerRules('org-1', [
+        { integration: { id: 'i-inbox' }, settings: {} },
+      ])
+    ).rejects.toThrow('only used for the Messages inbox');
+    expect(integrationService.getIntegrationById).toHaveBeenCalledWith(
+      'org-1',
+      'i-inbox'
+    );
+  });
+
+  it('refuses a crafted composer request too', async () => {
+    const { service, postRepository } = make();
+    await expect(
+      service.createPost(
+        'org-1',
+        body({ __type: 'messages-only' }),
+        'WEB',
+        false,
+        { type: 'user' } as any,
+        undefined,
+        undefined,
+        true
+      )
+    ).rejects.toThrow('only used for the Messages inbox');
+    expect(postRepository.createOrUpdatePost).not.toHaveBeenCalled();
+  });
+
+  it('leaves it out of the generated drafts', async () => {
+    const { service } = make();
+    const createPost = jest
+      .spyOn(service, 'createPost')
+      .mockResolvedValue([] as any);
+    await service.generatePostsDraft('org-1', {
+      week: 1,
+      year: 2099,
+      url: 'https://example.com',
+      posts: [{ list: [{ post: 'hello' }] }],
+    } as any);
+    expect(
+      createPost.mock.calls.map((call) => call[1].posts[0].integration.id)
+    ).toEqual(['i-x']);
+  });
+});
+
 describe('PostsService status and date changes', () => {
   const future = () => new Date(Date.now() + 24 * 3600 * 1000);
   const past = () => new Date(Date.now() - 3600 * 1000);

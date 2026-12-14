@@ -3,6 +3,7 @@
 import {
   AddProviderButton,
   CustomVariables,
+  useWeb3Launcher,
 } from '@gitroom/frontend/components/launches/add.provider.component';
 import { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import SafeImage from '@gitroom/react/helpers/safe.image';
@@ -488,6 +489,7 @@ export const LaunchesComponent = () => {
   const fireEvents = useFireEvents();
   const t = useT();
   const modal = useModals();
+  const openWeb3Launcher = useWeb3Launcher();
   const [reload, setReload] = useState(false);
   const [collapseMenu, setCollapseMenu] = useCookie('collapseMenu', '0');
   const [channelsOpen, setChannelsOpen] = useState(false);
@@ -632,9 +634,11 @@ export const LaunchesComponent = () => {
           );
           return;
         }
+        // a provider connected in the app (no redirect) reconnects there too
+        if (openWeb3Launcher(integration.identifier, url)) return;
         window.location.href = url;
       },
-    []
+    [openWeb3Launcher]
   );
   // A channel connect lands here with ?msg (and ?added on success). The
   // producer says whether msg is a success or an error, and the params are

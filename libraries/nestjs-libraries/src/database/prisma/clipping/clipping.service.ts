@@ -13,6 +13,7 @@ import {
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
@@ -83,7 +84,8 @@ export class ClippingService {
     private _openAi: OpenaiService,
     private _deepgram: DeepgramService,
     private _temporalService: TemporalService,
-    private _aiCredentialService: AiCredentialService
+    private _aiCredentialService: AiCredentialService,
+    private _integrationManager: IntegrationManager
   ) {}
 
   // Every intermediate file is a flat key, because removeFile only keeps the
@@ -218,13 +220,23 @@ export class ClippingService {
 
     const integrations = body.integrations || [];
     for (const integration of integrations) {
-      if (
-        !(await this._integrationService.getIntegrationById(
-          org.id,
-          integration
-        ))
-      ) {
+      const channel = await this._integrationService.getIntegrationById(
+        org.id,
+        integration
+      );
+      if (!channel) {
         throw new HttpException(`Channel ${integration} not found`, 400);
+      }
+      // a channel only the Messages inbox uses takes no posts
+      if (
+        this._integrationManager.getSocialIntegration(
+          channel.providerIdentifier
+        )?.messagingOnly
+      ) {
+        throw new HttpException(
+          `${channel.name} is only used for the Messages inbox, it can't take posts. Pick another channel.`,
+          400
+        );
       }
     }
 

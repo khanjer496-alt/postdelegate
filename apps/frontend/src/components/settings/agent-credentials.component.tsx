@@ -39,7 +39,10 @@ const useAgentCredentialChannels = () => {
   const load = useCallback(async () => {
     const res = await fetch('/integrations/list');
     if (!res.ok) throw new Error('Could not read the channels.');
-    return (await res.json()).integrations;
+    // a channel only the Messages inbox uses takes no posts
+    return (await res.json()).integrations.filter(
+      (p: { messagingOnly?: boolean }) => !p.messagingOnly
+    );
   }, []);
   return useSWR<Array<{ id: string; name: string }>>(
     'agent-credential-channels',

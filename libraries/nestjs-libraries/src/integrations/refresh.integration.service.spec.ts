@@ -13,6 +13,7 @@ jest.mock(
 jest.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
 
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
+import { RefreshTransient } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 const integration = {
   id: 'int-1',
@@ -47,6 +48,7 @@ const make = (refreshToken: jest.Mock) => {
       int.token === 'old' ? { count: 1 } : { count: 0 }
     ),
     refreshNeeded: jest.fn().mockResolvedValue({ count: 1 }),
+    postponeRefresh: jest.fn().mockResolvedValue({ count: 1 }),
     informAboutRefreshError: jest.fn(),
   };
   const manager = {
@@ -82,6 +84,30 @@ describe('RefreshIntegrationService soft refresh', () => {
 
     expect(await service.refresh(integration, '', true)).toEqual({ accessToken: 'new' });
     expect(integrationService.persistRefreshedAuthorization).toHaveBeenCalled();
+  });
+
+  it('leaves the channel alone when the token could not be checked', async () => {
+    const { service, integrationService } = make(
+      jest.fn().mockRejectedValue(new RefreshTransient())
+    );
+
+    expect(await service.refresh(integration)).toBe(false);
+    expect(integrationService.refreshNeeded).not.toHaveBeenCalled();
+    expect(integrationService.informAboutRefreshError).not.toHaveBeenCalled();
+    // the next check is a day away, so the refresh workflow keeps sleeping
+    // instead of ending on an expired date
+    const [org, id, token, until] = integrationService.postponeRefresh.mock.calls[0];
+    expect([org, id, token]).toEqual(['org-A', 'int-1', 'old']);
+    expect(Math.round((until.getTime() - Date.now()) / 3600000)).toBe(24);
+  });
+
+  it('flags nothing on a soft refresh the platform could not answer either', async () => {
+    const { service, integrationService } = make(
+      jest.fn().mockRejectedValue(new RefreshTransient())
+    );
+    expect(await service.refresh(integration, '', true)).toBe(false);
+    expect(integrationService.refreshNeeded).not.toHaveBeenCalled();
+    expect(integrationService.informAboutRefreshError).not.toHaveBeenCalled();
   });
 
   it('still flags the channel when a normal refresh fails', async () => {

@@ -443,3 +443,62 @@ describe('IntegrationService.createOrUpdateIntegration comment rules', () => {
     expect(saved).toEqual({ id: 'int-1', organizationId: 'org' });
   });
 });
+
+describe('IntegrationService.checkExclusiveChannel', () => {
+  const exclusive = (elsewhere: unknown) => {
+    const repository = {
+      getChannelElsewhere: jest.fn().mockResolvedValue(elsewhere),
+      deleteChannel: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new IntegrationService(
+      repository as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      measurement as any
+    );
+    return { service, repository };
+  };
+
+  it('refuses an account that is live in another workspace', async () => {
+    const { service, repository } = exclusive({ id: 'int-other' });
+    // NotEnoughScopes is what the connect shows the person
+    await expect(service.checkExclusiveChannel('org-A', 'whatsapp', '901')).rejects.toMatchObject({
+      message: expect.stringContaining('already connected in another workspace'),
+    });
+    expect(repository.getChannelElsewhere).toHaveBeenCalledWith('org-A', 'whatsapp', '901');
+  });
+
+  it('lets it connect when no other workspace has it live', async () => {
+    const { service } = exclusive(null);
+    await expect(service.checkExclusiveChannel('org-A', 'whatsapp', '901')).resolves.toBeUndefined();
+  });
+
+  // two workspaces connecting the same number at once both pass the check
+  it('removes the channel it just created when another workspace connected the account meanwhile', async () => {
+    const { service, repository } = exclusive({ id: 'int-other' });
+    await expect(
+      service.keepExclusiveChannel('org-A', 'whatsapp', '901', 'int-new', false)
+    ).rejects.toMatchObject({
+      message: expect.stringContaining('already connected in another workspace'),
+    });
+    expect(repository.deleteChannel).toHaveBeenCalledWith('org-A', 'int-new', true);
+  });
+
+  it('never removes a channel the workspace already had, or one alone', async () => {
+    const { service, repository } = exclusive({ id: 'int-other' });
+    await expect(
+      service.keepExclusiveChannel('org-A', 'whatsapp', '901', 'int-kept', true)
+    ).resolves.toBeUndefined();
+    const alone = exclusive(null);
+    await expect(
+      alone.service.keepExclusiveChannel('org-A', 'whatsapp', '901', 'int-new', false)
+    ).resolves.toBeUndefined();
+    expect(repository.deleteChannel).not.toHaveBeenCalled();
+    expect(alone.repository.deleteChannel).not.toHaveBeenCalled();
+  });
+});

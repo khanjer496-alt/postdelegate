@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization } from '@prisma/client';
-import { IsString, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import {
@@ -28,6 +28,44 @@ class MessageSendDto {
   // limit is checked by the service
   @MaxLength(MESSAGE_MAX_CHARS)
   message: string;
+}
+
+class MessageTemplateDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(512)
+  name: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(10)
+  language: string;
+
+  @IsIn(['UTILITY', 'MARKETING'])
+  category: 'UTILITY' | 'MARKETING';
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1024)
+  body: string;
+}
+
+class MessageTemplateSendDto {
+  // a phone number with its country code, or the id of a conversation
+  @IsString()
+  @MinLength(1)
+  @MaxLength(512)
+  to: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(512)
+  name: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(10)
+  language: string;
 }
 
 // The Messages inbox of a channel's direct messages (PD_FF_MESSAGES). Every
@@ -70,6 +108,40 @@ export class MessagesController {
   ) {
     this.check();
     return this._messagesService.messages(org.id, integration, conversation);
+  }
+
+  // the channel's message templates (WhatsApp) and their review status
+  @Get('/:integration/templates')
+  @CheckPolicies([AuthorizationActions.Read, Sections.ADMIN])
+  templates(
+    @GetOrgFromRequest() org: Organization,
+    @Param('integration') integration: string
+  ) {
+    this.check();
+    return this._messagesService.templates(org.id, integration);
+  }
+
+  @Post('/:integration/templates')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  createTemplate(
+    @GetOrgFromRequest() org: Organization,
+    @Param('integration') integration: string,
+    @Body() body: MessageTemplateDto
+  ) {
+    this.check();
+    return this._messagesService.createTemplate(org.id, integration, body);
+  }
+
+  // one approved template to one person, never a list of recipients
+  @Post('/:integration/templates/send')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  sendTemplate(
+    @GetOrgFromRequest() org: Organization,
+    @Param('integration') integration: string,
+    @Body() body: MessageTemplateSendDto
+  ) {
+    this.check();
+    return this._messagesService.sendTemplate(org.id, integration, body);
   }
 
   @Post('/:integration/conversations/:conversation')

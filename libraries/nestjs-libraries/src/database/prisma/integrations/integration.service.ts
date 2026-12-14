@@ -63,6 +63,9 @@ export type TopViewedPostsResponse =
   | { supported: false; posts: [] }
   | { supported: true; unavailable?: true; posts: ViewedPost[] };
 
+const EXCLUSIVE_CHANNEL_TAKEN =
+  'This account is already connected in another workspace. Remove it there first, then connect it here.';
+
 @Injectable()
 export class IntegrationService {
   private storage = UploadFactory.createStorage();
@@ -233,7 +236,8 @@ export class IntegrationService {
     isBetweenSteps = false,
     refresh?: string,
     timezone?: number,
-    customInstanceDetails?: string
+    customInstanceDetails?: string,
+    rootInternalId?: string
   ) {
     const policy = this._integrationManager.getSocialIntegration(provider)?.authorizationPolicy;
     let uploadedPicture = picture;
@@ -258,7 +262,8 @@ export class IntegrationService {
       refresh,
       timezone,
       customInstanceDetails,
-      !!policy
+      !!policy,
+      rootInternalId
     );
     if (integration?.id)
       await this._measurementService.channelConnected(org, integration.id);
@@ -339,6 +344,58 @@ export class IntegrationService {
       !!this._integrationManager.getSocialIntegration(integration.providerIdentifier)?.oneTimeToken
     );
   }
+
+  getMessagingChannelsByInternalId(
+    providerIdentifier: string,
+    internalId: string,
+    accountId?: string
+  ) {
+    return this._integrationRepository.getMessagingChannelsByInternalId(
+      providerIdentifier,
+      internalId,
+      accountId
+    );
+  }
+
+  // A platform account whose webhook is routed by account (exclusiveChannel)
+  // is live in one workspace only: the messages of one number must never
+  // land in two workspaces
+  async checkExclusiveChannel(org: string, providerIdentifier: string, internalId: string) {
+    if (
+      await this._integrationRepository.getChannelElsewhere(
+        org,
+        providerIdentifier,
+        internalId
+      )
+    ) {
+      throw new NotEnoughScopes(EXCLUSIVE_CHANNEL_TAKEN);
+    }
+  }
+
+  // The same check once the channel is written: two workspaces connecting
+  // the account at the same moment both pass checkExclusiveChannel. A channel
+  // this connect created (not one the workspace already had) is removed again
+  // when the account is now in another workspace, so it is never live in two
+  async keepExclusiveChannel(
+    org: string,
+    providerIdentifier: string,
+    internalId: string,
+    id: string,
+    existed: boolean
+  ) {
+    if (existed) return;
+    if (
+      await this._integrationRepository.getChannelElsewhere(
+        org,
+        providerIdentifier,
+        internalId
+      )
+    ) {
+      await this._integrationRepository.deleteChannel(org, id, true);
+      throw new NotEnoughScopes(EXCLUSIVE_CHANNEL_TAKEN);
+    }
+  }
+
 
   getIntegrationByInternalId(org: string, internalId: string) {
     return this._integrationRepository.getIntegrationByInternalId(
@@ -518,6 +575,10 @@ export class IntegrationService {
     } catch (err) {
       console.log(err);
     }
+  }
+
+  postponeRefresh(org: string, id: string, expectedToken: string, until: Date) {
+    return this._integrationRepository.postponeRefresh(org, id, expectedToken, until);
   }
 
   async refreshNeeded(org: string, id: string, expectedToken?: string) {

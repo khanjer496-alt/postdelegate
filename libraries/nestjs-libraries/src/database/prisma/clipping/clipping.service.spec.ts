@@ -71,6 +71,9 @@ jest.mock('@gitroom/nestjs-libraries/deepgram/deepgram.service', () => ({
   DeepgramService: class {},
 }));
 jest.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
+jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
+  IntegrationManager: class {},
+}));
 jest.mock('@gitroom/nestjs-libraries/dtos/clipping/clipping.dto', () => ({
   ClippingDto: class {},
 }));
@@ -159,7 +162,12 @@ describe('ClippingService workspace key', () => {
       openAi as any,
       deepgram as any,
       temporalService as any,
-      aiCredentialService as any
+      aiCredentialService as any,
+      {
+        getSocialIntegration: (identifier: string) => ({
+          messagingOnly: identifier === 'messages-only',
+        }),
+      } as any
     );
   });
 
@@ -187,6 +195,21 @@ describe('ClippingService workspace key', () => {
     });
     expect(aiCredentialService.hasCredential).toHaveBeenCalledWith('org-1');
     expect(clippingRepository.createClipping).toHaveBeenCalled();
+  });
+
+  it('refuses a channel only the Messages inbox uses before anything runs', async () => {
+    aiCredentialService.hasCredential.mockResolvedValue(true);
+    integrationService.getIntegrationById.mockResolvedValue({
+      id: 'i-inbox',
+      name: 'My inbox',
+      providerIdentifier: 'messages-only',
+    });
+
+    await expect(
+      service.startClipping(org, { ...body, integrations: ['i-inbox'] })
+    ).rejects.toThrow('only used for the Messages inbox');
+    expect(clippingRepository.createClipping).not.toHaveBeenCalled();
+    expect(workflowStart).not.toHaveBeenCalled();
   });
 
   it("pickClips uses the clipping's organization key", async () => {

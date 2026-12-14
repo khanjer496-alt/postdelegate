@@ -41,6 +41,7 @@ import { SkoolProvider } from '@gitroom/nestjs-libraries/integrations/social/sko
 import { WhopProvider } from '@gitroom/nestjs-libraries/integrations/social/whop.provider';
 import { MeweProvider } from '@gitroom/nestjs-libraries/integrations/social/mewe.provider';
 import { TumblrProvider } from '@gitroom/nestjs-libraries/integrations/social/tumblr.provider';
+import { WhatsappProvider } from '@gitroom/nestjs-libraries/integrations/social/whatsapp.provider';
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
@@ -80,6 +81,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new SkoolProvider(),
   new MeweProvider(),
   new TumblrProvider(),
+  new WhatsappProvider(),
   // new MastodonCustomProvider(),
 ];
 
@@ -87,6 +89,8 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
 // own OAuth client: listed only when that client is configured.
 const REQUIRED_CLIENT_ID_ENV: Record<string, string> = {
   'tiktok-business': 'TIKTOK_BUSINESS_CLIENT_ID',
+  // Embedded Signup needs its Facebook Login for Business configuration
+  whatsapp: 'WHATSAPP_CONFIG_ID',
 };
 
 @Injectable()
@@ -104,9 +108,16 @@ export class IntegrationManager {
   // fail at the platform's consent page, so it is hidden from everyone,
   // preview workspaces included (e.g. the second "TikTok" tile, tiktok-business,
   // when TIKTOK_BUSINESS_CLIENT_ID is unset).
+  // A provider whose feature flag is off (featureEnabled) is hidden the same way.
   isUnconfiguredProvider(identifier: string) {
     const envName = REQUIRED_CLIENT_ID_ENV[identifier.toLowerCase()];
-    return !!envName && !(process.env[envName] || '').trim();
+    const provider = socialIntegrationList.find(
+      (p) => p.identifier === identifier.toLowerCase()
+    );
+    return (
+      (!!envName && !(process.env[envName] || '').trim()) ||
+      provider?.featureEnabled?.() === false
+    );
   }
 
   // PREVIEW_PROVIDER_ORGS ("orgId1,orgId2") lets chosen workspaces (QA, demo

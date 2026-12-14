@@ -48,6 +48,25 @@ describe('IntegrationManager hidden providers', () => {
     expect(manager.isHiddenFor('tiktok-business', 'org-1')).toBe(true);
   });
 
+  it('hides WhatsApp until its flag is on and its Embedded Signup configuration is set', async () => {
+    process.env.PREVIEW_PROVIDER_ORGS = 'org-qa';
+    process.env.HIDDEN_PROVIDERS = '';
+    delete process.env.PD_FF_WHATSAPP;
+    process.env.WHATSAPP_CONFIG_ID = 'config-1';
+    expect(manager.isHiddenFor('whatsapp', 'org-qa')).toBe(true);
+    expect(await listed('org-qa')).not.toContain('whatsapp');
+
+    process.env.PD_FF_WHATSAPP = 'on';
+    delete process.env.WHATSAPP_CONFIG_ID;
+    expect(manager.isHiddenFor('whatsapp', 'org-qa')).toBe(true);
+
+    process.env.WHATSAPP_CONFIG_ID = 'config-1';
+    expect(manager.isHiddenFor('whatsapp', 'org-qa')).toBe(false);
+    process.env.HIDDEN_PROVIDERS = 'whatsapp';
+    expect(manager.isHiddenFor('whatsapp', 'org-1')).toBe(true);
+    expect(manager.isHiddenFor('whatsapp', 'org-qa')).toBe(false);
+  });
+
   it('shows hidden providers to the allowlisted workspaces', () => {
     expect(manager.isHiddenFor('x', 'org-qa')).toBe(false);
     expect(manager.isHiddenFor('pinterest', 'org-demo')).toBe(false);

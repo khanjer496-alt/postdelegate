@@ -110,3 +110,30 @@ describe('PublicIntegrationsController.createPost', () => {
     }
   );
 });
+
+describe('PublicIntegrationsController.listIntegration', () => {
+  it('leaves out a channel only the Messages inbox uses', async () => {
+    const integrations = {
+      getIntegrationsList: jest.fn(async () => [
+        { id: 'i1', name: 'My X', providerIdentifier: 'x' },
+        { id: 'i2', name: 'My inbox', providerIdentifier: 'messages-only' },
+      ]),
+    };
+    const manager = {
+      getSocialIntegration: jest.fn((identifier: string) => ({
+        messagingOnly: identifier === 'messages-only',
+      })),
+    };
+    const controller = new (PublicIntegrationsController as any)(
+      integrations,
+      {},
+      {},
+      {},
+      manager
+    ) as PublicIntegrationsController;
+
+    const list = await controller.listIntegration({ id: 'org-1' } as any);
+
+    expect(list.map((p) => p.id)).toEqual(['i1']);
+  });
+});

@@ -247,17 +247,29 @@ export class PlatformLimit extends Error {
 // token no longer works; `permission`: the platform refused for a permission,
 // which the token may lack or the account or app may not allow yet (the inbox
 // checks which); `window`: the platform refused a reply outside its messaging
-// window; `unconfirmed`: a send got no answer, it may or may not have gone
-// out; `unavailable`: any other failure. Never attach the upstream response,
-// URL or token.
+// window; `billing`: the platform could not charge the customer's own
+// account; `unconfirmed`: a send got no answer, it may or may not have gone
+// out; `unavailable`: any other failure. `detail` is a sentence the provider
+// wrote for the person (never the platform's response). Never attach the
+// upstream response, URL or token.
 export type MessagingFailure =
   | 'reconnect'
   | 'permission'
   | 'window'
+  | 'billing'
   | 'unconfirmed'
   | 'unavailable';
+// A token check that could not reach the platform (network, 5xx): thrown by
+// refreshToken, it leaves the channel as it is instead of asking for a
+// reconnect, and the next refresh checks again
+export class RefreshTransient extends Error {
+  constructor() {
+    super('The token could not be checked right now');
+  }
+}
+
 export class MessagingFailed extends Error {
-  constructor(public reason: MessagingFailure) {
+  constructor(public reason: MessagingFailure, public detail?: string) {
     super(`Messaging failed: ${reason}`);
   }
 }

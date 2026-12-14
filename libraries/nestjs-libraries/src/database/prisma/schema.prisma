@@ -91,6 +91,7 @@ model Organization {
   ideas               Idea[]
   postImports         PostImport[]
   commentReplyRules     CommentReplyRule[]
+  directMessages        DirectMessage[]
   trialOnboardingEmails TrialOnboardingEmail[]
   // Affiliate attribution, set once at registration and never changed
   referredByAffiliateId String?
@@ -561,6 +562,7 @@ model Integration {
   webhooks              IntegrationsWebhooks[]
   orderItems            OrderItems[]
   commentReplyRules     CommentReplyRule[]
+  directMessages        DirectMessage[]
   plugs                 Plugs[]
   posts                 Post[]
 
@@ -2616,6 +2618,37 @@ model CommentAutoReply {
 
   @@unique([integrationId, commentId])
   @@index([ruleId])
+  @@index([organizationId])
+}
+
+// The Messages inbox (PD_FF_MESSAGES) of channels whose platform delivers
+// direct messages by webhook instead of letting us read them (WhatsApp,
+// PD_FF_WHATSAPP): every message someone sent to the channel, and every one
+// the channel sent from the inbox. conversationId is the other person's
+// platform id. Deleted with the channel's authorization data and on erasure.
+model DirectMessage {
+  id                String       @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  integrationId     String
+  integration       Integration  @relation(fields: [integrationId], references: [id])
+  conversationId    String
+  // the other person's name as the platform last sent it
+  participantName   String       @default("")
+  // the platform's id of the message: a webhook delivered twice is stored once
+  platformMessageId String
+  own               Boolean      @default(false)
+  text              String       @default("")
+  // own messages: sent, delivered, read or failed, and why it failed
+  status            String?
+  error             String?
+  sentAt            DateTime
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@unique([integrationId, platformMessageId])
+  @@index([integrationId, conversationId, sentAt])
+  @@index([integrationId, sentAt])
   @@index([organizationId])
 }
 

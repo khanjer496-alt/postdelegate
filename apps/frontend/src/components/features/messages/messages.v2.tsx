@@ -13,6 +13,10 @@ import {
   inputV2,
   PageV2,
 } from '@gitroom/frontend/components/features/ui/kit.v2';
+import {
+  TemplateSender,
+  TemplatesPanel,
+} from '@gitroom/frontend/components/features/messages/messages.templates';
 
 interface MessageChannel {
   id: string;
@@ -22,6 +26,12 @@ interface MessageChannel {
   windowHours: number | null;
   maxBytes: number | null;
   maxChars: number | null;
+  // the channel has message templates (WhatsApp)
+  templates: boolean;
+  // who bills the channel's messages, shown with it
+  notice: { text: string; url?: string; urlLabel?: string } | null;
+  // shown before a template is sent
+  templateNotice: string | null;
 }
 
 interface MessageParticipant {
@@ -51,6 +61,9 @@ interface ConversationMessage {
   text: string;
   createdAt: string;
   own: boolean;
+  // own messages of stored inboxes: sent, delivered, read or failed
+  status?: string;
+  error?: string;
 }
 
 interface ThreadResponse {
@@ -139,7 +152,15 @@ const MessageBubble: FC<{ message: ConversationMessage }> = ({ message }) => {
           </span>
         )}
       </div>
-      <span className="text-[11px] text-pdInk3">{when(message.createdAt)}</span>
+      <span className="text-[11px] text-pdInk3">
+        {when(message.createdAt)}
+        {message.status && message.status !== 'failed' && ` · ${message.status}`}
+      </span>
+      {message.status === 'failed' && (
+        <span role="alert" className="text-[11.5px] text-[#ff5a5f] max-w-full break-words">
+          {message.error || t('messages_failed', 'Not delivered')}
+        </span>
+      )}
     </div>
   );
 };
@@ -152,6 +173,7 @@ export const MessagesV2: FC = () => {
   const [conversation, setConversation] = useState<string>();
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
 
   const { data: channels, error: channelsError } = useMessageChannels();
@@ -162,6 +184,7 @@ export const MessagesV2: FC = () => {
     data: list,
     error: listError,
     isLoading: listLoading,
+    mutate: reloadList,
   } = useConversations(channel);
   const { data: thread, error: threadError, mutate } = useThread(channel, conversation);
 
@@ -228,10 +251,23 @@ export const MessagesV2: FC = () => {
       title={t('messages_title', 'Messages')}
       subtitle={t(
         'messages_subtitle',
-        'Read and answer the direct messages of your Instagram and Facebook channels.'
+        'Read and answer the direct messages of your Instagram, Facebook and WhatsApp channels.'
       )}
       actions={
         !!channels?.length && (
+          <div className="flex items-center gap-[8px]">
+          {current?.templates && (
+            <button
+              type="button"
+              className={buttonV2.ghost}
+              aria-pressed={showTemplates}
+              onClick={() => setShowTemplates(!showTemplates)}
+            >
+              {showTemplates
+                ? t('messages_show_conversations', 'Conversations')
+                : t('messages_show_templates', 'Templates')}
+            </button>
+          )}
           <select
             aria-label={t('messages_channel', 'Channel')}
             className={clsx(inputV2, '!w-auto')}
@@ -240,6 +276,7 @@ export const MessagesV2: FC = () => {
               setPicked(e.target.value);
               setConversation(undefined);
               setMessage('');
+              setShowTemplates(false);
             }}
           >
             {channels.map((item) => (
@@ -248,9 +285,28 @@ export const MessagesV2: FC = () => {
               </option>
             ))}
           </select>
+          </div>
         )
       }
     >
+      {current?.notice && (
+        <div
+          role="note"
+          className="rounded-[10px] border border-pdLine2 bg-pdSurface2 px-[12px] py-[8px] text-[12.5px] text-pdInk3"
+        >
+          {current.notice.text}{' '}
+          {current.notice.url && (
+            <a
+              href={current.notice.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline text-pdInk"
+            >
+              {current.notice.urlLabel || current.notice.url}
+            </a>
+          )}
+        </div>
+      )}
       {channelsError?.message === '403' ? (
         <EmptyV2 title={t('messages_admins_only', 'Only workspace admins can read messages')}>
           {t('messages_admins_only_hint', 'Direct messages are private conversations. Ask an admin of this workspace for access.')}
@@ -274,6 +330,16 @@ export const MessagesV2: FC = () => {
               "The channel allows messages, but the platform has not allowed this app to message for it yet, or your profile's role on the account can't manage its messages (on a Facebook Page: a role or task with Messages access)."
             )}
         </EmptyV2>
+      ) : showTemplates && current?.templates && channel ? (
+        <TemplatesPanel
+          channel={channel}
+          notice={current.templateNotice}
+          onSent={async (sentTo) => {
+            setShowTemplates(false);
+            await reloadList();
+            setConversation(sentTo);
+          }}
+        />
       ) : list?.access === 'missing' ? (
         <EmptyV2
           title={t('messages_reconnect', 'Reconnect to allow messages')}
@@ -375,7 +441,20 @@ export const MessagesV2: FC = () => {
                             'messages_window_none',
                             'Replies are closed: they have not messaged you recently. The platform only accepts a reply after they message you.'
                           )}
+                      {current?.templates &&
+                        ` ${t(
+                          'messages_window_template',
+                          'You can still send them an approved template.'
+                        )}`}
                     </div>
+                  )}
+                  {!thread.canReply && current?.templates && channel && (
+                    <TemplateSender
+                      channel={channel}
+                      to={thread.participant.id}
+                      notice={current.templateNotice}
+                      onSent={() => mutate()}
+                    />
                   )}
                   {thread.unknown && (
                     <div

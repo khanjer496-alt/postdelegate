@@ -14,6 +14,7 @@ const makeRepo = () => {
   };
   const customer = { findFirst: jest.fn() };
   const plugs = { upsert: jest.fn().mockResolvedValue({ activated: true }) };
+  const directMessage = { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) };
   const repo = new IntegrationRepository(
     { model: { integration } } as any,
     {} as any,
@@ -22,9 +23,10 @@ const makeRepo = () => {
     { model: { customer } } as any,
     {} as any,
     {} as any,
-    {} as any
+    {} as any,
+    { model: { directMessage } } as any
   );
-  return { repo, integration, customer, plugs };
+  return { repo, integration, customer, plugs, directMessage };
 };
 
 describe('IntegrationRepository.updateIntegrationGroup', () => {
@@ -110,6 +112,7 @@ describe('IntegrationRepository.disableIntegrations', () => {
       {} as any,
       {} as any,
       {} as any,
+      {} as any,
       {} as any
     );
 
@@ -150,6 +153,7 @@ describe('IntegrationRepository.enablePlanLockedIntegrations', () => {
     };
     const repo = new IntegrationRepository(
       { model: { integration } } as any,
+      {} as any,
       {} as any,
       {} as any,
       {} as any,
@@ -219,6 +223,14 @@ describe('IntegrationRepository.deleteChannel', () => {
     });
     expect(Object.keys(args.data)).toEqual(['deletedAt']);
     expect(integration.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes the stored direct messages of the channel', async () => {
+    const { repo, directMessage } = makeRepo();
+    await repo.deleteChannel('org-A', 'int-1');
+    expect(directMessage.deleteMany).toHaveBeenCalledWith({
+      where: { integrationId: 'int-1', organizationId: 'org-A' },
+    });
   });
 
   it('deletes the stored tokens when the provider revoked the grant', async () => {
@@ -357,6 +369,44 @@ describe('IntegrationRepository.countLiveChannelsOnGrant', () => {
         deletedAt: null,
         id: { notIn: ['int-1', 'int-2'] },
       },
+    });
+  });
+});
+
+describe('IntegrationRepository messaging channels', () => {
+  it('deletes every stored direct message of the account with it', async () => {
+    const { repo, integration, directMessage } = makeRepo();
+    (integration as any).findMany = jest.fn().mockResolvedValue([]);
+    const post = { updateMany: jest.fn().mockResolvedValue({ count: 0 }) };
+    (repo as any)._posts = { model: { post } };
+    await repo.deleteIntegrationsForAccount('org-A', ['int-9']);
+    // every channel's messages, the lifecycle-owned ones included
+    expect(directMessage.deleteMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-A' },
+    });
+  });
+
+  it('finds every channel of a number that is not deleted, matched on its account', async () => {
+    const { repo, integration } = makeRepo();
+    (integration as any).findMany = jest.fn().mockResolvedValue([]);
+    await repo.getMessagingChannelsByInternalId('whatsapp', '901', '111');
+    // turned off or waiting for a reconnect still receives
+    expect((integration as any).findMany.mock.calls[0][0]).toEqual({
+      where: { deletedAt: null, providerIdentifier: 'whatsapp', internalId: '901', rootInternalId: '111' },
+      select: { id: true, organizationId: true },
+    });
+  });
+
+  it('finds the number in another workspace even while it is off or waits for a reconnect', async () => {
+    const { repo, integration } = makeRepo();
+    integration.findFirst.mockResolvedValue(null);
+    await repo.getChannelElsewhere('org-A', 'whatsapp', '901');
+    // the same channels a webhook is stored for: only deleted ones are free
+    expect(integration.findFirst.mock.calls[0][0].where).toEqual({
+      deletedAt: null,
+      providerIdentifier: 'whatsapp',
+      internalId: '901',
+      organizationId: { not: 'org-A' },
     });
   });
 });

@@ -11,6 +11,7 @@ import timezone from 'dayjs/plugin/timezone';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { PostsImportRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.import.repository';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 import { ImportPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/import.posts.dto';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
@@ -469,7 +470,8 @@ export class PostsImportService {
     private _postsService: PostsService,
     private _importRepository: PostsImportRepository,
     private _integrationService: IntegrationService,
-    private _mediaService: MediaService
+    private _mediaService: MediaService,
+    private _integrationManager: IntegrationManager
   ) {}
 
   private timezone(body: ImportPostsDto) {
@@ -613,15 +615,23 @@ export class PostsImportService {
       this._integrationService.getIntegrationsList(orgId),
       this._postsService.getTags(orgId),
     ]);
-    const channels: ImportChannel[] = integrations.map((integration) => ({
-      id: integration.id,
-      name: integration.name,
-      providerIdentifier: integration.providerIdentifier,
-      picture: integration.picture,
-      disabled: integration.disabled,
-      refreshNeeded: integration.refreshNeeded,
-      inBetweenSteps: integration.inBetweenSteps,
-    }));
+    const channels: ImportChannel[] = integrations
+      // a channel only the Messages inbox uses takes no posts
+      .filter(
+        (integration) =>
+          !this._integrationManager.getSocialIntegration(
+            integration.providerIdentifier
+          )?.messagingOnly
+      )
+      .map((integration) => ({
+        id: integration.id,
+        name: integration.name,
+        providerIdentifier: integration.providerIdentifier,
+        picture: integration.picture,
+        disabled: integration.disabled,
+        refreshNeeded: integration.refreshNeeded,
+        inBetweenSteps: integration.inBetweenSteps,
+      }));
     const timezone = this.timezone(body);
 
     const parsed: ParsedImportRow[] = [];
