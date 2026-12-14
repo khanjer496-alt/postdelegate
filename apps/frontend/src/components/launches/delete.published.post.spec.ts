@@ -96,6 +96,20 @@ describe('useConfirmDeletePublished', () => {
     expect(screen.getByText('X may count each deleted post as an API call.')).toBeTruthy();
   });
 
+  it("uses the channel's own words when its network does not delete (dev.to unpublishes)", () => {
+    const { result } = renderHook(() => useConfirmDeletePublished());
+    result.current({
+      identifier: 'devto',
+      deleteOnPlatformLabel: 'Also unpublish it on dev.to',
+      deleteOnPlatformHint: 'Hidden from readers and kept as a draft.',
+    });
+    render(mockOpen.mock.calls[0][0].children);
+    expect(screen.getByText('Also unpublish it on dev.to')).toBeTruthy();
+    expect(screen.getByText('Hidden from readers and kept as a draft.')).toBeTruthy();
+    expect(screen.queryByText(/Also delete it on/)).toBeNull();
+    expect(screen.queryByText(/cannot be undone/)).toBeNull();
+  });
+
   it('counts closing the dialog as a cancel', async () => {
     const { result } = renderHook(() => useConfirmDeletePublished());
     const answer = result.current({ identifier: 'threads' });

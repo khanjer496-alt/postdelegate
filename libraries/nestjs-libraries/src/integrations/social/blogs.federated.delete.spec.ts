@@ -54,7 +54,9 @@ describe('WordPress moves the post to the Trash', () => {
   });
 
   it('says "moved to Trash on WordPress" in the dialog', () => {
-    expect(new WordpressProvider().deleteOnPlatformNotice).toMatch(/^Moved to Trash on WordPress/);
+    const provider = new WordpressProvider();
+    expect(provider.deleteOnPlatformLabel).toBe('Also move it to the Trash on WordPress');
+    expect(provider.deleteOnPlatformHint).toMatch(/^Moved to Trash on WordPress/);
   });
 
   it('never counts it until WordPress shows it in the Trash', async () => {

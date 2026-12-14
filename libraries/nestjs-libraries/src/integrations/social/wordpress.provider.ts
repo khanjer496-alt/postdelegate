@@ -294,7 +294,8 @@ export class WordpressProvider
     }));
   }
 
-  deleteOnPlatformNotice =
+  deleteOnPlatformLabel = 'Also move it to the Trash on WordPress';
+  deleteOnPlatformHint =
     "Moved to Trash on WordPress: the post goes to the site's Trash, where it can still be restored.";
   // The post moved to the site's Trash (DELETE without force, never a
   // permanent delete) with the Application Password it already uses

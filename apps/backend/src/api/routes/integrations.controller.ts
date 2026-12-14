@@ -249,9 +249,13 @@ export class IntegrationsController {
               engagementEnabled() &&
               !!findIntegration.deletePublishedPost &&
               findIntegration.deletePublishedAvailable !== false,
-            deleteOnPlatformNotice: engagementEnabled()
-              ? findIntegration.deleteOnPlatformNotice
-              : undefined,
+            ...(engagementEnabled()
+              ? {
+                  deleteOnPlatformNotice: findIntegration.deleteOnPlatformNotice,
+                  deleteOnPlatformLabel: findIntegration.deleteOnPlatformLabel,
+                  deleteOnPlatformHint: findIntegration.deleteOnPlatformHint,
+                }
+              : {}),
             analyticsAvailable: findIntegration.analyticsAvailable !== false,
             recentPosts:
               findIntegration.analyticsAvailable !== false &&

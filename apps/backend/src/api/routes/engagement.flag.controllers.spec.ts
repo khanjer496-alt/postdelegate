@@ -177,11 +177,23 @@ describe('deleteOnPlatform in /integrations/list', () => {
     await expect(offered('on', capable)).resolves.toBe(true);
   });
 
-  it('sends the dialog notice only with the flag on', async () => {
-    const noted = { ...capable, deleteOnPlatformNotice: 'Billed per delete.' };
-    expect((await list(undefined, noted)).deleteOnPlatformNotice).toBeUndefined();
-    expect((await list('off', noted)).deleteOnPlatformNotice).toBeUndefined();
-    expect((await list('on', noted)).deleteOnPlatformNotice).toBe('Billed per delete.');
+  it("sends the dialog's notice, label and hint only with the flag on", async () => {
+    const noted = {
+      ...capable,
+      deleteOnPlatformNotice: 'Billed per delete.',
+      deleteOnPlatformLabel: 'Also unpublish it',
+      deleteOnPlatformHint: 'Kept as a draft.',
+    };
+    for (const value of [undefined, 'off']) {
+      const off = await list(value, noted);
+      expect([off.deleteOnPlatformNotice, off.deleteOnPlatformLabel, off.deleteOnPlatformHint]).toEqual([undefined, undefined, undefined]);
+    }
+    const on = await list('on', noted);
+    expect([on.deleteOnPlatformNotice, on.deleteOnPlatformLabel, on.deleteOnPlatformHint]).toEqual([
+      'Billed per delete.',
+      'Also unpublish it',
+      'Kept as a draft.',
+    ]);
   });
 
   it('is false for a network that cannot delete or lacks the permission', async () => {

@@ -37,7 +37,12 @@ export const useConfirmDeletePublished = () => {
   const modal = useModals();
   const t = useT();
   return useCallback(
-    (channel: { identifier: string; deleteOnPlatformNotice?: string }) =>
+    (channel: {
+      identifier: string;
+      deleteOnPlatformNotice?: string;
+      deleteOnPlatformLabel?: string;
+      deleteOnPlatformHint?: string;
+    }) =>
       new Promise<{ onPlatform: boolean } | false>((resolve) => {
         const answer = (value: { onPlatform: boolean } | false) => {
           modal.closeById('delete-published-post');
@@ -53,6 +58,8 @@ export const useConfirmDeletePublished = () => {
             <DeletePublishedPost
               network={networkName(channel.identifier)}
               notice={channel.deleteOnPlatformNotice}
+              label={channel.deleteOnPlatformLabel}
+              hint={channel.deleteOnPlatformHint}
               onAnswer={answer}
             />
           ),
@@ -69,8 +76,12 @@ export const DeletePublishedPost: FC<{
   network: string;
   // the channel's own note, e.g. an API cost (deleteOnPlatformNotice)
   notice?: string;
+  // the channel's own words when its network does something else than
+  // delete, e.g. unpublish (deleteOnPlatformLabel / deleteOnPlatformHint)
+  label?: string;
+  hint?: string;
   onAnswer: (answer: { onPlatform: boolean } | false) => void;
-}> = ({ network, notice, onAnswer }) => {
+}> = ({ network, notice, label, hint, onAnswer }) => {
   const t = useT();
   const [onPlatform, setOnPlatform] = useState(false);
   return (
@@ -90,16 +101,18 @@ export const DeletePublishedPost: FC<{
         />
         <span className="flex flex-col">
           <span className="font-[600]">
-            {t('delete_on_platform', 'Also delete it on {{network}}', {
-              network,
-            })}
+            {label ||
+              t('delete_on_platform', 'Also delete it on {{network}}', {
+                network,
+              })}
           </span>
           <span className="text-[13px] text-textItemBlur">
-            {t(
-              'delete_on_platform_hint',
-              'Removes the post from {{network}}, with the thread replies that were scheduled with it in PostDelegate. Other replies, such as automatic ones, may stay. This cannot be undone.',
-              { network }
-            )}
+            {hint ||
+              t(
+                'delete_on_platform_hint',
+                'Removes the post from {{network}}, with the thread replies that were scheduled with it in PostDelegate. Other replies, such as automatic ones, may stay. This cannot be undone.',
+                { network }
+              )}
           </span>
           {!!notice && (
             <span className="text-[13px] text-textItemBlur">{notice}</span>
