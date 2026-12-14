@@ -235,7 +235,7 @@ export class FarcasterProvider
   // (PD_FF_ENGAGEMENT). Replies are separate casts and go first.
   async deletePublishedPost(id: string, accessToken: string, postId: string) {
     const hashes = postId.split(',').map((p) => p.trim()).filter(Boolean);
-    await this.deleteEach('Farcaster', 'casts', hashes, async (targetHash) => {
+    await this.deleteEach('casts', hashes, async (targetHash) => {
       try {
         const result = await client.deleteCast({ signerUuid: accessToken, targetHash });
         if (!result?.success) {

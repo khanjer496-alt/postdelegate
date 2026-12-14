@@ -849,8 +849,25 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
       );
     }
     const [repo, record] = rkey;
-    // the link form names the account by handle: it must be this one
-    if (repo !== did && repo.toLowerCase() !== handle) {
+    // the link form names the account by its handle at the time it was
+    // posted: resolved to a DID, it must be this account's
+    let owner = repo;
+    if (!repo.startsWith('did:') && repo.toLowerCase() !== handle) {
+      try {
+        const { data } = await agent.resolveHandle({ handle: repo });
+        owner = data.did;
+      } catch (err: any) {
+        throw new BadBody(
+          this.identifier,
+          JSON.stringify({ postId, status: err?.status }),
+          '{}',
+          'Bluesky could not tell which account this post belongs to. Try again in a moment.'
+        );
+      }
+    } else if (!repo.startsWith('did:')) {
+      owner = did;
+    }
+    if (owner !== did) {
       throw new BadBody(
         this.identifier,
         JSON.stringify({ postId }),

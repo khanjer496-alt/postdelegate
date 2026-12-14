@@ -57,17 +57,26 @@ describe('Pinterest deletes a published Pin', () => {
 
 describe('Bluesky deletes a published post', () => {
   const did = 'did:plc:brand';
+  // handles resolve to their DID: the account's old handle still points to it
+  const resolveHandle = jest.fn(async ({ handle }: { handle: string }) => {
+    if (handle === 'old-brand.bsky.social') return { data: { did } };
+    if (handle === 'someone.else') return { data: { did: 'did:plc:other' } };
+    throw Object.assign(new Error('Unable to resolve handle'), { status: 400 });
+  });
   const withAgent = (deleteRecord: jest.Mock) => {
     const provider = new BlueskyProvider();
-    jest
-      .spyOn(provider as any, 'getAgent')
-      .mockResolvedValue({ session: { did, handle: 'brand.bsky.social' }, com: { atproto: { repo: { deleteRecord } } } });
+    jest.spyOn(provider as any, 'getAgent').mockResolvedValue({
+      session: { did, handle: 'brand.bsky.social' },
+      resolveHandle,
+      com: { atproto: { repo: { deleteRecord } } },
+    });
     return provider;
   };
 
   it.each([
     [`at://${did}/app.bsky.feed.post/3kabc`],
     ['https://bsky.app/profile/brand.bsky.social/post/3kabc'],
+    ['https://bsky.app/profile/old-brand.bsky.social/post/3kabc'],
   ])('deletes the record of %s in its own repo', async (postId) => {
     const deleteRecord = jest.fn().mockResolvedValue({ success: true });
     await withAgent(deleteRecord).deletePublishedPost('brand', 'jwt', postId, {} as any);
@@ -84,6 +93,9 @@ describe('Bluesky deletes a published post', () => {
       provider.deletePublishedPost('brand', 'jwt', 'https://bsky.app/profile/someone.else/post/3kabc', {} as any)
     ).rejects.toThrow('another account');
     await expect(provider.deletePublishedPost('brand', 'jwt', 'not-an-id', {} as any)).rejects.toBeInstanceOf(BadBody);
+    await expect(
+      provider.deletePublishedPost('brand', 'jwt', 'https://bsky.app/profile/nobody.example/post/3kabc', {} as any)
+    ).rejects.toThrow('could not tell which account');
     expect(deleteRecord).not.toHaveBeenCalled();
   });
 

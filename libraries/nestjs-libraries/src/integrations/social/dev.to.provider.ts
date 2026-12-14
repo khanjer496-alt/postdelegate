@@ -163,6 +163,7 @@ export class DevToProvider extends SocialAbstract implements SocialProvider {
   // The article is hidden from readers and kept as a draft, never called
   // deleted. It counts only when the public read no longer finds it.
   deleteOnPlatformLabel = 'Also unpublish it on dev.to';
+  deleteOnPlatformVerb = 'unpublished';
   deleteOnPlatformHint =
     "dev.to can't delete articles through its API, so the article is unpublished there: hidden from readers and kept as a draft in your dev.to dashboard.";
   async deletePublishedPost(id: string, accessToken: string, postId: string) {
@@ -196,7 +197,17 @@ export class DevToProvider extends SocialAbstract implements SocialProvider {
         'dev.to did not unpublish the article. Try again in a moment.'
       );
     }
-    // readers no longer find it, while the account still reads fine
+    // proof: it is among the account's unpublished articles, or readers no
+    // longer find it while the account still reads fine
+    const unpublished = await call(
+      'https://dev.to/api/articles/me/unpublished?per_page=1000',
+      { headers: { 'api-key': accessToken } }
+    )
+      .then(async (r) => (r.ok ? ((await r.json()) as { id: number }[]) : []))
+      .catch(() => []);
+    if (response.ok && unpublished.some((a) => String(a?.id) === String(postId))) {
+      return "Unpublished on dev.to: it's hidden from readers and kept as a draft in your dev.to dashboard.";
+    }
     const read = await call(article).catch(() => undefined);
     const me = await call('https://dev.to/api/users/me', {
       headers: { 'api-key': accessToken },

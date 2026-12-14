@@ -842,9 +842,9 @@ export abstract class SocialAbstract {
 
   // Deletes each item of one published row (a post sent to several
   // communities or channels, PD_FF_ENGAGEMENT). A failure after some were
-  // deleted says how many went, keeping the error's kind.
+  // deleted carries how many went (partialDelete) beside its message, so
+  // the caller says so whatever the message becomes.
   protected async deleteEach(
-    network: string,
     what: string,
     items: string[],
     remove: (item: string) => Promise<void>
@@ -855,8 +855,8 @@ export abstract class SocialAbstract {
         await remove(item);
         done++;
       } catch (err) {
-        if (done && err instanceof Error) {
-          err.message = `${done} of ${items.length} ${what} deleted on ${network}, the others are still there. ${err.message}`;
+        if (done && err && typeof err === 'object') {
+          Object.assign(err, { partialDelete: { done, total: items.length, what } });
         }
         throw err;
       }
@@ -901,11 +901,15 @@ export abstract class SocialAbstract {
         if (container?.ok) {
           return;
         }
+        // no answer or a 5xx is the network being down for a moment; a 4xx
+        // means the account or blog itself is gone or renamed
         throw new BadBody(
           this.identifier,
           text,
           '{}',
-          `${network} could not confirm the post was deleted. Check it on ${network}, then delete it only in PostDelegate.`
+          !container || container.status >= 500
+            ? `${network} could not confirm the post was deleted. Try again in a moment.`
+            : `${network} could not confirm the post was deleted. Check it on ${network}, then delete it only in PostDelegate.`
         );
       }
       throw new BadBody(

@@ -53,7 +53,16 @@ describe('the shared verified delete (Google Business Profile, Tumblr, Dribbble,
 
   it('never takes a renamed Tumblr blog (every read 404s) for a deleted post', async () => {
     answers(() => ({ status: 404 }));
-    await expect(new TumblrProvider().deletePublishedPost('oldname', 'tok', '77')).rejects.toThrow('could not confirm');
+    await expect(new TumblrProvider().deletePublishedPost('oldname', 'tok', '77')).rejects.toThrow(
+      'Tumblr could not confirm the post was deleted. Check it on Tumblr'
+    );
+  });
+
+  it('says "try again" when the blog check meets a temporary 5xx', async () => {
+    answers((method, url) => ({ status: url.endsWith('/info') ? 503 : 404 }));
+    await expect(new TumblrProvider().deletePublishedPost('myblog', 'tok', '77')).rejects.toThrow(
+      'Tumblr could not confirm the post was deleted. Try again in a moment.'
+    );
   });
 
   it("checks a Google post's location before trusting a 404", async () => {

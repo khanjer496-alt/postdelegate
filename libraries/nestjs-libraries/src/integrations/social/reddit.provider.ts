@@ -440,7 +440,7 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
       }
     };
 
-    await this.deleteEach('Reddit', 'submissions', names, async (name) => {
+    await this.deleteEach('submissions', names, async (name) => {
       await call('https://oauth.reddit.com/api/del', new URLSearchParams({ id: name }));
     });
     const info = await call(
@@ -452,16 +452,21 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
         child?.data?.removed_by_category !== 'deleted'
     );
     if (left.length || (info?.data?.children || []).length < names.length) {
-      throw new BadBody(
+      const failure = new BadBody(
         this.identifier,
         JSON.stringify({ left: left.map((child: any) => child?.data?.name) }),
         '{}',
-        left.length && left.length < names.length
-          ? `${names.length - left.length} of ${names.length} submissions deleted on Reddit, the others are still there. Try again later, or delete it only in PostDelegate.`
-          : left.length
+        left.length
           ? 'Reddit did not delete the post, it is still there. Try again later, or delete it only in PostDelegate.'
           : 'Reddit could not confirm the post was deleted. Try again in a moment.'
       );
+      // some submissions are gone: carried beside the message (see deleteEach)
+      if (left.length && left.length < names.length) {
+        Object.assign(failure, {
+          partialDelete: { done: names.length - left.length, total: names.length, what: 'submissions' },
+        });
+      }
+      throw failure;
     }
   }
 

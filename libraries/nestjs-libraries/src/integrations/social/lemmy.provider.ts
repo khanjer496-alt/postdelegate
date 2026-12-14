@@ -271,7 +271,7 @@ export class LemmyProvider extends SocialAbstract implements SocialProvider {
     const { jwt, service } = await this.getJwtAndService(integration);
     const comment = String(published?.releaseURL || '').includes('/comment/');
     const items = postId.split(',').map((p) => p.trim()).filter(Boolean);
-    await this.deleteEach('Lemmy', comment ? 'comments' : 'community posts', items, async (itemId) => {
+    await this.deleteEach(comment ? 'comments' : 'community posts', items, async (itemId) => {
       const response = await fetch(
         `${service}/api/v3/${comment ? 'comment' : 'post'}/delete`,
         {

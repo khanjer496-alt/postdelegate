@@ -165,7 +165,7 @@ describe('Lemmy deletes the post in each community, or a comment', () => {
     answers(() => (n++ === 0 ? { body: { post_view: { post: { deleted: true } } } } : { status: 400, body: { error: 'x' } }));
     await expect(
       lemmy().deletePublishedPost('me', 't', '5,6', {} as any, { releaseId: '5,6', releaseURL: 'https://lemmy.example/post/5' })
-    ).rejects.toThrow('1 of 2 community posts deleted on Lemmy, the others are still there.');
+    ).rejects.toMatchObject({ partialDelete: { done: 1, total: 2, what: 'community posts' } });
     jest.restoreAllMocks();
     answers(() => ({ status: 401, body: { error: 'not_logged_in' } }));
     await expect(
@@ -203,9 +203,9 @@ describe('Farcaster deletes each cast with the signer', () => {
 
   it('says how many casts went when a later one fails, and maps 401/403', async () => {
     mockClient.deleteCast.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ success: false });
-    await expect(new FarcasterProvider().deletePublishedPost('me', 's', '0xa,0xb')).rejects.toThrow(
-      '1 of 2 casts deleted on Farcaster, the others are still there.'
-    );
+    await expect(new FarcasterProvider().deletePublishedPost('me', 's', '0xa,0xb')).rejects.toMatchObject({
+      partialDelete: { done: 1, total: 2, what: 'casts' },
+    });
     mockClient.deleteCast.mockReset();
     mockClient.deleteCast.mockRejectedValue({ response: { status: 401 } });
     await expect(new FarcasterProvider().deletePublishedPost('me', 's', '0xa')).rejects.toBeInstanceOf(RefreshToken);

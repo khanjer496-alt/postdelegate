@@ -295,6 +295,7 @@ export class WordpressProvider
   }
 
   deleteOnPlatformLabel = 'Also move it to the Trash on WordPress';
+  deleteOnPlatformVerb = 'moved to the Trash';
   deleteOnPlatformHint =
     "Moved to Trash on WordPress: the post goes to the site's Trash, where it can still be restored.";
   // The post moved to the site's Trash (DELETE without force, never a

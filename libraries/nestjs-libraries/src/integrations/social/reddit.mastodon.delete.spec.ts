@@ -72,9 +72,9 @@ describe('Reddit deletes the submissions of a post', () => {
         ? info({ name: 't3_aa', author: '[deleted]' }, { name: 't3_bb', author: 'brand' })
         : { body: {} }
     );
-    await expect(new RedditOwnKeyProvider().deletePublishedPost('me', 't', 'aa,bb')).rejects.toThrow(
-      '1 of 2 submissions deleted on Reddit, the others are still there.'
-    );
+    await expect(new RedditOwnKeyProvider().deletePublishedPost('me', 't', 'aa,bb')).rejects.toMatchObject({
+      partialDelete: { done: 1, total: 2, what: 'submissions' },
+    });
   });
 
   it('never trusts a 200 when the post is still there or missing from /api/info', async () => {
