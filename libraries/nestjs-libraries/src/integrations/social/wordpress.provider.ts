@@ -2,9 +2,15 @@ import {
   AuthTokenDetails,
   PostDetails,
   PostResponse,
+  PublishedPost,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { SocialAbstract } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  BadBody,
+  MissingPermission,
+  PlatformLimit,
+  SocialAbstract,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import dayjs from 'dayjs';
 import { Integration } from '@prisma/client';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
@@ -286,6 +292,79 @@ export class WordpressProvider
       id: tag.id,
       name: tag.name,
     }));
+  }
+
+  // The post moved to the site's Trash (DELETE without force, so it can
+  // still be restored there) with the Application Password it already
+  // uses (PD_FF_ENGAGEMENT). The REST route is the post type it went out as.
+  private wordpressType(published: PublishedPost) {
+    try {
+      const type = JSON.parse(published?.settings || '{}')?.type;
+      return /^[a-z0-9_-]+$/i.test(type || '') ? String(type) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  deletePublishedRefusal = (published: PublishedPost) =>
+    this.wordpressType(published)
+      ? undefined
+      : 'PostDelegate does not know the WordPress post type of this post, so it cannot delete it there.';
+  async deletePublishedPost(
+    id: string,
+    accessToken: string,
+    postId: string,
+    integration: Integration,
+    published: PublishedPost
+  ) {
+    const body = JSON.parse(Buffer.from(accessToken, 'base64').toString()) as {
+      domain: string;
+      username: string;
+      password: string;
+    };
+    const auth = Buffer.from(`${body.username}:${body.password}`).toString('base64');
+    const url = `${body.domain.replace(/\/+$/, '')}/wp-json/wp/v2/${this.wordpressType(published)}/${encodeURIComponent(postId)}`;
+    const call = (method: 'DELETE' | 'GET') =>
+      fetch(url, {
+        method,
+        signal: AbortSignal.timeout(30_000),
+        headers: { Authorization: `Basic ${auth}`, 'User-Agent': WORDPRESS_USER_AGENT },
+        // @ts-ignore - undici-only option; blocks SSRF to internal IPs
+        dispatcher: getSsrfSafeDispatcher(),
+      });
+    const response = await call('DELETE');
+    const result = await response.json().catch(() => ({}));
+    // 410 rest_already_trashed: it is already in the Trash
+    if (
+      (response.ok && result?.status === 'trash') ||
+      (response.ok && result?.deleted === true) ||
+      (response.status === 410 && result?.code === 'rest_already_trashed')
+    ) {
+      return;
+    }
+    if (response.status === 404) {
+      const read = await call('GET').catch(() => undefined);
+      if (read?.status === 404) {
+        return;
+      }
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new MissingPermission(
+        'WordPress did not let this user move the post to the Trash. Check the user can delete posts and the Application Password, then try again.'
+      );
+    }
+    if (response.status === 429) {
+      throw new PlatformLimit(
+        'WordPress is limiting requests right now. Try again later, or delete it only in PostDelegate.'
+      );
+    }
+    throw new BadBody(
+      this.identifier,
+      JSON.stringify(result),
+      '{}',
+      result?.message
+        ? `WordPress did not delete the post: ${result.message}`
+        : 'WordPress did not delete the post. Try again in a moment.'
+    );
   }
 
   async post(

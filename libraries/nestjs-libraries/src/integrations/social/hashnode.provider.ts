@@ -6,6 +6,9 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import {
   BadBody,
+  MissingPermission,
+  PlatformLimit,
+  RefreshToken,
   SocialAbstract,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { tags } from '@gitroom/nestjs-libraries/integrations/social/hashnode.tags';
@@ -167,6 +170,53 @@ export class HashnodeProvider extends SocialAbstract implements SocialProvider {
         id,
         name: title,
       })
+    );
+  }
+
+  // removePost with the Personal Access Token it already uses
+  // (PD_FF_ENGAGEMENT). A post Hashnode can't find counts as deleted only
+  // when reading it back finds nothing too.
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const call = async (query: string) => {
+      const response = await fetch('https://gql-beta.hashnode.com', {
+        method: 'POST',
+        signal: AbortSignal.timeout(30_000),
+        headers: { 'Content-Type': 'application/json', Authorization: `${accessToken}` },
+        body: JSON.stringify({ query, variables: { id: postId } }),
+      });
+      if (response.status === 429) {
+        throw new PlatformLimit(
+          'Hashnode is limiting requests right now. Try again later, or delete it only in PostDelegate.'
+        );
+      }
+      return { status: response.status, ...(await response.json().catch(() => ({}))) };
+    };
+    const removed = await call(
+      'mutation ($id: ID!) { removePost(input: { id: $id }) { post { id } } }'
+    );
+    if (removed?.data?.removePost?.post?.id) {
+      return;
+    }
+    const code = removed?.errors?.[0]?.extensions?.code;
+    if (code === 'UNAUTHENTICATED' || removed.status === 401) {
+      throw new RefreshToken(this.identifier, JSON.stringify(removed), '{}', 'Hashnode access expired');
+    }
+    if (code === 'FORBIDDEN') {
+      throw new MissingPermission(
+        'Hashnode did not let this token delete the post. Connect Hashnode with a token of the post author, then try again.'
+      );
+    }
+    if (code === 'NOT_FOUND') {
+      const read = await call('query ($id: ID!) { post(id: $id) { id } }');
+      if (read?.data && read.data.post === null) {
+        return;
+      }
+    }
+    throw new BadBody(
+      this.identifier,
+      JSON.stringify(removed),
+      '{}',
+      'Hashnode did not delete the post. Try again in a moment.'
     );
   }
 

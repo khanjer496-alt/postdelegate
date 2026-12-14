@@ -2,11 +2,13 @@ import {
   AuthTokenDetails,
   PostDetails,
   PostResponse,
+  PublishedPost,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import {
   BadBody,
+  PlatformLimit,
   RefreshToken,
   SocialAbstract,
   ValidityMedia,
@@ -252,6 +254,55 @@ export class LemmyProvider extends SocialAbstract implements SocialProvider {
     const { jwt } = await login.json();
 
     return { jwt, service: body.service };
+  }
+
+  // Deletes the post in each community it went to (the stored ids are
+  // comma separated), or a comment, with the account it already logs in
+  // with (PD_FF_ENGAGEMENT). Comments go first. Lemmy answers with the
+  // item, which must say it is deleted.
+  async deletePublishedPost(
+    id: string,
+    accessToken: string,
+    postId: string,
+    integration: Integration,
+    published: PublishedPost
+  ) {
+    const { jwt, service } = await this.getJwtAndService(integration);
+    const comment = String(published?.releaseURL || '').includes('/comment/');
+    for (const itemId of postId.split(',').map((p) => p.trim()).filter(Boolean)) {
+      const response = await fetch(
+        `${service}/api/v3/${comment ? 'comment' : 'post'}/delete`,
+        {
+          method: 'POST',
+          signal: AbortSignal.timeout(30_000),
+          headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            [comment ? 'comment_id' : 'post_id']: +itemId,
+            deleted: true,
+          }),
+          // @ts-ignore - undici-only option; blocks SSRF to internal IPs
+          dispatcher: getSsrfSafeDispatcher(),
+        }
+      );
+      const result = await response.json().catch(() => ({}));
+      const item = comment ? result?.comment_view?.comment : result?.post_view?.post;
+      if (item?.deleted === true) {
+        continue;
+      }
+      if (response.status === 429 || result?.error === 'rate_limit_error') {
+        throw new PlatformLimit(
+          'Lemmy is limiting requests right now. Try again later, or delete it only in PostDelegate.'
+        );
+      }
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify(result),
+        '{}',
+        result?.error
+          ? `Lemmy did not delete the post: ${result.error}`
+          : 'Lemmy did not delete the post. Try again in a moment.'
+      );
+    }
   }
 
   async post(
