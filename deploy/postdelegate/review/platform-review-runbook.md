@@ -118,6 +118,19 @@ inbox upload, photo post, status fetch) has no endpoint to delete a published
 video; the only delete in TikTok's docs is the Media Asset API for BytePlus
 short-drama videos, which is unrelated.
 
+**Reddit: optional scope `edit`.** Deleting needs `edit`, which the default
+connect flow never asks for. Set `REDDIT_OWN_KEY_OPTIONAL_SCOPES=edit` (or
+`REDDIT_OPTIONAL_SCOPES=edit` for the shared app) and reconnect; without it the
+checkbox stays hidden. Screencast if Reddit asks: consent screen with "edit",
+then the calendar delete with "Also delete it on Reddit" ticked, then the post
+gone on Reddit.
+
+**Every other network** offered (LinkedIn, X, Pinterest, Bluesky, Telegram,
+Discord, Mastodon, Google Business Profile, Tumblr, Dribbble, Moltbook, VK,
+Slack, WordPress, Hashnode, Lemmy, Farcaster) deletes with permissions the
+channel already holds, so no review step changes. The full list with the
+reason for every network not offered is in PR #340.
+
 ## Isolated reviewer workspace (owner-run seeding only)
 
 1. The CEO chooses a dedicated reviewer email and ids such as `pd-review-meta`
