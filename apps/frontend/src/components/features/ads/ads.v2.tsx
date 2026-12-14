@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import {
   formatMinor,
@@ -73,12 +74,20 @@ const newKey = () =>
         .toString(36)
         .slice(2)}`;
 
+// picking the ad account, boosting, pausing and resuming spend the
+// customer's money: admins only, like the server
+const useAdmin = () => {
+  const user = useUser();
+  return user?.role === 'ADMIN' || user?.role === 'SUPERADMIN';
+};
+
 const statusTone: Record<BoostStatus, string> = {
   active: 'bg-[#3ddc9726] text-[#3ddc97]',
   completed: 'bg-pdSurface2 text-pdInk3',
   paused: 'bg-pdSurface2 text-newTextColor',
   in_review: 'bg-[#7357ff26] text-[#a594ff]',
   creating: 'bg-[#7357ff26] text-[#a594ff]',
+  uncertain: 'bg-[#ffb02026] text-[#ffb020]',
   rejected: 'bg-[#ff5a5f26] text-[#ff5a5f]',
   failed: 'bg-[#ff5a5f26] text-[#ff5a5f]',
   with_issues: 'bg-[#ffb02026] text-[#ffb020]',
@@ -94,11 +103,12 @@ const AdAccountCard: FC<{
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
+  const admin = useAdmin();
   const [open, setOpen] = useState(!channel.adAccount);
   const [picked, setPicked] = useState('');
   const [busy, setBusy] = useState(false);
   const { data: accounts, error, isLoading } = useAdAccounts(
-    open ? channel.id : undefined
+    open && admin ? channel.id : undefined
   );
 
   useEffect(() => {
@@ -111,7 +121,10 @@ const AdAccountCard: FC<{
     try {
       const response = await fetch(`/ads/${channel.id}/account`, {
         method: 'PUT',
-        body: JSON.stringify({ adAccountId: picked }),
+        body: JSON.stringify({
+          adsIntegrationId: picked.split('|')[0],
+          adAccountId: picked.split('|')[1],
+        }),
       });
       if (!response.ok) {
         toaster.show(
@@ -137,6 +150,7 @@ const AdAccountCard: FC<{
         'Boosts run on your own Meta ad account. Meta bills that account directly; PostDelegate never charges you for ads or handles that money.'
       )}
       actions={
+        admin &&
         channel.adAccount &&
         !open && (
           <button type="button" className={buttonV2.ghost} onClick={() => setOpen(true)}>
@@ -153,6 +167,10 @@ const AdAccountCard: FC<{
             · {channel.adAccount.adAccountId} · {channel.adAccount.currency}
           </span>
         </span>
+      ) : !admin ? (
+        <span className="text-[12.5px] text-pdInk3">
+          {t('ads_admin_only', 'An admin of this workspace picks the ad account and boosts posts.')}
+        </span>
       ) : error ? (
         <div className="flex flex-wrap items-center gap-[8px]">
           <span className="text-[12.5px] text-[#ffb020]">{error.message}</span>
@@ -166,7 +184,7 @@ const AdAccountCard: FC<{
         <span className="text-[12.5px] text-pdInk3">
           {t(
             'ads_no_accounts',
-            'Your Facebook user has no ad account. Create one in Meta Ads Manager, then come back.'
+            'The connected Facebook user has no ad account. Create one in Meta Ads Manager, then come back.'
           )}
         </span>
       ) : (
@@ -179,8 +197,17 @@ const AdAccountCard: FC<{
           >
             <option value="">{t('ads_pick_account', 'Pick an ad account')}</option>
             {accounts.map((account) => (
-              <option key={account.id} value={account.id} disabled={!account.active}>
+              <option
+                key={`${account.adsIntegrationId}|${account.id}`}
+                value={`${account.adsIntegrationId}|${account.id}`}
+                disabled={!account.active}
+              >
                 {account.name} · {account.currency}
+                {account.adsIntegrationId !== channel.id
+                  ? ` · ${t('ads_through', 'through {{name}}', {
+                      name: account.connection,
+                    })}`
+                  : ''}
                 {!account.active ? ` (${t('ads_account_inactive', 'not active')})` : ''}
               </option>
             ))}
@@ -217,9 +244,15 @@ const BoostForm: FC<{
   const currency = account.currency;
   const { data: accounts } = useAdAccounts(channel.id);
   const minimum =
-    accounts?.find((item) => item.id === account.adAccountId)?.minDailyBudget || 0;
+    accounts?.find(
+      (item) =>
+        item.id === account.adAccountId &&
+        item.adsIntegrationId === account.adsIntegrationId
+    )?.minDailyBudget || 0;
 
-  const [objective, setObjective] = useState<Objective>('engagement');
+  const [objective, setObjective] = useState<Objective>(
+    channel.objectives[0] || 'engagement'
+  );
   const [daily, setDaily] = useState('');
   const [days, setDays] = useState(7);
   const [countries, setCountries] = useState('US');
@@ -263,7 +296,7 @@ const BoostForm: FC<{
     );
   };
 
-  const objectives: { key: Objective; label: string; hint: string }[] = [
+  const allObjectives: { key: Objective; label: string; hint: string }[] = [
     {
       key: 'engagement',
       label: t('ads_objective_engagement', 'Engagement'),
@@ -280,6 +313,11 @@ const BoostForm: FC<{
       hint: t('ads_objective_awareness_hint', 'Show it to as many people as possible'),
     },
   ];
+
+  // Instagram posts have no link to send traffic to
+  const objectives = allObjectives.filter((item) =>
+    channel.objectives.includes(item.key)
+  );
 
   const categoryLabels: Record<Category, string> = {
     housing: t('ads_category_housing', 'Housing'),
@@ -336,7 +374,7 @@ const BoostForm: FC<{
       [t('ads_summary_objective', 'Objective'), objectives.find((item) => item.key === objective)!.label],
       [
         t('ads_summary_budget', 'Budget'),
-        t('ads_summary_budget_value', '{{daily}} a day for {{days}} days', {
+        t('ads_summary_budget_value', 'About {{daily}} a day for {{days}} days', {
           daily: formatMinor(dailyBudget, currency),
           days,
         }),
@@ -576,6 +614,7 @@ const BoostsCard: FC<{
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
+  const admin = useAdmin();
   const [busy, setBusy] = useState<string | null>(null);
   const { data, error, mutate } = useBoosts(channel.id);
 
@@ -587,6 +626,7 @@ const BoostsCard: FC<{
     creating: t('ads_status_creating', 'Creating'),
     rejected: t('ads_status_rejected', 'Rejected'),
     failed: t('ads_status_failed', 'Not created'),
+    uncertain: t('ads_status_uncertain', 'Check in Meta Ads Manager'),
     with_issues: t('ads_status_with_issues', 'Needs attention'),
     pending_billing: t('ads_status_pending_billing', 'Waiting for payment method'),
     unknown: t('ads_status_unknown', 'Status unavailable'),
@@ -637,9 +677,9 @@ const BoostsCard: FC<{
         <div className="flex flex-col gap-[10px]">
           {data.boosts.map((boost) => {
             const post = posts.find((item) => item.id === boost.postId);
-            const canPause = ['active', 'in_review', 'with_issues'].includes(boost.status);
-            const canResume =
-              boost.status === 'paused' && new Date(boost.endTime).getTime() > Date.now();
+            // pause works whatever the platform last said, while it may run
+            const canPause = admin && boost.canPause && boost.status !== 'paused';
+            const canResume = admin && boost.canPause && boost.status === 'paused';
             return (
               <div
                 key={boost.id}
@@ -697,10 +737,10 @@ const BoostsCard: FC<{
                     {[
                       [
                         t('ads_spend', 'Spent'),
-                        new Intl.NumberFormat(undefined, {
-                          style: 'currency',
-                          currency: boost.currency,
-                        }).format(boost.spend),
+                        formatMinor(
+                          Math.round(boost.spend * minorUnitFactor(boost.currency)),
+                          boost.currency
+                        ),
                       ],
                       [t('ads_impressions', 'Impressions'), number(boost.impressions)],
                       [t('ads_reach', 'Reach'), number(boost.reach)],
@@ -724,6 +764,7 @@ const BoostsCard: FC<{
 
 export const AdsV2: FC = () => {
   const t = useT();
+  const admin = useAdmin();
   const params = useSearchParams();
   const [picked, setPicked] = useState<string | undefined>(
     params?.get('channel') || undefined
@@ -742,14 +783,16 @@ export const AdsV2: FC = () => {
   const { data: posts, error: postsError, isLoading: postsLoading } =
     useBoostablePosts(channel?.id);
   const { mutate: refreshBoosts } = useBoosts(channel?.id);
-  const selected = posts?.find((item) => item.id === post);
+  const selected = admin ? posts?.find((item) => item.id === post) : undefined;
+  // a link from the calendar to a post that is not among the latest ones
+  const missing = !!post && !!posts && !posts.some((item) => item.id === post);
 
   return (
     <PageV2
       title={t('ads_title', 'Ads')}
       subtitle={t(
         'ads_subtitle',
-        'Boost a published Facebook post with your own ad account and see what the ads did.'
+        'Boost a published Facebook or Instagram post with your own ad account and see what the ads did.'
       )}
       actions={
         !!channels?.length && (
@@ -781,7 +824,7 @@ export const AdsV2: FC = () => {
         <EmptyV2 title={t('ads_no_channels', 'No channel can boost posts yet')}>
           {t(
             'ads_no_channels_hint',
-            'Connect a Facebook Page to boost its published posts. Instagram boosting is not available yet.'
+            'Connect a Facebook Page, and allow ad access, to boost its published posts. Instagram posts are boosted through a Facebook Page the Instagram account is linked to.'
           )}
         </EmptyV2>
       ) : (
@@ -828,9 +871,11 @@ export const AdsV2: FC = () => {
                               {when(item.publishDate)}
                             </span>
                           </span>
-                          <span className="text-[12px] font-[700] text-[#c8ff4d] shrink-0">
-                            {t('ads_boost', 'Boost')}
-                          </span>
+                          {admin && (
+                            <span className="text-[12px] font-[700] text-[#c8ff4d] shrink-0">
+                              {t('ads_boost', 'Boost')}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -838,6 +883,15 @@ export const AdsV2: FC = () => {
                 )}
               </CardV2>
               <div className="flex flex-col gap-[16px] min-w-0">
+                {missing && (
+                  <span className="text-[12.5px] text-[#ffb020]">
+                    {t(
+                      'ads_post_missing',
+                      'That post is not among the {{count}} latest published posts of this channel, so it can not be boosted here.',
+                      { count: posts?.length || 0 }
+                    )}
+                  </span>
+                )}
                 {selected && (
                   <BoostForm
                     key={`${channel.id}-${selected.id}`}

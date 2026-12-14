@@ -33,6 +33,8 @@ export class InstagramProvider
   implements SocialProvider
 {
   identifier = 'instagram';
+  // its published posts can be boosted through a Facebook ads connection (PD_FF_ADS)
+  adsNetwork = 'instagram';
   name = 'Instagram\n(Facebook Business)';
   isBetweenSteps = true;
   toolTip = 'Instagram must be business and connected to a Facebook page';

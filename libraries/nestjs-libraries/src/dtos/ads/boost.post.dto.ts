@@ -22,6 +22,8 @@ import {
 
 export const MAX_BOOST_DAYS = 30;
 export const MAX_BOOST_COUNTRIES = 25;
+// keeps the total (daily x days) inside a 32-bit integer
+export const MAX_DAILY_BUDGET = Math.floor(2147483647 / MAX_BOOST_DAYS);
 
 // A boost the customer confirmed (PD_FF_ADS). Amounts are in the minor unit
 // of the ad account's currency. currency and totalBudget repeat what the
@@ -43,6 +45,7 @@ export class BoostPostDto {
 
   @IsInt()
   @Min(1)
+  @Max(MAX_DAILY_BUDGET)
   dailyBudget: number;
 
   @IsInt()
@@ -52,6 +55,7 @@ export class BoostPostDto {
 
   @IsInt()
   @Min(1)
+  @Max(MAX_DAILY_BUDGET * MAX_BOOST_DAYS)
   totalBudget: number;
 
   @IsString()
@@ -67,12 +71,19 @@ export class BoostPostDto {
 
   // empty when the ad is about none of them
   @IsArray()
+  @ArrayMaxSize(SPECIAL_AD_CATEGORIES.length)
   @ArrayUnique()
   @IsIn(SPECIAL_AD_CATEGORIES, { each: true })
   specialAdCategories: SpecialAdCategory[];
 }
 
 export class AdAccountSelectDto {
+  // the channel the ads run through (the ads connection the account came from)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  adsIntegrationId: string;
+
   @IsString()
   @MinLength(1)
   @MaxLength(64)

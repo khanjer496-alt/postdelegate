@@ -2,6 +2,8 @@ import {
   AdAccount,
   AdObjective,
   AdsAccessError,
+  BoostOwner,
+  BoostPartialError,
   AnalyticsData,
   AccountStats,
   AuthTokenDetails,
@@ -37,8 +39,15 @@ import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashbo
 export const META_GRAPH_API_VERSION = 'v25.0';
 
 // The ad permissions boosting needs; requested only when listed in
-// FACEBOOK_OPTIONAL_SCOPES (PD_FF_ADS)
+// FACEBOOK_OPTIONAL_SCOPES (PD_FF_ADS). instagram_basic adds Instagram posts
+// of accounts linked to the user's Pages.
 const ADS_SCOPES = ['ads_management', 'ads_read', 'pages_manage_ads'];
+const INSTAGRAM_ADS_SCOPE = 'instagram_basic';
+const ADS_ACCESS_MESSAGE =
+  'Reconnect the Facebook channel and allow ad access to boost posts';
+// one Marketing API call; a boost makes at most 8 of them, well under the
+// 10 minutes after which an unfinished boost is shown as uncertain
+const ADS_REQUEST_TIMEOUT_MS = 30000;
 
 // How each boost objective maps to Meta's outcome-driven objectives (ODAX)
 const BOOST_OBJECTIVES: Record<
@@ -102,6 +111,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     'ads_management',
     'ads_read',
     'pages_manage_ads',
+    'instagram_basic',
   ];
   override get analyticsAvailable() {
     return ['read_insights'].every((scope) => this.scopes.includes(scope));
@@ -109,8 +119,20 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   override get plugsAvailable() {
     return this.scopes.includes('pages_manage_engagement');
   }
-  get adsAvailable() {
+  override get adsAvailable() {
     return ADS_SCOPES.every((scope) => this.scopes.includes(scope));
+  }
+  // its own Page posts can be boosted, through itself or another Facebook
+  // connection of the same user
+  adsNetwork = 'facebook';
+  // Instagram posts have no link to send traffic to
+  get boostsNetworks(): Record<string, AdObjective[]> {
+    return {
+      facebook: ['engagement', 'traffic', 'awareness'],
+      ...(this.scopes.includes(INSTAGRAM_ADS_SCOPE)
+        ? { instagram: ['engagement', 'awareness'] as AdObjective[] }
+        : {}),
+    };
   }
   get scopes() {
     return this.requestedScopes([
@@ -1434,14 +1456,15 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   ): Promise<any> {
     const token = integration.refreshToken;
     if (!token) {
-      throw new AdsAccessError(
-        'Reconnect the Facebook channel and allow ad access to boost posts'
-      );
+      throw new AdsAccessError(ADS_ACCESS_MESSAGE);
     }
     const url = new URL(
       `https://graph.facebook.com/${META_GRAPH_API_VERSION}${path}`
     );
-    const init: RequestInit = { method };
+    const init: RequestInit = {
+      method,
+      signal: AbortSignal.timeout(ADS_REQUEST_TIMEOUT_MS),
+    };
     if (method === 'GET') {
       for (const [key, value] of Object.entries(params)) {
         url.searchParams.set(
@@ -1465,11 +1488,11 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       if (
         error.code === 190 ||
         ((error.code === 10 || error.code === 200 || error.code === 294) &&
-          /permission|ads_management|ads_read/i.test(error.message || ''))
+          /permission|ads_management|ads_read|instagram_basic/i.test(
+            error.message || ''
+          ))
       ) {
-        throw new AdsAccessError(
-          'Reconnect the Facebook channel and allow ad access to boost posts'
-        );
+        throw new AdsAccessError(ADS_ACCESS_MESSAGE);
       }
       throw new Error(message);
     }
@@ -1485,9 +1508,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       .filter((p: any) => p.status === 'granted')
       .map((p: any) => p.permission);
     if (!ADS_SCOPES.every((scope) => granted.includes(scope))) {
-      throw new AdsAccessError(
-        'Reconnect the Facebook channel and allow ad access to boost posts'
-      );
+      throw new AdsAccessError(ADS_ACCESS_MESSAGE);
     }
     const accounts: AdAccount[] = [];
     let after: string | undefined;
@@ -1519,9 +1540,72 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     return accounts;
   }
 
+  // The Pages the connected user manages, with the Instagram account linked
+  // to each
+  private async adPages(integration: Integration) {
+    const pages: { id: string; instagram?: string }[] = [];
+    let after: string | undefined;
+    for (let page = 0; page < 5; page++) {
+      const { data = [], paging } = await this.adsRequest(
+        integration,
+        '/me/accounts',
+        {
+          fields: this.scopes.includes(INSTAGRAM_ADS_SCOPE)
+            ? 'id,instagram_business_account'
+            : 'id',
+          limit: '100',
+          ...(after ? { after } : {}),
+        }
+      );
+      for (const item of data) {
+        pages.push({
+          id: String(item.id),
+          instagram: item.instagram_business_account?.id
+            ? String(item.instagram_business_account.id)
+            : undefined,
+        });
+      }
+      after = paging?.next ? paging?.cursors?.after : undefined;
+      if (!after) break;
+    }
+    return pages;
+  }
+
+  // The Page an ad is run as: the boosted Page itself, or the Page the
+  // Instagram account is linked to
+  private async boostPage(integration: Integration, owner: BoostOwner) {
+    if (!this.boostsNetworks[owner.network]) {
+      throw new Error('This ads connection can not boost posts of that channel');
+    }
+    const pages = await this.adPages(integration);
+    if (owner.network === 'facebook') {
+      if (!pages.some((page) => page.id === owner.ownerId)) {
+        throw new Error(
+          "The Facebook user of this connection doesn't manage that Page. Connect the Page with a user who manages it."
+        );
+      }
+      return owner.ownerId;
+    }
+    const linked = pages.find((page) => page.instagram === owner.ownerId);
+    if (!linked) {
+      throw new Error(
+        'This Instagram account is not linked to a Facebook Page the connected Facebook user manages. In Meta Business Suite, link the Instagram account to a Facebook Page (Settings > Linked accounts), make sure the ad account can use that Page, then try again.'
+      );
+    }
+    return linked.id;
+  }
+
+  async checkBoostOwner(integration: Integration, owner: BoostOwner) {
+    await this.boostPage(integration, owner);
+  }
+
   // The ad creative promotes the feed post itself (<page id>_<post id>). A
   // video or reel is stored by its video id, whose feed post is looked up.
-  private async objectStoryId(integration: Integration, postId: string) {
+  private async objectStoryId(
+    integration: Integration,
+    pageId: string,
+    postId: string
+  ) {
     let storyId = postId;
     if (!postId.includes('_')) {
       const { post_id } = await this.adsRequest(integration, `/${postId}`, {
@@ -1532,17 +1616,60 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       }
       storyId = String(post_id).includes('_')
         ? String(post_id)
-        : `${integration.internalId}_${post_id}`;
+        : `${pageId}_${post_id}`;
     }
-    if (!storyId.startsWith(`${integration.internalId}_`)) {
+    if (!storyId.startsWith(`${pageId}_`)) {
       throw new Error('This post was not published by the channel');
     }
     return storyId;
   }
 
+  // What the ad shows and where: a Facebook post on Facebook, an Instagram
+  // post on Instagram feed and Stories, and Reels when it is a video
+  private async boostCreative(
+    integration: Integration,
+    boost: BoostPostParams,
+    pageId: string,
+    name: string
+  ) {
+    if (boost.network === 'facebook') {
+      return {
+        creative: {
+          name,
+          object_story_id: await this.objectStoryId(
+            integration,
+            pageId,
+            boost.postId
+          ),
+        },
+        placements: { publisher_platforms: ['facebook'] },
+      };
+    }
+    const media = await this.adsRequest(integration, `/${boost.postId}`, {
+      fields: 'id,media_type,media_product_type',
+    });
+    const video =
+      media.media_type === 'VIDEO' || media.media_product_type === 'REELS';
+    return {
+      creative: {
+        name,
+        object_id: pageId,
+        instagram_user_id: boost.ownerId,
+        source_instagram_media_id: boost.postId,
+      },
+      placements: {
+        publisher_platforms: ['instagram'],
+        instagram_positions: video
+          ? ['stream', 'story', 'reels']
+          : ['stream', 'story'],
+      },
+    };
+  }
+
   // Campaign, ad set, creative and ad, created paused and turned on only once
   // all four exist. Any failure deletes the campaign (and with it the ad set
-  // and ad), so a half-made boost never spends.
+  // and ad), or pauses it when the delete fails; BoostPartialError when even
+  // that could not be done.
   async boostPost(
     integration: Integration,
     boost: BoostPostParams
@@ -1553,9 +1680,18 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         'Ads about social issues, elections or politics need Meta ad authorization and a disclaimer. Create them in Meta Ads Manager.'
       );
     }
+    if (!this.boostsNetworks[boost.network]?.includes(boost.objective)) {
+      throw new Error('This objective is not available for this post');
+    }
     const setup = BOOST_OBJECTIVES[boost.objective];
     const name = `PostDelegate boost ${boost.reference}`;
-    const storyId = await this.objectStoryId(integration, boost.postId);
+    const pageId = await this.boostPage(integration, boost);
+    const { creative, placements } = await this.boostCreative(
+      integration,
+      boost,
+      pageId,
+      name
+    );
     const account = `/${boost.adAccountId}`;
     const categories = boost.specialAdCategories.map(
       (category) => SPECIAL_AD_CATEGORY_VALUES[category]
@@ -1597,11 +1733,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
           ...(setup.destination_type
             ? { destination_type: setup.destination_type }
             : {}),
-          ...(setup.promotePage
-            ? { promoted_object: { page_id: integration.internalId } }
-            : {}),
+          ...(setup.promotePage ? { promoted_object: { page_id: pageId } } : {}),
           targeting: {
             geo_locations: { countries: boost.countries },
+            ...placements,
             // only the countries the customer picked, no audience expansion
             targeting_automation: { advantage_audience: 0 },
           },
@@ -1612,7 +1747,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       const { id: creativeId } = await this.adsRequest(
         integration,
         `${account}/adcreatives`,
-        { name, object_story_id: storyId },
+        creative,
         'POST'
       );
       const { id: adId } = await this.adsRequest(
@@ -1634,19 +1769,29 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       );
       return { campaignId, adSetId, creativeId, adId };
     } catch (err) {
-      try {
-        await this.adsRequest(
-          integration,
-          `/${campaignId}`,
-          { status: 'DELETED' },
-          'POST'
-        );
-      } catch (cleanup) {
-        // the campaign stays paused, it never spends
-        console.error('facebook ads: could not delete a failed boost', campaignId);
+      if (await this.stopCampaign(integration, campaignId)) {
+        throw err;
       }
-      throw err;
+      throw new BoostPartialError(
+        `${(err as Error)?.message || 'The boost failed'}. Check campaign "${name}" in Meta Ads Manager and stop it there.`,
+        campaignId
+      );
     }
+  }
+
+  // deletes a campaign that failed half way, or at least pauses it (the
+  // turn-on call may have reached Meta even when it failed here)
+  private async stopCampaign(integration: Integration, campaignId: string) {
+    for (const status of ['DELETED', 'PAUSED']) {
+      try {
+        await this.adsRequest(integration, `/${campaignId}`, { status }, 'POST');
+        return true;
+      } catch (err) {
+        // try the next way to stop it
+      }
+    }
+    console.error('facebook ads: could not stop a failed boost', campaignId);
+    return false;
   }
 
   async adsInsights(

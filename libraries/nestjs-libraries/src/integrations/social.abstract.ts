@@ -807,6 +807,11 @@ export abstract class SocialAbstract {
   get commentsAvailable() {
     return true;
   }
+  // boosting posts with an ad account (PD_FF_ADS), off unless the provider
+  // implements it and its ad permissions are requested
+  get adsAvailable() {
+    return false;
+  }
 
   // Explicit allowlist: an env typo must never request an unreviewed permission.
   requestedScopes(minimum: string[]) {

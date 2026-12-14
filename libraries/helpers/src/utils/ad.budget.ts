@@ -9,12 +9,12 @@ const WHOLE_UNIT_CURRENCIES = [
 export const minorUnitFactor = (currency: string) =>
   WHOLE_UNIT_CURRENCIES.includes((currency || '').toUpperCase()) ? 1 : 100;
 
-// "12.50" USD -> 1250; NaN when it is not an amount
+// "12.50" or "12,50" USD -> 1250; NaN when it is not a plain amount, so
+// "1,000" is refused rather than read as 1.00
 export const toMinorUnits = (amount: string | number, currency: string) => {
-  const value = Number(String(amount).replace(',', '.'));
-  return Number.isFinite(value) && value >= 0
-    ? Math.round(value * minorUnitFactor(currency))
-    : NaN;
+  const text = String(amount).trim();
+  if (!/^\d+([.,]\d+)?$/.test(text)) return NaN;
+  return Math.round(Number(text.replace(',', '.')) * minorUnitFactor(currency));
 };
 
 export const formatMinor = (amount: number, currency: string, locale?: string) => {

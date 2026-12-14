@@ -10,7 +10,14 @@ export interface AdsChannel {
   name: string;
   picture: string | null;
   identifier: string;
-  adAccount: { adAccountId: string; name: string; currency: string } | null;
+  // the objectives its posts can be boosted with
+  objectives: ('engagement' | 'traffic' | 'awareness')[];
+  adAccount: {
+    adsIntegrationId: string;
+    adAccountId: string;
+    name: string;
+    currency: string;
+  } | null;
 }
 
 export interface AdAccount {
@@ -19,6 +26,9 @@ export interface AdAccount {
   currency: string;
   minDailyBudget: number;
   active: boolean;
+  // the channel the ads run through, and its name
+  adsIntegrationId: string;
+  connection: string;
 }
 
 export interface BoostablePost {
@@ -32,6 +42,7 @@ export interface BoostablePost {
 export type BoostStatus =
   | 'creating'
   | 'failed'
+  | 'uncertain'
   | 'unknown'
   | 'completed'
   | 'active'
@@ -56,6 +67,7 @@ export interface BoostRow {
   endTime: string;
   createdAt: string;
   status: BoostStatus;
+  canPause: boolean;
   error: string | null;
   reviewFeedback: string | null;
   spend: number | null;

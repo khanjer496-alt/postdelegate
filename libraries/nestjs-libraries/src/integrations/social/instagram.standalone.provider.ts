@@ -36,6 +36,8 @@ export class InstagramStandaloneProvider
   implements SocialProvider
 {
   identifier = 'instagram-standalone';
+  // its published posts can be boosted through a Facebook ads connection (PD_FF_ADS)
+  adsNetwork = 'instagram';
   name = 'Instagram\n(Standalone)';
   isBetweenSteps = false;
   refreshCron = true;

@@ -484,7 +484,10 @@ describe('IntegrationRepository token encryption', () => {
       });
       // and the ad account it boosted posts with
       expect(tx.adAccountLink.deleteMany).toHaveBeenCalledWith({
-        where: { integrationId: 'int-1', organizationId: 'org-1' },
+        where: {
+          organizationId: 'org-1',
+          OR: [{ integrationId: 'int-1' }, { adsIntegrationId: 'int-1' }],
+        },
       });
     });
 

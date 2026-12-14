@@ -2,9 +2,18 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
+const linkSelect = {
+  integrationId: true,
+  adsIntegrationId: true,
+  adAccountId: true,
+  name: true,
+  currency: true,
+} as const;
+
 const boostSelect = {
   id: true,
   integrationId: true,
+  adsIntegrationId: true,
   postId: true,
   releaseId: true,
   adAccountId: true,
@@ -24,6 +33,28 @@ const boostSelect = {
   createdAt: true,
 } as const;
 
+const postSelect = {
+  id: true,
+  content: true,
+  image: true,
+  releaseId: true,
+  releaseURL: true,
+  publishDate: true,
+} as const;
+
+const published = (orgId: string, integrationId: string) => ({
+  organizationId: orgId,
+  integrationId,
+  state: 'PUBLISHED' as const,
+  deletedAt: null,
+  parentPostId: null,
+  releaseId: { not: null },
+});
+
+// the slot a boost holds while it may run: a post runs one boost at a time
+export const boostSlot = (integrationId: string, postId: string) =>
+  `${integrationId}:${postId}`;
+
 // Ad accounts and boosts of the Ads view (PD_FF_ADS). Every query is scoped
 // to one organization.
 @Injectable()
@@ -37,49 +68,41 @@ export class AdsRepository {
   links(orgId: string) {
     return this._link.model.adAccountLink.findMany({
       where: { organizationId: orgId },
-      select: { integrationId: true, adAccountId: true, name: true, currency: true },
+      select: linkSelect,
     });
   }
 
   link(orgId: string, integrationId: string) {
     return this._link.model.adAccountLink.findFirst({
       where: { organizationId: orgId, integrationId },
-      select: { integrationId: true, adAccountId: true, name: true, currency: true },
+      select: linkSelect,
     });
   }
 
-  // the caller checked that the channel belongs to the organization
+  // the caller checked that both channels belong to the organization
   saveLink(
     orgId: string,
     integrationId: string,
-    data: { adAccountId: string; name: string; currency: string }
+    data: {
+      adsIntegrationId: string;
+      adAccountId: string;
+      name: string;
+      currency: string;
+    }
   ) {
     return this._link.model.adAccountLink.upsert({
       where: { integrationId },
       create: { organizationId: orgId, integrationId, ...data },
       update: data,
-      select: { integrationId: true, adAccountId: true, name: true, currency: true },
+      select: linkSelect,
     });
   }
 
   // the channel's published posts, newest first: only these can be boosted
   publishedPosts(orgId: string, integrationId: string, take: number) {
     return this._post.model.post.findMany({
-      where: {
-        organizationId: orgId,
-        integrationId,
-        state: 'PUBLISHED',
-        deletedAt: null,
-        parentPostId: null,
-        releaseId: { not: null },
-      },
-      select: {
-        id: true,
-        content: true,
-        image: true,
-        releaseURL: true,
-        publishDate: true,
-      },
+      where: published(orgId, integrationId),
+      select: postSelect,
       orderBy: { publishDate: 'desc' },
       take,
     });
@@ -87,16 +110,8 @@ export class AdsRepository {
 
   publishedPost(orgId: string, integrationId: string, postId: string) {
     return this._post.model.post.findFirst({
-      where: {
-        id: postId,
-        organizationId: orgId,
-        integrationId,
-        state: 'PUBLISHED',
-        deletedAt: null,
-        parentPostId: null,
-        releaseId: { not: null },
-      },
-      select: { id: true, releaseId: true },
+      where: { id: postId, ...published(orgId, integrationId) },
+      select: postSelect,
     });
   }
 
@@ -123,33 +138,35 @@ export class AdsRepository {
     });
   }
 
-  // a boost of the post that is still being created, or created and not
-  // ended yet: a post runs one boost at a time
-  openBoost(integrationId: string, postId: string, creatingSince: Date, now: Date) {
-    return this._boost.model.adBoost.findFirst({
+  // frees the post's slot once its boost has ended
+  releaseSlot(integrationId: string, postId: string, now: Date) {
+    return this._boost.model.adBoost.updateMany({
       where: {
-        integrationId,
-        postId,
-        OR: [
-          { status: 'creating', createdAt: { gte: creatingSince } },
-          { status: 'created', endTime: { gt: now } },
-        ],
+        openSlot: boostSlot(integrationId, postId),
+        endTime: { lte: now },
       },
-      select: { id: true, status: true, endTime: true },
+      data: { openSlot: null },
     });
   }
 
-  // null when a boost with this key already exists (a double click)
+  // 'duplicate' when the confirmation was already sent (a double click),
+  // 'busy' when the post already has a boost that may run. The unique slot
+  // keeps one boost per post across tabs and team members.
   async claimBoost(
     orgId: string,
     data: Omit<
       Prisma.AdBoostUncheckedCreateInput,
-      'organizationId' | 'status' | 'id' | 'createdAt' | 'updatedAt'
+      'organizationId' | 'status' | 'id' | 'openSlot' | 'createdAt' | 'updatedAt'
     >
   ) {
     try {
       return await this._boost.model.adBoost.create({
-        data: { ...data, organizationId: orgId, status: 'creating' },
+        data: {
+          ...data,
+          organizationId: orgId,
+          status: 'creating',
+          openSlot: boostSlot(data.integrationId, data.postId),
+        },
         select: boostSelect,
       });
     } catch (err) {
@@ -157,7 +174,9 @@ export class AdsRepository {
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === 'P2002'
       ) {
-        return null;
+        return String(err.meta?.target).includes('openSlot')
+          ? ('busy' as const)
+          : ('duplicate' as const);
       }
       throw err;
     }
@@ -173,11 +192,16 @@ export class AdsRepository {
           creativeId: string;
           adId: string;
         }
+      | { status: 'uncertain'; campaignId?: string; error: string }
       | { status: 'failed'; error: string }
   ) {
     return this._boost.model.adBoost.update({
       where: { id },
-      data,
+      // a boost that never started frees its post right away
+      data: {
+        ...data,
+        ...(data.status === 'failed' ? { openSlot: null } : {}),
+      },
       select: boostSelect,
     });
   }

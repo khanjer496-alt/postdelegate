@@ -64,7 +64,12 @@ export class AdsController {
     @Body() body: AdAccountSelectDto
   ) {
     this.check();
-    return this._adsService.selectAccount(org.id, integration, body.adAccountId);
+    return this._adsService.selectAccount(
+      org.id,
+      integration,
+      body.adsIntegrationId,
+      body.adAccountId
+    );
   }
 
   @Get('/:integration/posts')
