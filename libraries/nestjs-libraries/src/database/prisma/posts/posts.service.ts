@@ -1370,19 +1370,24 @@ export class PostsService {
       }
       return count;
     };
-    const published = groupPosts.filter((post) => post.state === 'PUBLISHED');
+    const published = (post: (typeof groupPosts)[number]) => ({
+      releaseId: post.releaseId!,
+      releaseURL: post.releaseURL,
+      image: post.image,
+    });
+    const publishedRows = groupPosts.filter((post) => post.state === 'PUBLISHED');
     const refuse = (message: string) => {
       throw new HttpException(
         `${message} Delete it only in PostDelegate, or delete it there yourself.`,
         HttpStatus.CONFLICT
       );
     };
-    if (!published.length) {
+    if (!publishedRows.length) {
       refuse('This post is not published, there is nothing to delete on the network.');
     }
 
     const rows = [];
-    for (const post of published) {
+    for (const post of publishedRows) {
       const integration = post.integration;
       if (!integration || integration.deletedAt) {
         refuse('The channel of this post was removed, so PostDelegate cannot delete it there.');
@@ -1403,6 +1408,10 @@ export class PostsService {
       }
       if (!post.releaseId || post.releaseId === 'missing') {
         refuse(`PostDelegate does not know this post's id on ${network}, so it cannot delete it there.`);
+      }
+      const why = provider!.deletePublishedRefusal?.(published(post));
+      if (why) {
+        refuse(why);
       }
       rows.push({ post, provider: provider!, network });
     }
@@ -1430,7 +1439,8 @@ export class PostsService {
           integration.internalId,
           integration.token,
           post.releaseId!,
-          integration
+          integration,
+          published(post)
         );
         removed++;
       } catch (err) {

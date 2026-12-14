@@ -2,12 +2,15 @@ import {
   AuthTokenDetails,
   PostDetails,
   PostResponse,
+  PublishedPost,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import dayjs from 'dayjs';
 import {
   BadBody,
+  MissingPermission,
+  PlatformLimit,
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -465,6 +468,54 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
     }
 
     return [];
+  }
+
+  // Bot API deleteMessage on the stored message in the channel's chat
+  // (accessToken is the chat id), with the bot that sent it
+  // (PD_FF_ENGAGEMENT). Telegram lets a bot delete its messages for 48
+  // hours, and in a channel only with the right to delete or post. Several
+  // media go out as albums and only the first message id is kept, so those
+  // posts are refused rather than half deleted.
+  deletePublishedRefusal = (published: PublishedPost) => {
+    let media = 0;
+    try {
+      media = JSON.parse(published.image || '[]').length;
+    } catch {}
+    return media > 1
+      ? 'Telegram sent this post as an album of several messages, and PostDelegate only knows the first one, so it cannot delete it there.'
+      : undefined;
+  };
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    try {
+      await telegramBot.deleteMessage(accessToken, Number(postId));
+    } catch (err: any) {
+      const status = Number(err?.response?.statusCode || err?.response?.body?.error_code);
+      const description = String(err?.response?.body?.description || err?.message || '');
+      if (status === 429) {
+        throw new PlatformLimit(
+          'Telegram is limiting the bot right now. Try again in a minute, or delete it only in PostDelegate.'
+        );
+      }
+      if (/message can't be deleted/i.test(description)) {
+        throw new PlatformLimit(
+          'Telegram only lets the bot delete messages from the last 48 hours, and in a channel only when it may delete messages. Delete it in Telegram, then delete it only in PostDelegate.'
+        );
+      }
+      if (status === 403 || /not enough rights|kicked|not a member/i.test(description)) {
+        throw new MissingPermission(
+          'Add the PostDelegate bot back to the chat as an admin that can delete messages, then try again.'
+        );
+      }
+      // Telegram can't read a message back by id, so "not found" stays unknown
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify({ status, description }),
+        '{}',
+        /message to delete not found/i.test(description)
+          ? 'Telegram could not find this message. Check the chat, then delete it only in PostDelegate.'
+          : 'Telegram did not delete the message. Try again in a moment.'
+      );
+    }
   }
 
   async comment(

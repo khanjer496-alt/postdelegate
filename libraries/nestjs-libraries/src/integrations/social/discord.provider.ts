@@ -2,11 +2,14 @@ import {
   AuthTokenDetails,
   PostDetails,
   PostResponse,
+  PublishedPost,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import {
   BadBody,
+  MissingPermission,
+  PlatformLimit,
   SocialAbstract,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { Integration } from '@prisma/client';
@@ -225,6 +228,75 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
         status: 'success',
       },
     ];
+  }
+
+  // Deletes the bot's own message (no extra permission): the post in its
+  // channel, a comment in the thread started from it, the comments first
+  // (PD_FF_ENGAGEMENT). The channel comes from the stored link
+  // (discord.com/channels/{server}/{channel}/{message}), of this server
+  // only. A 404 counts as deleted only when reading the message back
+  // answers 404 too.
+  async deletePublishedPost(
+    id: string,
+    accessToken: string,
+    postId: string,
+    integration: Integration,
+    published: PublishedPost
+  ) {
+    const [, server, channel, message] =
+      String(published?.releaseURL || '').match(
+        /^https:\/\/discord\.com\/channels\/(\d+)\/(\d+)\/(\d+)$/
+      ) || [];
+    if (!channel || server !== id || message !== postId) {
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify({ postId }),
+        '{}',
+        'PostDelegate does not know the Discord channel of this message, so it cannot delete it there.'
+      );
+    }
+    const url = `https://discord.com/api/channels/${channel}/messages/${postId}`;
+    const call = (method: 'DELETE' | 'GET') =>
+      fetch(url, {
+        method,
+        signal: AbortSignal.timeout(30_000),
+        headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN_ID}` },
+      });
+    const response = await call('DELETE');
+    if (response.ok) {
+      return;
+    }
+    const body = await response.text().catch(() => '');
+    if (response.status === 404) {
+      const read = await call('GET').catch(() => undefined);
+      if (read?.status === 404) {
+        return;
+      }
+      throw new BadBody(
+        this.identifier,
+        body,
+        '{}',
+        read?.ok
+          ? 'Discord did not delete the message, it is still there. Try again later, or delete it only in PostDelegate.'
+          : 'Discord could not confirm the message was deleted. Try again in a moment.'
+      );
+    }
+    if (response.status === 429) {
+      throw new PlatformLimit(
+        'Discord is limiting the bot right now. Try again in a minute, or delete it only in PostDelegate.'
+      );
+    }
+    if (response.status === 403) {
+      throw new MissingPermission(
+        'The PostDelegate bot can no longer see this channel. Give it access to the channel again, then try again.'
+      );
+    }
+    throw new BadBody(
+      this.identifier,
+      body,
+      '{}',
+      'Discord did not delete the message. Try again in a moment.'
+    );
   }
 
   async comment(
