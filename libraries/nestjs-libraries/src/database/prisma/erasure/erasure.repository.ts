@@ -242,6 +242,16 @@ const organizationSteps = (org: string): Step[] => [
     where: { organizationId: org },
   },
   {
+    table: 'AdAccountLink',
+    model: 'adAccountLink',
+    where: { organizationId: org },
+  },
+  {
+    table: 'AdBoost',
+    model: 'adBoost',
+    where: { organizationId: org },
+  },
+  {
     table: 'Integration',
     model: 'integration',
     where: { organizationId: org },
@@ -379,6 +389,12 @@ const sharedOrganizationSteps = (user: string, org: string): Step[] => [
     data: { createdById: null },
   },
   {
+    table: 'AdBoost.createdById',
+    model: 'adBoost',
+    where: { createdById: user, organizationId: org },
+    data: { createdById: null },
+  },
+  {
     table: 'OAuthAuthorization',
     model: 'oAuthAuthorization',
     where: { userId: user, organizationId: org },
@@ -417,6 +433,12 @@ const userSteps = (user: string): Step[] => [
   {
     table: 'ApprovalLink.createdById',
     model: 'approvalLink',
+    where: { createdById: user },
+    data: { createdById: null },
+  },
+  {
+    table: 'AdBoost.createdById',
+    model: 'adBoost',
     where: { createdById: user },
     data: { createdById: null },
   },

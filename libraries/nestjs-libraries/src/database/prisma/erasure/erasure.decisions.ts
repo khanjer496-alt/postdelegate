@@ -262,4 +262,12 @@ export const ERASURE_DECISIONS: Record<string, ErasureDecision> = {
     scope: 'org',
     note: 'deleted by workspace, also claims of deleted rules; comment and reply ids only',
   },
+  AdAccountLink: {
+    scope: 'org',
+    note: 'deleted, the ad account id, name and currency a channel boosts with',
+  },
+  AdBoost: {
+    scope: 'org+user',
+    note: 'deleted with the organization (ad ids, budgets, targeted countries); in shared organizations createdById is cleared',
+  },
 };

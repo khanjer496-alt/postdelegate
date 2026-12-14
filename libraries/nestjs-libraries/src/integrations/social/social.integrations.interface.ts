@@ -147,6 +147,20 @@ export interface IAuthenticator {
     accessToken: string,
     commentId: string
   ): Promise<void>;
+  adAccounts?(integration: Integration): Promise<AdAccount[]>; // The ad accounts the connected user can advertise with (PD_FF_ADS). Throws AdsAccessError when the ad permissions were not granted, other errors when the platform call fails
+  boostPost?(
+    integration: Integration,
+    boost: BoostPostParams
+  ): Promise<BoostPostResult>; // Promotes one of the channel's published posts with the customer's own ad account. Spends the customer's money: called once per confirmed boost, and leaves nothing running when any step fails
+  adsInsights?(
+    integration: Integration,
+    boosts: BoostRef[]
+  ): Promise<Record<string, BoostInsights>>; // Delivery status and results of boosts, by campaign id. Throws when the platform call fails
+  setAdStatus?(
+    integration: Integration,
+    boost: BoostRef,
+    active: boolean
+  ): Promise<void>; // Pauses or resumes a boost
   changeNickname?(
     id: string,
     accessToken: string,
@@ -162,6 +176,83 @@ export interface IAuthenticator {
     accessToken: string
   ): Promise<{ id: string; url: string }[]>;
 }
+
+// Boosting a published post with the customer's own ad account (PD_FF_ADS).
+// Amounts are in the minor unit of the ad account's currency (cents for USD,
+// whole yen for JPY); the platform bills the ad account directly.
+export const AD_OBJECTIVES = ['engagement', 'traffic', 'awareness'] as const;
+export type AdObjective = (typeof AD_OBJECTIVES)[number];
+// Ads about these topics are restricted by law and platform policy, the
+// customer has to declare them
+export const SPECIAL_AD_CATEGORIES = [
+  'housing',
+  'employment',
+  'financial',
+  'politics',
+] as const;
+export type SpecialAdCategory = (typeof SPECIAL_AD_CATEGORIES)[number];
+
+export interface AdAccount {
+  id: string;
+  name: string;
+  currency: string;
+  // the platform's smallest daily budget for this account, minor units
+  minDailyBudget: number;
+  // false when the platform would not deliver ads (disabled, unsettled...)
+  active: boolean;
+}
+
+export interface BoostPostParams {
+  // our id of the boost, so the platform objects can be traced back to it
+  reference: string;
+  adAccountId: string;
+  // the platform's id of the published post (Post.releaseId)
+  postId: string;
+  objective: AdObjective;
+  // a lifetime budget: the platform never spends more than this in total
+  totalBudget: number;
+  startTime: Date;
+  endTime: Date;
+  countries: string[];
+  specialAdCategories: SpecialAdCategory[];
+}
+
+export interface BoostPostResult {
+  campaignId: string;
+  adSetId: string;
+  creativeId: string;
+  adId: string;
+}
+
+export interface BoostRef {
+  adAccountId: string;
+  campaignId: string;
+  adId: string;
+}
+
+export type BoostDeliveryStatus =
+  | 'active'
+  | 'paused'
+  | 'in_review'
+  | 'rejected'
+  | 'with_issues'
+  | 'pending_billing'
+  | 'archived';
+
+export interface BoostInsights {
+  status: BoostDeliveryStatus;
+  // why the platform rejected the ad or what holds it, when it says
+  reviewFeedback?: string;
+  // in the major unit of the account currency, as the platform reports it
+  spend: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+}
+
+// adAccounts() when the connected user did not grant the ad permissions: the
+// channel has to be reconnected, publishing is not affected
+export class AdsAccessError extends Error {}
 
 // A post of the channel in the comments view (PD_FF_COMMENTS)
 export interface CommentPost {
@@ -499,6 +590,7 @@ export interface SocialProvider
   analyticsAvailable?: boolean;
   plugsAvailable?: boolean;
   commentsAvailable?: boolean; // false when the permission the comments view needs is not requested (PD_FF_COMMENTS)
+  adsAvailable?: boolean; // true only when the ad permissions boosting needs are requested (PD_FF_ADS)
   externalUrl?: (
     url: string
   ) => Promise<{ client_id: string; client_secret: string }>;

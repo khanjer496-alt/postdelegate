@@ -1317,6 +1317,8 @@ export class IntegrationRepository {
       await tx.commentReplyRule.deleteMany({ where: { integrationId: id, organizationId: org } });
       // claims outlive their rule (so a comment is answered once), so they go separately
       await tx.commentAutoReply.deleteMany({ where: { integrationId: id, organizationId: org } });
+      // the ad account the channel boosted with; its boosts keep their ad ids
+      await tx.adAccountLink.deleteMany({ where: { integrationId: id, organizationId: org } });
       return tx.integration.updateMany({
         where: { id, organizationId: org, ...CHANNEL_DISCONNECTED },
         data: { token: '', refreshToken: null, tokenExpiration: null, name: 'Disconnected channel', internalId: `erased_${id}`, rootInternalId: null, profile: null, picture: null, additionalSettings: '[]', customInstanceDetails: null },

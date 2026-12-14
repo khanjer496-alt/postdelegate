@@ -1,0 +1,115 @@
+'use client';
+
+import { useCallback } from 'react';
+import useSWR from 'swr';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+
+// Data of the Ads view (PD_FF_ADS)
+export interface AdsChannel {
+  id: string;
+  name: string;
+  picture: string | null;
+  identifier: string;
+  adAccount: { adAccountId: string; name: string; currency: string } | null;
+}
+
+export interface AdAccount {
+  id: string;
+  name: string;
+  currency: string;
+  minDailyBudget: number;
+  active: boolean;
+}
+
+export interface BoostablePost {
+  id: string;
+  content: string;
+  image: string | null;
+  releaseURL: string | null;
+  publishDate: string;
+}
+
+export type BoostStatus =
+  | 'creating'
+  | 'failed'
+  | 'unknown'
+  | 'completed'
+  | 'active'
+  | 'paused'
+  | 'in_review'
+  | 'rejected'
+  | 'with_issues'
+  | 'pending_billing'
+  | 'archived';
+
+export interface BoostRow {
+  id: string;
+  postId: string;
+  objective: 'engagement' | 'traffic' | 'awareness';
+  currency: string;
+  dailyBudget: number;
+  days: number;
+  maxTotal: number;
+  countries: string[];
+  specialAdCategories: string[];
+  startTime: string;
+  endTime: string;
+  createdAt: string;
+  status: BoostStatus;
+  error: string | null;
+  reviewFeedback: string | null;
+  spend: number | null;
+  impressions: number | null;
+  reach: number | null;
+  clicks: number | null;
+}
+
+export interface BoostsResponse {
+  insightsError: string | null;
+  boosts: BoostRow[];
+}
+
+// the server's message of a failed call, shown as is
+export const responseError = async (response: Response) =>
+  response
+    .json()
+    .then((json: { message?: string | string[] }) =>
+      Array.isArray(json.message) ? json.message[0] : json.message
+    )
+    .catch(() => undefined);
+
+const useJson = <T,>() => {
+  const fetch = useFetch();
+  return useCallback(
+    async (path: string) => {
+      const response = await fetch(path);
+      if (!response.ok) {
+        throw new Error((await responseError(response)) || String(response.status));
+      }
+      return (await response.json()) as T;
+    },
+    [fetch]
+  );
+};
+
+export const useAdsChannels = (on = true) =>
+  useSWR(on ? '/ads/channels' : null, useJson<AdsChannel[]>(), {
+    revalidateOnFocus: false,
+  });
+
+export const useAdAccounts = (channel?: string) =>
+  useSWR(channel ? `/ads/${channel}/accounts` : null, useJson<AdAccount[]>(), {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false,
+  });
+
+export const useBoostablePosts = (channel?: string) =>
+  useSWR(channel ? `/ads/${channel}/posts` : null, useJson<BoostablePost[]>(), {
+    revalidateOnFocus: false,
+  });
+
+// read again every minute: review, spend and reach change while it runs
+export const useBoosts = (channel?: string) =>
+  useSWR(channel ? `/ads/${channel}/boosts` : null, useJson<BoostsResponse>(), {
+    refreshInterval: 60000,
+  });
