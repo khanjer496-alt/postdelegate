@@ -14,7 +14,7 @@ These sets supersede the older broad lists in GROK-LAUNCH-TASKS.md for this bran
 | Facebook | pages_show_list, pages_manage_posts, pages_read_engagement | business_management, pages_manage_engagement, read_insights |
 | Instagram via Facebook | instagram_basic, pages_show_list, pages_read_engagement, instagram_content_publish | business_management, instagram_manage_comments, instagram_manage_insights |
 | Instagram standalone | instagram_business_basic, instagram_business_content_publish | instagram_business_manage_comments, instagram_business_manage_insights |
-| Threads | threads_basic, threads_content_publish | threads_manage_replies, threads_manage_insights |
+| Threads | threads_basic, threads_content_publish | threads_manage_replies, threads_manage_insights, threads_delete, threads_manage_mentions, threads_keyword_search |
 | TikTok | user.info.basic, video.publish, video.upload | video.list, user.info.profile, user.info.stats |
 | LinkedIn Pages | r_basicprofile, rw_organization_admin, w_organization_social | r_organization_social |
 | Pinterest | boards:read, boards:write, pins:read, pins:write, user_accounts:read | none |

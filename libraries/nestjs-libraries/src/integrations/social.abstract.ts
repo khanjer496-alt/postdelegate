@@ -223,6 +223,26 @@ export class NotEnoughScopes {
   ) {}
 }
 
+// The channel's token was granted without a permission this call needs (an
+// optional one the customer did not tick, or one added after they connected):
+// reconnecting the channel asks for it again. The message is written by the
+// provider for the customer, e.g. "Reconnect Threads to allow ...".
+export class MissingPermission extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MissingPermission';
+  }
+}
+
+// The platform's quota for this call is used up for now (a daily search or
+// delete limit). The message is written by the provider for the customer.
+export class PlatformLimit extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PlatformLimit';
+  }
+}
+
 // An explicit read failure, distinct from a successful empty analytics dataset.
 // Never attach the upstream response, request URL, token or exception cause.
 export class AnalyticsUnavailable extends Error {
@@ -805,6 +825,18 @@ export abstract class SocialAbstract {
     return true;
   }
   get commentsAvailable() {
+    return true;
+  }
+  get mentionsAvailable() {
+    return true;
+  }
+  get searchAvailable() {
+    return true;
+  }
+  get replyToPostAvailable() {
+    return true;
+  }
+  get deletePublishedAvailable() {
     return true;
   }
 

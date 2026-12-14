@@ -10,9 +10,11 @@ export const metadata: Metadata = {
 };
 
 // comments of a channel's posts, replies and keyword auto-replies
-// (PD_FF_COMMENTS, v2 layout only)
+// (PD_FF_COMMENTS), mentions and public search (PD_FF_ENGAGEMENT), v2
+// layout only
 export default async function Page() {
-  if (!(await isUiV2Request()) || !(await readFeatureFlags()).comments) {
+  const flags = await readFeatureFlags();
+  if (!(await isUiV2Request()) || !(flags.comments || flags.engagement)) {
     notFound();
   }
   return <CommentsV2 />;

@@ -10,12 +10,17 @@ import {
   BadRequestException,
   ConflictException,
   HttpException,
+  HttpStatus,
   ServiceUnavailableException,
   Injectable,
   Logger,
   NotFoundException,
   ValidationPipe,
 } from '@nestjs/common';
+import {
+  engagementEnabled,
+  engagementFailure,
+} from '@gitroom/nestjs-libraries/database/prisma/comments/comments.service';
 import { PostsRepository, mcpPayloadRevision } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import dayjs from 'dayjs';
@@ -1281,13 +1286,24 @@ export class PostsService {
 
   // byUser: a signed-in person in the app (not an agent, the public API or
   // a cleanup), who may delete a tracked MCP post that failed with an
-  // uncertain outcome once no workflow can still send it
-  async deletePost(orgId: string, group: string, byUser = false) {
+  // uncertain outcome once no workflow can still send it.
+  // onPlatform: that person also asked to delete the published post on the
+  // network (PD_FF_ENGAGEMENT); it is deleted there first, and a refusal
+  // keeps the post here so they can try again or delete it only here
+  async deletePost(
+    orgId: string,
+    group: string,
+    byUser = false,
+    onPlatform = false
+  ) {
     const agent = !!getContext()?.agentPrincipal;
     if (agent) {
       const groupPosts = await this._postRepository.getPostsByGroup(orgId, group);
       for (const post of groupPosts) assertAgentPostWrite(orgId, post.integrationId, 'delete');
       await this._approvalPolicyService.assertAgentGuardrails(orgId, { type: 'agent', source: 'MCP' }, [...new Set(groupPosts.map(p => p.integrationId))], { countsTowardLimit: false });
+    }
+    if (onPlatform && byUser && !agent && engagementEnabled()) {
+      await this.deletePublishedOnPlatform(orgId, group);
     }
     const post = await this._postRepository.deletePost(
       orgId,
@@ -1323,6 +1339,60 @@ export class PostsService {
     }
 
     return { error: true };
+  }
+
+  // The group's published rows deleted on the network through the provider's
+  // deletePublishedPost, replies before the post they answer. A network that
+  // can't delete posts, or a row it never published, is left alone.
+  private async deletePublishedOnPlatform(orgId: string, group: string) {
+    const rows = (await this._postRepository.getPostsByGroup(orgId, group))
+      .filter(
+        (post) =>
+          post.state === 'PUBLISHED' &&
+          !!post.releaseId &&
+          post.releaseId !== 'missing' &&
+          !!post.integration &&
+          !post.integration.deletedAt
+      )
+      .sort((a, b) => Number(!a.parentPostId) - Number(!b.parentPostId));
+
+    for (const post of rows) {
+      const provider = this._integrationManager.getSocialIntegration(
+        post.integration!.providerIdentifier
+      );
+      if (
+        !provider?.deletePublishedPost ||
+        provider.deletePublishedAvailable === false
+      ) {
+        continue;
+      }
+
+      const integration = post.integration!;
+      if (dayjs(integration.tokenExpiration).isBefore(dayjs())) {
+        const data = await this._refreshIntegrationService.refresh(
+          integration,
+          '',
+          true
+        );
+        if (!data || !data.accessToken) {
+          throw new HttpException(
+            'Reconnect the channel to delete the post there too, or delete it only in PostDelegate',
+            HttpStatus.CONFLICT
+          );
+        }
+        integration.token = data.accessToken;
+      }
+
+      try {
+        await provider.deletePublishedPost(
+          integration.internalId,
+          integration.token,
+          post.releaseId!
+        );
+      } catch (err) {
+        engagementFailure(err);
+      }
+    }
   }
 
   // Deleting it only drops the post here, it never claims the uncertain

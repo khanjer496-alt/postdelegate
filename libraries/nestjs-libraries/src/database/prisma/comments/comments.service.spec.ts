@@ -7,6 +7,10 @@ import {
   CommentsService,
   matchingRule,
 } from '@gitroom/nestjs-libraries/database/prisma/comments/comments.service';
+import {
+  MissingPermission,
+  PlatformLimit,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 const ruleCreated = new Date('2026-11-26T09:00:00.000Z');
 const now = new Date('2026-11-26T09:01:00.000Z').getTime();
@@ -404,5 +408,114 @@ describe('CommentsService restarting the pollers of a channel that is back', () 
 
     start.mockRejectedValueOnce(new Error('temporal down'));
     await expect(service.restartPollers('org-1')).resolves.toBeUndefined();
+  });
+});
+
+describe('CommentsService mentions and public search (PD_FF_ENGAGEMENT)', () => {
+  const found = {
+    id: 'th-1',
+    text: 'Loving @brand',
+    username: 'fan',
+    createdAt: '2026-11-26T09:00:00+0000',
+    permalink: 'https://www.threads.com/@fan/post/abc',
+  };
+  const engagement = (over: any = {}) => {
+    const context = setup();
+    Object.assign(context.provider, {
+      mentionPosts: jest.fn().mockResolvedValue([found]),
+      searchPublicPosts: jest.fn().mockResolvedValue([found]),
+      replyToPost: jest.fn().mockResolvedValue({ id: 'reply-9', url: 'https://www.threads.com/@brand/post/r9' }),
+      searchLimitHint: '2,200 searches a day',
+      ...over,
+    });
+    return context;
+  };
+
+  it('lists the channels that can read mentions or search, with what each can do', async () => {
+    const { service } = engagement({ mentionsAvailable: false });
+    expect(await service.engagementChannels('org-1')).toEqual([
+      {
+        id: 'int-1',
+        name: undefined,
+        picture: undefined,
+        identifier: 'instagram-standalone',
+        mentions: false,
+        search: true,
+        reply: true,
+        searchLimitHint: '2,200 searches a day',
+      },
+    ]);
+  });
+
+  it('lists no channel when the provider has neither or its permissions are not requested', async () => {
+    const { service } = setup();
+    expect(await service.engagementChannels('org-1')).toEqual([]);
+    const off = engagement({ mentionsAvailable: false, searchAvailable: false });
+    expect(await off.service.engagementChannels('org-1')).toEqual([]);
+  });
+
+  it('reads mentions and searches through the provider with the channel token', async () => {
+    const { service, provider } = engagement();
+    await expect(service.mentions('org-1', 'int-1')).resolves.toEqual([found]);
+    expect((provider as any).mentionPosts).toHaveBeenCalledWith('ig-1', 'token', 25);
+
+    await service.search('org-1', 'int-1', { query: '  coffee ', recent: true, topic: false });
+    expect((provider as any).searchPublicPosts).toHaveBeenCalledWith(
+      'ig-1',
+      'token',
+      { query: 'coffee', recent: true, topic: false },
+      25
+    );
+    await expect(
+      service.search('org-1', 'int-1', { query: '  ', recent: false, topic: false })
+    ).rejects.toThrow('Write what to search for');
+  });
+
+  it('turns a missing permission into a reconnect message, a used quota into 429', async () => {
+    const { service } = engagement({
+      mentionPosts: jest
+        .fn()
+        .mockRejectedValue(new MissingPermission('Reconnect Threads to allow PostDelegate to read your mentions.')),
+      searchPublicPosts: jest
+        .fn()
+        .mockRejectedValue(new PlatformLimit('Threads allows 2,200 searches a day')),
+    });
+    await expect(service.mentions('org-1', 'int-1')).rejects.toMatchObject({
+      status: 409,
+      message: 'Reconnect Threads to allow PostDelegate to read your mentions.',
+    });
+    await expect(
+      service.search('org-1', 'int-1', { query: 'coffee', recent: false, topic: false })
+    ).rejects.toMatchObject({ status: 429, message: 'Threads allows 2,200 searches a day' });
+  });
+
+  it('never shows one of our own errors to the customer', async () => {
+    const { service } = engagement({
+      mentionPosts: jest.fn().mockRejectedValue(new TypeError('x is undefined')),
+    });
+    await expect(service.mentions('org-1', 'int-1')).rejects.toMatchObject({
+      status: 400,
+      message: 'The platform did not answer. Try again in a moment.',
+    });
+  });
+
+  it('replies to a found post as the channel', async () => {
+    const { service, provider } = engagement();
+    await expect(
+      service.replyToPost('org-1', 'int-1', 'th-1', ' Thanks! ')
+    ).resolves.toEqual({ id: 'reply-9', url: 'https://www.threads.com/@brand/post/r9' });
+    expect((provider as any).replyToPost).toHaveBeenCalledWith('ig-1', 'token', 'th-1', 'Thanks!');
+  });
+
+  it('refuses a reply when the provider cannot reply to posts', async () => {
+    const { service, provider } = engagement({ replyToPostAvailable: false });
+    await expect(service.replyToPost('org-1', 'int-1', 'th-1', 'Hi')).rejects.toThrow('Not supported');
+    expect((provider as any).replyToPost).not.toHaveBeenCalled();
+  });
+
+  it('finds no channel for another organization', async () => {
+    const { service, integrationService } = engagement();
+    integrationService.getIntegrationById.mockResolvedValue(null);
+    await expect(service.mentions('org-2', 'int-1')).rejects.toThrow('Channel not found');
   });
 });

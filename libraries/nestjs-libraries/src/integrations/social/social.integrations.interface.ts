@@ -147,6 +147,28 @@ export interface IAuthenticator {
     accessToken: string,
     commentId: string
   ): Promise<void>;
+  mentionPosts?(
+    id: string,
+    accessToken: string,
+    limit: number
+  ): Promise<PlatformPost[]>; // Public posts of other accounts that mention the channel, newest first (PD_FF_ENGAGEMENT). Throws MissingPermission when the token lacks the grant, PlatformLimit when the platform quota is used up
+  searchPublicPosts?(
+    id: string,
+    accessToken: string,
+    search: PlatformSearch,
+    limit: number
+  ): Promise<PlatformPost[]>; // Public posts that match a keyword or a topic (PD_FF_ENGAGEMENT). Throws MissingPermission / PlatformLimit like mentionPosts
+  replyToPost?(
+    id: string,
+    accessToken: string,
+    postId: string,
+    message: string
+  ): Promise<{ id: string; url?: string }>; // Replies as the channel to a public post from mentionPosts or searchPublicPosts. Throws MissingPermission when the token lacks the grant
+  deletePublishedPost?(
+    id: string,
+    accessToken: string,
+    postId: string
+  ): Promise<void>; // Deletes one of the channel's published posts on the platform (postId is the stored releaseId), when the user asked for it while deleting the post here (PD_FF_ENGAGEMENT). Throws MissingPermission / PlatformLimit
   changeNickname?(
     id: string,
     accessToken: string,
@@ -183,6 +205,25 @@ export interface PostComment {
   hidden: boolean;
   own: boolean;
   replies: PostComment[];
+}
+
+// A public post read from the platform for the mentions and search views
+// (PD_FF_ENGAGEMENT), usually written by another account
+export interface PlatformPost {
+  id: string;
+  text: string;
+  username: string;
+  createdAt: string;
+  permalink?: string;
+  mediaType?: string;
+}
+
+export interface PlatformSearch {
+  query: string;
+  // newest first instead of the platform's most popular first
+  recent: boolean;
+  // the query is a topic (tag) instead of a keyword
+  topic: boolean;
 }
 
 export interface AnalyticsData {
@@ -499,6 +540,11 @@ export interface SocialProvider
   analyticsAvailable?: boolean;
   plugsAvailable?: boolean;
   commentsAvailable?: boolean; // false when the permission the comments view needs is not requested (PD_FF_COMMENTS)
+  mentionsAvailable?: boolean; // false when the permission mentionPosts needs is not requested (PD_FF_ENGAGEMENT)
+  searchAvailable?: boolean; // false when the permission searchPublicPosts needs is not requested (PD_FF_ENGAGEMENT)
+  replyToPostAvailable?: boolean; // false when the permission replyToPost needs is not requested (PD_FF_ENGAGEMENT)
+  deletePublishedAvailable?: boolean; // false when the permission deletePublishedPost needs is not requested (PD_FF_ENGAGEMENT)
+  searchLimitHint?: string; // The platform's search quota, shown next to the search box
   externalUrl?: (
     url: string
   ) => Promise<{ client_id: string; client_secret: string }>;

@@ -23,6 +23,7 @@ import { YoutubeSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/provide
 import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
 import { tikTokPostFailureReason } from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.failure';
 import * as publicationProgress from '@gitroom/nestjs-libraries/integrations/publication.progress';
+import { MissingPermission } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 // MeasurementService never throws; these flows only need it to answer
 const measurement = {
@@ -3481,6 +3482,112 @@ describe('PostsService.deletePost of a failed tracked MCP post', () => {
     await service.deletePost('org', 'group');
     expect(postRepository.deletePost).toHaveBeenCalledWith('org', 'group', []);
     expect(list).toHaveBeenCalledTimes(1); // only the termination sweep after the delete
+  });
+});
+
+describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => {
+  const flag = process.env.PD_FF_ENGAGEMENT;
+  beforeEach(() => {
+    process.env.PD_FF_ENGAGEMENT = 'on';
+  });
+  afterAll(() => {
+    if (flag === undefined) delete process.env.PD_FF_ENGAGEMENT;
+    else process.env.PD_FF_ENGAGEMENT = flag;
+  });
+
+  const channel = {
+    id: 'channel',
+    organizationId: 'org',
+    internalId: 'th-user',
+    token: 'token',
+    providerIdentifier: 'threads',
+    tokenExpiration: new Date(Date.now() + 86400000),
+    deletedAt: null,
+  };
+  const make = (provider: any = {}) => {
+    const deletePublishedPost = jest.fn().mockResolvedValue(undefined);
+    const network = { deletePublishedPost, ...provider };
+    const { service, postRepository } = makeService({
+      getSocialIntegration: jest.fn().mockReturnValue(network),
+    });
+    Object.assign(postRepository, {
+      getPostsByGroup: jest.fn().mockResolvedValue([
+        { id: 'root', parentPostId: null, state: 'PUBLISHED', releaseId: 'th-root', integrationId: 'channel', integration: channel },
+        { id: 'reply', parentPostId: 'root', state: 'PUBLISHED', releaseId: 'th-reply', integrationId: 'channel', integration: channel },
+        { id: 'queued', parentPostId: 'root', state: 'QUEUE', releaseId: null, integrationId: 'channel', integration: channel },
+      ]),
+      deletePost: jest.fn().mockResolvedValue({ id: 'root' }),
+    });
+    const list = jest.fn(() => (async function* () {})());
+    (service as any)._temporalService = { client: { getRawClient: () => ({ workflow: { list } }), getWorkflowHandle: jest.fn() } };
+    const refresh = { refresh: jest.fn() };
+    (service as any)._refreshIntegrationService = refresh;
+    return { service, postRepository, deletePublishedPost, refresh };
+  };
+
+  it('deletes the published rows on the network, replies first, then here', async () => {
+    const { service, postRepository, deletePublishedPost } = make();
+    await expect(service.deletePost('org', 'group', true, true)).resolves.toEqual({ id: 'root' });
+    expect(deletePublishedPost.mock.calls).toEqual([
+      ['th-user', 'token', 'th-reply'],
+      ['th-user', 'token', 'th-root'],
+    ]);
+    expect(postRepository.deletePost).toHaveBeenCalled();
+  });
+
+  it('only deletes here unless the person asked, or with the flag off', async () => {
+    const asked = make();
+    await asked.service.deletePost('org', 'group', true);
+    expect(asked.deletePublishedPost).not.toHaveBeenCalled();
+
+    const api = make();
+    await api.service.deletePost('org', 'group', false, true);
+    expect(api.deletePublishedPost).not.toHaveBeenCalled();
+
+    process.env.PD_FF_ENGAGEMENT = 'off';
+    const off = make();
+    await off.service.deletePost('org', 'group', true, true);
+    expect(off.deletePublishedPost).not.toHaveBeenCalled();
+    expect(off.postRepository.deletePost).toHaveBeenCalled();
+  });
+
+  it('skips a network that cannot delete or lacks the permission', async () => {
+    const { service, postRepository, deletePublishedPost } = make({ deletePublishedAvailable: false });
+    await service.deletePost('org', 'group', true, true);
+    expect(deletePublishedPost).not.toHaveBeenCalled();
+    expect(postRepository.deletePost).toHaveBeenCalled();
+  });
+
+  it('keeps the post here when the network refuses, with the reason', async () => {
+    const { service, postRepository } = make({
+      deletePublishedPost: jest
+        .fn()
+        .mockRejectedValue(new MissingPermission('Reconnect Threads to allow PostDelegate to delete posts.')),
+    });
+    await expect(service.deletePost('org', 'group', true, true)).rejects.toMatchObject({
+      status: 409,
+      message: 'Reconnect Threads to allow PostDelegate to delete posts.',
+    });
+    expect(postRepository.deletePost).not.toHaveBeenCalled();
+  });
+
+  it('refreshes an expired token first, and keeps the post when it cannot', async () => {
+    const expired = { ...channel, tokenExpiration: new Date(Date.now() - 1000) };
+    const { service, postRepository, deletePublishedPost, refresh } = make();
+    postRepository.getPostsByGroup.mockResolvedValue([
+      { id: 'root', parentPostId: null, state: 'PUBLISHED', releaseId: 'th-root', integrationId: 'channel', integration: { ...expired } },
+    ]);
+    refresh.refresh.mockResolvedValueOnce({ accessToken: 'fresh' });
+    await service.deletePost('org', 'group', true, true);
+    expect(deletePublishedPost).toHaveBeenCalledWith('th-user', 'fresh', 'th-root');
+
+    postRepository.getPostsByGroup.mockResolvedValue([
+      { id: 'root', parentPostId: null, state: 'PUBLISHED', releaseId: 'th-root', integrationId: 'channel', integration: { ...expired } },
+    ]);
+    postRepository.deletePost.mockClear();
+    refresh.refresh.mockResolvedValueOnce(false);
+    await expect(service.deletePost('org', 'group', true, true)).rejects.toMatchObject({ status: 409 });
+    expect(postRepository.deletePost).not.toHaveBeenCalled();
   });
 });
 

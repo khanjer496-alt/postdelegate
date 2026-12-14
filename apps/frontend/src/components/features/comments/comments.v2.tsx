@@ -13,7 +13,13 @@ import {
   EmptyV2,
   inputV2,
   PageV2,
+  TabsV2,
 } from '@gitroom/frontend/components/features/ui/kit.v2';
+import { useFeature } from '@gitroom/frontend/components/features/feature.flags.client';
+import {
+  MentionsSection,
+  SearchSection,
+} from '@gitroom/frontend/components/features/comments/engagement.v2';
 
 interface CommentChannel {
   id: string;
@@ -79,8 +85,8 @@ const useJson = <T,>() => {
   );
 };
 
-const useCommentChannels = () =>
-  useSWR('/comments/channels', useJson<CommentChannel[]>(), {
+const useCommentChannels = (enabled = true) =>
+  useSWR(enabled ? '/comments/channels' : null, useJson<CommentChannel[]>(), {
     revalidateOnFocus: false,
   });
 
@@ -212,19 +218,21 @@ const CommentRow: FC<{
   );
 };
 
-export const CommentsV2: FC = () => {
+// the comments of the channel's posts and their keyword auto-replies
+// (PD_FF_COMMENTS)
+const PostCommentsSection: FC<{
+  channel?: string;
+  post?: string;
+  setPost: (post: string) => void;
+}> = ({ channel, post, setPost }) => {
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
-  const [picked, setPicked] = useState<string>();
-  const [post, setPost] = useState<string>();
   const [busy, setBusy] = useState<string | null>(null);
   const [keyword, setKeyword] = useState('');
   const [ruleReply, setRuleReply] = useState('');
 
   const { data: channels, error: channelsError } = useCommentChannels();
-  // the first channel until another one is picked
-  const channel = picked || channels?.[0]?.id;
   const { data: posts, error: postsError, isLoading: postsLoading } =
     useCommentPosts(channel);
   const { data, error, mutate } = usePostComments(channel, post);
@@ -293,32 +301,7 @@ export const CommentsV2: FC = () => {
   const selected = posts?.find((item) => item.id === post);
 
   return (
-    <PageV2
-      title={t('comments_title', 'Comments')}
-      subtitle={t(
-        'comments_subtitle',
-        'Read and answer comments on your posts, and reply automatically when a comment contains a keyword.'
-      )}
-      actions={
-        !!channels?.length && (
-          <select
-            aria-label={t('comments_channel', 'Channel')}
-            className={clsx(inputV2, '!w-auto')}
-            value={channel || ''}
-            onChange={(e) => {
-              setPicked(e.target.value);
-              setPost(undefined);
-            }}
-          >
-            {channels.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        )
-      }
-    >
+    <>
       {channelsError ? (
         <EmptyV2 title={t('comments_error', 'Comments could not be loaded')}>
           {t('comments_error_hint', 'Reload the page to try again.')}
@@ -484,6 +467,95 @@ export const CommentsV2: FC = () => {
           )}
         </div>
       )}
+    </>
+  );
+};
+
+type CommentsTab = 'comments' | 'mentions' | 'search';
+
+// Comments (PD_FF_COMMENTS), Mentions and Search (PD_FF_ENGAGEMENT): each
+// tab only while its flag is on
+export const CommentsV2: FC = () => {
+  const t = useT();
+  const commentsOn = useFeature('comments');
+  const engagementOn = useFeature('engagement');
+  const tabs: { key: CommentsTab; label: string }[] = [
+    ...(commentsOn
+      ? [{ key: 'comments' as const, label: t('comments_tab', 'Comments') }]
+      : []),
+    ...(engagementOn
+      ? [
+          { key: 'mentions' as const, label: t('mentions_tab', 'Mentions') },
+          { key: 'search' as const, label: t('search_tab', 'Search') },
+        ]
+      : []),
+  ];
+  const [picked, setPicked] = useState<CommentsTab>();
+  const section: CommentsTab =
+    tabs.find((tab) => tab.key === picked)?.key || tabs[0]?.key || 'comments';
+
+  const { data: channels } = useCommentChannels(commentsOn);
+  const [pickedChannel, setPickedChannel] = useState<string>();
+  const [post, setPost] = useState<string>();
+  // the first channel until another one is picked
+  const channel = pickedChannel || channels?.[0]?.id;
+
+  return (
+    <PageV2
+      title={t('comments_title', 'Comments')}
+      subtitle={
+        engagementOn
+          ? t(
+              'comments_subtitle_engagement',
+              'Answer comments and mentions, and find public posts to reply to.'
+            )
+          : t(
+              'comments_subtitle',
+              'Read and answer comments on your posts, and reply automatically when a comment contains a keyword.'
+            )
+      }
+      actions={
+        section === 'comments' &&
+        !!channels?.length && (
+          <select
+            aria-label={t('comments_channel', 'Channel')}
+            className={clsx(inputV2, '!w-auto')}
+            value={channel || ''}
+            onChange={(e) => {
+              setPickedChannel(e.target.value);
+              setPost(undefined);
+            }}
+          >
+            {channels.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        )
+      }
+    >
+      {tabs.length > 1 && (
+        <TabsV2
+          value={section}
+          tabs={tabs}
+          onChange={setPicked}
+          label={t('comments_sections', 'Comments sections')}
+          idPrefix="comments-v2"
+        />
+      )}
+      <div
+        role="tabpanel"
+        id={`comments-v2-panel-${section}`}
+        aria-labelledby={`comments-v2-tab-${section}`}
+        className="flex flex-col gap-[16px] min-w-0"
+      >
+        {section === 'comments' && (
+          <PostCommentsSection channel={channel} post={post} setPost={setPost} />
+        )}
+        {section === 'mentions' && <MentionsSection />}
+        {section === 'search' && <SearchSection />}
+      </div>
     </PageV2>
   );
 };
