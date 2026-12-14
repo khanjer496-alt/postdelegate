@@ -98,6 +98,9 @@ SELECT id, "organizationId", "adAccountId", "campaignId", status, "maxTotal", cu
 Turning ads off is the first step and needs no deploy: unset `PD_FF_ADS` and
 restart. Running boosts keep running on Meta until their end date, at most
 their confirmed total; the customer can still pause them in Meta Ads Manager.
+With the flag unset, deleting a channel, an organization or an account no
+longer pauses their boosts first: pause or export them (§5 query) before
+turning the flag off.
 
 To deploy the previous image, the two tables must go first: the previous
 release does not know them, so its `prisma db push` wants to drop them,

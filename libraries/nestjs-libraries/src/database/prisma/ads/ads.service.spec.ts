@@ -307,6 +307,64 @@ describe('AdsService (PD_FF_ADS)', () => {
     });
   });
 
+  it('frees the post when the ids could not be saved, and never shows the database error', async () => {
+    const { service, provider, repository } = setup();
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    repository.finishBoost
+      .mockRejectedValueOnce(new Error('database down'))
+      .mockImplementation(async (id: string, data: any) => row({ id, ...data }));
+    await expect(service.boost('org-1', 'user-1', 'int-1', body() as any)).rejects.toThrow('nothing was started');
+    // failed clears the open slot: a retry is not refused for days
+    expect(repository.finishBoost).toHaveBeenLastCalledWith('boost-1', {
+      status: 'failed',
+      error: expect.stringContaining('nothing was started'),
+    });
+
+    const early = setup();
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    early.repository.saveCampaign.mockRejectedValue(new Error('PrismaClientKnownRequestError: secret details'));
+    let thrown: any;
+    early.provider.boostPost.mockImplementation(async (_: any, boost: any) => {
+      try {
+        await boost.onCampaign('c1');
+      } catch (err) {
+        thrown = err;
+        throw err;
+      }
+      return {};
+    });
+    const error = await early.service.boost('org-1', 'user-1', 'int-1', body() as any).catch((err) => err);
+    expect(String(thrown.message)).not.toContain('Prisma');
+    expect(error.message).toContain('nothing was started');
+  });
+
+  it('never turns on a boost whose channel was removed or turned off while it was created', async () => {
+    const { service, provider, repository } = setup();
+    const lookups = (service as any)._integrationService.getIntegrationById;
+    const original = lookups.getMockImplementation();
+    let calls = 0;
+    lookups.mockImplementation(async (org: string, id: string) =>
+      // the checks before the turn-on see the channel deleted
+      ++calls > 2 && id === 'int-1' ? null : original(org, id)
+    );
+    await expect(service.boost('org-1', 'user-1', 'int-1', body() as any)).rejects.toThrow('removed or turned off');
+    expect(provider.setAdStatus).not.toHaveBeenCalled();
+    expect(provider.stopBoost).toHaveBeenCalled();
+    expect(repository.finishBoost).toHaveBeenLastCalledWith('boost-1', expect.objectContaining({ status: 'failed' }));
+  });
+
+  it('refuses a pause while the boost request may still turn it on', async () => {
+    const { service, provider, repository } = setup();
+    repository.getBoost.mockResolvedValue(row({ status: 'ready', campaignId: 'c1', adId: 'a1' }));
+    await expect(service.setStatus('org-1', 'boost-1', false)).rejects.toMatchObject({ status: 409 });
+    expect(provider.setAdStatus).not.toHaveBeenCalled();
+    repository.getBoost.mockResolvedValue(
+      row({ status: 'ready', campaignId: 'c1', adId: 'a1', createdAt: new Date(now - 3 * 60000) })
+    );
+    await service.setStatus('org-1', 'boost-1', false);
+    expect(provider.setAdStatus).toHaveBeenCalledWith(expect.anything(), expect.anything(), false);
+  });
+
   it('stops a boost whose turn-on call timed out, and keeps the campaign when it can not', async () => {
     const { service, provider, repository } = setup();
     provider.setAdStatus.mockRejectedValue(new Error('The operation was aborted due to timeout'));
@@ -445,9 +503,13 @@ describe('AdsService (PD_FF_ADS)', () => {
     repository.finishBoost
       .mockImplementationOnce(async (id: string, data: any) => row({ id, ...data }))
       .mockRejectedValueOnce(new Error('database down'));
-    // it runs and its ids are saved ("ready"): shown and pausable, never stopped
+    // it runs and its ids are saved ("ready"): shown, never stopped, and
+    // pausable once its request is surely over
     const view = await service.boost('org-1', 'user-1', 'int-1', body() as any);
-    expect(view).toMatchObject({ canPause: true });
+    expect(view).toMatchObject({ status: expect.any(String) });
+    const ready = row({ status: 'ready', campaignId: 'c1', adId: 'a1' });
+    expect(boostView(ready as any, undefined, now).canPause).toBe(false);
+    expect(boostView(ready as any, undefined, now + 3 * 60000).canPause).toBe(true);
     expect(provider.setAdStatus).toHaveBeenCalledWith(expect.anything(), expect.anything(), true);
     expect(provider.stopBoost).not.toHaveBeenCalled();
     expect(repository.finishBoost.mock.calls.map((call: any) => call[1].status)).toEqual(['ready', 'created']);

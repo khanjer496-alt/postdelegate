@@ -1,4 +1,5 @@
-// the real service pulls in prisma, the spec only reads route metadata and delegation
+// a stand-in service class (the spec reads route metadata and delegation);
+// the flag helper is the real one, its module's own imports are mocked below
 jest.mock('@gitroom/nestjs-libraries/database/prisma/ads/ads.service', () => {
   const actual = jest.requireActual('@gitroom/nestjs-libraries/database/prisma/ads/ads.service');
   return { AdsService: class {}, adsEnabled: actual.adsEnabled };

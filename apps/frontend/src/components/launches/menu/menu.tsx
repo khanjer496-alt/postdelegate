@@ -186,12 +186,12 @@ export const Menu: FC<{
       return removed
         ? t(
             'delete_channel_live_boosts',
-            'It has {{count}} boost(s) that may still be spending ({{list}}). They will be paused on Meta first; if one can not be paused, stop it in Meta Ads Manager.',
+            'It has {{count}} boost(s) that may still be spending ({{list}}). They will be paused on the ad platform first; if one can not be paused, stop it there.',
             { count: live.length, list }
           )
         : t(
             'disable_channel_live_boosts',
-            'It has {{count}} boost(s) that keep running and spending on Meta while it is disabled ({{list}}). Pause them on the Ads page or in Meta Ads Manager.',
+            'It has {{count}} boost(s) that keep running and spending on the ad platform while it is disabled ({{list}}). Pause them on the Ads page or on the ad platform.',
             { count: live.length, list }
           );
     },

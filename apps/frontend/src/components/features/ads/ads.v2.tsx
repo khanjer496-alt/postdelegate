@@ -176,6 +176,14 @@ const AdAccountCard: FC<{
         )
       }
     >
+      {channel.readOnly && channel.adAccount && (
+        <span className="text-[12.5px] text-[#ffb020]">
+          {t(
+            'ads_read_only',
+            'This channel needs a reconnect, or nothing can boost its posts any more. Its running boosts can still be paused below.'
+          )}
+        </span>
+      )}
       {channel.adAccount && !open ? (
         <span className="text-[13px]">
           <span className="font-[700]">{channel.adAccount.name}</span>
@@ -342,7 +350,7 @@ const BoostForm: FC<{
     : ceiling && dailyBudget > ceiling
     ? t(
         'ads_budget_ceiling',
-        'PostDelegate allows at most {{amount}} a day on this ad account. Use Meta Ads Manager for larger campaigns.',
+        'PostDelegate allows at most {{amount}} a day on this ad account. Use your ad platform for larger campaigns.',
         { amount: formatMinor(ceiling, currency) }
       )
     : !(days >= 1 && days <= MAX_DAYS)
