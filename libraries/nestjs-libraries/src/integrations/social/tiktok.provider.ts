@@ -131,6 +131,8 @@ export const TIKTOK_DAILY_APP_LIMIT_MESSAGE =
   ].join(' ')
 )
 
+// No deletePublishedPost: TikTok's Content Posting API has no endpoint to
+// delete a published video, so the network delete is never offered.
 export class TiktokProvider extends SocialAbstract implements SocialProvider {
   identifier = 'tiktok';
   observesPublicationProgress = true;

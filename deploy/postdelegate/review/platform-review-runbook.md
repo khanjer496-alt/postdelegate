@@ -86,6 +86,38 @@ added 3 Dec 2025) needs `instagram_manage_contents` and works only with the
 Instagram API with Facebook Login. PostDelegate's Instagram channel uses
 Instagram Login (`instagram-standalone`), so the checkbox never shows for it.
 
+**YouTube (youtube.force-ssl, sensitive, needs a new Google verification):**
+Off until Google verifies it. Then set
+`YOUTUBE_OPTIONAL_SCOPES=https://www.googleapis.com/auth/youtube.force-ssl`
+and `PD_FF_ENGAGEMENT=on`; existing channels must reconnect to grant it.
+Never add it to the default scopes: an unverified sensitive scope shows every
+customer Google's unverified-app warning.
+
+Justification for the verification form:
+
+> PostDelegate schedules and publishes videos to the user's own YouTube
+> channel with youtube.upload. We request youtube.force-ssl only to call
+> videos.delete when the signed-in user deletes, in PostDelegate, a video that
+> PostDelegate uploaded for them and explicitly ticks "Also delete it on
+> YouTube". We never delete without that action, never touch videos we did
+> not upload, and do not use the scope to read or change anything else
+> (comments, playlists, captions, channel settings). youtube.upload cannot
+> delete videos and no narrower scope allows videos.delete.
+
+Demo video steps (one recording, test channel only):
+
+1. Show the PostDelegate sign-in and the Google consent screen listing youtube.force-ssl with the app name and client id visible.
+2. Upload a short test video to the channel from the PostDelegate composer; open it on youtube.com to show it is live.
+3. In the PostDelegate calendar, click Delete on that post. Show the dialog with "Also delete it on YouTube" unticked by default. Tick it and confirm.
+4. Refresh the video page on youtube.com: the video is gone.
+5. Repeat from the post editor's Delete button with a second test video.
+6. Show a third deletion without ticking the box: the video stays live on YouTube.
+
+**TikTok: not offered.** The Content Posting API (creator info, direct post,
+inbox upload, photo post, status fetch) has no endpoint to delete a published
+video; the only delete in TikTok's docs is the Media Asset API for BytePlus
+short-drama videos, which is unrelated.
+
 ## Isolated reviewer workspace (owner-run seeding only)
 
 1. The CEO chooses a dedicated reviewer email and ids such as `pd-review-meta`
