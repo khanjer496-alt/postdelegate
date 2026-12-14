@@ -840,6 +840,29 @@ export abstract class SocialAbstract {
     return true;
   }
 
+  // Deletes each item of one published row (a post sent to several
+  // communities or channels, PD_FF_ENGAGEMENT). A failure after some were
+  // deleted says how many went, keeping the error's kind.
+  protected async deleteEach(
+    network: string,
+    what: string,
+    items: string[],
+    remove: (item: string) => Promise<void>
+  ) {
+    let done = 0;
+    for (const item of items) {
+      try {
+        await remove(item);
+        done++;
+      } catch (err) {
+        if (done && err instanceof Error) {
+          err.message = `${done} of ${items.length} ${what} deleted on ${network}, the others are still there. ${err.message}`;
+        }
+        throw err;
+      }
+    }
+  }
+
   // One REST delete of a published item (PD_FF_ENGAGEMENT): resolves only
   // when it is gone. A 404 (or 410) counts as deleted only when reading the
   // item back answers 404 or 410 too, and the account or blog it lived in

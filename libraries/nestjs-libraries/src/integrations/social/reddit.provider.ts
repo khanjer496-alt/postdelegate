@@ -440,9 +440,9 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
       }
     };
 
-    for (const name of names) {
+    await this.deleteEach('Reddit', 'submissions', names, async (name) => {
       await call('https://oauth.reddit.com/api/del', new URLSearchParams({ id: name }));
-    }
+    });
     const info = await call(
       `https://oauth.reddit.com/api/info?id=${encodeURIComponent(names.join(','))}`
     );
@@ -456,7 +456,9 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
         this.identifier,
         JSON.stringify({ left: left.map((child: any) => child?.data?.name) }),
         '{}',
-        left.length
+        left.length && left.length < names.length
+          ? `${names.length - left.length} of ${names.length} submissions deleted on Reddit, the others are still there. Try again later, or delete it only in PostDelegate.`
+          : left.length
           ? 'Reddit did not delete the post, it is still there. Try again later, or delete it only in PostDelegate.'
           : 'Reddit could not confirm the post was deleted. Try again in a moment.'
       );

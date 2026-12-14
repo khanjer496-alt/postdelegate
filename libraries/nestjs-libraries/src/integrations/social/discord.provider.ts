@@ -291,6 +291,11 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
         'The PostDelegate bot can no longer see this channel. Give it access to the channel again, then try again.'
       );
     }
+    if (response.status === 401) {
+      throw new MissingPermission(
+        'Discord did not accept the PostDelegate bot right now. Try again later, or delete it only in PostDelegate.'
+      );
+    }
     throw new BadBody(
       this.identifier,
       body,

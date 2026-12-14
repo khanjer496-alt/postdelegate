@@ -158,6 +158,24 @@ describe('Lemmy deletes the post in each community, or a comment', () => {
     expect(JSON.parse(calls[0].body)).toEqual({ comment_id: 9, deleted: true });
   });
 
+  it('says how many community posts went when a later one fails, and maps 401/403', async () => {
+    let n = 0;
+    answers(() => (n++ === 0 ? { body: { post_view: { post: { deleted: true } } } } : { status: 400, body: { error: 'x' } }));
+    await expect(
+      lemmy().deletePublishedPost('me', 't', '5,6', {} as any, { releaseId: '5,6', releaseURL: 'https://lemmy.example/post/5' })
+    ).rejects.toThrow('1 of 2 community posts deleted on Lemmy, the others are still there.');
+    jest.restoreAllMocks();
+    answers(() => ({ status: 401, body: { error: 'not_logged_in' } }));
+    await expect(
+      lemmy().deletePublishedPost('me', 't', '5', {} as any, { releaseId: '5', releaseURL: 'https://lemmy.example/post/5' })
+    ).rejects.toBeInstanceOf(RefreshToken);
+    jest.restoreAllMocks();
+    answers(() => ({ status: 400, body: { error: 'no_post_edit_allowed' } }));
+    await expect(
+      lemmy().deletePublishedPost('me', 't', '5', {} as any, { releaseId: '5', releaseURL: 'https://lemmy.example/post/5' })
+    ).rejects.toBeInstanceOf(MissingPermission);
+  });
+
   it('never trusts an answer that does not say deleted', async () => {
     answers(() => ({ status: 400, body: { error: 'couldnt_find_post' } }));
     await expect(
@@ -179,6 +197,18 @@ describe('Farcaster deletes each cast with the signer', () => {
       [{ signerUuid: 'signer', targetHash: '0xa' }],
       [{ signerUuid: 'signer', targetHash: '0xb' }],
     ]);
+  });
+
+  it('says how many casts went when a later one fails, and maps 401/403', async () => {
+    mockClient.deleteCast.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ success: false });
+    await expect(new FarcasterProvider().deletePublishedPost('me', 's', '0xa,0xb')).rejects.toThrow(
+      '1 of 2 casts deleted on Farcaster, the others are still there.'
+    );
+    mockClient.deleteCast.mockReset();
+    mockClient.deleteCast.mockRejectedValue({ response: { status: 401 } });
+    await expect(new FarcasterProvider().deletePublishedPost('me', 's', '0xa')).rejects.toBeInstanceOf(RefreshToken);
+    mockClient.deleteCast.mockRejectedValue({ response: { status: 403 } });
+    await expect(new FarcasterProvider().deletePublishedPost('me', 's', '0xa')).rejects.toBeInstanceOf(MissingPermission);
   });
 
   it('never reports a failed or limited delete as deleted', async () => {

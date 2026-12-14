@@ -8,6 +8,7 @@ import {
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import {
   BadBody,
+  MissingPermission,
   PlatformLimit,
   RefreshToken,
   SocialAbstract,
@@ -269,7 +270,8 @@ export class LemmyProvider extends SocialAbstract implements SocialProvider {
   ) {
     const { jwt, service } = await this.getJwtAndService(integration);
     const comment = String(published?.releaseURL || '').includes('/comment/');
-    for (const itemId of postId.split(',').map((p) => p.trim()).filter(Boolean)) {
+    const items = postId.split(',').map((p) => p.trim()).filter(Boolean);
+    await this.deleteEach('Lemmy', comment ? 'comments' : 'community posts', items, async (itemId) => {
       const response = await fetch(
         `${service}/api/v3/${comment ? 'comment' : 'post'}/delete`,
         {
@@ -287,11 +289,22 @@ export class LemmyProvider extends SocialAbstract implements SocialProvider {
       const result = await response.json().catch(() => ({}));
       const item = comment ? result?.comment_view?.comment : result?.post_view?.post;
       if (item?.deleted === true) {
-        continue;
+        return;
       }
       if (response.status === 429 || result?.error === 'rate_limit_error') {
         throw new PlatformLimit(
           'Lemmy is limiting requests right now. Try again later, or delete it only in PostDelegate.'
+        );
+      }
+      if (response.status === 401 || ['not_logged_in', 'incorrect_login'].includes(result?.error)) {
+        throw new RefreshToken(this.identifier, JSON.stringify(result), '{}', 'Lemmy login expired');
+      }
+      if (
+        response.status === 403 ||
+        ['no_post_edit_allowed', 'no_comment_edit_allowed', 'site_ban', 'banned_from_community'].includes(result?.error)
+      ) {
+        throw new MissingPermission(
+          'Lemmy did not let this account delete the post. Check the account can still post there, then try again.'
         );
       }
       throw new BadBody(
@@ -302,7 +315,7 @@ export class LemmyProvider extends SocialAbstract implements SocialProvider {
           ? `Lemmy did not delete the post: ${result.error}`
           : 'Lemmy did not delete the post. Try again in a moment.'
       );
-    }
+    });
   }
 
   async post(

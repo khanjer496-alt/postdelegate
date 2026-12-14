@@ -114,6 +114,7 @@ describe('Discord deletes a published message', () => {
   it.each([
     [429, PlatformLimit],
     [403, MissingPermission],
+    [401, MissingPermission],
     [500, BadBody],
   ])('maps %s', async (status, type) => {
     answers(() => status);

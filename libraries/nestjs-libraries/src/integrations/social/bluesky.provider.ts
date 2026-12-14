@@ -804,14 +804,38 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
   // at:// URI (or, for older rows, a bsky.app post URL); a record of
   // another repo is never touched. Deleting a record that is already gone
   // succeeds, so a stopped delete can be retried.
+  // one login per delete request: the posts service hands every row of a
+  // channel the same integration object
+  private deleteAgents = new WeakMap<object, Promise<BskyAgent>>();
+  private deleteAgent(integration: Integration) {
+    let login = this.deleteAgents.get(integration);
+    if (!login) {
+      login = this.getAgent(integration);
+      this.deleteAgents.set(integration, login);
+      login.catch(() => this.deleteAgents.delete(integration));
+    }
+    return login;
+  }
+
   async deletePublishedPost(
     id: string,
     accessToken: string,
     postId: string,
     integration: Integration
   ) {
-    const agent = await this.getAgent(integration);
+    let agent: BskyAgent;
+    try {
+      agent = await this.deleteAgent(integration);
+    } catch (err: any) {
+      if (err?.status === 429) {
+        throw new PlatformLimit(
+          'Bluesky is limiting logins for this account right now. Try again later, or delete it only in PostDelegate.'
+        );
+      }
+      throw err;
+    }
     const did = agent.session?.did;
+    const handle = agent.session?.handle?.toLowerCase();
     const rkey = (
       postId.match(/^at:\/\/([^/]+)\/app\.bsky\.feed\.post\/([^/?#]+)$/) ||
       postId.match(/^https:\/\/bsky\.app\/profile\/([^/]+)\/post\/([^/?#]+)/)
@@ -825,7 +849,8 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
       );
     }
     const [repo, record] = rkey;
-    if (repo.startsWith('did:') && repo !== did) {
+    // the link form names the account by handle: it must be this one
+    if (repo !== did && repo.toLowerCase() !== handle) {
       throw new BadBody(
         this.identifier,
         JSON.stringify({ postId }),

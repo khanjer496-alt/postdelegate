@@ -61,7 +61,7 @@ describe('Bluesky deletes a published post', () => {
     const provider = new BlueskyProvider();
     jest
       .spyOn(provider as any, 'getAgent')
-      .mockResolvedValue({ session: { did }, com: { atproto: { repo: { deleteRecord } } } });
+      .mockResolvedValue({ session: { did, handle: 'brand.bsky.social' }, com: { atproto: { repo: { deleteRecord } } } });
     return provider;
   };
 
@@ -80,8 +80,32 @@ describe('Bluesky deletes a published post', () => {
     await expect(
       provider.deletePublishedPost('brand', 'jwt', 'at://did:plc:other/app.bsky.feed.post/3kabc', {} as any)
     ).rejects.toThrow('another account');
+    await expect(
+      provider.deletePublishedPost('brand', 'jwt', 'https://bsky.app/profile/someone.else/post/3kabc', {} as any)
+    ).rejects.toThrow('another account');
     await expect(provider.deletePublishedPost('brand', 'jwt', 'not-an-id', {} as any)).rejects.toBeInstanceOf(BadBody);
     expect(deleteRecord).not.toHaveBeenCalled();
+  });
+
+  it('logs in once per delete request (one integration object per channel)', async () => {
+    const provider = new BlueskyProvider();
+    const deleteRecord = jest.fn().mockResolvedValue({ success: true });
+    const getAgent = jest
+      .spyOn(provider as any, 'getAgent')
+      .mockResolvedValue({ session: { did, handle: 'brand.bsky.social' }, com: { atproto: { repo: { deleteRecord } } } });
+    const channel = {} as any;
+    await provider.deletePublishedPost('brand', 'jwt', `at://${did}/app.bsky.feed.post/3kreply`, channel);
+    await provider.deletePublishedPost('brand', 'jwt', `at://${did}/app.bsky.feed.post/3kroot`, channel);
+    expect(getAgent).toHaveBeenCalledTimes(1);
+    expect(deleteRecord).toHaveBeenCalledTimes(2);
+  });
+
+  it('maps a login 429 to the limit', async () => {
+    const provider = new BlueskyProvider();
+    jest.spyOn(provider as any, 'getAgent').mockRejectedValue(Object.assign(new Error('rate'), { status: 429 }));
+    await expect(
+      provider.deletePublishedPost('brand', 'jwt', `at://${did}/app.bsky.feed.post/3kabc`, {} as any)
+    ).rejects.toBeInstanceOf(PlatformLimit);
   });
 
   it.each([

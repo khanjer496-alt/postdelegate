@@ -312,10 +312,9 @@ export class VkProvider extends SocialAbstract implements SocialProvider {
       return;
     }
     const code = Number(result?.error?.error_code);
-    if (code === 5) {
-      throw new RefreshToken(this.identifier, JSON.stringify(result), '{}', 'VK access expired');
-    }
-    if (code === 6 || code === 9 || code === 29) {
+    // checkApiError's plain Error for these lets a publish retry; here the
+    // customer reads the limit
+    if ([6, 9, 29].includes(code)) {
       throw new PlatformLimit(
         'VK is limiting requests right now. Try again later, or delete it only in PostDelegate.'
       );
@@ -323,13 +322,12 @@ export class VkProvider extends SocialAbstract implements SocialProvider {
     if (code === 7 || code === 15) {
       throw new MissingPermission('Reconnect VK to allow PostDelegate to delete posts on this wall.');
     }
+    this.checkApiError(result);
     throw new BadBody(
       this.identifier,
       JSON.stringify(result),
       '{}',
-      result?.error?.error_msg
-        ? `VK did not delete the post: ${result.error.error_msg}`
-        : 'VK did not delete the post. Try again in a moment.'
+      'VK did not delete the post. Try again in a moment.'
     );
   }
 

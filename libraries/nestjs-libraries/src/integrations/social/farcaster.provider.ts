@@ -8,7 +8,9 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import dayjs from 'dayjs';
 import {
   BadBody,
+  MissingPermission,
   PlatformLimit,
+  RefreshToken,
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -232,16 +234,26 @@ export class FarcasterProvider
   // comma separated) with the signer it already posts with
   // (PD_FF_ENGAGEMENT). Replies are separate casts and go first.
   async deletePublishedPost(id: string, accessToken: string, postId: string) {
-    for (const targetHash of postId.split(',').map((p) => p.trim()).filter(Boolean)) {
+    const hashes = postId.split(',').map((p) => p.trim()).filter(Boolean);
+    await this.deleteEach('Farcaster', 'casts', hashes, async (targetHash) => {
       try {
         const result = await client.deleteCast({ signerUuid: accessToken, targetHash });
         if (!result?.success) {
           throw new Error('not deleted');
         }
       } catch (err: any) {
-        if (err?.response?.status === 429) {
+        const status = err?.response?.status;
+        if (status === 429) {
           throw new PlatformLimit(
             'Farcaster is limiting requests right now. Try again later, or delete it only in PostDelegate.'
+          );
+        }
+        if (status === 401) {
+          throw new RefreshToken(this.identifier, JSON.stringify(err?.response?.data || {}), '{}', 'Farcaster signer expired');
+        }
+        if (status === 403) {
+          throw new MissingPermission(
+            'Farcaster did not let the PostDelegate signer delete this cast. Reconnect Farcaster, then try again.'
           );
         }
         throw new BadBody(
@@ -253,7 +265,7 @@ export class FarcasterProvider
             : 'Farcaster did not delete the cast. Try again in a moment.'
         );
       }
-    }
+    });
   }
 
   async comment(
