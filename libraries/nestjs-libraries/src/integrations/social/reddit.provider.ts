@@ -14,6 +14,8 @@ import { timer } from '@gitroom/helpers/utils/timer';
 import {
   BadBody,
   Disconnect,
+  MissingPermission,
+  PlatformLimit,
   RefreshToken,
   SocialAbstract,
   ValidityMedia,
@@ -73,7 +75,16 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
   isBetweenSteps = false;
   // No `history`: posts are recovered from the subreddit's public listing
   // (`read`), see findSubmittedPost
-  scopes = ['read', 'identity', 'submit', 'flair'];
+  // <IDENTIFIER>_OPTIONAL_SCOPES=edit (REDDIT_OWN_KEY_OPTIONAL_SCOPES for
+  // the customer's own app) lets PostDelegate delete its posts
+  // (PD_FF_ENGAGEMENT); never a default, so connecting is unchanged
+  override optionalScopes = ['edit'];
+  get scopes() {
+    return this.requestedScopes(['read', 'identity', 'submit', 'flair']);
+  }
+  override get deletePublishedAvailable() {
+    return this.scopes.includes('edit');
+  }
   editor = 'normal' as const;
   dto = RedditSettingsDto;
   // Reddit's Responsible Builder Policy: no bursts of automated submissions
@@ -379,6 +390,72 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
       postId: submitted.map((p) => p.postId).join(','),
       releaseURL: submitted.map((p) => p.releaseURL).join(','),
     };
+  }
+
+  // POST /api/del on each submission of the post (one per subreddit, the
+  // stored ids are comma separated), with the edit scope. Reddit answers
+  // 200 even when nothing was deleted, so /api/info must show every one
+  // deleted before it counts.
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const names = postId
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => (p.startsWith('t3_') ? p : `t3_${p}`));
+    const call = async (url: string, body?: URLSearchParams) => {
+      const response = await fetch(url, {
+        method: body ? 'POST' : 'GET',
+        signal: AbortSignal.timeout(30_000),
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'User-Agent': redditUserAgent(),
+          ...(body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+        },
+        ...(body ? { body } : {}),
+      });
+      const text = await response.text().catch(() => '');
+      if (response.status === 401) {
+        throw new RefreshToken(this.identifier, text, '{}', 'Reddit access expired');
+      }
+      if (response.status === 403) {
+        throw new MissingPermission('Reconnect Reddit to allow deleting posts.');
+      }
+      if (response.status === 429) {
+        throw new PlatformLimit(
+          'Reddit is limiting requests from this account right now. Try again in a few minutes, or delete it only in PostDelegate.'
+        );
+      }
+      if (!response.ok) {
+        throw new BadBody(this.identifier, text, '{}', 'Reddit did not delete the post. Try again in a moment.');
+      }
+      try {
+        return JSON.parse(text || '{}');
+      } catch {
+        return {};
+      }
+    };
+
+    for (const name of names) {
+      await call('https://oauth.reddit.com/api/del', new URLSearchParams({ id: name }));
+    }
+    const info = await call(
+      `https://oauth.reddit.com/api/info?id=${encodeURIComponent(names.join(','))}`
+    );
+    const left = (info?.data?.children || []).filter(
+      (child: any) =>
+        child?.data?.author !== '[deleted]' &&
+        child?.data?.removed_by_category !== 'deleted'
+    );
+    if (left.length || (info?.data?.children || []).length < names.length) {
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify({ left: left.map((child: any) => child?.data?.name) }),
+        '{}',
+        left.length
+          ? 'Reddit did not delete the post, it is still there. Try again later, or delete it only in PostDelegate.'
+          : 'Reddit could not confirm the post was deleted. Try again in a moment.'
+      );
+    }
   }
 
   async postPending(
