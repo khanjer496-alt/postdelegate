@@ -74,9 +74,10 @@ nothing is created with less than 20 seconds left. A boost is created
 paused, its ids are saved, and only then is it turned on, at the latest 105
 seconds after it was confirmed. Removing a channel, an account or an
 organization first marks its boosts (`stopRequestedAt`), so a boost request
-still running stops instead of turning on, then pauses them within 30
-seconds in all and records it (`pausedAt`), so a later removal does not
-pause them again. These need a person:
+still running stops instead of turning on, then pauses every boost it
+marked within 30 seconds in all, whatever `pausedAt` says (a boost may have
+been resumed in Meta Ads Manager). A boost an earlier removal marked is not
+paused again. `pausedAt` is only what the Ads view shows. These need a person:
 
 - A row with status `uncertain`, and the log lines `ads: boost could not be
   saved or stopped` or `ads: boost outcome not saved`: a campaign exists that
@@ -91,7 +92,8 @@ pause them again. These need a person:
   their Meta support).
 
 ```sql
--- boosts that may still spend (pausedAt: PostDelegate paused them last)
+-- boosts that may still spend (pausedAt: PostDelegate paused them last,
+-- the platform may say otherwise)
 SELECT id, "organizationId", "adAccountId", "campaignId", status, "maxTotal", currency, "endTime", "pausedAt", "stopRequestedAt"
   FROM "AdBoost"
   WHERE "campaignId" IS NOT NULL AND "endTime" > now()

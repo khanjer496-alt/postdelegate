@@ -691,7 +691,8 @@ describe('AdsService before a channel, organization or account is removed', () =
     const { service, provider, repository, page } = setup();
     page.refreshNeeded = true; // a channel waiting for a reconnect still has its user token
     repository.boostsToPause.mockResolvedValue([
-      row({ id: 'b1', status: 'created', campaignId: 'c1', adId: 'a1' }),
+      // paused here before, resumed in Ads Manager since: paused again
+      row({ id: 'b1', status: 'created', campaignId: 'c1', adId: 'a1', pausedAt: new Date(now - 60000) }),
       row({ id: 'b2', status: 'uncertain', campaignId: 'c2', adId: null }),
       row({ id: 'b3', status: 'created', campaignId: 'c3', adId: 'a3' }),
     ]);
@@ -707,7 +708,8 @@ describe('AdsService before a channel, organization or account is removed', () =
     expect(repository.requestStop.mock.invocationCallOrder[0]).toBeLessThan(
       repository.boostsToPause.mock.invocationCallOrder[0]
     );
-    expect(repository.boostsToPause).toHaveBeenCalledWith('org-1', new Date(now), ['int-1']);
+    // exactly the boosts this removal marked, by its own time
+    expect(repository.boostsToPause).toHaveBeenCalledWith('org-1', new Date(now), new Date(now), ['int-1']);
     // every call keeps to one 30 s deadline
     expect(provider.setAdStatus.mock.calls.map((call: any) => [call[1].campaignId, call[2], call[3]])).toEqual([
       ['c1', false, now + 30000],

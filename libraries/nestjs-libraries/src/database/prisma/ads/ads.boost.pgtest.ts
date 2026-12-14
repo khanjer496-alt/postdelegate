@@ -1,9 +1,14 @@
 // Explicit CI-only integration suite (PD_FF_ADS). Normal Jest runs do not
 // match .pgtest.ts. Proves on PostgreSQL that a confirmation creates one
 // boost row, and a post holds one open boost, however the requests race.
+// the service's own dependencies are stand-ins: the database is real
+jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
+jest.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { AdsRepository } from './ads.repository';
+import { AdsService } from './ads.service';
 
 const url = process.env.ADS_BOOST_TEST_DATABASE_URL;
 if (
@@ -112,22 +117,69 @@ it('lists the boosts that may still spend, on or through a channel', async () =>
   expect(rows.map((row) => row.campaignId)).toEqual(['camp-1']);
 });
 
-it('marks every open boost of a removed channel, also one still being created, and pauses each once', async () => {
-  const running = await claim();
-  await repo.saveCampaign((running as any).id, 'camp-1');
-  const creating = await claim({ postId: 'post-2' }); // no campaign yet
-  expect(await repo.stopRequested((creating as any).id)).toBe(false);
+describe('pausing before a removal, through the service', () => {
+  const original = process.env.PD_FF_ADS;
+  // a Facebook ads connection that records every pause it is asked for
+  const paused: string[] = [];
+  const provider = {
+    adsAvailable: true,
+    boostsNetworks: { facebook: ['engagement'] },
+    adAccounts: jest.fn(),
+    checkBoostOwner: jest.fn(),
+    boostPost: jest.fn(),
+    stopBoost: jest.fn(),
+    adsInsights: jest.fn(),
+    setAdStatus: jest.fn(async (_: any, boost: any, active: boolean) => {
+      if (!active) paused.push(boost.campaignId);
+    }),
+  };
+  const service = () =>
+    new AdsService(
+      repo,
+      {
+        getIntegrationById: async (orgId: string, id: string) =>
+          db.integration.findFirst({ where: { organizationId: orgId, id } }),
+      } as any,
+      { getSocialIntegration: () => provider } as any
+    );
+  const live = async (postId: string, campaignId: string) => {
+    const row = await claim({ postId });
+    await repo.saveCampaign((row as any).id, campaignId);
+    await repo.finishBoost((row as any).id, { status: 'created' });
+    return (row as any).id as string;
+  };
+  beforeAll(async () => {
+    process.env.PD_FF_ADS = 'on';
+    await db.integration.update({ where: { id: integration }, data: { refreshToken: 'user' } });
+  });
+  afterAll(() => {
+    process.env.PD_FF_ADS = original;
+  });
+  beforeEach(() => {
+    paused.length = 0;
+  });
 
-  const now = new Date();
-  await repo.requestStop(org, now, [integration]);
-  // the boost request still running sees it and never turns it on
-  expect(await repo.stopRequested((creating as any).id)).toBe(true);
-  expect(await repo.stopRequested((running as any).id)).toBe(true);
+  it('pauses a boost resumed in Meta Ads Manager since PostDelegate paused it', async () => {
+    const id = await live('post-r', 'camp-r');
+    // the customer paused it here, then resumed it in Ads Manager
+    await repo.setPaused(id, new Date());
+    await service().pauseLiveBoosts(org, [integration]);
+    expect(paused).toEqual(['camp-r']);
+  });
 
-  expect((await repo.boostsToPause(org, now, [integration])).map((row) => row.campaignId)).toEqual(['camp-1']);
-  await repo.setPaused((running as any).id, now);
-  // a later removal (the organization's) does not pause it again
-  expect(await repo.boostsToPause(org, now)).toEqual([]);
-  // still listed while it may run
-  expect((await repo.liveBoosts(org, now, [integration])).map((row) => row.campaignId)).toEqual(['camp-1']);
+  it('sends one pause per boost for an organization removal, and none for a later one', async () => {
+    await live('post-a', 'camp-a');
+    await live('post-b', 'camp-b');
+    const creating = await claim({ postId: 'post-c' }); // no campaign yet
+    await service().pauseLiveBoosts(org);
+    expect(paused.sort()).toEqual(['camp-a', 'camp-b']);
+    // the boost request still running sees it and never turns it on
+    expect(await repo.stopRequested((creating as any).id)).toBe(true);
+
+    // the account deletion that follows, or a channel delete: already
+    // stopped by the organization's removal
+    await service().pauseLiveBoosts(org, [integration]);
+    await service().pauseLiveBoosts(org);
+    expect(paused.sort()).toEqual(['camp-a', 'camp-b']);
+  });
 });

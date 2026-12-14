@@ -853,12 +853,15 @@ export class AdsService {
     if (!adsInUse()) return { paused, failed };
     try {
       const now = new Date(Date.now());
-      // first: a boost request still running never turns these on
+      // first: a boost request still running never turns these on. The
+      // removal's time marks the boosts it stops; one an earlier removal
+      // stopped is not paused again
       await this._adsRepository.requestStop(orgId, now, integrationIds);
-      // what PostDelegate paused already (an earlier removal, the customer)
-      // is not paused again
+      // every boost this removal marked, also one PostDelegate paused that
+      // was resumed on the platform since
       const rows = await this._adsRepository.boostsToPause(
         orgId,
+        now,
         now,
         integrationIds
       );

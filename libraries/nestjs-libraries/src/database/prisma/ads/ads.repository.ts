@@ -185,8 +185,9 @@ export class AdsRepository {
   }
 
   // a removal is coming: marks every open boost on or through these
-  // channels, also the ones still being created, so their request never
-  // turns them on
+  // channels that no earlier removal stopped, also the ones still being
+  // created, so their request never turns them on. The removal's own time
+  // is the marker: it then pauses exactly the boosts it marked.
   requestStop(orgId: string, now: Date, integrationIds?: string[]) {
     return this._boost.model.adBoost.updateMany({
       where: {
@@ -199,12 +200,18 @@ export class AdsRepository {
     });
   }
 
-  // the live boosts PostDelegate has not paused yet
-  boostsToPause(orgId: string, now: Date, integrationIds?: string[]) {
+  // the live boosts one removal marked (its marker), whatever PostDelegate
+  // last did to them: a boost resumed on the platform itself is paused too
+  boostsToPause(
+    orgId: string,
+    now: Date,
+    marker: Date,
+    integrationIds?: string[]
+  ) {
     return this._boost.model.adBoost.findMany({
       where: {
         organizationId: orgId,
-        pausedAt: null,
+        stopRequestedAt: marker,
         ...mayRun(now),
         ...onChannels(integrationIds),
       },
@@ -221,7 +228,9 @@ export class AdsRepository {
     return !row || !!row.stopRequestedAt;
   }
 
-  // PostDelegate paused it (a date) or turned it back on (null)
+  // shown in the Ads view only: PostDelegate paused it (a date) or turned
+  // it back on (null). The platform may say otherwise, so removals never
+  // rely on it
   setPaused(id: string, pausedAt: Date | null) {
     return this._boost.model.adBoost.update({
       where: { id },
