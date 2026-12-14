@@ -21,7 +21,7 @@ import { Plug } from '@gitroom/helpers/decorators/plug.decorator';
 import { Integration } from '@prisma/client';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
-import { metaGraphCall } from '@gitroom/nestjs-libraries/integrations/social/facebook.provider';
+import { metaGraphCall } from '@gitroom/nestjs-libraries/integrations/social/meta.graph.call';
 
 export class ThreadsProvider extends SocialAbstract implements SocialProvider {
   identifier = 'threads';

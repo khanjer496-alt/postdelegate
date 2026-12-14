@@ -165,20 +165,29 @@ describe('deleteOnPlatform in /integrations/list', () => {
       {} as any
     );
     const { integrations } = await controller.getIntegrationList(org);
-    return integrations[0].deleteOnPlatform;
+    return integrations[0];
   };
+  const offered = async (value: string | undefined, provider: object) =>
+    (await list(value, provider)).deleteOnPlatform;
   const capable = { deletePublishedPost: jest.fn() };
 
   it('is false with the flag unset or off, true only when on', async () => {
-    await expect(list(undefined, capable)).resolves.toBe(false);
-    await expect(list('off', capable)).resolves.toBe(false);
-    await expect(list('on', capable)).resolves.toBe(true);
+    await expect(offered(undefined, capable)).resolves.toBe(false);
+    await expect(offered('off', capable)).resolves.toBe(false);
+    await expect(offered('on', capable)).resolves.toBe(true);
+  });
+
+  it('sends the dialog notice only with the flag on', async () => {
+    const noted = { ...capable, deleteOnPlatformNotice: 'Billed per delete.' };
+    expect((await list(undefined, noted)).deleteOnPlatformNotice).toBeUndefined();
+    expect((await list('off', noted)).deleteOnPlatformNotice).toBeUndefined();
+    expect((await list('on', noted)).deleteOnPlatformNotice).toBe('Billed per delete.');
   });
 
   it('is false for a network that cannot delete or lacks the permission', async () => {
-    await expect(list('on', {})).resolves.toBe(false);
+    await expect(offered('on', {})).resolves.toBe(false);
     await expect(
-      list('on', { ...capable, deletePublishedAvailable: false })
+      offered('on', { ...capable, deletePublishedAvailable: false })
     ).resolves.toBe(false);
   });
 });

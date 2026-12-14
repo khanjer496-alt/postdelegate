@@ -249,7 +249,9 @@ export class IntegrationsController {
               engagementEnabled() &&
               !!findIntegration.deletePublishedPost &&
               findIntegration.deletePublishedAvailable !== false,
-            deleteOnPlatformNotice: findIntegration.deleteOnPlatformNotice,
+            deleteOnPlatformNotice: engagementEnabled()
+              ? findIntegration.deleteOnPlatformNotice
+              : undefined,
             analyticsAvailable: findIntegration.analyticsAvailable !== false,
             recentPosts:
               findIntegration.analyticsAvailable !== false &&
