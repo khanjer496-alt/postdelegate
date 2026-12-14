@@ -37,7 +37,7 @@ export const useConfirmDeletePublished = () => {
   const modal = useModals();
   const t = useT();
   return useCallback(
-    (identifier: string) =>
+    (channel: { identifier: string; deleteOnPlatformNotice?: string }) =>
       new Promise<{ onPlatform: boolean } | false>((resolve) => {
         const answer = (value: { onPlatform: boolean } | false) => {
           modal.closeById('delete-published-post');
@@ -51,7 +51,8 @@ export const useConfirmDeletePublished = () => {
           onClose: () => resolve(false),
           children: (
             <DeletePublishedPost
-              network={networkName(identifier)}
+              network={networkName(channel.identifier)}
+              notice={channel.deleteOnPlatformNotice}
               onAnswer={answer}
             />
           ),
@@ -66,8 +67,10 @@ export const useConfirmDeletePublished = () => {
 // by default, so the usual delete still only removes it from PostDelegate.
 export const DeletePublishedPost: FC<{
   network: string;
+  // the channel's own note, e.g. an API cost (deleteOnPlatformNotice)
+  notice?: string;
   onAnswer: (answer: { onPlatform: boolean } | false) => void;
-}> = ({ network, onAnswer }) => {
+}> = ({ network, notice, onAnswer }) => {
   const t = useT();
   const [onPlatform, setOnPlatform] = useState(false);
   return (
@@ -98,6 +101,9 @@ export const DeletePublishedPost: FC<{
               { network }
             )}
           </span>
+          {!!notice && (
+            <span className="text-[13px] text-textItemBlur">{notice}</span>
+          )}
         </span>
       </label>
       <div className="flex gap-[12px]">

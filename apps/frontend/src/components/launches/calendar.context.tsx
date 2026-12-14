@@ -132,6 +132,7 @@ export interface Integrations {
   recentPosts?: boolean;
   // a published post can be deleted on the network too (PD_FF_ENGAGEMENT)
   deleteOnPlatform?: boolean;
+  deleteOnPlatformNotice?: string;
   time: {
     time: number;
   }[];

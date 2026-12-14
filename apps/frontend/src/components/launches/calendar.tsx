@@ -309,7 +309,7 @@ export const usePostActions = (onMutate?: () => void) => {
           channel,
         })
       ) {
-        const answer = await confirmDeletePublished(channel.identifier);
+        const answer = await confirmDeletePublished(channel);
         if (!answer) {
           return;
         }

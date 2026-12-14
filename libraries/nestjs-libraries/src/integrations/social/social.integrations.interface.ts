@@ -544,6 +544,7 @@ export interface SocialProvider
   searchAvailable?: boolean; // false when the permission searchPublicPosts needs is not requested (PD_FF_ENGAGEMENT)
   replyToPostAvailable?: boolean; // false when the permission replyToPost needs is not requested (PD_FF_ENGAGEMENT)
   deletePublishedAvailable?: boolean; // false when the permission deletePublishedPost needs is not requested (PD_FF_ENGAGEMENT)
+  deleteOnPlatformNotice?: string; // shown under "Also delete it on {network}", e.g. an API cost the customer pays
   deleteRepliesWithPost?: boolean; // the network deletes the thread replies/comments under a post with it, so deletePublishedPost gets only the root
   searchLimitHint?: string; // The platform's search quota, shown next to the search box
   externalUrl?: (

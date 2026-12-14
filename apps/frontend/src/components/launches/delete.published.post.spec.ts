@@ -78,7 +78,7 @@ describe('DeletePublishedPost', () => {
 describe('useConfirmDeletePublished', () => {
   it('opens the destructive confirmation labelled from the channel network and resolves the answer', async () => {
     const { result } = renderHook(() => useConfirmDeletePublished());
-    const answer = result.current('instagram-standalone');
+    const answer = result.current({ identifier: 'instagram-standalone' });
     const dialog = mockOpen.mock.calls[0][0];
     expect(dialog).toMatchObject({ id: 'delete-published-post', destructive: true, askClose: false });
     render(dialog.children);
@@ -89,9 +89,16 @@ describe('useConfirmDeletePublished', () => {
     expect(mockCloseById).toHaveBeenCalledWith('delete-published-post');
   });
 
+  it("shows the channel's own notice under the checkbox", () => {
+    const { result } = renderHook(() => useConfirmDeletePublished());
+    result.current({ identifier: 'x', deleteOnPlatformNotice: 'X may count each deleted post as an API call.' });
+    render(mockOpen.mock.calls[0][0].children);
+    expect(screen.getByText('X may count each deleted post as an API call.')).toBeTruthy();
+  });
+
   it('counts closing the dialog as a cancel', async () => {
     const { result } = renderHook(() => useConfirmDeletePublished());
-    const answer = result.current('threads');
+    const answer = result.current({ identifier: 'threads' });
     mockOpen.mock.calls[0][0].onClose();
     await expect(answer).resolves.toBe(false);
   });

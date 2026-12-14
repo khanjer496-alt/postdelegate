@@ -455,7 +455,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         groups.length === 1 &&
         groups[0] === channel.group
       ) {
-        const answer = await confirmDeletePublished(deleteThere.identifier);
+        const answer = await confirmDeletePublished(deleteThere);
         if (!answer) {
           return;
         }
