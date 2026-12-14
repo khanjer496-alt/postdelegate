@@ -36,6 +36,16 @@ describe('Telegram deletes a published message', () => {
     expect(bot.deleteMessage).toHaveBeenCalledWith('-100123', 42);
   });
 
+  it('refuses a thread up front when any message is over 47 hours old, so it is never half deleted', () => {
+    const provider = new TelegramProvider();
+    const hours = (h: number) => new Date(Date.now() - h * 3600 * 1000);
+    const reply = { releaseId: '43', publishDate: hours(2) };
+    const root = { releaseId: '42', publishDate: hours(49) };
+    expect(provider.deletePublishedRefusal(reply)).toBeUndefined();
+    expect(provider.deletePublishedRefusal(root)).toMatch(/48 hours/);
+    expect(provider.deletePublishedRefusal({ releaseId: '42', publishDate: hours(46) })).toBeUndefined();
+  });
+
   it('tells the dialog about the 48 hour limit', () => {
     expect(new TelegramProvider().deleteOnPlatformNotice).toMatch(/48 hours/);
   });
@@ -48,7 +58,7 @@ describe('Telegram deletes a published message', () => {
   });
 
   it.each([
-    [telegramError(400, "Bad Request: message can't be deleted"), PlatformLimit, '48 hours'],
+    [telegramError(400, "Bad Request: message can't be deleted"), MissingPermission, '48 hours'],
     [telegramError(429, 'Too Many Requests: retry after 5'), PlatformLimit, 'limiting'],
     [telegramError(403, 'Forbidden: bot was kicked from the channel chat'), MissingPermission, 'admin'],
     [telegramError(400, 'Bad Request: message to delete not found'), BadBody, 'could not find'],

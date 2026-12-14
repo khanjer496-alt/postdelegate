@@ -82,8 +82,14 @@ describe('X deletes a published post', () => {
     expect(calls.map((c) => [c.method, c.url])).toEqual([['DELETE', tweet]]);
     expect(calls[0].headers.Authorization).toContain('oauth_consumer_key="own-key"');
     expect(calls[0].headers.Authorization).toContain('oauth_token="user-token"');
-    expect(provider.deleteOnPlatformNotice).toContain('API call');
+    expect(provider.deleteOnPlatformNotice).toContain('bills your X app');
+    expect(provider.deleteOnPlatformNotice).toContain('read');
     expect(provider.deleteRepliesWithPost).toBeFalsy();
+  });
+
+  it("is offered only on the customer's own X app, never the shared one PostDelegate pays for", () => {
+    expect(new XOwnKeyProvider().deletePublishedAvailable).toBe(true);
+    expect(new XProvider().deletePublishedAvailable).toBe(false);
   });
 
   it('counts a 404 as deleted only when reading it back finds nothing', async () => {

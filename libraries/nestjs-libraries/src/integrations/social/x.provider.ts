@@ -1488,8 +1488,13 @@ export class XProvider extends SocialAbstract implements SocialProvider {
   // (PD_FF_ENGAGEMENT). Thread replies are separate posts, deleted first by
   // the caller. A 404, or an answer without deleted: true, counts as
   // deleted only when reading the post back finds nothing.
+  // Offered only on the customer's own X app (x-own-key): on the shared
+  // app every delete and its read-back would be billed to PostDelegate
+  override get deletePublishedAvailable() {
+    return false;
+  }
   deleteOnPlatformNotice =
-    'X may count each deleted post, and each thread reply, as an API call on the X app.';
+    'X bills your X app for each deleted post and thread reply, and may bill the read that checks it is gone too.';
   async deletePublishedPost(id: string, accessToken: string, postId: string) {
     const url = `https://api.x.com/2/tweets/${encodeURIComponent(postId)}`;
     const response = await this.xEngagementCall('DELETE', url, accessToken);

@@ -478,7 +478,15 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
   // posts are refused rather than half deleted.
   deleteOnPlatformNotice =
     'Telegram only lets the bot delete messages from the last 48 hours.';
+  // checked for every row first, with an hour to spare, so a thread is
+  // never half deleted because its first message just turned 48 hours old
   deletePublishedRefusal = (published: PublishedPost) => {
+    if (
+      published.publishDate &&
+      dayjs(published.publishDate).isBefore(dayjs().subtract(47, 'hour'))
+    ) {
+      return 'Telegram only lets the bot delete messages from the last 48 hours, and part of this post is older.';
+    }
     let media = 0;
     try {
       media = JSON.parse(published.image || '[]').length;
@@ -498,9 +506,10 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
           'Telegram is limiting the bot right now. Try again in a minute, or delete it only in PostDelegate.'
         );
       }
+      // too old, or the bot may not delete there: retrying won't help
       if (/message can't be deleted/i.test(description)) {
-        throw new PlatformLimit(
-          'Telegram only lets the bot delete messages from the last 48 hours, and in a channel only when it may delete messages. Delete it in Telegram, then delete it only in PostDelegate.'
+        throw new MissingPermission(
+          'Telegram did not let the bot delete this message: it only allows messages from the last 48 hours, and in a channel only for an admin that may delete messages. Delete it in Telegram, then delete it only in PostDelegate.'
         );
       }
       if (status === 403 || /not enough rights|kicked|not a member/i.test(description)) {
