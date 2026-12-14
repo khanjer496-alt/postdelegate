@@ -483,6 +483,13 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         return;
       }
 
+      // the network can say what it did, e.g. moved it to its Trash
+      if (onPlatform) {
+        const { message } = await responses[0].json().catch(() => ({}));
+        if (typeof message === 'string' && message) {
+          toaster.show(message, 'success');
+        }
+      }
       modal.closeAll();
     } catch (e) {
       // a dialog already told the user why it stopped

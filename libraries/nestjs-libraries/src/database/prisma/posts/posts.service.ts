@@ -1302,12 +1302,14 @@ export class PostsService {
       for (const post of groupPosts) assertAgentPostWrite(orgId, post.integrationId, 'delete');
       await this._approvalPolicyService.assertAgentGuardrails(orgId, { type: 'agent', source: 'MCP' }, [...new Set(groupPosts.map(p => p.integrationId))], { countsTowardLimit: false });
     }
+    // what the network did, when it is not a plain delete (moved to a Trash)
+    let done: string | undefined;
     if (onPlatform) {
       // never quietly turns into a delete here only
       if (!byUser || agent || !engagementEnabled()) {
         throw new NotFoundException();
       }
-      await this.deletePublishedOnPlatform(orgId, group);
+      done = await this.deletePublishedOnPlatform(orgId, group);
     }
     const post = await this._postRepository.deletePost(
       orgId,
@@ -1339,7 +1341,7 @@ export class PostsService {
         }
       } catch (err) {}
 
-      return { id: post.id };
+      return { id: post.id, ...(done ? { message: done } : {}) };
     }
 
     return { error: true };
@@ -1351,7 +1353,10 @@ export class PostsService {
   // delete refuses the whole request (409), so the person asked to delete
   // it there never gets a delete here only. A network that removes the
   // replies with the post (deleteRepliesWithPost) gets only the post.
-  private async deletePublishedOnPlatform(orgId: string, group: string) {
+  private async deletePublishedOnPlatform(
+    orgId: string,
+    group: string
+  ): Promise<string | undefined> {
     // the network delete can't be undone: it never runs while the delete
     // here would still be refused (a tracked agent publication that is
     // active or uncertain)
@@ -1463,6 +1468,7 @@ export class PostsService {
         }
       }
     }
+    return rows[0]?.provider.deleteOnPlatformDone;
   }
 
   // Deleting it only drops the post here, it never claims the uncertain

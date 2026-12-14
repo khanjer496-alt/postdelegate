@@ -298,7 +298,12 @@ export class WordpressProvider
   // still be restored there) with the Application Password it already
   // uses (PD_FF_ENGAGEMENT). The REST route is the post type it went out as.
   deleteOnPlatformNotice =
-    "WordPress moves the post to the site's Trash, where it can still be restored.";
+    "Moved to Trash on WordPress: the post goes to the site's Trash, where it can still be restored.";
+  deleteOnPlatformDone = 'Moved to Trash on WordPress. It can still be restored there.';
+  // The post moved to the site's Trash (DELETE without force, never a
+  // permanent delete) with the Application Password it already uses
+  // (PD_FF_ENGAGEMENT), then read back to see it is in the Trash. The REST
+  // route is the post type it went out as.
   private wordpressType(published: PublishedPost) {
     try {
       const type = JSON.parse(published?.settings || '{}')?.type;
@@ -310,7 +315,7 @@ export class WordpressProvider
   deletePublishedRefusal = (published: PublishedPost) =>
     this.wordpressType(published)
       ? undefined
-      : 'PostDelegate does not know the WordPress post type of this post, so it cannot delete it there.';
+      : 'PostDelegate does not know the WordPress post type of this post, so it cannot move it to the Trash there.';
   async deletePublishedPost(
     id: string,
     accessToken: string,
@@ -325,49 +330,70 @@ export class WordpressProvider
     };
     const auth = Buffer.from(`${body.username}:${body.password}`).toString('base64');
     const url = `${body.domain.replace(/\/+$/, '')}/wp-json/wp/v2/${this.wordpressType(published)}/${encodeURIComponent(postId)}`;
-    const call = (method: 'DELETE' | 'GET') =>
-      fetch(url, {
+    const call = async (method: 'DELETE' | 'GET') => {
+      const response = await fetch(method === 'GET' ? `${url}?context=edit` : url, {
         method,
         signal: AbortSignal.timeout(30_000),
         headers: { Authorization: `Basic ${auth}`, 'User-Agent': WORDPRESS_USER_AGENT },
         // @ts-ignore - undici-only option; blocks SSRF to internal IPs
         dispatcher: getSsrfSafeDispatcher(),
       });
-    const response = await call('DELETE');
-    const result = await response.json().catch(() => ({}));
-    // 410 rest_already_trashed: it is already in the Trash
-    if (
-      (response.ok && result?.status === 'trash') ||
-      (response.ok && result?.deleted === true) ||
-      (response.status === 410 && result?.code === 'rest_already_trashed')
-    ) {
-      return;
+      return { status: response.status, result: await response.json().catch(() => ({})) };
+    };
+    const trashed = (status: number, result: any) =>
+      status >= 200 && status < 300 && result?.status === 'trash';
+
+    const { status, result } = await call('DELETE');
+    // 501 rest_trash_not_supported: the site has the Trash turned off and
+    // only a forced, permanent delete would work, which is never sent
+    if (status === 501 || result?.code === 'rest_trash_not_supported') {
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify(result),
+        '{}',
+        'This WordPress site has its Trash turned off, so the post could only be deleted permanently, which PostDelegate never does. Delete it in WordPress, then delete it only in PostDelegate.'
+      );
     }
-    if (response.status === 404) {
-      // only "no such post", never a post type route that is gone
-      const read = await call('GET').catch(() => undefined);
-      const gone = read?.status === 404 && (await read.json().catch(() => ({})));
-      if (gone?.code === 'rest_post_invalid_id') {
-        return;
-      }
-    }
-    if (response.status === 401 || response.status === 403) {
+    if (status === 401 || status === 403) {
       throw new MissingPermission(
         'WordPress did not let this user move the post to the Trash. Check the user can delete posts and the Application Password, then try again.'
       );
     }
-    if (response.status === 429) {
+    if (status === 429) {
       throw new PlatformLimit(
         'WordPress is limiting requests right now. Try again later, or delete it only in PostDelegate.'
       );
+    }
+    // 410 rest_already_trashed: it was in the Trash already
+    if (
+      (status >= 200 && status < 300) ||
+      (status === 410 && result?.code === 'rest_already_trashed')
+    ) {
+      const read = await call('GET').catch(() => undefined);
+      if (read && trashed(read.status, read.result)) {
+        return;
+      }
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify(read?.result || {}),
+        '{}',
+        'WordPress did not confirm the post is in the Trash. Check it in WordPress before trying again.'
+      );
+    }
+    if (status === 404) {
+      // only "no such post", never a post type route that is gone
+      const read = await call('GET').catch(() => undefined);
+      if (read?.status === 404 && read.result?.code === 'rest_post_invalid_id') {
+        return;
+      }
     }
     throw new BadBody(
       this.identifier,
       JSON.stringify(result),
       '{}',
       result?.message
-        ? `WordPress did not delete the post: ${result.message}`
-        : 'WordPress did not delete the post. Try again in a moment.'
+        ? `WordPress did not move the post to the Trash: ${result.message}`
+        : 'WordPress did not move the post to the Trash. Try again in a moment.'
     );
   }
 

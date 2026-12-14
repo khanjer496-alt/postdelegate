@@ -344,8 +344,11 @@ export const usePostActions = (onMutate?: () => void) => {
         return;
       }
 
+      // the network can say what it did, e.g. moved it to its Trash
+      const { message } = await response.json().catch(() => ({}));
       toaster.show(
-        t('post_deleted_successfully', 'Post deleted successfully'),
+        (onPlatform && typeof message === 'string' && message) ||
+          t('post_deleted_successfully', 'Post deleted successfully'),
         'success'
       );
     },

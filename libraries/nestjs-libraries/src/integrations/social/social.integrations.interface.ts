@@ -555,6 +555,7 @@ export interface SocialProvider
   replyToPostAvailable?: boolean; // false when the permission replyToPost needs is not requested (PD_FF_ENGAGEMENT)
   deletePublishedAvailable?: boolean; // false when the permission deletePublishedPost needs is not requested (PD_FF_ENGAGEMENT)
   deleteOnPlatformNotice?: string; // shown under "Also delete it on {network}", e.g. an API cost the customer pays
+  deleteOnPlatformDone?: string; // the success message after deleting there, when the network does more or less than delete (e.g. moves it to a Trash)
   deleteRepliesWithPost?: boolean; // the network deletes the thread replies/comments under a post with it, so deletePublishedPost gets only the root
   deletePublishedRefusal?: (published: PublishedPost) => string | undefined; // why this published row can't be deleted there (checked for every row before anything is deleted, then a 409)
   searchLimitHint?: string; // The platform's search quota, shown next to the search box

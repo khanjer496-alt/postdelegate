@@ -39,33 +39,55 @@ const answers = (answer: (method: string, url: string, body?: any) => { status?:
 
 describe('WordPress moves the post to the Trash', () => {
   const token = Buffer.from(JSON.stringify({ domain: 'https://blog.example/', username: 'u', password: 'p' })).toString('base64');
-  const published = { releaseId: '12', settings: JSON.stringify({ type: 'pages' }) };
+  const published = { releaseId: '12', settings: JSON.stringify({ type: 'posts' }) };
+  const wp = () => new WordpressProvider().deletePublishedPost('site', token, '12', {} as any, published);
 
-  it('DELETEs (no force) on the post type route it went out as', async () => {
+  it('DELETEs without force on the post type route, then reads the post back in the Trash', async () => {
     const calls = answers(() => ({ body: { id: 12, status: 'trash' } }));
-    await new WordpressProvider().deletePublishedPost('site', token, '12', {} as any, published);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ method: 'DELETE', url: 'https://blog.example/wp-json/wp/v2/pages/12' });
+    await wp();
+    expect(calls.map((c) => [c.method, c.url])).toEqual([
+      ['DELETE', 'https://blog.example/wp-json/wp/v2/posts/12'],
+      ['GET', 'https://blog.example/wp-json/wp/v2/posts/12?context=edit'],
+    ]);
+    expect(calls.some((c) => c.url.includes('force'))).toBe(false);
     expect(calls[0].headers.Authorization).toBe(`Basic ${Buffer.from('u:p').toString('base64')}`);
   });
 
-  it('tells the dialog the post goes to the Trash', () => {
-    expect(new WordpressProvider().deleteOnPlatformNotice).toMatch(/Trash/);
+  it('says "moved to Trash on WordPress" in the dialog and the result', () => {
+    const provider = new WordpressProvider();
+    expect(provider.deleteOnPlatformNotice).toMatch(/^Moved to Trash on WordPress/);
+    expect(provider.deleteOnPlatformDone).toMatch(/^Moved to Trash on WordPress/);
   });
 
-  it('accepts one already in the Trash, refuses one without a type', async () => {
-    answers(() => ({ status: 410, body: { code: 'rest_already_trashed' } }));
-    await expect(new WordpressProvider().deletePublishedPost('site', token, '12', {} as any, published)).resolves.toBeUndefined();
-    expect(new WordpressProvider().deletePublishedRefusal({ releaseId: '12', settings: '{}' })).toMatch(/post type/);
-    expect(new WordpressProvider().deletePublishedRefusal(published)).toBeUndefined();
+  it('never counts it until WordPress shows it in the Trash', async () => {
+    answers((method) => ({ body: { id: 12, status: method === 'GET' ? 'publish' : 'trash' } }));
+    await expect(wp()).rejects.toThrow('did not confirm the post is in the Trash');
+  });
+
+  it('accepts one already in the Trash once it reads back there', async () => {
+    answers((method) =>
+      method === 'DELETE' ? { status: 410, body: { code: 'rest_already_trashed' } } : { body: { status: 'trash' } }
+    );
+    await expect(wp()).resolves.toBeUndefined();
+  });
+
+  it('stops with a clear message on a site with the Trash turned off, and never forces a delete', async () => {
+    const calls = answers(() => ({ status: 501, body: { code: 'rest_trash_not_supported' } }));
+    await expect(wp()).rejects.toThrow('Trash turned off');
+    expect(calls).toHaveLength(1);
   });
 
   it('counts a 404 only for an unknown post id, never for a post type route that is gone', async () => {
-    answers((method) => ({ status: 404, body: { code: method === 'GET' ? 'rest_post_invalid_id' : 'rest_post_invalid_id' } }));
-    await expect(new WordpressProvider().deletePublishedPost('site', token, '12', {} as any, published)).resolves.toBeUndefined();
+    answers(() => ({ status: 404, body: { code: 'rest_post_invalid_id' } }));
+    await expect(wp()).resolves.toBeUndefined();
     jest.restoreAllMocks();
     answers(() => ({ status: 404, body: { code: 'rest_no_route' } }));
-    await expect(new WordpressProvider().deletePublishedPost('site', token, '12', {} as any, published)).rejects.toBeInstanceOf(BadBody);
+    await expect(wp()).rejects.toBeInstanceOf(BadBody);
+  });
+
+  it('refuses a post without a stored type up front', () => {
+    expect(new WordpressProvider().deletePublishedRefusal({ releaseId: '12', settings: '{}' })).toMatch(/post type/);
+    expect(new WordpressProvider().deletePublishedRefusal(published)).toBeUndefined();
   });
 
   it.each([
@@ -74,7 +96,7 @@ describe('WordPress moves the post to the Trash', () => {
     [500, BadBody],
   ])('maps %s', async (status, type) => {
     answers(() => ({ status, body: { code: 'x' } }));
-    await expect(new WordpressProvider().deletePublishedPost('site', token, '12', {} as any, published)).rejects.toBeInstanceOf(type);
+    await expect(wp()).rejects.toBeInstanceOf(type);
   });
 });
 

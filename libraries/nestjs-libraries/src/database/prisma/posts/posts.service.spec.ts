@@ -3608,6 +3608,14 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     expect(postRepository.deletePost).not.toHaveBeenCalled();
   });
 
+  it("returns the network's own result message, e.g. moved to its Trash", async () => {
+    const { service } = make({ deleteOnPlatformDone: 'Moved to Trash on WordPress. It can still be restored there.' });
+    await expect(service.deletePost('org', 'group', true, true)).resolves.toEqual({
+      id: 'root',
+      message: 'Moved to Trash on WordPress. It can still be restored there.',
+    });
+  });
+
   it('refuses (409) when nothing of the post is published', async () => {
     const { service, postRepository } = make();
     postRepository.getPostsByGroup.mockResolvedValue([
