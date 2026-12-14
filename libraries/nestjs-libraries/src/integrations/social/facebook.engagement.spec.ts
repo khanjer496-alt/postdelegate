@@ -43,6 +43,16 @@ describe('FacebookProvider deletes a published Page post', () => {
     expect(provider.deleteRepliesWithPost).toBe(true);
   });
 
+  it('refuses every story up front (a multi-media story is several stories, only the last id is stored)', () => {
+    const provider = new FacebookProvider();
+    expect(
+      provider.deletePublishedRefusal({ releaseId: '99', releaseURL: 'https://www.facebook.com/stories/99' })
+    ).toMatch(/stories cannot be deleted/);
+    expect(
+      provider.deletePublishedRefusal({ releaseId: '123_456', releaseURL: 'https://www.facebook.com/123_456' })
+    ).toBeUndefined();
+  });
+
   it('sends one DELETE on the post id with the Page token', async () => {
     const { instance, calls } = answers(() => ({ body: { success: true } }));
     await instance.deletePublishedPost('page-1', 'page token', '123_456');

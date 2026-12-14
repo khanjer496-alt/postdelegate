@@ -5,6 +5,7 @@ import {
   PendingCheckResponse,
   PostDetails,
   PostResponse,
+  PublishedPost,
   SocialProvider,
   ViewsMetric,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
@@ -1171,6 +1172,13 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   // comments under the post with it, so only the post is deleted. A post
   // confirmed gone counts as deleted, so a stopped delete can be retried.
   deleteRepliesWithPost = true;
+  // A story with several media went out as several stories and only the
+  // last one's id is stored, so stories are refused rather than half
+  // deleted (they expire on Facebook after 24 hours anyway)
+  deletePublishedRefusal = (published: PublishedPost) =>
+    String(published.releaseURL || '').startsWith('https://www.facebook.com/stories/')
+      ? 'Facebook stories cannot be deleted from PostDelegate (a story with several media is several stories). Delete it on Facebook, or wait for it to expire.'
+      : undefined;
   async deletePublishedPost(id: string, accessToken: string, postId: string) {
     const post = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(
       postId
