@@ -59,9 +59,12 @@ import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.m
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
 import { ApprovalMark } from '@gitroom/frontend/components/approvals/approval.status.badge';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
-import { DeletePublishedPost } from '@gitroom/frontend/components/launches/delete.published.post';
+import {
+  deletePostPath,
+  offersDeleteOnPlatform,
+  useConfirmDeletePublished,
+} from '@gitroom/frontend/components/launches/delete.published.post';
 import { useFeature } from '@gitroom/frontend/components/features/feature.flags.client';
-import { networkName } from '@gitroom/frontend/components/new-layout/v2/network.names';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import copy from 'copy-to-clipboard';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
@@ -291,39 +294,20 @@ export const usePostActions = (onMutate?: () => void) => {
 
   // a published post whose channel can delete it on the network too
   // (PD_FF_ENGAGEMENT) asks whether to, unticked by default
-  const confirmDeletePublished = useCallback(
-    (identifier: string) =>
-      new Promise<{ onPlatform: boolean } | false>((resolve) => {
-        const answer = (value: { onPlatform: boolean } | false) => {
-          modal.closeById('delete-published-post');
-          resolve(value);
-        };
-        modal.openModal({
-          id: 'delete-published-post',
-          title: t('are_you_sure', 'Are you sure?'),
-          askClose: false,
-          destructive: true,
-          onClose: () => resolve(false),
-          children: (
-            <DeletePublishedPost
-              network={networkName(identifier)}
-              onAnswer={answer}
-            />
-          ),
-        });
-      }),
-    [modal, t]
-  );
+  const confirmDeletePublished = useConfirmDeletePublished();
 
   const deletePost = useCallback(
     (post: any) => async () => {
       const channel = integrations.find((i) => i.id === post.integration?.id);
       let onPlatform = false;
       if (
-        engagementOn &&
-        user?.role !== 'USER' &&
-        post.state === 'PUBLISHED' &&
-        channel?.deleteOnPlatform
+        channel &&
+        offersDeleteOnPlatform({
+          engagementOn,
+          role: user?.role,
+          state: post.state,
+          channel,
+        })
       ) {
         const answer = await confirmDeletePublished(channel.identifier);
         if (!answer) {
@@ -345,12 +329,9 @@ export const usePostActions = (onMutate?: () => void) => {
         return;
       }
 
-      const response = await fetch(
-        `/posts/${post.group}${onPlatform ? '/on-platform' : ''}`,
-        {
-          method: 'DELETE',
-        }
-      );
+      const response = await fetch(deletePostPath(post.group, onPlatform), {
+        method: 'DELETE',
+      });
       mutate();
 
       if (!response.ok) {

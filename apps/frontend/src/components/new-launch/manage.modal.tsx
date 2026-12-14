@@ -72,6 +72,12 @@ import { useShortlinkPreference } from '@gitroom/frontend/components/settings/sh
 import dayjs from 'dayjs';
 import { Button } from '@gitroom/react/form/button';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { useFeature } from '@gitroom/frontend/components/features/feature.flags.client';
+import {
+  deletePostPath,
+  offersDeleteOnPlatform,
+  useConfirmDeletePublished,
+} from '@gitroom/frontend/components/launches/delete.published.post';
 import { useClickOutside } from '@mantine/hooks';
 import {
   MediaSettingsSection,
@@ -103,6 +109,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   const refreshActivation = useRefreshActivation();
   const ref = useRef(null);
   const existingData = useExistingData();
+  const engagementOn = useFeature('engagement');
+  const confirmDeletePublished = useConfirmDeletePublished();
   // the v2 layout puts the channels in their own column
   const [uiV2] = useState(isUiV2Client);
   const [loading, setLoading] = useState(false);
@@ -357,6 +365,19 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     busy.current = true;
     setLoading(true);
     try {
+      const channelIntegration = integrations.find(
+        (p) => p.id === channel.integration
+      );
+      const deleteThere =
+        channelIntegration &&
+        offersDeleteOnPlatform({
+          engagementOn,
+          role: user?.role,
+          state: channel.posts?.[0]?.state,
+          channel: channelIntegration,
+        })
+          ? channelIntegration
+          : undefined;
       const groups = existingData.siblings?.length
         ? await new Promise<string[]>((resolve) => {
             modal.openModal({
@@ -410,6 +431,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               ),
             });
           })
+        : deleteThere
+        ? [existingData.group!]
         : (await deleteDialog(
             t(
               'are_you_sure_you_want_to_delete_post',
@@ -424,9 +447,24 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         return;
       }
 
+      // only the channel in view, deleted alone, can go on its network too
+      // (PD_FF_ENGAGEMENT); the checkbox is in the confirmation, unticked
+      let onPlatform = false;
+      if (
+        deleteThere &&
+        groups.length === 1 &&
+        groups[0] === channel.group
+      ) {
+        const answer = await confirmDeletePublished(deleteThere.identifier);
+        if (!answer) {
+          return;
+        }
+        onPlatform = answer.onPlatform;
+      }
+
       const responses = await Promise.all(
         groups.map((group) =>
-          fetch(`/posts/${group}`, {
+          fetch(deletePostPath(group, onPlatform), {
             method: 'DELETE',
           })
         )
@@ -458,7 +496,16 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       busy.current = false;
       setLoading(false);
     }
-  }, [existingData, mutate, modal, current, integrations]);
+  }, [
+    existingData,
+    mutate,
+    modal,
+    current,
+    integrations,
+    engagementOn,
+    user,
+    confirmDeletePublished,
+  ]);
 
   // the save closes the composer, the frame of the standalone page closes
   // itself once the toast had time to show

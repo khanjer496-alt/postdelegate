@@ -62,6 +62,20 @@ See docs/providers/linkedin-pages-approval.md. Reconcile the organization's scop
 the actual approved product before enabling Pages in production. Personal LinkedIn
 and the approved Google clients are unchanged.
 
+## Screencasts for the engagement permissions (PD_FF_ENGAGEMENT)
+
+Record on staging with `PD_FF_ENGAGEMENT=on`, the permission listed in the
+provider's `*_OPTIONAL_SCOPES`, a channel reconnected after that change, and an
+admin login. Use test accounts only.
+
+**threads_delete** (one recording, both places a published post can be deleted):
+
+1. Show Channels: the Threads channel, reconnected, with the consent screen listing threads_delete.
+2. Publish a short test post to that channel and open it on threads.net to show it is live.
+3. Calendar: hover the published post, click Delete. The dialog shows "Also delete it on Threads", unticked. Tick it, click "Yes, delete it!". Refresh threads.net: the post is gone.
+4. Publish a second test post. Open it in the post editor and click Delete in the editor. The same dialog appears. Tick "Also delete it on Threads" and confirm. Refresh threads.net: the post is gone.
+5. Optional: publish a third post, delete it without ticking the box, and show it is still live on Threads (PostDelegate never deletes there unless asked).
+
 ## Isolated reviewer workspace (owner-run seeding only)
 
 1. The CEO chooses a dedicated reviewer email and ids such as `pd-review-meta`

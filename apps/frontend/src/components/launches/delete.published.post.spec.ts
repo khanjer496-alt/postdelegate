@@ -1,0 +1,98 @@
+import '../../../../../test/dom';
+import React from 'react';
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+
+const mockOpen = jest.fn();
+const mockCloseById = jest.fn();
+jest.mock('@gitroom/react/translation/get.transation.service.client', () => ({
+  useT: () => (_key: string, fallback: string, values?: Record<string, string>) =>
+    fallback.replace(/{{(\w+)}}/g, (_m, name) => values?.[name] ?? ''),
+}));
+jest.mock('@gitroom/react/form/button', () => ({
+  Button: ({ children, onClick }: any) => React.createElement('button', { type: 'button', onClick }, children),
+}));
+jest.mock('@gitroom/frontend/components/layout/new-modal', () => ({
+  useModals: () => ({ openModal: mockOpen, closeById: mockCloseById }),
+}));
+
+import {
+  DeletePublishedPost,
+  deletePostPath,
+  offersDeleteOnPlatform,
+  useConfirmDeletePublished,
+} from './delete.published.post';
+
+afterEach(() => {
+  cleanup();
+  jest.clearAllMocks();
+});
+
+describe('offersDeleteOnPlatform', () => {
+  const offer = { engagementOn: true, role: 'ADMIN', state: 'PUBLISHED', channel: { deleteOnPlatform: true } };
+
+  it('offers it for an admin deleting a published post of a capable channel', () => {
+    expect(offersDeleteOnPlatform(offer)).toBe(true);
+    expect(offersDeleteOnPlatform({ ...offer, role: 'SUPERADMIN' })).toBe(true);
+  });
+
+  it.each([
+    ['the flag is off', { engagementOn: false }],
+    ['a member deletes', { role: 'USER' }],
+    ['the user is not loaded', { role: undefined }],
+    ['the post is not published', { state: 'QUEUE' }],
+    ['the post failed', { state: 'ERROR' }],
+    ['the channel cannot delete there', { channel: { deleteOnPlatform: false } }],
+    ['the channel is unknown', { channel: undefined }],
+  ])('keeps the delete as it is when %s', (_case, change) => {
+    expect(offersDeleteOnPlatform({ ...offer, ...change } as any)).toBe(false);
+  });
+});
+
+describe('deletePostPath', () => {
+  it('deletes only here unless the network delete was ticked', () => {
+    expect(deletePostPath('g1', false)).toBe('/posts/g1');
+    expect(deletePostPath('g1', true)).toBe('/posts/g1/on-platform');
+  });
+});
+
+describe('DeletePublishedPost', () => {
+  it('names the network and leaves the network delete unticked', () => {
+    const onAnswer = jest.fn();
+    render(React.createElement(DeletePublishedPost, { network: 'Facebook', onAnswer }));
+    expect(screen.getByText('Also delete it on Facebook')).toBeTruthy();
+    fireEvent.click(screen.getByText('Yes, delete it!'));
+    expect(onAnswer).toHaveBeenCalledWith({ onPlatform: false });
+  });
+
+  it('answers onPlatform once ticked, and false on cancel', () => {
+    const onAnswer = jest.fn();
+    render(React.createElement(DeletePublishedPost, { network: 'Threads', onAnswer }));
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByText('Yes, delete it!'));
+    expect(onAnswer).toHaveBeenCalledWith({ onPlatform: true });
+    fireEvent.click(screen.getByText('No, cancel!'));
+    expect(onAnswer).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe('useConfirmDeletePublished', () => {
+  it('opens the destructive confirmation labelled from the channel network and resolves the answer', async () => {
+    const { result } = renderHook(() => useConfirmDeletePublished());
+    const answer = result.current('instagram-standalone');
+    const dialog = mockOpen.mock.calls[0][0];
+    expect(dialog).toMatchObject({ id: 'delete-published-post', destructive: true, askClose: false });
+    render(dialog.children);
+    expect(screen.getByText('Also delete it on Instagram')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByText('Yes, delete it!'));
+    await expect(answer).resolves.toEqual({ onPlatform: true });
+    expect(mockCloseById).toHaveBeenCalledWith('delete-published-post');
+  });
+
+  it('counts closing the dialog as a cancel', async () => {
+    const { result } = renderHook(() => useConfirmDeletePublished());
+    const answer = result.current('threads');
+    mockOpen.mock.calls[0][0].onClose();
+    await expect(answer).resolves.toBe(false);
+  });
+});

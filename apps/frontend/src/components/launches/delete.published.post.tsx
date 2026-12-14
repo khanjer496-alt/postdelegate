@@ -1,8 +1,65 @@
 'use client';
 
-import { FC, useState } from 'react';
+import { FC, useCallback, useState } from 'react';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { Button } from '@gitroom/react/form/button';
+import { useModals } from '@gitroom/frontend/components/layout/new-modal';
+import { networkName } from '@gitroom/frontend/components/new-layout/v2/network.names';
+
+// Whether deleting a post may also delete it on its network
+// (PD_FF_ENGAGEMENT): a published post, a channel whose provider can delete
+// there with its permission requested (deleteOnPlatform from the channel
+// list), and an admin, like the admin-only route. A token granted without
+// the permission is told to reconnect when the delete runs.
+export const offersDeleteOnPlatform = ({
+  engagementOn,
+  role,
+  state,
+  channel,
+}: {
+  engagementOn: boolean;
+  role?: string;
+  state?: string;
+  channel?: { deleteOnPlatform?: boolean };
+}) =>
+  engagementOn &&
+  !!role &&
+  role !== 'USER' &&
+  state === 'PUBLISHED' &&
+  !!channel?.deleteOnPlatform;
+
+// the delete call: here only, or here and on the network
+export const deletePostPath = (group: string, onPlatform: boolean) =>
+  `/posts/${group}${onPlatform ? '/on-platform' : ''}`;
+
+// opens the confirmation below, the calendar card and the editor share it
+export const useConfirmDeletePublished = () => {
+  const modal = useModals();
+  const t = useT();
+  return useCallback(
+    (identifier: string) =>
+      new Promise<{ onPlatform: boolean } | false>((resolve) => {
+        const answer = (value: { onPlatform: boolean } | false) => {
+          modal.closeById('delete-published-post');
+          resolve(value);
+        };
+        modal.openModal({
+          id: 'delete-published-post',
+          title: t('are_you_sure', 'Are you sure?'),
+          askClose: false,
+          destructive: true,
+          onClose: () => resolve(false),
+          children: (
+            <DeletePublishedPost
+              network={networkName(identifier)}
+              onAnswer={answer}
+            />
+          ),
+        });
+      }),
+    [modal, t]
+  );
+};
 
 // The delete confirmation of a published post whose channel can delete it on
 // the network too (PD_FF_ENGAGEMENT): deleting it there is opt-in, unticked
