@@ -25,6 +25,7 @@ const db = new PrismaClient({ datasources: { db: { url } } });
 const repo = new AdsRepository(
   { model: db } as any,
   { model: db } as any,
+  { model: db } as any,
   { model: db } as any
 );
 let org: string;
@@ -283,6 +284,34 @@ describe('pausing before a removal, through the service', () => {
       expect((await db.adBoost.findUnique({ where: { id } }))!.stopRequestedAt).toEqual(marker);
     } finally {
       await db.integration.update({ where: { id: integration }, data: { deletedAt: null } });
+    }
+  });
+
+  it('keeps a boost stopped when its ads connection is gone, though a later removal did not happen', async () => {
+    const through = await db.integration.create({
+      data: {
+        organizationId: org,
+        internalId: `page-${randomUUID()}`,
+        name: 'Ads connection',
+        providerIdentifier: 'facebook',
+        type: 'social',
+        token: 'fixture',
+        refreshToken: 'user',
+      },
+    });
+    try {
+      const id = await live('post-h', 'camp-h', { adsIntegrationId: through.id });
+      const kept = await live('post-k', 'camp-k');
+      // the ads connection was removed, then a removal of the page fails
+      await service().pauseLiveBoosts(org, [through.id]);
+      await db.integration.update({ where: { id: through.id }, data: { deletedAt: new Date() } });
+      const { marker } = await service().pauseLiveBoosts(org, [integration]);
+      await service().releaseStop(org, marker);
+      expect((await db.adBoost.findUnique({ where: { id } }))!.stopRequestedAt).toEqual(marker);
+      expect((await db.adBoost.findUnique({ where: { id: kept } }))!.stopRequestedAt).toBeNull();
+    } finally {
+      await db.adBoost.deleteMany({ where: { adsIntegrationId: through.id } });
+      await db.integration.delete({ where: { id: through.id } });
     }
   });
 });

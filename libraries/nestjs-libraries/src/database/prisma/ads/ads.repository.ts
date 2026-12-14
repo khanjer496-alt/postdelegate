@@ -91,7 +91,8 @@ export class AdsRepository {
   constructor(
     private _link: PrismaRepository<'adAccountLink'>,
     private _boost: PrismaRepository<'adBoost'>,
-    private _post: PrismaRepository<'post'>
+    private _post: PrismaRepository<'post'>,
+    private _integration: PrismaRepository<'integration'>
   ) {}
 
   links(orgId: string) {
@@ -219,17 +220,14 @@ export class AdsRepository {
     });
   }
 
-  // live boosts of the organization an earlier removal marked but could not
-  // pause (a failed pause leaves pausedAt empty): retried by the next one
-  unpausedStops(orgId: string, now: Date, marker: Date) {
+  // live boosts of the organization a removal marked but could not pause
+  // (a failed pause leaves pausedAt empty): retried by the next one
+  unpausedStops(orgId: string, now: Date) {
     return this._boost.model.adBoost.findMany({
       where: {
         organizationId: orgId,
         pausedAt: null,
-        AND: [
-          { stopRequestedAt: { not: null } },
-          { stopRequestedAt: { not: marker } },
-        ],
+        stopRequestedAt: { not: null },
         ...mayRun(now),
       },
       select: boostSelect,
@@ -237,14 +235,19 @@ export class AdsRepository {
   }
 
   // the removal that set this marker did not happen (refused, or it
-  // failed): its boosts may run again. One whose channel an earlier removal
-  // deleted stays stopped (this removal re-marked it).
-  releaseStop(orgId: string, marker: Date) {
+  // failed): its boosts may run again. One whose channel or ads connection
+  // an earlier removal deleted stays stopped (this removal re-marked it).
+  async releaseStop(orgId: string, marker: Date) {
+    const deleted = await this._integration.model.integration.findMany({
+      where: { organizationId: orgId, deletedAt: { not: null } },
+      select: { id: true },
+    });
     return this._boost.model.adBoost.updateMany({
       where: {
         organizationId: orgId,
         stopRequestedAt: marker,
         integration: { deletedAt: null },
+        adsIntegrationId: { notIn: deleted.map(({ id }) => id) },
       },
       data: { stopRequestedAt: null },
     });

@@ -861,6 +861,12 @@ export class AdsService {
     if (!adsInUse()) return { paused, failed, marker: null };
     const marker = new Date(Date.now());
     try {
+      // the ones an earlier removal could not pause: retried here, in or out
+      // of this removal's channels, and alerted by that removal already
+      const earlier = await this._adsRepository
+        .unpausedStops(orgId, marker)
+        .catch((): Boost[] => []);
+      const alerted = new Set(earlier.map((row) => row.id));
       // first: a boost request still running never turns these on
       await this._adsRepository.requestStop(orgId, marker, integrationIds);
       const own = await this._adsRepository.boostsToPause(
@@ -869,13 +875,11 @@ export class AdsService {
         marker,
         integrationIds
       );
-      const retries = await this._adsRepository
-        .unpausedStops(orgId, marker, marker)
-        .catch((): Boost[] => []);
+      const owned = new Set(own.map((row) => row.id));
       const rows = [
-        ...own.map((row) => ({ row, retry: false })),
-        ...retries.map((row) => ({ row, retry: true })),
-      ];
+        ...own,
+        ...earlier.filter((row) => !owned.has(row.id)),
+      ].map((row) => ({ row, retry: alerted.has(row.id) }));
       // ten at a time, within one deadline every call keeps to: a removal
       // request waits for this
       const deadline = Date.now() + PAUSE_DEADLINE_MS;
@@ -901,10 +905,7 @@ export class AdsService {
             continue;
           }
           failed.push(row.campaignId!);
-          // a retry was alerted when it first failed
-          if (!retry) {
-            await this.notPaused(orgId, row);
-          }
+          await this.notPaused(orgId, row, !retry);
         }
       }
     } catch (err) {
@@ -922,7 +923,8 @@ export class AdsService {
       .catch(() => console.error('ads: stop marker not released', orgId));
   }
 
-  private async notPaused(orgId: string, row: Boost) {
+  // logged every time, emailed the first time only
+  private async notPaused(orgId: string, row: Boost, alert: boolean) {
     const details = {
       organizationId: orgId,
       boostId: row.id,
@@ -936,7 +938,9 @@ export class AdsService {
       'ads: live boost not paused before removal',
       JSON.stringify(details)
     );
-    await this._ownerAlerts.boostNotPaused(details);
+    if (alert) {
+      await this._ownerAlerts.boostNotPaused(details);
+    }
   }
 }
 

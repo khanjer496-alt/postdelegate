@@ -764,13 +764,38 @@ describe('AdsService before a channel, organization or account is removed', () =
 
     const result = await service.pauseLiveBoosts('org-1', ['int-2']);
     // the whole organization's, whatever channel this removal is about
-    expect(repository.unpausedStops).toHaveBeenCalledWith('org-1', new Date(now), new Date(now));
+    expect(repository.unpausedStops).toHaveBeenCalledWith('org-1', new Date(now));
+    // read before this removal marks anything
+    expect(repository.unpausedStops.mock.invocationCallOrder[0]).toBeLessThan(
+      repository.requestStop.mock.invocationCallOrder[0]
+    );
     expect(result).toEqual({ paused: 1, failed: ['c9'], marker: new Date(now) });
     expect(repository.setPaused.mock.calls).toEqual([
       ['old-1', new Date(now)],
       ['old-2', null],
     ]);
     expect(ownerAlerts.boostNotPaused).not.toHaveBeenCalled();
+  });
+
+  it('alerts a boost once though every removal of its channel marks it again', async () => {
+    process.env.PD_FF_ADS = 'on';
+    const { service, provider, repository, ownerAlerts } = setup();
+    const failing = row({ id: 'b9', status: 'created', campaignId: 'c9', adId: 'a9' });
+    repository.boostsToPause.mockResolvedValue([failing]);
+    provider.setAdStatus.mockRejectedValue(new Error('down'));
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await service.pauseLiveBoosts('org-1', ['int-1']);
+    expect(ownerAlerts.boostNotPaused).toHaveBeenCalledTimes(1);
+
+    // the next removal of the same channel: its own again, and a retry
+    repository.unpausedStops.mockResolvedValue([{ ...failing, stopRequestedAt: new Date(now - 60000) }]);
+    expect(await service.pauseLiveBoosts('org-1', ['int-1'])).toMatchObject({ failed: ['c9'] });
+    // paused once, not twice
+    expect(provider.setAdStatus).toHaveBeenCalledTimes(2);
+    expect(ownerAlerts.boostNotPaused).toHaveBeenCalledTimes(1);
+    // still logged
+    expect(log.mock.calls.filter((call) => call[0] === 'ads: live boost not paused before removal')).toHaveLength(2);
   });
 
   it('releases a stop marker of a removal that did not happen, never throwing', async () => {

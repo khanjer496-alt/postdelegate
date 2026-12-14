@@ -96,10 +96,10 @@ export class IntegrationAuthorizationLifecycleService {
       : { marker: null };
     try {
       const removed = await this.removeChannel(organizationId, integrationId, row, provider, expectedToken);
-      if (!removed) await this._ads.releaseStop(organizationId, marker);
+      if (!removed && marker) await this._ads.releaseStop(organizationId, marker);
       return { id: integrationId };
     } catch (error) {
-      await this._ads.releaseStop(organizationId, marker);
+      if (marker) await this._ads.releaseStop(organizationId, marker);
       throw error;
     }
   }
@@ -152,7 +152,7 @@ export class IntegrationAuthorizationLifecycleService {
     try {
       return await this.removeOrganizationChannels(organizationId, rows, owned);
     } catch (error) {
-      await this._ads.releaseStop(organizationId, marker);
+      if (marker) await this._ads.releaseStop(organizationId, marker);
       throw error;
     }
   }
