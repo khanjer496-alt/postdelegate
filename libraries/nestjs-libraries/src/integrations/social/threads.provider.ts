@@ -14,9 +14,6 @@ import { timer } from '@gitroom/helpers/utils/timer';
 import dayjs from 'dayjs';
 import {
   BadBody,
-  MissingPermission,
-  PlatformLimit,
-  RefreshToken,
   SocialAbstract,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { capitalize, chunk } from 'lodash';
@@ -24,7 +21,7 @@ import { Plug } from '@gitroom/helpers/decorators/plug.decorator';
 import { Integration } from '@prisma/client';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
-import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
+import { metaGraphCall } from '@gitroom/nestjs-libraries/integrations/social/facebook.provider';
 
 export class ThreadsProvider extends SocialAbstract implements SocialProvider {
   identifier = 'threads';
@@ -949,11 +946,8 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
-  // One Graph call of the engagement features (PD_FF_ENGAGEMENT). It answers
-  // straight away instead of this.fetch's retries, so a search the daily
-  // quota refused is not sent again, and it turns Meta's permission and
-  // rate limit errors into messages for the customer.
-  private async engagementCall(
+  // the shared Meta engagement call (facebook.provider.ts)
+  private engagementCall(
     url: string,
     init: RequestInit,
     allow: string,
@@ -961,70 +955,13 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
     // a delete: the URL that reads the object, to confirm it is gone
     goneUrl?: string
   ) {
-    const response = await fetch(url, {
-      ...init,
-      signal: AbortSignal.timeout(30_000),
-      // @ts-ignore - undici-only option, not in the lib.dom RequestInit type
-      dispatcher: getSsrfSafeDispatcher(),
-    });
-    const body = await response.json().catch(() => ({}));
-    if (response.ok && !body?.error) {
-      return body;
-    }
-
-    const code = Number(body?.error?.code);
-    // 100/33: the object does not exist (any more), or this token may not
-    // see it. Only a read that fails the same way proves it is gone.
-    if (goneUrl && code === 100 && Number(body?.error?.error_subcode) === 33) {
-      return this.confirmGone(goneUrl);
-    }
-    // 10 and 200-299 are Graph's permission errors: the token was granted
-    // without the permission this call needs
-    if (code === 10 || (code >= 200 && code <= 299)) {
-      throw new MissingPermission(`Reconnect Threads to allow ${allow}.`);
-    }
-    if (response.status === 429 || [4, 17, 32, 613].includes(code)) {
-      throw new PlatformLimit(limit);
-    }
-    if (code === 190) {
-      throw new RefreshToken(
-        this.identifier,
-        JSON.stringify(body),
-        '{}',
-        'Threads access token expired'
-      );
-    }
-    throw new BadBody(
-      this.identifier,
-      JSON.stringify(body),
-      '{}',
-      body?.error?.message || 'Threads did not answer, try again'
-    );
-  }
-
-  private async confirmGone(url: string) {
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(30_000),
-      // @ts-ignore - undici-only option, not in the lib.dom RequestInit type
-      dispatcher: getSsrfSafeDispatcher(),
-    }).catch(() => undefined);
-    const body = await response?.json().catch(() => ({}));
-    const error = body?.error;
-    if (
-      response &&
-      !response.ok &&
-      Number(error?.code) === 100 &&
-      Number(error?.error_subcode) === 33
-    ) {
-      return { success: true };
-    }
-    throw new BadBody(
-      this.identifier,
-      JSON.stringify(body || {}),
-      '{}',
-      response?.ok && body?.id
-        ? 'Threads did not delete the post, it is still there. Try again later, or delete it only in PostDelegate.'
-        : 'Threads could not confirm the post was deleted. Try again in a moment.'
+    return metaGraphCall(
+      { identifier: this.identifier, network: 'Threads' },
+      url,
+      init,
+      allow,
+      limit,
+      goneUrl
     );
   }
 

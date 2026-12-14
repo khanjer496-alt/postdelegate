@@ -76,6 +76,16 @@ admin login. Use test accounts only.
 4. Publish a second test post. Open it in the post editor and click Delete in the editor. The same dialog appears. Tick "Also delete it on Threads" and confirm. Refresh threads.net: the post is gone.
 5. Optional: publish a third post, delete it without ticking the box, and show it is still live on Threads (PostDelegate never deletes there unless asked).
 
+**Facebook (pages_manage_posts, already approved and requested by default):**
+no new permission, so no new screencast. Deleting uses the Page token on
+`DELETE /{page-post-id}`; Facebook removes the post's comments with it. If a
+future review asks, record steps 2-4 above with a Facebook Page channel.
+
+**Instagram: not offered.** Meta's IG Media delete (`DELETE /{ig-media-id}`,
+added 3 Dec 2025) needs `instagram_manage_contents` and works only with the
+Instagram API with Facebook Login. PostDelegate's Instagram channel uses
+Instagram Login (`instagram-standalone`), so the checkbox never shows for it.
+
 ## Isolated reviewer workspace (owner-run seeding only)
 
 1. The CEO chooses a dedicated reviewer email and ids such as `pd-review-meta`
