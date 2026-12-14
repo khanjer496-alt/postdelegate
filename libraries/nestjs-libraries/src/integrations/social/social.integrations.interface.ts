@@ -170,7 +170,7 @@ export interface IAuthenticator {
     postId: string,
     integration: Integration,
     published: PublishedPost
-  ): Promise<void>; // Deletes one of the channel's published posts on the platform (postId is the stored releaseId), when the user asked for it while deleting the post here (PD_FF_ENGAGEMENT). Resolves only when the post is gone; throws MissingPermission / PlatformLimit
+  ): Promise<string | void>; // Deletes one of the channel's published posts on the platform (postId is the stored releaseId), when the user asked for it while deleting the post here (PD_FF_ENGAGEMENT). Resolves only when the post is gone, with what happened there when it says more than "deleted" (e.g. moved to a Trash); throws MissingPermission / PlatformLimit
   changeNickname?(
     id: string,
     accessToken: string,
@@ -215,6 +215,7 @@ export interface PublishedPost {
   releaseURL?: string | null;
   image?: string | null; // the stored media JSON
   settings?: string | null; // the stored settings JSON
+  publishDate?: Date;
 }
 
 // A public post read from the platform for the mentions and search views
@@ -555,7 +556,6 @@ export interface SocialProvider
   replyToPostAvailable?: boolean; // false when the permission replyToPost needs is not requested (PD_FF_ENGAGEMENT)
   deletePublishedAvailable?: boolean; // false when the permission deletePublishedPost needs is not requested (PD_FF_ENGAGEMENT)
   deleteOnPlatformNotice?: string; // shown under "Also delete it on {network}", e.g. an API cost the customer pays
-  deleteOnPlatformDone?: string; // the success message after deleting there, when the network does more or less than delete (e.g. moves it to a Trash)
   deleteRepliesWithPost?: boolean; // the network deletes the thread replies/comments under a post with it, so deletePublishedPost gets only the root
   deletePublishedRefusal?: (published: PublishedPost) => string | undefined; // why this published row can't be deleted there (checked for every row before anything is deleted, then a 409)
   searchLimitHint?: string; // The platform's search quota, shown next to the search box

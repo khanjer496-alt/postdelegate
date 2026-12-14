@@ -3532,9 +3532,9 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     const { service, postRepository, deletePublishedPost } = make();
     await expect(service.deletePost('org', 'group', true, true)).resolves.toEqual({ id: 'root' });
     expect(deletePublishedPost.mock.calls).toEqual([
-      ['th-user', 'token', 'th-second', channel, { releaseId: 'th-second', releaseURL: undefined, image: undefined, settings: undefined }],
-      ['th-user', 'token', 'th-reply', channel, { releaseId: 'th-reply', releaseURL: undefined, image: undefined, settings: undefined }],
-      ['th-user', 'token', 'th-root', channel, { releaseId: 'th-root', releaseURL: undefined, image: undefined, settings: undefined }],
+      ['th-user', 'token', 'th-second', channel, { releaseId: 'th-second', releaseURL: undefined, image: undefined, settings: undefined, publishDate: undefined }],
+      ['th-user', 'token', 'th-reply', channel, { releaseId: 'th-reply', releaseURL: undefined, image: undefined, settings: undefined, publishDate: undefined }],
+      ['th-user', 'token', 'th-root', channel, { releaseId: 'th-root', releaseURL: undefined, image: undefined, settings: undefined, publishDate: undefined }],
     ]);
     expect(postRepository.deletePost).toHaveBeenCalled();
   });
@@ -3609,11 +3609,63 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
   });
 
   it("returns the network's own result message, e.g. moved to its Trash", async () => {
-    const { service } = make({ deleteOnPlatformDone: 'Moved to Trash on WordPress. It can still be restored there.' });
+    const { service } = make({
+      deletePublishedPost: jest.fn().mockResolvedValue('Moved to Trash on WordPress. It can still be restored there.'),
+    });
     await expect(service.deletePost('org', 'group', true, true)).resolves.toEqual({
       id: 'root',
       message: 'Moved to Trash on WordPress. It can still be restored there.',
     });
+  });
+
+  it('lets each channel speak for itself in a group of several channels', async () => {
+    const other = { ...channel, id: 'channel-2', internalId: 'wp', providerIdentifier: 'wordpress' };
+    const providers: any = {
+      threads: { name: 'Threads', deletePublishedPost: jest.fn().mockResolvedValue(undefined) },
+      wordpress: { name: 'WordPress', deletePublishedPost: jest.fn().mockResolvedValue('Moved to Trash on WordPress.') },
+    };
+    const { service, postRepository } = makeService({
+      getSocialIntegration: jest.fn((id: string) => providers[id]),
+    });
+    Object.assign(postRepository, {
+      getPostsByGroup: jest.fn().mockResolvedValue([
+        { id: 'root', parentPostId: null, state: 'PUBLISHED', releaseId: 'th-root', integrationId: 'channel', integration: channel },
+        { id: 'wp', parentPostId: null, state: 'PUBLISHED', releaseId: '12', integrationId: 'channel-2', integration: other },
+      ]),
+      mcpDeleteBlocked: jest.fn().mockResolvedValue(false),
+      deletePost: jest.fn().mockResolvedValue({ id: 'root' }),
+    });
+    (service as any)._temporalService = { client: { getRawClient: () => ({ workflow: { list: () => (async function* () {})() } }) } };
+    await expect(service.deletePost('org', 'group', true, true)).resolves.toEqual({
+      id: 'root',
+      message: 'Deleted on Threads. Moved to Trash on WordPress.',
+    });
+  });
+
+  it('deletes a row that went out before it ended in error (it has an id there)', async () => {
+    const { service, postRepository, deletePublishedPost } = make();
+    const rows = await postRepository.getPostsByGroup();
+    postRepository.getPostsByGroup.mockResolvedValue(
+      rows.map((p: any) => (p.id === 'second' ? { ...p, state: 'ERROR' } : p))
+    );
+    await service.deletePost('org', 'group', true, true);
+    expect(deletePublishedPost.mock.calls.map((call) => call[2])).toEqual(['th-second', 'th-reply', 'th-root']);
+  });
+
+  it('refuses (409) a row that failed without an id, it may have gone out', async () => {
+    const { service, postRepository, deletePublishedPost } = make();
+    const rows = await postRepository.getPostsByGroup();
+    const failed = rows.map((p: any) => (p.id === 'second' ? { ...p, state: 'ERROR', releaseId: null } : p));
+    postRepository.getPostsByGroup.mockResolvedValue(failed);
+    await expect(service.deletePost('org', 'group', true, true)).rejects.toMatchObject({ status: 409 });
+    expect(deletePublishedPost).not.toHaveBeenCalled();
+    expect(postRepository.deletePost).not.toHaveBeenCalled();
+
+    // a network that removes the replies with the post deletes it anyway
+    const withReplies = make({ deleteRepliesWithPost: true });
+    withReplies.postRepository.getPostsByGroup.mockResolvedValue(failed);
+    await withReplies.service.deletePost('org', 'group', true, true);
+    expect(withReplies.deletePublishedPost.mock.calls.map((call) => call[2])).toEqual(['th-root']);
   });
 
   it('refuses (409) when nothing of the post is published', async () => {
@@ -3634,7 +3686,7 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     await expect(service.deletePost('org', 'group', true, true)).rejects.toMatchObject({
       status: 429,
       message:
-        '1 reply was removed on Threads; the post itself is still live there and in PostDelegate. Threads allows 100 deletes a day.',
+        'Deleted so far: 1 reply on Threads. The rest is still live there and in PostDelegate. Threads allows 100 deletes a day.',
     });
     expect(deletePublishedPost).toHaveBeenCalledTimes(2);
     expect(postRepository.deletePost).not.toHaveBeenCalled();

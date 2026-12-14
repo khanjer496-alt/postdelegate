@@ -294,12 +294,8 @@ export class WordpressProvider
     }));
   }
 
-  // The post moved to the site's Trash (DELETE without force, so it can
-  // still be restored there) with the Application Password it already
-  // uses (PD_FF_ENGAGEMENT). The REST route is the post type it went out as.
   deleteOnPlatformNotice =
     "Moved to Trash on WordPress: the post goes to the site's Trash, where it can still be restored.";
-  deleteOnPlatformDone = 'Moved to Trash on WordPress. It can still be restored there.';
   // The post moved to the site's Trash (DELETE without force, never a
   // permanent delete) with the Application Password it already uses
   // (PD_FF_ENGAGEMENT), then read back to see it is in the Trash. The REST
@@ -371,7 +367,7 @@ export class WordpressProvider
     ) {
       const read = await call('GET').catch(() => undefined);
       if (read && trashed(read.status, read.result)) {
-        return;
+        return 'Moved to Trash on WordPress. It can still be restored there.';
       }
       throw new BadBody(
         this.identifier,
@@ -384,7 +380,7 @@ export class WordpressProvider
       // only "no such post", never a post type route that is gone
       const read = await call('GET').catch(() => undefined);
       if (read?.status === 404 && read.result?.code === 'rest_post_invalid_id') {
-        return;
+        return 'The post was already deleted permanently on WordPress, so there was nothing to move to the Trash.';
       }
     }
     throw new BadBody(

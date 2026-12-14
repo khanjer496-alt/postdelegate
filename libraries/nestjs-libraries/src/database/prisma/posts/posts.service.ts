@@ -1349,10 +1349,14 @@ export class PostsService {
 
   // The group's published rows deleted on the network through the provider's
   // deletePublishedPost, the last reply of the thread first and the post
-  // last. Every published row is checked first: one the network can't
-  // delete refuses the whole request (409), so the person asked to delete
-  // it there never gets a delete here only. A network that removes the
-  // replies with the post (deleteRepliesWithPost) gets only the post.
+  // last. A row counts as published when the network gave it an id, even
+  // one that ended in error after it went out. Every row is checked first:
+  // one the network can't delete, or one that failed without PostDelegate
+  // knowing whether it went out, refuses the whole request (409), so the
+  // person asked to delete it there never gets a delete here only. A
+  // network that removes the replies with the post (deleteRepliesWithPost)
+  // gets only the post. Returns what the networks did when one says more
+  // than "deleted" (e.g. moved it to its Trash).
   private async deletePublishedOnPlatform(
     orgId: string,
     group: string
@@ -1380,54 +1384,100 @@ export class PostsService {
       releaseURL: post.releaseURL,
       image: post.image,
       settings: post.settings,
+      publishDate: post.publishDate,
     });
-    const publishedRows = groupPosts.filter((post) => post.state === 'PUBLISHED');
+    const knownThere = (post: (typeof groupPosts)[number]) =>
+      !!post.releaseId && post.releaseId !== 'missing';
     const refuse = (message: string) => {
       throw new HttpException(
         `${message} Delete it only in PostDelegate, or delete it there yourself.`,
         HttpStatus.CONFLICT
       );
     };
-    if (!publishedRows.length) {
+    const candidates = groupPosts.filter(
+      (post) => post.state === 'PUBLISHED' || knownThere(post)
+    );
+    if (!candidates.length) {
       refuse('This post is not published, there is nothing to delete on the network.');
     }
 
-    const rows = [];
-    for (const post of publishedRows) {
+    // one integration object per channel, refreshed once and handed to
+    // every row of it, so a provider can reuse one login per request
+    const channels = new Map<string, NonNullable<(typeof groupPosts)[number]['integration']>>();
+    const channelOf = (post: (typeof groupPosts)[number]) => {
       const integration = post.integration;
       if (!integration || integration.deletedAt) {
         refuse('The channel of this post was removed, so PostDelegate cannot delete it there.');
       }
+      if (!channels.has(integration!.id)) {
+        channels.set(integration!.id, integration!);
+      }
+      return channels.get(integration!.id)!;
+    };
+    const providerOf = (post: (typeof groupPosts)[number]) => {
+      const integration = channelOf(post);
       const provider = this._integrationManager.getSocialIntegration(
-        integration!.providerIdentifier
+        integration.providerIdentifier
       );
-      const network = provider?.name || integration!.providerIdentifier;
+      const network = provider?.name?.split('\n')[0] || integration.providerIdentifier;
       if (
         !provider?.deletePublishedPost ||
         provider.deletePublishedAvailable === false
       ) {
         refuse(`PostDelegate cannot delete posts on ${network}.`);
       }
-      // the network removes the replies under the post with it
-      if (provider!.deleteRepliesWithPost && post.parentPostId) {
+      return { integration, provider: provider!, network };
+    };
+
+    // a row that failed without an id may still have gone out
+    for (const post of groupPosts) {
+      if (post.state !== 'ERROR' || knownThere(post)) {
         continue;
       }
-      if (!post.releaseId || post.releaseId === 'missing') {
+      const { provider, network } = providerOf(post);
+      if (provider.deleteRepliesWithPost && post.parentPostId) {
+        continue;
+      }
+      refuse(
+        `Part of this post failed on ${network} and PostDelegate does not know whether it went out, so it cannot delete all of it there.`
+      );
+    }
+
+    const rows = [];
+    for (const post of candidates) {
+      const { integration, provider, network } = providerOf(post);
+      // the network removes the replies under the post with it
+      if (provider.deleteRepliesWithPost && post.parentPostId) {
+        continue;
+      }
+      if (!knownThere(post)) {
         refuse(`PostDelegate does not know this post's id on ${network}, so it cannot delete it there.`);
       }
-      const why = provider!.deletePublishedRefusal?.(published(post));
+      const why = provider.deletePublishedRefusal?.(published(post));
       if (why) {
         refuse(why);
       }
-      rows.push({ post, provider: provider!, network });
+      rows.push({ post, integration, provider, network });
     }
     rows.sort((a, b) => depth(b.post.id) - depth(a.post.id));
 
-    let removed = 0;
-    for (const { post, provider, network } of rows) {
+    // what is already gone, per channel, for the message when a later row fails
+    const twice = new Set(
+      [...channels.values()]
+        .map((c) => c.providerIdentifier)
+        .filter((id, i, all) => all.indexOf(id) !== i)
+    );
+    const label = (network: string, integration: { name: string; providerIdentifier: string }) =>
+      twice.has(integration.providerIdentifier) ? `${network} (${integration.name})` : network;
+    const deleted = new Map<string, { where: string; replies: number; post: boolean; said?: string }>();
+    const refreshed = new Set<string>();
+
+    for (const { post, integration, provider, network } of rows) {
       try {
-        const integration = post.integration!;
-        if (dayjs(integration.tokenExpiration).isBefore(dayjs())) {
+        if (
+          !refreshed.has(integration.id) &&
+          dayjs(integration.tokenExpiration).isBefore(dayjs())
+        ) {
           const data = await this._refreshIntegrationService.refresh(
             integration,
             '',
@@ -1440,35 +1490,60 @@ export class PostsService {
             );
           }
           integration.token = data.accessToken;
+          refreshed.add(integration.id);
         }
-        await provider.deletePublishedPost!(
+        const said = await provider.deletePublishedPost!(
           integration.internalId,
           integration.token,
           post.releaseId!,
           integration,
           published(post)
         );
-        removed++;
+        const done = deleted.get(integration.id) || {
+          where: label(network, integration),
+          replies: 0,
+          post: false,
+        };
+        if (post.parentPostId) {
+          done.replies++;
+        } else {
+          done.post = true;
+        }
+        if (typeof said === 'string' && said) {
+          done.said = said;
+        }
+        deleted.set(integration.id, done);
       } catch (err) {
         try {
           engagementFailure(err);
         } catch (failure) {
-          // the replies go first: the post itself is still live
-          if (!removed || !(failure instanceof HttpException)) {
+          if (!deleted.size || !(failure instanceof HttpException)) {
             throw failure;
           }
+          const sofar = [...deleted.values()]
+            .map(
+              (d) =>
+                `${[
+                  d.replies ? `${d.replies} ${d.replies === 1 ? 'reply' : 'replies'}` : '',
+                  d.post ? 'the post' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' and ')} on ${d.where}`
+            )
+            .join(', ');
           throw new HttpException(
-            `${removed} ${
-              removed === 1 ? 'reply was' : 'replies were'
-            } removed on ${network}; the post itself is still live there and in PostDelegate. ${
-              failure.message
-            }`,
+            `Deleted so far: ${sofar}. The rest is still live there and in PostDelegate. ${failure.message}`,
             failure.getStatus()
           );
         }
       }
     }
-    return rows[0]?.provider.deleteOnPlatformDone;
+
+    // each channel speaks for itself: "Deleted on X." unless it said more
+    const done = [...deleted.values()];
+    return done.some((d) => d.said)
+      ? done.map((d) => d.said || `Deleted on ${d.where}.`).join(' ')
+      : undefined;
   }
 
   // Deleting it only drops the post here, it never claims the uncertain

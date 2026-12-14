@@ -44,7 +44,7 @@ describe('WordPress moves the post to the Trash', () => {
 
   it('DELETEs without force on the post type route, then reads the post back in the Trash', async () => {
     const calls = answers(() => ({ body: { id: 12, status: 'trash' } }));
-    await wp();
+    await expect(wp()).resolves.toBe('Moved to Trash on WordPress. It can still be restored there.');
     expect(calls.map((c) => [c.method, c.url])).toEqual([
       ['DELETE', 'https://blog.example/wp-json/wp/v2/posts/12'],
       ['GET', 'https://blog.example/wp-json/wp/v2/posts/12?context=edit'],
@@ -53,10 +53,8 @@ describe('WordPress moves the post to the Trash', () => {
     expect(calls[0].headers.Authorization).toBe(`Basic ${Buffer.from('u:p').toString('base64')}`);
   });
 
-  it('says "moved to Trash on WordPress" in the dialog and the result', () => {
-    const provider = new WordpressProvider();
-    expect(provider.deleteOnPlatformNotice).toMatch(/^Moved to Trash on WordPress/);
-    expect(provider.deleteOnPlatformDone).toMatch(/^Moved to Trash on WordPress/);
+  it('says "moved to Trash on WordPress" in the dialog', () => {
+    expect(new WordpressProvider().deleteOnPlatformNotice).toMatch(/^Moved to Trash on WordPress/);
   });
 
   it('never counts it until WordPress shows it in the Trash', async () => {
@@ -68,7 +66,7 @@ describe('WordPress moves the post to the Trash', () => {
     answers((method) =>
       method === 'DELETE' ? { status: 410, body: { code: 'rest_already_trashed' } } : { body: { status: 'trash' } }
     );
-    await expect(wp()).resolves.toBeUndefined();
+    await expect(wp()).resolves.toBe('Moved to Trash on WordPress. It can still be restored there.');
   });
 
   it('stops with a clear message on a site with the Trash turned off, and never forces a delete', async () => {
@@ -79,7 +77,10 @@ describe('WordPress moves the post to the Trash', () => {
 
   it('counts a 404 only for an unknown post id, never for a post type route that is gone', async () => {
     answers(() => ({ status: 404, body: { code: 'rest_post_invalid_id' } }));
-    await expect(wp()).resolves.toBeUndefined();
+    // never "can be restored" for a post that was deleted permanently
+    await expect(wp()).resolves.toBe(
+      'The post was already deleted permanently on WordPress, so there was nothing to move to the Trash.'
+    );
     jest.restoreAllMocks();
     answers(() => ({ status: 404, body: { code: 'rest_no_route' } }));
     await expect(wp()).rejects.toBeInstanceOf(BadBody);
