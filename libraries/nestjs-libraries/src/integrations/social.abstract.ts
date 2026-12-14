@@ -840,6 +840,66 @@ export abstract class SocialAbstract {
     return true;
   }
 
+  // One REST delete of a published item (PD_FF_ENGAGEMENT): resolves only
+  // when it is gone. A 404 (or 410) counts as deleted only when reading the
+  // item back answers 404 or 410 too; never a local-only delete.
+  protected async verifiedDelete(
+    network: string,
+    url: string,
+    headers: Record<string, string>,
+    readUrl = url,
+    method = 'DELETE',
+    body?: BodyInit
+  ) {
+    const call = (verb: string, to: string) =>
+      fetch(to, {
+        method: verb,
+        headers,
+        signal: AbortSignal.timeout(30_000),
+        ...(verb === method && body ? { body } : {}),
+        // @ts-ignore - undici-only option; blocks SSRF to internal IPs
+        dispatcher: getSsrfSafeDispatcher(),
+      });
+    const response = await call(method, url);
+    if (response.ok) {
+      return;
+    }
+    const text = await response.text().catch(() => '');
+    if (response.status === 404 || response.status === 410) {
+      const read = await call('GET', readUrl).catch(() => undefined);
+      if (read?.status === 404 || read?.status === 410) {
+        return;
+      }
+      throw new BadBody(
+        this.identifier,
+        text,
+        '{}',
+        read?.ok
+          ? `${network} did not delete the post, it is still there. Try again later, or delete it only in PostDelegate.`
+          : `${network} could not confirm the post was deleted. Try again in a moment.`
+      );
+    }
+    if (response.status === 401) {
+      throw new RefreshToken(this.identifier, text, '{}', `${network} access expired`);
+    }
+    if (response.status === 403) {
+      throw new MissingPermission(
+        `Reconnect ${network} to allow PostDelegate to delete posts there.`
+      );
+    }
+    if (response.status === 429) {
+      throw new PlatformLimit(
+        `${network} is limiting requests right now. Try again later, or delete it only in PostDelegate.`
+      );
+    }
+    throw new BadBody(
+      this.identifier,
+      text,
+      '{}',
+      `${network} did not delete the post. Try again in a moment.`
+    );
+  }
+
   // Explicit allowlist: an env typo must never request an unreviewed permission.
   requestedScopes(minimum: string[]) {
     const identifier = this.identifier;

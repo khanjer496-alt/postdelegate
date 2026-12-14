@@ -8,6 +8,8 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import dayjs from 'dayjs';
 import {
   BadBody,
+  MissingPermission,
+  PlatformLimit,
   RefreshToken,
   SocialAbstract,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -291,6 +293,44 @@ export class VkProvider extends SocialAbstract implements SocialProvider {
         status: 'completed',
       },
     ];
+  }
+
+  // wall.delete with the wall scope it already holds; the comments go with
+  // the post (PD_FF_ENGAGEMENT). userId is the wall's owner.
+  deleteRepliesWithPost = true;
+  async deletePublishedPost(userId: string, accessToken: string, postId: string) {
+    const body = new FormData();
+    body.append('owner_id', userId);
+    body.append('post_id', postId);
+    const result = await (
+      await fetch(
+        `https://api.vk.ru/method/wall.delete?v=5.251&access_token=${accessToken}&client_id=${process.env.VK_ID}`,
+        { method: 'POST', body, signal: AbortSignal.timeout(30_000) }
+      )
+    ).json();
+    if (result?.response === 1) {
+      return;
+    }
+    const code = Number(result?.error?.error_code);
+    if (code === 5) {
+      throw new RefreshToken(this.identifier, JSON.stringify(result), '{}', 'VK access expired');
+    }
+    if (code === 6 || code === 9 || code === 29) {
+      throw new PlatformLimit(
+        'VK is limiting requests right now. Try again later, or delete it only in PostDelegate.'
+      );
+    }
+    if (code === 7 || code === 15) {
+      throw new MissingPermission('Reconnect VK to allow PostDelegate to delete posts on this wall.');
+    }
+    throw new BadBody(
+      this.identifier,
+      JSON.stringify(result),
+      '{}',
+      result?.error?.error_msg
+        ? `VK did not delete the post: ${result.error.error_msg}`
+        : 'VK did not delete the post. Try again in a moment.'
+    );
   }
 
   async comment(

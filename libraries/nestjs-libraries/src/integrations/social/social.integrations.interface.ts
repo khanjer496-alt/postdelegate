@@ -216,6 +216,7 @@ export interface PublishedPost {
   releaseId: string;
   releaseURL?: string | null;
   image?: string | null; // the stored media JSON
+  settings?: string | null; // the stored settings JSON
 }
 
 export interface PlatformPost {

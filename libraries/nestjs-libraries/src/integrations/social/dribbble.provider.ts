@@ -169,6 +169,17 @@ export class DribbbleProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
+  // DELETE the shot with the upload scope it already holds; its comments
+  // go with it (PD_FF_ENGAGEMENT)
+  deleteRepliesWithPost = true;
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    await this.verifiedDelete(
+      'Dribbble',
+      `https://api.dribbble.com/v2/shots/${encodeURIComponent(postId)}`,
+      { Authorization: `Bearer ${accessToken}` }
+    );
+  }
+
   async post(
     id: string,
     accessToken: string,

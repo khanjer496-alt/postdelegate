@@ -493,6 +493,24 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
+  // DELETE the local post (its resource name) with business.manage, the
+  // scope every location already holds (PD_FF_ENGAGEMENT)
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    if (!/^accounts\/[^/]+\/locations\/[^/]+\/localPosts\/[^/]+$/.test(postId)) {
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify({ postId }),
+        '{}',
+        'PostDelegate does not know this Google Business post, so it cannot delete it there.'
+      );
+    }
+    await this.verifiedDelete(
+      'Google Business Profile',
+      `https://mybusiness.googleapis.com/v4/${postId}`,
+      { Authorization: `Bearer ${accessToken}` }
+    );
+  }
+
   async post(
     id: string,
     accessToken: string,

@@ -2,6 +2,7 @@ import {
   AuthTokenDetails,
   PostDetails,
   PostResponse,
+  PublishedPost,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
@@ -190,6 +191,20 @@ export class MoltbookProvider extends SocialAbstract implements SocialProvider {
       picture: '',
       username: profile.name,
     };
+  }
+
+  // DELETE the post with the agent's API key (PD_FF_ENGAGEMENT). Moltbook
+  // has no way to delete a comment, so a post with comments is refused.
+  deletePublishedRefusal = (published: PublishedPost) =>
+    published.releaseURL === `https://www.moltbook.com/post/${published.releaseId}`
+      ? undefined
+      : 'Moltbook cannot delete comments, so PostDelegate cannot delete this post with its comments there.';
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    await this.verifiedDelete(
+      'Moltbook',
+      `${MOLTBOOK_API_BASE}/posts/${encodeURIComponent(postId)}`,
+      { Authorization: `Bearer ${accessToken}` }
+    );
   }
 
   async post(

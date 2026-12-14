@@ -375,6 +375,24 @@ export class TumblrProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
+  // The blog's post deleted with the write scope it already holds
+  // (PD_FF_ENGAGEMENT); id is the blog name
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const blog = `${TUMBLR_API_URL}/blog/${encodeURIComponent(id)}`;
+    await this.verifiedDelete(
+      'Tumblr',
+      `${blog}/post/delete`,
+      {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        'User-Agent': TUMBLR_USER_AGENT,
+      },
+      `${blog}/posts/${encodeURIComponent(postId)}`,
+      'POST',
+      JSON.stringify({ id: postId })
+    );
+  }
+
   async post(
     id: string,
     accessToken: string,

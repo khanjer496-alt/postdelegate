@@ -3532,9 +3532,9 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     const { service, postRepository, deletePublishedPost } = make();
     await expect(service.deletePost('org', 'group', true, true)).resolves.toEqual({ id: 'root' });
     expect(deletePublishedPost.mock.calls).toEqual([
-      ['th-user', 'token', 'th-second', channel, { releaseId: 'th-second', releaseURL: undefined, image: undefined }],
-      ['th-user', 'token', 'th-reply', channel, { releaseId: 'th-reply', releaseURL: undefined, image: undefined }],
-      ['th-user', 'token', 'th-root', channel, { releaseId: 'th-root', releaseURL: undefined, image: undefined }],
+      ['th-user', 'token', 'th-second', channel, { releaseId: 'th-second', releaseURL: undefined, image: undefined, settings: undefined }],
+      ['th-user', 'token', 'th-reply', channel, { releaseId: 'th-reply', releaseURL: undefined, image: undefined, settings: undefined }],
+      ['th-user', 'token', 'th-root', channel, { releaseId: 'th-root', releaseURL: undefined, image: undefined, settings: undefined }],
     ]);
     expect(postRepository.deletePost).toHaveBeenCalled();
   });

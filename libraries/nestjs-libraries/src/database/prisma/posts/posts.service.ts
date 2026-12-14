@@ -1374,6 +1374,7 @@ export class PostsService {
       releaseId: post.releaseId!,
       releaseURL: post.releaseURL,
       image: post.image,
+      settings: post.settings,
     });
     const publishedRows = groupPosts.filter((post) => post.state === 'PUBLISHED');
     const refuse = (message: string) => {
