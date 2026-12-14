@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
+import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import {
@@ -126,7 +127,8 @@ const AdAccountCard: FC<{
   useEffect(() => {
     setConsent(false);
     setBeneficiary(account?.beneficiary || account?.connection || '');
-    setPayor(account?.payor || account?.connection || '');
+    // the payor is whoever the ad account bills
+    setPayor(account?.payor || account?.owner || '');
   }, [picked]);
 
   const save = async () => {
@@ -343,6 +345,11 @@ const BoostForm: FC<{
 
   const problem = !(dailyBudget > 0)
     ? t('ads_budget_missing', 'Enter a daily budget')
+    : linked && !minimum
+    ? t(
+        'ads_budget_no_minimum',
+        "The ad platform did not say this ad account's minimum daily budget, so the budget can't be checked. Try again later."
+      )
     : minimum && dailyBudget < minimum
     ? t('ads_budget_low', "Meta's minimum for this ad account is {{amount}} a day", {
         amount: formatMinor(minimum, currency),
@@ -751,6 +758,38 @@ const BoostsCard: FC<{
     }
   };
 
+  // a boost left unfinished: stopped on the ad platform, its post freed
+  const discard = async (boost: BoostRow) => {
+    if (
+      !(await deleteDialog(
+        t(
+          'ads_discard_confirm',
+          'Stop this boost on the ad platform and discard it? Its post can be boosted again afterwards.'
+        ),
+        t('ads_discard', 'Discard')
+      ))
+    ) {
+      return;
+    }
+    setBusy(boost.id);
+    try {
+      const response = await fetch(`/ads/boosts/${boost.id}/discard`, {
+        method: 'POST',
+      });
+      if (!response.ok) {
+        toaster.show(
+          (await responseError(response)) ||
+            t('ads_failed', 'That did not work. Try again.'),
+          'warning'
+        );
+        return;
+      }
+      await mutate();
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const number = (value: number | null) =>
     value === null ? '—' : value.toLocaleString();
 
@@ -812,6 +851,16 @@ const BoostsCard: FC<{
                       onClick={() => setActive(boost, true)}
                     >
                       {t('ads_resume', 'Resume')}
+                    </button>
+                  )}
+                  {admin && boost.canDiscard && (
+                    <button
+                      type="button"
+                      className={buttonV2.ghost}
+                      disabled={busy === boost.id}
+                      onClick={() => discard(boost)}
+                    >
+                      {t('ads_discard', 'Discard')}
                     </button>
                   )}
                 </div>

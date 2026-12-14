@@ -54,6 +54,8 @@ const row = (over: any = {}) => ({
   adId: null,
   status: 'creating',
   error: null,
+  stopRequestedAt: null,
+  pausedAt: null,
   createdAt: new Date(now),
   ...over,
 });
@@ -133,6 +135,10 @@ const setup = ({ adsAvailable = true, account = {} as any, instagram = true } = 
     boostByKey: jest.fn().mockResolvedValue(null),
     releaseSlot: jest.fn().mockResolvedValue({ count: 0 }),
     liveBoosts: jest.fn().mockResolvedValue([]),
+    boostsToPause: jest.fn().mockResolvedValue([]),
+    requestStop: jest.fn().mockResolvedValue({ count: 0 }),
+    stopRequested: jest.fn().mockResolvedValue(false),
+    setPaused: jest.fn().mockResolvedValue({ id: 'boost-1' }),
     saveCampaign: jest.fn().mockResolvedValue({ id: 'boost-1' }),
     claimBoost: jest.fn().mockImplementation(async (org: string, data: any) => row({ ...data, id: 'boost-1' })),
     finishBoost: jest.fn().mockImplementation(async (id: string, data: any) =>
@@ -216,7 +222,8 @@ describe('AdsService (PD_FF_ADS)', () => {
     await expect(service.selectAccount('org-1', 'u1', 'ig-1', pick({ adAccountId: 'act_99' }))).rejects.toThrow('not found');
     await expect(service.selectAccount('org-1', 'u1', 'ig-1', pick({ adsIntegrationId: 'other' }))).rejects.toThrow('not found');
     await service.selectAccount('org-1', 'u1', 'ig-1', pick());
-    // EU beneficiary and payor default to the ads connection's name
+    // the EU beneficiary defaults to the ads connection's name, the payor to
+    // whoever the ad account bills
     expect(repository.saveLink).toHaveBeenCalledWith('org-1', 'ig-1', {
       adsIntegrationId: 'int-1',
       adAccountId: 'act_42',
@@ -224,7 +231,7 @@ describe('AdsService (PD_FF_ADS)', () => {
       currency: 'USD',
       owner: 'Shop LLC',
       beneficiary: 'My Page',
-      payor: 'My Page',
+      payor: 'Shop LLC',
       linkedById: 'u1',
     });
     await service.selectAccount('org-1', 'u1', 'ig-1', pick({ beneficiary: ' Shop LLC ', payor: 'Agency' }));
@@ -282,10 +289,12 @@ describe('AdsService (PD_FF_ADS)', () => {
       ['boost-1', { status: 'ready', campaignId: 'c1', adSetId: 's1', creativeId: 'cr1', adId: 'a1' }],
       ['boost-1', { status: 'created' }],
     ]);
+    // turned on at the latest 15 s before a pause is allowed (120 s)
     expect(provider.setAdStatus).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'int-1' }),
       { adAccountId: 'act_42', campaignId: 'c1', adId: 'a1' },
-      true
+      true,
+      now + 105000
     );
     expect(repository.finishBoost.mock.invocationCallOrder[0]).toBeLessThan(
       provider.setAdStatus.mock.invocationCallOrder[0]
@@ -351,6 +360,102 @@ describe('AdsService (PD_FF_ADS)', () => {
     expect(provider.setAdStatus).not.toHaveBeenCalled();
     expect(provider.stopBoost).toHaveBeenCalled();
     expect(repository.finishBoost).toHaveBeenLastCalledWith('boost-1', expect.objectContaining({ status: 'failed' }));
+  });
+
+  it('stops a boost whose channel was removed while it was being turned on (the removal race)', async () => {
+    const { service, provider, repository } = setup();
+    // the removal marks the boost between the check before the turn-on
+    // call and the check after it
+    repository.stopRequested.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await expect(service.boost('org-1', 'user-1', 'int-1', body() as any)).rejects.toThrow('removed or turned off');
+    expect(provider.setAdStatus).toHaveBeenCalledWith(expect.anything(), expect.anything(), true, now + 105000);
+    expect(provider.stopBoost).toHaveBeenCalledWith(expect.anything(), {
+      adAccountId: 'act_42',
+      campaignId: 'c1',
+      adId: 'a1',
+    });
+    expect(provider.stopBoost.mock.invocationCallOrder[0]).toBeGreaterThan(
+      provider.setAdStatus.mock.invocationCallOrder[0]
+    );
+    expect(repository.finishBoost).toHaveBeenLastCalledWith('boost-1', expect.objectContaining({ status: 'failed' }));
+
+    // a stop that fails keeps the campaign, pausable
+    const stuck = setup();
+    stuck.repository.stopRequested.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    stuck.provider.stopBoost.mockRejectedValue(new Error('down'));
+    await expect(stuck.service.boost('org-1', 'user-1', 'int-1', body() as any)).rejects.toThrow();
+    expect(stuck.repository.finishBoost).toHaveBeenLastCalledWith(
+      'boost-1',
+      expect.objectContaining({ status: 'uncertain', campaignId: 'c1' })
+    );
+  });
+
+  it('never turns a boost on once a pause may come, and never with a stop requested', async () => {
+    const { service, provider, repository } = setup();
+    // creating took until 106 s after the confirmation
+    provider.boostPost.mockImplementation(async () => {
+      (Date.now as jest.Mock).mockReturnValue(now + 106000);
+      return { campaignId: 'c1', adSetId: 's1', creativeId: 'cr1', adId: 'a1' };
+    });
+    await expect(service.boost('org-1', 'user-1', 'int-1', body() as any)).rejects.toThrow('took too long');
+    expect(provider.setAdStatus).not.toHaveBeenCalled();
+    expect(provider.stopBoost).toHaveBeenCalled();
+    expect(repository.finishBoost).toHaveBeenLastCalledWith('boost-1', expect.objectContaining({ status: 'failed' }));
+
+    const marked = setup();
+    marked.repository.stopRequested.mockResolvedValue(true);
+    await expect(marked.service.boost('org-1', 'user-1', 'int-1', body() as any)).rejects.toThrow('removed');
+    expect(marked.provider.setAdStatus).not.toHaveBeenCalled();
+  });
+
+  it('refuses a boost when the ad account has no minimum to set the ceiling from', async () => {
+    const { service, provider } = setup({ account: { minDailyBudget: 0 } });
+    await expect(service.boost('org-1', 'user-1', 'int-1', body() as any)).rejects.toThrow('minimum daily budget');
+    expect(provider.boostPost).not.toHaveBeenCalled();
+  });
+
+  it('discards an unfinished boost: stops it on the platform, then frees its post', async () => {
+    const { service, provider, repository } = setup();
+    const stale = { createdAt: new Date(now - 3 * 60000) };
+    repository.getBoost.mockResolvedValue(row({ status: 'ready', campaignId: 'c1', adId: 'a1', ...stale }));
+    await service.discard('org-1', 'boost-1');
+    expect(provider.stopBoost).toHaveBeenCalledWith(expect.anything(), {
+      adAccountId: 'act_42',
+      campaignId: 'c1',
+      adId: 'a1',
+    });
+    expect(repository.finishBoost).toHaveBeenLastCalledWith('boost-1', { status: 'failed', error: 'Discarded' });
+
+    // the platform did not stop it: the row stays, nothing is freed
+    provider.stopBoost.mockRejectedValueOnce(new Error('down'));
+    repository.finishBoost.mockClear();
+    await expect(service.discard('org-1', 'boost-1')).rejects.toThrow('down');
+    expect(repository.finishBoost).not.toHaveBeenCalled();
+
+    // a stale "creating" row with no campaign only frees the post
+    provider.stopBoost.mockClear();
+    repository.getBoost.mockResolvedValue(row({ status: 'creating', ...stale }));
+    await service.discard('org-1', 'boost-1');
+    expect(provider.stopBoost).not.toHaveBeenCalled();
+
+    // never a boost still being created, nor one that runs as it should
+    repository.getBoost.mockResolvedValue(row({ status: 'ready', campaignId: 'c1', adId: 'a1' }));
+    await expect(service.discard('org-1', 'boost-1')).rejects.toThrow('not found');
+    repository.getBoost.mockResolvedValue(row({ status: 'created', campaignId: 'c1', adId: 'a1', ...stale }));
+    await expect(service.discard('org-1', 'boost-1')).rejects.toThrow('not found');
+  });
+
+  it('records a pause and a resume, and never resumes a boost a removal stopped', async () => {
+    const { service, repository } = setup();
+    repository.getBoost.mockResolvedValue(row({ status: 'created', campaignId: 'c1', adId: 'a1' }));
+    await service.setStatus('org-1', 'boost-1', false);
+    expect(repository.setPaused).toHaveBeenLastCalledWith('boost-1', new Date(now));
+    await service.setStatus('org-1', 'boost-1', true);
+    expect(repository.setPaused).toHaveBeenLastCalledWith('boost-1', null);
+    repository.getBoost.mockResolvedValue(
+      row({ status: 'created', campaignId: 'c1', adId: 'a1', stopRequestedAt: new Date(now) })
+    );
+    await expect(service.setStatus('org-1', 'boost-1', true)).rejects.toThrow('can not be resumed');
   });
 
   it('refuses a pause while the boost request may still turn it on', async () => {
@@ -510,7 +615,7 @@ describe('AdsService (PD_FF_ADS)', () => {
     const ready = row({ status: 'ready', campaignId: 'c1', adId: 'a1' });
     expect(boostView(ready as any, undefined, now).canPause).toBe(false);
     expect(boostView(ready as any, undefined, now + 3 * 60000).canPause).toBe(true);
-    expect(provider.setAdStatus).toHaveBeenCalledWith(expect.anything(), expect.anything(), true);
+    expect(provider.setAdStatus).toHaveBeenCalledWith(expect.anything(), expect.anything(), true, expect.any(Number));
     expect(provider.stopBoost).not.toHaveBeenCalled();
     expect(repository.finishBoost.mock.calls.map((call: any) => call[1].status)).toEqual(['ready', 'created']);
   });
@@ -585,7 +690,7 @@ describe('AdsService before a channel, organization or account is removed', () =
     process.env.PD_FF_ADS = 'on';
     const { service, provider, repository, page } = setup();
     page.refreshNeeded = true; // a channel waiting for a reconnect still has its user token
-    repository.liveBoosts.mockResolvedValue([
+    repository.boostsToPause.mockResolvedValue([
       row({ id: 'b1', status: 'created', campaignId: 'c1', adId: 'a1' }),
       row({ id: 'b2', status: 'uncertain', campaignId: 'c2', adId: null }),
       row({ id: 'b3', status: 'created', campaignId: 'c3', adId: 'a3' }),
@@ -597,13 +702,21 @@ describe('AdsService before a channel, organization or account is removed', () =
     const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
     const result = await service.pauseLiveBoosts('org-1', ['int-1']);
-    expect(repository.liveBoosts).toHaveBeenCalledWith('org-1', new Date(now), ['int-1']);
-    expect(provider.setAdStatus.mock.calls.map((call: any) => [call[1].campaignId, call[2]])).toEqual([
-      ['c1', false],
-      ['c2', false],
-      ['c3', false],
+    // marked first, so a boost request still running never turns them on
+    expect(repository.requestStop).toHaveBeenCalledWith('org-1', new Date(now), ['int-1']);
+    expect(repository.requestStop.mock.invocationCallOrder[0]).toBeLessThan(
+      repository.boostsToPause.mock.invocationCallOrder[0]
+    );
+    expect(repository.boostsToPause).toHaveBeenCalledWith('org-1', new Date(now), ['int-1']);
+    // every call keeps to one 30 s deadline
+    expect(provider.setAdStatus.mock.calls.map((call: any) => [call[1].campaignId, call[2], call[3]])).toEqual([
+      ['c1', false, now + 30000],
+      ['c2', false, now + 30000],
+      ['c3', false, now + 30000],
     ]);
     expect(result).toEqual({ paused: 2, failed: ['c3'] });
+    // recorded, so a later removal does not pause them again
+    expect(repository.setPaused.mock.calls.map((call: any) => call[0])).toEqual(['b1', 'b2']);
     // the campaign that may still spend is never lost
     expect(log.mock.calls[0][1]).toContain('"campaignId":"c3"');
   });
@@ -612,12 +725,13 @@ describe('AdsService before a channel, organization or account is removed', () =
     delete process.env.PD_FF_ADS;
     const off = setup();
     expect(await off.service.pauseLiveBoosts('org-1')).toEqual({ paused: 0, failed: [] });
-    expect(off.repository.liveBoosts).not.toHaveBeenCalled();
+    expect(off.repository.boostsToPause).not.toHaveBeenCalled();
+    expect(off.repository.requestStop).not.toHaveBeenCalled();
 
     process.env.PD_FF_ADS = 'on';
     const broken = setup();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    broken.repository.liveBoosts.mockRejectedValue(new Error('table missing'));
+    broken.repository.boostsToPause.mockRejectedValue(new Error('table missing'));
     await expect(broken.service.pauseLiveBoosts('org-1')).resolves.toEqual({ paused: 0, failed: [] });
   });
 

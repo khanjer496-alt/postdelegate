@@ -48,7 +48,7 @@ const PAGES = {
 };
 // the Page lookup: own Pages, business portfolios and their Pages
 const isPages = (call: Call) =>
-  /\/me\/accounts|\/me\/businesses|_pages\?/.test(call.url);
+  /\/me\/accounts|\/me\/businesses|_pages\?|fields=id%2Caccess_token/.test(call.url);
 const pages = (call: Call) =>
   call.url.includes('/me/accounts') ? PAGES : { json: { data: [] } };
 // Marketing API calls after the Page lookup
@@ -283,23 +283,60 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
     expect(calls).toEqual([]);
   });
 
-  it('finds Pages of the user\'s business portfolios, like the connect flow', async () => {
+  it('checks a Page of the user\'s business portfolios directly, without walking them', async () => {
+    let id = 0;
+    const { calls } = graph((call) =>
+      call.url.includes('/me/accounts')
+        ? { json: { data: [] } }
+        : call.url.includes('/7007?fields=id%2Caccess_token')
+        ? // Meta gives the Page's token only to a user who can manage it
+          { json: { id: '7007', access_token: 'page-token' } }
+        : { json: { id: `obj-${++id}` } }
+    );
+    await provider.boostPost(integration, { ...boost, ownerId: '7007', postId: '7007_1' });
+    expect(calls.some((call) => call.url.includes('/me/businesses'))).toBe(false);
+    expect(calls.find((call) => call.url.includes('/adcreatives'))!.body).toMatchObject({
+      object_story_id: '7007_1',
+    });
+    // the Page token is never sent anywhere
+    expect(JSON.stringify(calls.filter((call) => call.method === 'POST'))).not.toContain('page-token');
+  });
+
+  it('finds the business Page an Instagram account is linked to, stopping at the first match', async () => {
     let id = 0;
     const { calls } = graph((call) =>
       call.url.includes('/me/accounts')
         ? { json: { data: [] } }
         : call.url.includes('/me/businesses')
-        ? { json: { data: [{ id: 'b1' }] } }
+        ? { json: { data: [{ id: 'b1' }, { id: 'b2' }] } }
         : call.url.includes('/b1/owned_pages')
-        ? { json: { data: [{ id: '7007' }] } }
+        ? { json: { data: [{ id: '7007', instagram_business_account: { id: '3003' } }] } }
         : call.url.includes('_pages')
         ? { json: { data: [] } }
+        : call.url.includes('fields=id%2Cmedia_type')
+        ? { json: { id: '18000', media_type: 'IMAGE' } }
         : { json: { id: `obj-${++id}` } }
     );
-    await provider.boostPost(integration, { ...boost, ownerId: '7007', postId: '7007_1' });
-    expect(calls.find((call) => call.url.includes('/adcreatives'))!.body).toMatchObject({
-      object_story_id: '7007_1',
-    });
+    await provider.boostPost(integration, { ...boost, network: 'instagram', ownerId: '3003', postId: '18000' });
+    expect(calls.find((call) => call.url.includes('/adcreatives'))!.body).toMatchObject({ object_id: '7007' });
+    expect(calls.some((call) => /\/b1\/client_pages|\/b2\//.test(call.url))).toBe(false);
+  });
+
+  it('refuses before creating anything when less than a full call is left', async () => {
+    const { calls } = graph((call) => (isPages(call) ? pages(call) : { json: { id: 'obj' } }));
+    await expect(
+      provider.boostPost(integration, { ...boost, deadline: Date.now() + 15000 })
+    ).rejects.toThrow('too long');
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([]);
+  });
+
+  it('keeps a pause within the deadline it is given', async () => {
+    const { calls } = graph(() => ({ json: { success: true } }));
+    const ref = { adAccountId: 'act_42', campaignId: 'c1', adId: 'a1' };
+    await expect(provider.setAdStatus(integration, ref, false, Date.now() - 1)).rejects.toThrow('too long');
+    expect(calls).toEqual([]);
+    await provider.setAdStatus(integration, ref, false, Date.now() + 5000);
+    expect(calls[0].body).toMatchObject({ status: 'PAUSED' });
   });
 
   it('stops a boost by deleting its campaign, or pausing it when that fails', async () => {

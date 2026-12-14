@@ -54,16 +54,17 @@ const maxDailyMultiple = () => {
 export const BOOST_POSTS_LIMIT = 20;
 export const BOOSTS_LIMIT = 50;
 // all platform calls of one boost, account check included: well under a
-// proxy's request timeout and the CREATING_MS below
+// proxy's request timeout
 const BOOST_DEADLINE_MS = 90 * 1000;
-// a boost still "creating" after this long stopped half way (a crash): a
-// campaign may exist, the Ads view asks to check it on the ad platform
-const CREATING_MS = 10 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-// a boost request is still running: past its deadline, with a margin
+// a boost request may still be running: its deadline, with a margin. A
+// boost still "creating" or "ready" after it stopped half way (a crash): a
+// campaign may exist, the Ads view offers to pause or discard it
 const IN_FLIGHT_MS = BOOST_DEADLINE_MS + 30 * 1000;
-// pausing before a removal: every call has its own 20 s timeout
-const PAUSE_DEADLINE_MS = 60 * 1000;
+// a boost is turned on at the latest this long before a pause is allowed
+const ACTIVATION_MARGIN_MS = 15 * 1000;
+// pausing before a removal, all of it: well under the proxy's timeout
+const PAUSE_DEADLINE_MS = 30 * 1000;
 const ACCOUNT_INACTIVE =
   "This ad account can't run ads right now. Check it on your ad platform.";
 const CHECK_PLATFORM =
@@ -348,7 +349,8 @@ export class AdsService {
       currency: account.currency,
       owner: account.owner,
       beneficiary: body.beneficiary?.trim() || account.beneficiary || fallback,
-      payor: body.payor?.trim() || account.payor || fallback,
+      // the payor is whoever the ad account bills
+      payor: body.payor?.trim() || account.payor || account.owner,
       linkedById: userId,
     });
   }
@@ -387,7 +389,8 @@ export class AdsService {
     integrationId: string,
     body: BoostPostDto
   ) {
-    const deadline = Date.now() + BOOST_DEADLINE_MS;
+    const claimedAt = Date.now();
+    const deadline = claimedAt + BOOST_DEADLINE_MS;
     const existing = await this._adsRepository.boostByKey(
       orgId,
       body.idempotencyKey
@@ -451,6 +454,12 @@ export class AdsService {
         'The currency changed, review the boost again'
       );
     }
+    // the ceiling is a multiple of it: without one there is no ceiling
+    if (!account.minDailyBudget) {
+      throw new BadRequestException(
+        "The ad platform did not say this ad account's minimum daily budget, so PostDelegate can't check the budget. Try again later."
+      );
+    }
     if (body.dailyBudget < account.minDailyBudget) {
       throw new BadRequestException(
         `The daily budget is below the minimum of ${formatMinor(
@@ -459,10 +468,7 @@ export class AdsService {
         )} for this ad account`
       );
     }
-    if (
-      account.minDailyBudget &&
-      body.dailyBudget > account.minDailyBudget * maxDailyMultiple()
-    ) {
+    if (body.dailyBudget > account.minDailyBudget * maxDailyMultiple()) {
       throw new BadRequestException(
         `The daily budget is above the highest PostDelegate allows for this ad account (${formatMinor(
           account.minDailyBudget * maxDailyMultiple(),
@@ -576,19 +582,20 @@ export class AdsService {
       );
     }
 
-    // 3. turned on, unless the channel or the ads connection was deleted or
-    // turned off meanwhile (their removal paused this boost already)
+    // 3. turned on: never once a pause may come (IN_FLIGHT_MS after the
+    // claim), nor when the channel or the ads connection was removed or
+    // turned off meanwhile. Checked again after the turn-on call: a removal
+    // that came during it stops the boost here.
+    const activateBy = claimedAt + IN_FLIGHT_MS - ACTIVATION_MARGIN_MS;
     try {
-      const [still, through] = await Promise.all([
-        this._integrationService.getIntegrationById(orgId, integrationId),
-        this._integrationService.getIntegrationById(orgId, ads.id),
-      ]);
-      if (!still || !isChannelReady(still) || !through || !isChannelReady(through)) {
+      await this.assertMayStart(orgId, claim.id, integrationId, ads.id);
+      if (Date.now() >= activateBy) {
         throw new BadRequestException(
-          'The channel was removed or turned off while the boost was created. Nothing was started.'
+          'The ad platform took too long, nothing was started. Try again.'
         );
       }
-      await provider.setAdStatus!(ads, ref, true);
+      await provider.setAdStatus!(ads, ref, true, activateBy);
+      await this.assertMayStart(orgId, claim.id, integrationId, ads.id);
     } catch (err) {
       // the call may have reached the platform: stop it whatever happened
       const stopped = await provider.stopBoost!(ads, ref).catch(() => null);
@@ -610,6 +617,32 @@ export class AdsService {
     } catch (err) {
       console.error('ads: boost started but not marked created', claim.id);
       return boostView(ready);
+    }
+  }
+
+  // a boost request may turn its boost on: nothing asked to stop it, and its
+  // channel and ads connection still exist and are on
+  private async assertMayStart(
+    orgId: string,
+    id: string,
+    integrationId: string,
+    adsIntegrationId: string
+  ) {
+    const [stop, still, through] = await Promise.all([
+      this._adsRepository.stopRequested(id),
+      this._integrationService.getIntegrationById(orgId, integrationId),
+      this._integrationService.getIntegrationById(orgId, adsIntegrationId),
+    ]);
+    if (
+      stop ||
+      !still ||
+      !isChannelReady(still) ||
+      !through ||
+      !isChannelReady(through)
+    ) {
+      throw new BadRequestException(
+        'The channel was removed or turned off while the boost was created. Nothing was started.'
+      );
     }
   }
 
@@ -719,7 +752,7 @@ export class AdsService {
         'This boost is still being created. Try again in a minute.'
       );
     }
-    if (active && (boost.status !== 'created' || !boost.adId)) {
+    if (active && (boost.status !== 'created' || !boost.adId || boost.stopRequestedAt)) {
       throw new BadRequestException('This boost can not be resumed');
     }
     if (active && boost.endTime.getTime() <= Date.now()) {
@@ -741,7 +774,40 @@ export class AdsService {
         active
       )
     );
+    await this._adsRepository
+      .setPaused(boost.id, active ? null : new Date(Date.now()))
+      .catch(() => console.error('ads: pause not recorded', boost.id));
     return { active };
+  }
+
+  // stops a boost left unfinished (a request that died after its ids were
+  // saved, or an uncertain one) and frees its post: the campaign is deleted
+  // or paused on the platform first, the row is only marked failed then
+  async discard(orgId: string, id: string) {
+    const boost = await this._adsRepository.getBoost(orgId, id);
+    if (!boost || !boostView(boost).canDiscard) {
+      throw new NotFoundException('Boost not found');
+    }
+    if (boost.campaignId) {
+      const { integration, provider } = await this.adsConnection(
+        orgId,
+        boost.adsIntegrationId,
+        false
+      );
+      await this.platform(() =>
+        provider.stopBoost!(integration, {
+          adAccountId: boost.adAccountId,
+          campaignId: boost.campaignId!,
+          adId: boost.adId || '',
+        })
+      );
+    }
+    return boostView(
+      await this._adsRepository.finishBoost(boost.id, {
+        status: 'failed',
+        error: 'Discarded',
+      })
+    );
   }
 
   // the boosts that may be spending on or through these channels: shown
@@ -760,7 +826,7 @@ export class AdsService {
   // spend on or through those channels (all of the organization's without
   // ids). Best effort, never throws. A boost that could not be paused is
   // logged with its campaign, so it is never left spending unseen.
-  private async pauseRow(orgId: string, row: Boost) {
+  private async pauseRow(orgId: string, row: Boost, deadline: number) {
     const { integration, provider } = await this.adsConnection(
       orgId,
       row.adsIntegrationId,
@@ -773,8 +839,12 @@ export class AdsService {
         campaignId: row.campaignId!,
         adId: row.adId || '',
       },
-      false
+      false,
+      deadline
     );
+    await this._adsRepository
+      .setPaused(row.id, new Date(Date.now()))
+      .catch(() => console.error('ads: pause not recorded', row.id));
   }
 
   async pauseLiveBoosts(orgId: string, integrationIds?: string[]) {
@@ -782,18 +852,26 @@ export class AdsService {
     let paused = 0;
     if (!adsInUse()) return { paused, failed };
     try {
-      const rows = await this._adsRepository.liveBoosts(
+      const now = new Date(Date.now());
+      // first: a boost request still running never turns these on
+      await this._adsRepository.requestStop(orgId, now, integrationIds);
+      // what PostDelegate paused already (an earlier removal, the customer)
+      // is not paused again
+      const rows = await this._adsRepository.boostsToPause(
         orgId,
-        new Date(Date.now()),
+        now,
         integrationIds
       );
-      // ten at a time, within one deadline: a removal waits for this
+      // ten at a time, within one deadline every call keeps to: a removal
+      // request waits for this
       const deadline = Date.now() + PAUSE_DEADLINE_MS;
       for (let i = 0; i < rows.length; i += 10) {
         const batch = rows.slice(i, i + 10);
         const results =
           Date.now() < deadline
-            ? await Promise.allSettled(batch.map((row) => this.pauseRow(orgId, row)))
+            ? await Promise.allSettled(
+                batch.map((row) => this.pauseRow(orgId, row, deadline))
+              )
             : batch.map(() => ({ status: 'rejected' as const }));
         results.forEach((result, index) => {
           if (result.status === 'fulfilled') {
@@ -830,12 +908,10 @@ export const boostView = (
   now = Date.now()
 ) => {
   const ended = row.endTime.getTime() <= now;
-  const stale = row.createdAt.getTime() < now - CREATING_MS;
+  const stale = row.createdAt.getTime() < now - IN_FLIGHT_MS;
   // still being created: its request turns it on in a moment, a pause now
   // would be undone
-  const inFlight =
-    ['creating', 'ready'].includes(row.status) &&
-    row.createdAt.getTime() >= now - IN_FLIGHT_MS;
+  const inFlight = ['creating', 'ready'].includes(row.status) && !stale;
   const status =
     row.status === 'failed'
       ? 'failed'
@@ -867,7 +943,11 @@ export const boostView = (
     // pause stays possible whatever the platform said, while a campaign
     // exists that may run; resume only once it started
     canPause: !!row.campaignId && row.status !== 'failed' && !ended && !inFlight,
-    canResume: row.status === 'created' && !!row.adId && !ended,
+    canResume:
+      row.status === 'created' && !!row.adId && !ended && !row.stopRequestedAt,
+    // left unfinished: stopped on the platform and its post freed
+    canDiscard:
+      !inFlight && ['creating', 'ready', 'uncertain'].includes(row.status),
     error: row.error,
     reviewFeedback: insights?.reviewFeedback || null,
     spend: insights?.spend ?? null,

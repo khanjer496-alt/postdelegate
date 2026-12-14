@@ -171,8 +171,9 @@ export interface IAuthenticator {
   setAdStatus?(
     integration: Integration,
     boost: BoostRef,
-    active: boolean
-  ): Promise<void>; // Pauses or resumes a boost
+    active: boolean,
+    deadline?: number
+  ): Promise<void>; // Pauses or resumes a boost, never calling past the deadline (epoch ms) when given
   changeNickname?(
     id: string,
     accessToken: string,

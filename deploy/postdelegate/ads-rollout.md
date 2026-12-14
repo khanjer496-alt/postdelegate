@@ -69,15 +69,20 @@ Rollout order:
 
 ## 5. Watch
 
-Every Meta call has a 20 second timeout, and a boost has 90 seconds in all.
-A boost is created paused, its ids are saved, and only then is it turned on.
-These log lines need a person:
+Every Meta call has a 20 second timeout, and a boost has 90 seconds in all;
+nothing is created with less than 20 seconds left. A boost is created
+paused, its ids are saved, and only then is it turned on, at the latest 105
+seconds after it was confirmed. Removing a channel, an account or an
+organization first marks its boosts (`stopRequestedAt`), so a boost request
+still running stops instead of turning on, then pauses them within 30
+seconds in all and records it (`pausedAt`), so a later removal does not
+pause them again. These need a person:
 
 - A row with status `uncertain`, and the log lines `ads: boost could not be
   saved or stopped` or `ads: boost outcome not saved`: a campaign exists that
   could not be stopped or saved. The campaign id is on the row (`campaignId`)
-  or in the log. Pause it from the Ads page (Pause works on uncertain rows) or
-  in Meta Ads Manager.
+  or in the log. Pause it, or Discard it (stops it on Meta and frees the
+  post), from the Ads page, or stop it in Meta Ads Manager.
 - `ads: live boost not paused before removal {...}`: a channel, an
   organization or an account was deleted, and this campaign could not be
   paused first. The JSON holds the organization, ad account, campaign and end
@@ -86,8 +91,8 @@ These log lines need a person:
   their Meta support).
 
 ```sql
--- boosts that may still spend
-SELECT id, "organizationId", "adAccountId", "campaignId", status, "maxTotal", currency, "endTime"
+-- boosts that may still spend (pausedAt: PostDelegate paused them last)
+SELECT id, "organizationId", "adAccountId", "campaignId", status, "maxTotal", currency, "endTime", "pausedAt", "stopRequestedAt"
   FROM "AdBoost"
   WHERE "campaignId" IS NOT NULL AND "endTime" > now()
     AND status IN ('creating', 'ready', 'created', 'uncertain');

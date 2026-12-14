@@ -12,6 +12,7 @@ import React, {
 import { useClickOutside } from '@mantine/hooks';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { formatMinor } from '@gitroom/helpers/utils/ad.budget';
+import { useFeature } from '@gitroom/frontend/components/features/feature.flags.client';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { errorMessage } from '@gitroom/frontend/components/launches/import/import.posts.modal';
@@ -167,11 +168,16 @@ export const Menu: FC<{
     [show]
   );
   // boosts (PD_FF_ADS) shown on or run through this channel, listed before
-  // it is disabled or deleted. Answers 404, so nothing, while ads are off.
+  // it is disabled or deleted. Only asked while ads are on, and never holds
+  // the dialog up for long.
+  const adsOn = useFeature('ads');
   const liveBoostsWarning = useCallback(
     async (removed: boolean) => {
+      if (!adsOn) {
+        return '';
+      }
       const live: { maxTotal: number; currency: string; endTime: string }[] =
-        await fetch(`/ads/${id}/live`)
+        await fetch(`/ads/${id}/live`, { signal: AbortSignal.timeout(5000) })
           .then((response) => (response.ok ? response.json() : []))
           .catch(() => []);
       if (!live.length) {
@@ -195,7 +201,7 @@ export const Menu: FC<{
             { count: live.length, list }
           );
     },
-    [id, t]
+    [id, t, adsOn]
   );
   const disableChannel = useCallback(async () => {
     const boosts = await liveBoostsWarning(false);

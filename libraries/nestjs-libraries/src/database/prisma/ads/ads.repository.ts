@@ -33,6 +33,8 @@ const boostSelect = {
   adId: true,
   status: true,
   error: true,
+  stopRequestedAt: true,
+  pausedAt: true,
   createdAt: true,
 } as const;
 
@@ -55,12 +57,28 @@ const published = (orgId: string, integrationId: string) => ({
   releaseId: { not: null },
 });
 
-// a boost that may be spending: a campaign exists and its end has not come
-const mayRun = (now: Date) => ({
-  campaignId: { not: null },
+// a boost that may still run: not failed, and its end has not come
+const open = (now: Date) => ({
   status: { in: ['creating', 'ready', 'created', 'uncertain'] },
   endTime: { gt: now },
 });
+
+// a boost that may be spending: a campaign exists and its end has not come
+const mayRun = (now: Date) => ({
+  campaignId: { not: null },
+  ...open(now),
+});
+
+// on or through these channels (all of the organization's without ids)
+const onChannels = (integrationIds?: string[]) =>
+  integrationIds
+    ? {
+        OR: [
+          { integrationId: { in: integrationIds } },
+          { adsIntegrationId: { in: integrationIds } },
+        ],
+      }
+    : {};
 
 // the slot a boost holds while it may run: a post runs one boost at a time
 export const boostSlot = (integrationId: string, postId: string) =>
@@ -160,16 +178,55 @@ export class AdsRepository {
       where: {
         organizationId: orgId,
         ...mayRun(now),
-        ...(integrationIds
-          ? {
-              OR: [
-                { integrationId: { in: integrationIds } },
-                { adsIntegrationId: { in: integrationIds } },
-              ],
-            }
-          : {}),
+        ...onChannels(integrationIds),
       },
       select: boostSelect,
+    });
+  }
+
+  // a removal is coming: marks every open boost on or through these
+  // channels, also the ones still being created, so their request never
+  // turns them on
+  requestStop(orgId: string, now: Date, integrationIds?: string[]) {
+    return this._boost.model.adBoost.updateMany({
+      where: {
+        organizationId: orgId,
+        stopRequestedAt: null,
+        ...open(now),
+        ...onChannels(integrationIds),
+      },
+      data: { stopRequestedAt: now },
+    });
+  }
+
+  // the live boosts PostDelegate has not paused yet
+  boostsToPause(orgId: string, now: Date, integrationIds?: string[]) {
+    return this._boost.model.adBoost.findMany({
+      where: {
+        organizationId: orgId,
+        pausedAt: null,
+        ...mayRun(now),
+        ...onChannels(integrationIds),
+      },
+      select: boostSelect,
+    });
+  }
+
+  // whether a removal asked the boost to stop (a missing row counts too)
+  async stopRequested(id: string) {
+    const row = await this._boost.model.adBoost.findUnique({
+      where: { id },
+      select: { stopRequestedAt: true },
+    });
+    return !row || !!row.stopRequestedAt;
+  }
+
+  // PostDelegate paused it (a date) or turned it back on (null)
+  setPaused(id: string, pausedAt: Date | null) {
+    return this._boost.model.adBoost.update({
+      where: { id },
+      data: { pausedAt },
+      select: { id: true },
     });
   }
 

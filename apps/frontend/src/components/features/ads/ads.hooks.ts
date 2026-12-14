@@ -84,6 +84,8 @@ export interface BoostRow {
   status: BoostStatus;
   canPause: boolean;
   canResume: boolean;
+  // left unfinished: can be stopped on the platform and discarded
+  canDiscard: boolean;
   error: string | null;
   reviewFeedback: string | null;
   spend: number | null;

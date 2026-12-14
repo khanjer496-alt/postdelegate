@@ -23,7 +23,7 @@ const policiesOf = (name: keyof AdsController) =>
   Reflect.getMetadata(CHECK_POLICIES_KEY, AdsController.prototype[name]);
 
 describe('AdsController authorization', () => {
-  it.each(['accounts', 'selectAccount', 'boost', 'setStatus'] as const)(
+  it.each(['accounts', 'selectAccount', 'boost', 'setStatus', 'discard'] as const)(
     '%s spends or commits the customer\'s money: org admins only',
     (name) => {
       expect(policiesOf(name)).toEqual([[AuthorizationActions.Create, Sections.ADMIN]]);
@@ -48,6 +48,7 @@ describe('AdsController flag', () => {
     liveBoosts: jest.fn().mockResolvedValue([]),
     boost: jest.fn().mockResolvedValue({}),
     setStatus: jest.fn().mockResolvedValue({}),
+    discard: jest.fn().mockResolvedValue({}),
   };
   const controller = new AdsController(service as any);
   const calls = () => [
@@ -59,6 +60,7 @@ describe('AdsController flag', () => {
     () => controller.live(org, 'int-1'),
     () => controller.boost(org, user, 'int-1', {} as any),
     () => controller.setStatus(org, 'b1', { active: false }),
+    () => controller.discard(org, 'b1'),
   ];
   afterEach(() => {
     process.env = { ...original };

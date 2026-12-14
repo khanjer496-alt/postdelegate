@@ -1517,6 +1517,21 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     return json;
   }
 
+  // A create call of a boost: only with a full call's time left before the
+  // deadline, so a boost is refused before an object is created rather than
+  // left half way when the time runs out
+  private adsCreate(
+    integration: Integration,
+    path: string,
+    params: Record<string, unknown>,
+    deadline: number
+  ) {
+    if (deadline - Date.now() < ADS_REQUEST_TIMEOUT_MS) {
+      throw new Error('Facebook took too long to answer, try again');
+    }
+    return this.adsRequest(integration, path, params, 'POST', deadline);
+  }
+
   // every page of a Graph list, up to 5 pages of 100, stopping at the deadline
   private async adsList(
     integration: Integration,
@@ -1588,44 +1603,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     }));
   }
 
-  // The Pages the connected user can advertise for, with the Instagram
-  // account linked to each: their own Pages and, like the connect flow, the
-  // Pages of their business portfolios
-  private async adPages(integration: Integration, deadline?: number) {
-    const fields = this.scopes.includes(INSTAGRAM_ADS_SCOPE)
-      ? 'id,instagram_business_account'
-      : 'id';
-    const pages = await this.adsList(integration, '/me/accounts', fields, deadline);
-    if (this.scopes.includes('business_management')) {
-      const businesses = await this.adsList(
-        integration,
-        '/me/businesses',
-        'id',
-        deadline
-      ).catch((): any[] => []);
-      for (const business of businesses) {
-        for (const edge of ['owned_pages', 'client_pages']) {
-          pages.push(
-            ...(await this.adsList(
-              integration,
-              `/${business.id}/${edge}`,
-              fields,
-              deadline
-            ).catch((): any[] => []))
-          );
-        }
-      }
-    }
-    return pages.map((item) => ({
-      id: String(item.id),
-      instagram: item.instagram_business_account?.id
-        ? String(item.instagram_business_account.id)
-        : undefined,
-    }));
-  }
-
   // The Page an ad is run as: the boosted Page itself, or the Page the
-  // Instagram account is linked to
+  // Instagram account is linked to. The connected user must manage it:
+  // their own Pages first (usually one call), then, like the connect flow,
+  // a Page they manage through a business portfolio
   private async boostPage(
     integration: Integration,
     owner: BoostOwner,
@@ -1634,22 +1615,79 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     if (!this.boostsNetworks[owner.network]) {
       throw new Error('This ads connection can not boost posts of that channel');
     }
-    const pages = await this.adPages(integration, deadline);
-    if (owner.network === 'facebook') {
-      if (!pages.some((page) => page.id === owner.ownerId)) {
-        throw new Error(
-          "The Facebook user of this connection doesn't manage that Page. Connect the Page with a user who manages it."
-        );
+    const instagram = owner.network === 'instagram';
+    const fields = instagram ? 'id,instagram_business_account' : 'id';
+    const matches = (page: any) =>
+      instagram
+        ? String(page.instagram_business_account?.id || '') === owner.ownerId
+        : String(page.id) === owner.ownerId;
+    const own = (
+      await this.adsList(integration, '/me/accounts', fields, deadline)
+    ).find(matches);
+    if (own) {
+      return String(own.id);
+    }
+    const business = this.scopes.includes('business_management')
+      ? instagram
+        ? await this.businessPage(integration, fields, matches, deadline)
+        : await this.managedPage(integration, owner.ownerId, deadline)
+      : undefined;
+    if (business) {
+      return business;
+    }
+    throw new Error(
+      instagram
+        ? 'This Instagram account is not linked to a Facebook Page the connected Facebook user manages. In Meta Business Suite, link the Instagram account to a Facebook Page (Settings > Linked accounts), make sure the ad account can use that Page, then try again.'
+        : "The Facebook user of this connection doesn't manage that Page. Connect the Page with a user who manages it."
+    );
+  }
+
+  // the one Page, looked up directly: Meta gives its access token only to a
+  // user who can manage it (the token itself is not kept)
+  private async managedPage(
+    integration: Integration,
+    pageId: string,
+    deadline?: number
+  ) {
+    const page = await this.adsRequest(
+      integration,
+      `/${pageId}`,
+      { fields: 'id,access_token' },
+      'GET',
+      deadline
+    ).catch((): null => null);
+    return page?.access_token ? pageId : undefined;
+  }
+
+  // the Page of the user's business portfolios an Instagram account is
+  // linked to: the first match ends the search, and so does the deadline
+  private async businessPage(
+    integration: Integration,
+    fields: string,
+    matches: (page: any) => boolean,
+    deadline?: number
+  ) {
+    const businesses = await this.adsList(
+      integration,
+      '/me/businesses',
+      'id',
+      deadline
+    ).catch((): any[] => []);
+    for (const business of businesses) {
+      for (const edge of ['owned_pages', 'client_pages']) {
+        if (deadline && Date.now() >= deadline) return undefined;
+        const found = (
+          await this.adsList(
+            integration,
+            `/${business.id}/${edge}`,
+            fields,
+            deadline
+          ).catch((): any[] => [])
+        ).find(matches);
+        if (found) return String(found.id);
       }
-      return owner.ownerId;
     }
-    const linked = pages.find((page) => page.instagram === owner.ownerId);
-    if (!linked) {
-      throw new Error(
-        'This Instagram account is not linked to a Facebook Page the connected Facebook user manages. In Meta Business Suite, link the Instagram account to a Facebook Page (Settings > Linked accounts), make sure the ad account can use that Page, then try again.'
-      );
-    }
-    return linked.id;
+    return undefined;
   }
 
   async checkBoostOwner(integration: Integration, owner: BoostOwner) {
@@ -1782,7 +1820,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       (category) => SPECIAL_AD_CATEGORY_VALUES[category]
     );
 
-    const { id: campaignId } = await this.adsRequest(
+    const { id: campaignId } = await this.adsCreate(
       integration,
       `${account}/campaigns`,
       {
@@ -1797,13 +1835,12 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         // required since v24 when the budget is set on the ad set
         is_adset_budget_sharing_enabled: false,
       },
-      'POST',
       boost.deadline
     );
 
     try {
       await boost.onCampaign?.(campaignId);
-      const { id: adSetId } = await this.adsRequest(
+      const { id: adSetId } = await this.adsCreate(
         integration,
         `${account}/adsets`,
         {
@@ -1832,17 +1869,15 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
           },
           status: 'ACTIVE',
         },
-        'POST',
         boost.deadline
       );
-      const { id: creativeId } = await this.adsRequest(
+      const { id: creativeId } = await this.adsCreate(
         integration,
         `${account}/adcreatives`,
         creative,
-        'POST',
         boost.deadline
       );
-      const { id: adId } = await this.adsRequest(
+      const { id: adId } = await this.adsCreate(
         integration,
         `${account}/ads`,
         {
@@ -1851,7 +1886,6 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
           creative: { creative_id: creativeId },
           status: 'ACTIVE',
         },
-        'POST',
         boost.deadline
       );
       return { campaignId, adSetId, creativeId, adId };
@@ -1953,12 +1987,18 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     return result;
   }
 
-  async setAdStatus(integration: Integration, boost: BoostRef, active: boolean) {
+  async setAdStatus(
+    integration: Integration,
+    boost: BoostRef,
+    active: boolean,
+    deadline?: number
+  ) {
     await this.adsRequest(
       integration,
       `/${boost.campaignId}`,
       { status: active ? 'ACTIVE' : 'PAUSED' },
-      'POST'
+      'POST',
+      deadline
     );
   }
 }

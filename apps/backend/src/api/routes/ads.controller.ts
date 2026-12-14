@@ -119,4 +119,12 @@ export class AdsController {
     this.check(org);
     return this._adsService.setStatus(org.id, id, body.active);
   }
+
+  // stops a boost left unfinished on the ad platform and frees its post
+  @Post('/boosts/:id/discard')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  discard(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
+    this.check(org);
+    return this._adsService.discard(org.id, id);
+  }
 }

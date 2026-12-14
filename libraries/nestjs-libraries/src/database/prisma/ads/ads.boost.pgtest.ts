@@ -111,3 +111,23 @@ it('lists the boosts that may still spend, on or through a channel', async () =>
   const rows = await repo.liveBoosts(org, new Date(), [integration]);
   expect(rows.map((row) => row.campaignId)).toEqual(['camp-1']);
 });
+
+it('marks every open boost of a removed channel, also one still being created, and pauses each once', async () => {
+  const running = await claim();
+  await repo.saveCampaign((running as any).id, 'camp-1');
+  const creating = await claim({ postId: 'post-2' }); // no campaign yet
+  expect(await repo.stopRequested((creating as any).id)).toBe(false);
+
+  const now = new Date();
+  await repo.requestStop(org, now, [integration]);
+  // the boost request still running sees it and never turns it on
+  expect(await repo.stopRequested((creating as any).id)).toBe(true);
+  expect(await repo.stopRequested((running as any).id)).toBe(true);
+
+  expect((await repo.boostsToPause(org, now, [integration])).map((row) => row.campaignId)).toEqual(['camp-1']);
+  await repo.setPaused((running as any).id, now);
+  // a later removal (the organization's) does not pause it again
+  expect(await repo.boostsToPause(org, now)).toEqual([]);
+  // still listed while it may run
+  expect((await repo.liveBoosts(org, now, [integration])).map((row) => row.campaignId)).toEqual(['camp-1']);
+});
