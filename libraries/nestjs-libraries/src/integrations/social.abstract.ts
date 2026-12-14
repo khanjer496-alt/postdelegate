@@ -223,6 +223,26 @@ export class NotEnoughScopes {
   ) {}
 }
 
+// The channel's token was granted without a permission this call needs (an
+// optional one the customer did not tick, or one added after they connected):
+// reconnecting the channel asks for it again. The message is written by the
+// provider for the customer, e.g. "Reconnect Threads to allow ...".
+export class MissingPermission extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MissingPermission';
+  }
+}
+
+// The platform's quota for this call is used up for now (a daily search or
+// delete limit). The message is written by the provider for the customer.
+export class PlatformLimit extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PlatformLimit';
+  }
+}
+
 // An explicit read failure, distinct from a successful empty analytics dataset.
 // Never attach the upstream response, request URL, token or exception cause.
 export class AnalyticsUnavailable extends Error {
@@ -806,6 +826,120 @@ export abstract class SocialAbstract {
   }
   get commentsAvailable() {
     return true;
+  }
+  get mentionsAvailable() {
+    return true;
+  }
+  get searchAvailable() {
+    return true;
+  }
+  get replyToPostAvailable() {
+    return true;
+  }
+  get deletePublishedAvailable() {
+    return true;
+  }
+
+  // Deletes each item of one published row (a post sent to several
+  // communities or channels, PD_FF_ENGAGEMENT). A failure after some were
+  // deleted carries how many went (partialDelete) beside its message, so
+  // the caller says so whatever the message becomes.
+  protected async deleteEach(
+    what: string,
+    items: string[],
+    remove: (item: string) => Promise<void>
+  ) {
+    let done = 0;
+    for (const item of items) {
+      try {
+        await remove(item);
+        done++;
+      } catch (err) {
+        if (done && err && typeof err === 'object') {
+          Object.assign(err, { partialDelete: { done, total: items.length, what } });
+        }
+        throw err;
+      }
+    }
+  }
+
+  // One REST delete of a published item (PD_FF_ENGAGEMENT): resolves only
+  // when it is gone. A 404 (or 410) counts as deleted only when reading the
+  // item back answers 404 or 410 too, and the account or blog it lived in
+  // (containerUrl) still reads fine, so a renamed blog or a dead instance is
+  // never taken for a deleted post.
+  protected async verifiedDelete(
+    network: string,
+    url: string,
+    headers: Record<string, string>,
+    options: {
+      readUrl?: string;
+      method?: string;
+      body?: BodyInit;
+      containerUrl: string;
+    }
+  ) {
+    const { readUrl = url, method = 'DELETE', body, containerUrl } = options;
+    const call = (verb: string, to: string) =>
+      fetch(to, {
+        method: verb,
+        headers,
+        signal: AbortSignal.timeout(30_000),
+        ...(verb === method && body ? { body } : {}),
+        // @ts-ignore - undici-only option; blocks SSRF to internal IPs
+        dispatcher: getSsrfSafeDispatcher(),
+      });
+    const response = await call(method, url);
+    if (response.ok) {
+      return;
+    }
+    const text = await response.text().catch(() => '');
+    if (response.status === 404 || response.status === 410) {
+      const read = await call('GET', readUrl).catch(() => undefined);
+      if (read?.status === 404 || read?.status === 410) {
+        const container = await call('GET', containerUrl).catch(() => undefined);
+        if (container?.ok) {
+          return;
+        }
+        // no answer or a 5xx is the network being down for a moment; a 4xx
+        // means the account or blog itself is gone or renamed
+        throw new BadBody(
+          this.identifier,
+          text,
+          '{}',
+          !container || container.status >= 500
+            ? `${network} could not confirm the post was deleted. Try again in a moment.`
+            : `${network} could not confirm the post was deleted. Check it on ${network}, then delete it only in PostDelegate.`
+        );
+      }
+      throw new BadBody(
+        this.identifier,
+        text,
+        '{}',
+        read?.ok
+          ? `${network} did not delete the post, it is still there. Try again later, or delete it only in PostDelegate.`
+          : `${network} could not confirm the post was deleted. Try again in a moment.`
+      );
+    }
+    if (response.status === 401) {
+      throw new RefreshToken(this.identifier, text, '{}', `${network} access expired`);
+    }
+    if (response.status === 403) {
+      throw new MissingPermission(
+        `Reconnect ${network} to allow PostDelegate to delete posts there.`
+      );
+    }
+    if (response.status === 429) {
+      throw new PlatformLimit(
+        `${network} is limiting requests right now. Try again later, or delete it only in PostDelegate.`
+      );
+    }
+    throw new BadBody(
+      this.identifier,
+      text,
+      '{}',
+      `${network} did not delete the post. Try again in a moment.`
+    );
   }
 
   // Explicit allowlist: an env typo must never request an unreviewed permission.

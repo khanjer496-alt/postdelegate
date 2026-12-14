@@ -30,6 +30,14 @@ describe('parity feature flags', () => {
       resolveFeatureFlags({ PD_FF_COMMENTS: 'optin' }, 'comments').comments
     ).toBe(true);
   });
+  it('reads the engagement flag from PD_FF_ENGAGEMENT, separate from comments', () => {
+    expect(resolveFeatureFlags({}).engagement).toBe(false);
+    expect(resolveFeatureFlags({ PD_FF_COMMENTS: 'on' }).engagement).toBe(false);
+    expect(resolveFeatureFlags({ PD_FF_ENGAGEMENT: 'on' }).engagement).toBe(true);
+    expect(
+      resolveFeatureFlags({ PD_FF_ENGAGEMENT: 'optin' }, 'engagement').engagement
+    ).toBe(true);
+  });
   it('optin needs the key in the cookie', () => {
     const env = { PD_FF_BEST_TIMES: 'optin', PD_FF_CAMPAIGNS: 'optin' };
     expect(resolveFeatureFlags(env).best_times).toBe(false);

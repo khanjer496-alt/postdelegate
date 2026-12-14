@@ -24,6 +24,8 @@ import {
 import {
   AnalyticsUnavailable,
   BadBody,
+  MissingPermission,
+  PlatformLimit,
   PublishedWithError,
   RefreshToken,
   SocialAbstract,
@@ -80,16 +82,28 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   name = 'YouTube';
   isBetweenSteps = true;
   dto = YoutubeSettingsDto;
-  scopes = [
-    'https://www.googleapis.com/auth/userinfo.profile',
-    'https://www.googleapis.com/auth/userinfo.email',
-    // Channel selection, video statistics and the Analytics reports API.
-    'https://www.googleapis.com/auth/youtube.readonly',
-    // Covers new video uploads and optional custom thumbnails.
-    'https://www.googleapis.com/auth/youtube.upload',
-    // Only youtube.readonly and youtube.upload are Google-verified (2 Nov 2026).
-    // Adding a sensitive scope here needs a new verification request first.
-  ];
+  // YOUTUBE_OPTIONAL_SCOPES (full Google scope URLs), never a default:
+  // youtube.force-ssl lets PostDelegate delete a video it uploaded
+  // (PD_FF_ENGAGEMENT). It is sensitive and not verified yet; requesting it
+  // before Google verifies it shows customers the unverified-app warning.
+  optionalScopes = ['https://www.googleapis.com/auth/youtube.force-ssl'];
+  get scopes() {
+    return this.requestedScopes([
+      'https://www.googleapis.com/auth/userinfo.profile',
+      'https://www.googleapis.com/auth/userinfo.email',
+      // Channel selection, video statistics and the Analytics reports API.
+      'https://www.googleapis.com/auth/youtube.readonly',
+      // Covers new video uploads and optional custom thumbnails.
+      'https://www.googleapis.com/auth/youtube.upload',
+      // Only youtube.readonly and youtube.upload are Google-verified (2 Nov 2026).
+      // Adding a sensitive scope here needs a new verification request first.
+    ]);
+  }
+  override get deletePublishedAvailable() {
+    return this.scopes.includes(
+      'https://www.googleapis.com/auth/youtube.force-ssl'
+    );
+  }
 
   editor = 'normal' as const;
 
@@ -149,7 +163,10 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     if (granted.has('profile')) {
       granted.add('https://www.googleapis.com/auth/userinfo.profile');
     }
-    return this.scopes.every((scope) => granted.has(scope));
+    // an optional scope the person did not grant never fails the channel
+    return this.scopes
+      .filter((scope) => !this.optionalScopes.includes(scope))
+      .every((scope) => granted.has(scope));
   }
 
   private authorizationErrorCode(error: any): string | undefined {
@@ -1284,6 +1301,81 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     } catch {
       throw new AnalyticsUnavailable();
     }
+  }
+
+  // youtube.force-ssl (YOUTUBE_OPTIONAL_SCOPES): deletes a video the
+  // channel uploaded through PostDelegate (PD_FF_ENGAGEMENT). A 404 counts
+  // as deleted only when the channel's own read no longer finds the video.
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const { client, youtube } = clientAndYoutube();
+    client.setCredentials({ access_token: accessToken });
+    const youtubeClient = youtube(client);
+    try {
+      await youtubeClient.videos.delete({ id: postId }, { timeout: 30_000 });
+      return;
+    } catch (err: any) {
+      const status = Number(err?.response?.status || err?.status);
+      if (status !== 404) {
+        this.deleteFailure(err, status);
+      }
+    }
+
+    const found = await youtubeClient.videos
+      .list({ part: ['id'], id: [postId] }, { timeout: 30_000 })
+      .then((response) => !!response.data.items?.length)
+      .catch(() => undefined);
+    if (found === false) {
+      return;
+    }
+    throw new BadBody(
+      this.identifier,
+      '{}',
+      '{}',
+      found
+        ? 'YouTube did not delete the video, it is still there. Try again later, or delete it only in PostDelegate.'
+        : 'YouTube could not confirm the video was deleted. Try again in a moment.'
+    );
+  }
+
+  private deleteFailure(err: any, status: number): never {
+    const data = err?.response?.data?.error;
+    const reasons: string[] = (data?.errors || err?.errors || []).map(
+      (e: any) => e?.reason
+    );
+    if (status === 401) {
+      throw new RefreshToken(
+        this.identifier,
+        JSON.stringify(data || {}),
+        '{}',
+        'YouTube access expired'
+      );
+    }
+    if (
+      reasons.includes('insufficientPermissions') ||
+      /insufficient.*scope/i.test(String(data?.message || err?.message))
+    ) {
+      throw new MissingPermission(
+        'Reconnect YouTube to allow PostDelegate to delete videos.'
+      );
+    }
+    if (
+      status === 429 ||
+      reasons.some((reason) =>
+        ['quotaExceeded', 'rateLimitExceeded', 'dailyLimitExceeded'].includes(
+          reason
+        )
+      )
+    ) {
+      throw new PlatformLimit(
+        "PostDelegate's YouTube API quota is used up for today. Try again tomorrow, or delete it only in PostDelegate."
+      );
+    }
+    throw new BadBody(
+      this.identifier,
+      JSON.stringify(data || {}),
+      '{}',
+      data?.message || 'YouTube did not answer, try again'
+    );
   }
 
   // The channel's videos with the most views in the range, from the Analytics

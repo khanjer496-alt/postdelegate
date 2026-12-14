@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpException,
+  NotFoundException,
   Param,
   Post,
   Put,
@@ -12,6 +13,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { engagementEnabled } from '@gitroom/nestjs-libraries/database/prisma/comments/comments.service';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization, User } from '@prisma/client';
 import { ChangePostDateDto } from '@gitroom/nestjs-libraries/dtos/posts/change.post.status.dto';
@@ -344,6 +346,21 @@ export class PostsController {
     @Param('group') group: string
   ) {
     return this._postsService.deletePost(org.id, group, true);
+  }
+
+  // deletes the post here and the published post on the network too
+  // (PD_FF_ENGAGEMENT); it speaks for the brand, so admins only, like
+  // replying to and deleting comments
+  @Delete('/:group/on-platform')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  deletePostOnPlatform(
+    @GetOrgFromRequest() org: Organization,
+    @Param('group') group: string
+  ) {
+    if (!engagementEnabled()) {
+      throw new NotFoundException();
+    }
+    return this._postsService.deletePost(org.id, group, true, true);
   }
 
   @Put('/:id/date')

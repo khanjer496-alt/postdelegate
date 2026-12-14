@@ -14,7 +14,7 @@ These sets supersede the older broad lists in GROK-LAUNCH-TASKS.md for this bran
 | Facebook | pages_show_list, pages_manage_posts, pages_read_engagement | business_management, pages_manage_engagement, read_insights |
 | Instagram via Facebook | instagram_basic, pages_show_list, pages_read_engagement, instagram_content_publish | business_management, instagram_manage_comments, instagram_manage_insights |
 | Instagram standalone | instagram_business_basic, instagram_business_content_publish | instagram_business_manage_comments, instagram_business_manage_insights |
-| Threads | threads_basic, threads_content_publish | threads_manage_replies, threads_manage_insights |
+| Threads | threads_basic, threads_content_publish | threads_manage_replies, threads_manage_insights, threads_delete, threads_manage_mentions, threads_keyword_search |
 | TikTok | user.info.basic, video.publish, video.upload | video.list, user.info.profile, user.info.stats |
 | LinkedIn Pages | r_basicprofile, rw_organization_admin, w_organization_social | r_organization_social |
 | Pinterest | boards:read, boards:write, pins:read, pins:write, user_accounts:read | none |
@@ -61,6 +61,75 @@ approval notes; close #181 as superseded rather than merging it separately.
 See docs/providers/linkedin-pages-approval.md. Reconcile the organization's scopes against
 the actual approved product before enabling Pages in production. Personal LinkedIn
 and the approved Google clients are unchanged.
+
+## Screencasts for the engagement permissions (PD_FF_ENGAGEMENT)
+
+Record on staging with `PD_FF_ENGAGEMENT=on`, the permission listed in the
+provider's `*_OPTIONAL_SCOPES`, a channel reconnected after that change, and an
+admin login. Use test accounts only.
+
+**threads_delete** (one recording, both places a published post can be deleted):
+
+1. Show Channels: the Threads channel, reconnected, with the consent screen listing threads_delete.
+2. Publish a short test post to that channel and open it on threads.net to show it is live.
+3. Calendar: hover the published post, click Delete. The dialog shows "Also delete it on Threads", unticked. Tick it, click "Yes, delete it!". Refresh threads.net: the post is gone.
+4. Publish a second test post. Open it in the post editor and click Delete in the editor. The same dialog appears. Tick "Also delete it on Threads" and confirm. Refresh threads.net: the post is gone.
+5. Optional: publish a third post, delete it without ticking the box, and show it is still live on Threads (PostDelegate never deletes there unless asked).
+
+**Facebook (pages_manage_posts, already approved and requested by default):**
+no new permission, so no new screencast. Deleting uses the Page token on
+`DELETE /{page-post-id}`; Facebook removes the post's comments with it. If a
+future review asks, record steps 2-4 above with a Facebook Page channel.
+
+**Instagram: not offered.** Meta's IG Media delete (`DELETE /{ig-media-id}`,
+added 3 Dec 2025) needs `instagram_manage_contents` and works only with the
+Instagram API with Facebook Login. PostDelegate's Instagram channel uses
+Instagram Login (`instagram-standalone`), so the checkbox never shows for it.
+
+**YouTube (youtube.force-ssl, sensitive, needs a new Google verification):**
+Off until Google verifies it. Then set
+`YOUTUBE_OPTIONAL_SCOPES=https://www.googleapis.com/auth/youtube.force-ssl`
+and `PD_FF_ENGAGEMENT=on`; existing channels must reconnect to grant it.
+Never add it to the default scopes: an unverified sensitive scope shows every
+customer Google's unverified-app warning.
+
+Justification for the verification form:
+
+> PostDelegate schedules and publishes videos to the user's own YouTube
+> channel with youtube.upload. We request youtube.force-ssl only to call
+> videos.delete when the signed-in user deletes, in PostDelegate, a video that
+> PostDelegate uploaded for them and explicitly ticks "Also delete it on
+> YouTube". We never delete without that action, never touch videos we did
+> not upload, and do not use the scope to read or change anything else
+> (comments, playlists, captions, channel settings). youtube.upload cannot
+> delete videos and no narrower scope allows videos.delete.
+
+Demo video steps (one recording, test channel only):
+
+1. Show the PostDelegate sign-in and the Google consent screen listing youtube.force-ssl with the app name and client id visible.
+2. Upload a short test video to the channel from the PostDelegate composer; open it on youtube.com to show it is live.
+3. In the PostDelegate calendar, click Delete on that post. Show the dialog with "Also delete it on YouTube" unticked by default. Tick it and confirm.
+4. Refresh the video page on youtube.com: the video is gone.
+5. Repeat from the post editor's Delete button with a second test video.
+6. Show a third deletion without ticking the box: the video stays live on YouTube.
+
+**TikTok: not offered.** The Content Posting API (creator info, direct post,
+inbox upload, photo post, status fetch) has no endpoint to delete a published
+video; the only delete in TikTok's docs is the Media Asset API for BytePlus
+short-drama videos, which is unrelated.
+
+**Reddit: optional scope `edit`.** Deleting needs `edit`, which the default
+connect flow never asks for. Set `REDDIT_OWN_KEY_OPTIONAL_SCOPES=edit` (or
+`REDDIT_OPTIONAL_SCOPES=edit` for the shared app) and reconnect; without it the
+checkbox stays hidden. Screencast if Reddit asks: consent screen with "edit",
+then the calendar delete with "Also delete it on Reddit" ticked, then the post
+gone on Reddit.
+
+**Every other network** offered (LinkedIn, X, Pinterest, Bluesky, Telegram,
+Discord, Mastodon, Google Business Profile, Tumblr, Dribbble, Moltbook, VK,
+Slack, WordPress, Hashnode, Lemmy, Farcaster) deletes with permissions the
+channel already holds, so no review step changes. The full list with the
+reason for every network not offered is in PR #340.
 
 ## Isolated reviewer workspace (owner-run seeding only)
 

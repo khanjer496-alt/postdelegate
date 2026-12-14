@@ -16,6 +16,8 @@ import sharp from 'sharp';
 import { setHeartbeatDetails } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
 import {
   BadBody,
+  MissingPermission,
+  PlatformLimit,
   RefreshToken,
   SocialAbstract,
   stripQuery,
@@ -1479,6 +1481,100 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       // into the witnessing check
       pendingData = result.pendingData;
     }
+  }
+
+  // DELETE /2/tweets/:id with the channel's OAuth 1.0a token: the
+  // "Read and write" access it posts with also deletes its own posts
+  // (PD_FF_ENGAGEMENT). Thread replies are separate posts, deleted first by
+  // the caller. A 404, or an answer without deleted: true, counts as
+  // deleted only when reading the post back finds nothing.
+  // Offered only on the customer's own X app (x-own-key): on the shared
+  // app every delete and its read-back would be billed to PostDelegate
+  override get deletePublishedAvailable() {
+    return false;
+  }
+  deleteOnPlatformNotice =
+    'X bills your X app for each deleted post and thread reply, and may bill the read that checks it is gone too.';
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const url = `https://api.x.com/2/tweets/${encodeURIComponent(postId)}`;
+    const response = await this.xEngagementCall('DELETE', url, accessToken);
+    if (response.ok && response.body?.data?.deleted === true) {
+      return;
+    }
+    if (response.ok || response.status === 404) {
+      const read = await this.xEngagementCall('GET', url, accessToken).catch(
+        () => undefined
+      );
+      const notFound = (read?.body?.errors || []).some((error: any) =>
+        /not-found|Not Found/i.test(`${error?.type} ${error?.title}`)
+      );
+      if (read && !read.body?.data && (read.status === 404 || notFound)) {
+        return;
+      }
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify(read?.body || {}),
+        Buffer.from('{}'),
+        read?.body?.data
+          ? 'X did not delete the post, it is still there. Try again later, or delete it only in PostDelegate.'
+          : 'X could not confirm the post was deleted. Try again in a moment.'
+      );
+    }
+    if (response.status === 401) {
+      throw new RefreshToken(
+        this.identifier,
+        JSON.stringify(response.body),
+        Buffer.from('{}'),
+        'X access expired'
+      );
+    }
+    if (response.status === 403) {
+      throw new MissingPermission(
+        'X refused the delete. Make sure the X app has "Read and write" permission, then reconnect X.'
+      );
+    }
+    if (response.status === 429) {
+      throw new PlatformLimit(
+        'X rate limit for deleting posts is reached. Try again in 15 minutes, or delete it only in PostDelegate.'
+      );
+    }
+    // X's status travels as "code", the way twitter-api-v2 errors arrive
+    const known = this.handleErrors(
+      JSON.stringify({ code: response.status, body: response.body })
+    );
+    throw new BadBody(
+      this.identifier,
+      JSON.stringify(response.body),
+      Buffer.from('{}'),
+      (known?.type === 'bad-body' && known.value) ||
+        response.body?.detail ||
+        response.body?.title ||
+        'X did not answer, try again'
+    );
+  }
+
+  // one signed call, sent once (no this.fetch retries)
+  private async xEngagementCall(
+    method: 'GET' | 'DELETE',
+    url: string,
+    accessToken: string
+  ) {
+    const [token, secret] = accessToken.split(':');
+    const response = await fetch(url, {
+      method,
+      signal: AbortSignal.timeout(30_000),
+      headers: {
+        Authorization: this.signOAuth1(
+          method,
+          url,
+          token,
+          secret,
+          this.appCredentials(accessToken)
+        ),
+      },
+    });
+    const body = await response.json().catch(() => ({}));
+    return { ok: response.ok, status: response.status, body };
   }
 
   async comment(

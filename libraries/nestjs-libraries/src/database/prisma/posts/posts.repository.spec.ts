@@ -1079,6 +1079,42 @@ describe('PostsRepository.deletePost of a failed tracked MCP thread', () => {
   });
 });
 
+// the network delete (PD_FF_ENGAGEMENT) asks mcpDeleteBlocked before it
+// runs; it must refuse whenever deletePost (without a failed-thread
+// exception) would, so a post is never removed there but kept here
+describe('PostsRepository.mcpDeleteBlocked agrees with deletePost', () => {
+  const make = (fence: number, uncertain: number, tracked = [{ id: 'root', integrationId: 'channel' }]) => {
+    const post = {
+      findMany: jest.fn().mockResolvedValue(tracked),
+      findFirst: jest.fn().mockResolvedValue({ id: 'root' }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    };
+    const tx = {
+      post,
+      mcpPublishFence: {
+        count: jest.fn().mockResolvedValue(fence),
+        updateMany: jest.fn().mockResolvedValue({ count: fence }),
+        update: jest.fn(),
+      },
+      mcpPublishAttempt: { count: jest.fn().mockResolvedValue(uncertain) },
+    };
+    return new PostsRepository({ model: { post } } as any, {} as any, {} as any, {} as any, {} as any, {} as any, { model: { $transaction: (run: any) => run(tx) } } as any, {} as any);
+  };
+
+  it.each([
+    ['no tracked publication', 1, 0, []],
+    ['a fenced root with nothing uncertain', 1, 0, undefined],
+    ['a root without its fence', 0, 0, undefined],
+    ['an uncertain attempt', 1, 1, undefined],
+  ])('%s', async (_case, fence, uncertain, tracked: any) => {
+    const blocked = await make(fence, uncertain, tracked).mcpDeleteBlocked('org', 'group');
+    const refused = await make(fence, uncertain, tracked)
+      .deletePost('org', 'group')
+      .then(() => false, () => true);
+    expect(blocked).toBe(refused);
+  });
+});
+
 describe('PostsRepository.failMcpSegment error', () => {
   const make = () => {
     const tx = { mcpPublishFence: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) }, post: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) } };

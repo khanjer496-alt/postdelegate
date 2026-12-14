@@ -9,6 +9,7 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import { setHeartbeatDetails } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
 import {
   BadBody,
+  PlatformLimit,
   platformReason,
   RefreshToken,
   SocialAbstract,
@@ -794,6 +795,107 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
       if (!(result.pendingData as BlueskyPendingData)?.attempting) {
         await timer(20000);
       }
+    }
+  }
+
+  // com.atproto.repo.deleteRecord on the channel's own app.bsky.feed.post
+  // record, with the account it posts with (PD_FF_ENGAGEMENT). Replies are
+  // separate records, deleted first by the caller. The stored id is an
+  // at:// URI (or, for older rows, a bsky.app post URL); a record of
+  // another repo is never touched. Deleting a record that is already gone
+  // succeeds, so a stopped delete can be retried.
+  // one login per delete request: the posts service hands every row of a
+  // channel the same integration object
+  private deleteAgents = new WeakMap<object, Promise<BskyAgent>>();
+  private deleteAgent(integration: Integration) {
+    let login = this.deleteAgents.get(integration);
+    if (!login) {
+      login = this.getAgent(integration);
+      this.deleteAgents.set(integration, login);
+      login.catch(() => this.deleteAgents.delete(integration));
+    }
+    return login;
+  }
+
+  async deletePublishedPost(
+    id: string,
+    accessToken: string,
+    postId: string,
+    integration: Integration
+  ) {
+    let agent: BskyAgent;
+    try {
+      agent = await this.deleteAgent(integration);
+    } catch (err: any) {
+      if (err?.status === 429) {
+        throw new PlatformLimit(
+          'Bluesky is limiting logins for this account right now. Try again later, or delete it only in PostDelegate.'
+        );
+      }
+      throw err;
+    }
+    const did = agent.session?.did;
+    const handle = agent.session?.handle?.toLowerCase();
+    const rkey = (
+      postId.match(/^at:\/\/([^/]+)\/app\.bsky\.feed\.post\/([^/?#]+)$/) ||
+      postId.match(/^https:\/\/bsky\.app\/profile\/([^/]+)\/post\/([^/?#]+)/)
+    )?.slice(1);
+    if (!did || !rkey) {
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify({ postId }),
+        '{}',
+        'PostDelegate does not recognise this Bluesky post id, so it cannot delete it there.'
+      );
+    }
+    const [repo, record] = rkey;
+    // the link form names the account by its handle at the time it was
+    // posted: resolved to a DID, it must be this account's
+    let owner = repo;
+    if (!repo.startsWith('did:') && repo.toLowerCase() !== handle) {
+      try {
+        const { data } = await agent.resolveHandle({ handle: repo });
+        owner = data.did;
+      } catch (err: any) {
+        throw new BadBody(
+          this.identifier,
+          JSON.stringify({ postId, status: err?.status }),
+          '{}',
+          'Bluesky could not tell which account this post belongs to. Try again in a moment.'
+        );
+      }
+    } else if (!repo.startsWith('did:')) {
+      owner = did;
+    }
+    if (owner !== did) {
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify({ postId }),
+        '{}',
+        'This Bluesky post belongs to another account, so PostDelegate cannot delete it.'
+      );
+    }
+    try {
+      await agent.com.atproto.repo.deleteRecord({
+        repo: did,
+        collection: 'app.bsky.feed.post',
+        rkey: record,
+      });
+    } catch (err: any) {
+      if (err?.status === 429) {
+        throw new PlatformLimit(
+          'Bluesky is limiting requests from this account right now. Try again later, or delete it only in PostDelegate.'
+        );
+      }
+      if (err?.status === 401) {
+        throw new RefreshToken(this.identifier, JSON.stringify(err), '{}');
+      }
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify({ status: err?.status, error: err?.error }),
+        '{}',
+        err?.message || 'Bluesky did not delete the post. Try again in a moment.'
+      );
     }
   }
 
