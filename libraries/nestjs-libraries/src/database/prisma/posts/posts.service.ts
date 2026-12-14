@@ -1429,7 +1429,8 @@ export class PostsService {
         await provider.deletePublishedPost!(
           integration.internalId,
           integration.token,
-          post.releaseId!
+          post.releaseId!,
+          integration
         );
         removed++;
       } catch (err) {

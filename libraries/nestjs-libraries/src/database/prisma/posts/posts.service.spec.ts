@@ -3532,9 +3532,9 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     const { service, postRepository, deletePublishedPost } = make();
     await expect(service.deletePost('org', 'group', true, true)).resolves.toEqual({ id: 'root' });
     expect(deletePublishedPost.mock.calls).toEqual([
-      ['th-user', 'token', 'th-second'],
-      ['th-user', 'token', 'th-reply'],
-      ['th-user', 'token', 'th-root'],
+      ['th-user', 'token', 'th-second', channel],
+      ['th-user', 'token', 'th-reply', channel],
+      ['th-user', 'token', 'th-root', channel],
     ]);
     expect(postRepository.deletePost).toHaveBeenCalled();
   });
@@ -3542,7 +3542,7 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
   it('deletes only the root where the network removes its replies with it', async () => {
     const { service, deletePublishedPost } = make({ deleteRepliesWithPost: true });
     await service.deletePost('org', 'group', true, true);
-    expect(deletePublishedPost.mock.calls).toEqual([['th-user', 'token', 'th-root']]);
+    expect(deletePublishedPost.mock.calls).toEqual([['th-user', 'token', 'th-root', channel]]);
   });
 
   it('only deletes here unless the person asked', async () => {
@@ -3650,7 +3650,7 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     ]);
     refresh.refresh.mockResolvedValueOnce({ accessToken: 'fresh' });
     await service.deletePost('org', 'group', true, true);
-    expect(deletePublishedPost).toHaveBeenCalledWith('th-user', 'fresh', 'th-root');
+    expect(deletePublishedPost).toHaveBeenCalledWith('th-user', 'fresh', 'th-root', expect.objectContaining({ token: 'fresh' }));
 
     postRepository.getPostsByGroup.mockResolvedValue([
       { id: 'root', parentPostId: null, state: 'PUBLISHED', releaseId: 'th-root', integrationId: 'channel', integration: { ...expired } },

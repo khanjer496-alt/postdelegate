@@ -167,8 +167,9 @@ export interface IAuthenticator {
   deletePublishedPost?(
     id: string,
     accessToken: string,
-    postId: string
-  ): Promise<void>; // Deletes one of the channel's published posts on the platform (postId is the stored releaseId), when the user asked for it while deleting the post here (PD_FF_ENGAGEMENT). Throws MissingPermission / PlatformLimit
+    postId: string,
+    integration: Integration
+  ): Promise<void>; // Deletes one of the channel's published posts on the platform (postId is the stored releaseId), when the user asked for it while deleting the post here (PD_FF_ENGAGEMENT). Resolves only when the post is gone; throws MissingPermission / PlatformLimit
   changeNickname?(
     id: string,
     accessToken: string,
