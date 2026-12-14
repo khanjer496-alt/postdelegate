@@ -784,6 +784,22 @@ export class PostsRepository {
     };
   }
 
+  // whether deletePost would refuse the group for a tracked MCP root (no
+  // fence, or an attempt still active or uncertain), read without changing
+  // anything, so a network delete that can't be undone never runs first
+  async mcpDeleteBlocked(orgId: string, group: string) {
+    const tracked = await this._post.model.post.findMany({ where: { organizationId: orgId, group, parentPostId: null, mcpWorkflowVersion: 114, deletedAt: null }, select: { id: true } });
+    if (!tracked.length) return false;
+    return this._transaction.model.$transaction(async tx => {
+      for (const root of tracked) {
+        const fence = await tx.mcpPublishFence.count({ where: { postId: root.id, organizationId: orgId } });
+        const uncertain = await tx.mcpPublishAttempt.count({ where: { rootPostId: root.id, status: { in: ['STARTED', 'UNKNOWN', 'PENDING'] } } });
+        if (!fence || uncertain) return true;
+      }
+      return false;
+    });
+  }
+
   // failedRootIds: tracked roots a person may delete although an attempt is
   // uncertain, because their thread failed and no workflow runs for them (see
   // PostsService.deletePost). A row of the thread must still be in ERROR here.

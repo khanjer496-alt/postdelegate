@@ -174,6 +174,30 @@ export interface IAuthenticator {
     active: boolean,
     deadline?: number
   ): Promise<void>; // Pauses or resumes a boost, never calling past the deadline (epoch ms) when given
+  mentionPosts?(
+    id: string,
+    accessToken: string,
+    limit: number
+  ): Promise<PlatformPost[]>; // Public posts of other accounts that mention the channel, newest first (PD_FF_ENGAGEMENT). Throws MissingPermission when the token lacks the grant, PlatformLimit when the platform quota is used up
+  searchPublicPosts?(
+    id: string,
+    accessToken: string,
+    search: PlatformSearch,
+    limit: number
+  ): Promise<PlatformPost[]>; // Public posts that match a keyword or a topic (PD_FF_ENGAGEMENT). Throws MissingPermission / PlatformLimit like mentionPosts
+  replyToPost?(
+    id: string,
+    accessToken: string,
+    postId: string,
+    message: string
+  ): Promise<{ id: string; url?: string }>; // Replies as the channel to a public post from mentionPosts or searchPublicPosts. Throws MissingPermission when the token lacks the grant
+  deletePublishedPost?(
+    id: string,
+    accessToken: string,
+    postId: string,
+    integration: Integration,
+    published: PublishedPost
+  ): Promise<string | void>; // Deletes one of the channel's published posts on the platform (postId is the stored releaseId), when the user asked for it while deleting the post here (PD_FF_ENGAGEMENT). Resolves only when the post is gone, with what happened there when it says more than "deleted" (e.g. moved to a Trash); throws MissingPermission / PlatformLimit
   changeNickname?(
     id: string,
     accessToken: string,
@@ -324,6 +348,34 @@ export interface PostComment {
   hidden: boolean;
   own: boolean;
   replies: PostComment[];
+}
+
+// A published row of the post being deleted on its network (PD_FF_ENGAGEMENT)
+export interface PublishedPost {
+  releaseId: string;
+  releaseURL?: string | null;
+  image?: string | null; // the stored media JSON
+  settings?: string | null; // the stored settings JSON
+  publishDate?: Date;
+}
+
+// A public post read from the platform for the mentions and search views
+// (PD_FF_ENGAGEMENT), usually written by another account
+export interface PlatformPost {
+  id: string;
+  text: string;
+  username: string;
+  createdAt: string;
+  permalink?: string;
+  mediaType?: string;
+}
+
+export interface PlatformSearch {
+  query: string;
+  // newest first instead of the platform's most popular first
+  recent: boolean;
+  // the query is a topic (tag) instead of a keyword
+  topic: boolean;
 }
 
 export interface AnalyticsData {
@@ -643,6 +695,17 @@ export interface SocialProvider
   adsAvailable?: boolean; // true only when the ad permissions boosting needs are requested (PD_FF_ADS)
   adsNetwork?: string; // The ad network that can promote this channel's published posts (PD_FF_ADS), matched against boostsNetworks
   boostsNetworks?: Record<string, AdObjective[]>; // On an ads connection: the networks whose posts it can promote, with the objectives each allows
+  mentionsAvailable?: boolean; // false when the permission mentionPosts needs is not requested (PD_FF_ENGAGEMENT)
+  searchAvailable?: boolean; // false when the permission searchPublicPosts needs is not requested (PD_FF_ENGAGEMENT)
+  replyToPostAvailable?: boolean; // false when the permission replyToPost needs is not requested (PD_FF_ENGAGEMENT)
+  deletePublishedAvailable?: boolean; // false when the permission deletePublishedPost needs is not requested (PD_FF_ENGAGEMENT)
+  deleteOnPlatformNotice?: string; // shown under "Also delete it on {network}", e.g. an API cost the customer pays
+  deleteOnPlatformLabel?: string; // the checkbox, when the network does something else than delete (e.g. "Also unpublish it on dev.to")
+  deleteOnPlatformHint?: string; // what that does, in place of the generic "Removes the post from ..." hint
+  deleteOnPlatformVerb?: string; // what deletePublishedPost does, in the past tense, when not "deleted" (e.g. "unpublished"), for the result and partial messages
+  deleteRepliesWithPost?: boolean; // the network deletes the thread replies/comments under a post with it, so deletePublishedPost gets only the root
+  deletePublishedRefusal?: (published: PublishedPost) => string | undefined; // why this published row can't be deleted there (checked for every row before anything is deleted, then a 409)
+  searchLimitHint?: string; // The platform's search quota, shown next to the search box
   externalUrl?: (
     url: string
   ) => Promise<{ client_id: string; client_secret: string }>;

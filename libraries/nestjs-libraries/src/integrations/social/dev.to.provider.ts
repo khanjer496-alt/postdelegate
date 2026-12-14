@@ -4,7 +4,13 @@ import {
   PostResponse,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { SocialAbstract } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  BadBody,
+  MissingPermission,
+  PlatformLimit,
+  RefreshToken,
+  SocialAbstract,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import dayjs from 'dayjs';
 import { Integration } from '@prisma/client';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
@@ -150,6 +156,75 @@ export class DevToProvider extends SocialAbstract implements SocialProvider {
       name: org.name,
       username: org.username,
     }));
+  }
+
+  // dev.to's API can't delete an article, only unpublish it: PUT with
+  // published: false and the API key it already uses (PD_FF_ENGAGEMENT).
+  // The article is hidden from readers and kept as a draft, never called
+  // deleted. It counts only when the public read no longer finds it.
+  deleteOnPlatformLabel = 'Also unpublish it on dev.to';
+  deleteOnPlatformVerb = 'unpublished';
+  deleteOnPlatformHint =
+    "dev.to can't delete articles through its API, so the article is unpublished there: hidden from readers and kept as a draft in your dev.to dashboard.";
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const article = `https://dev.to/api/articles/${encodeURIComponent(postId)}`;
+    const call = (url: string, init: RequestInit = {}) =>
+      fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+    const response = await call(article, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'api-key': accessToken },
+      body: JSON.stringify({ article: { published: false } }),
+    });
+    const text = await response.text().catch(() => '');
+    if (response.status === 401) {
+      throw new RefreshToken(this.identifier, text, '{}', 'dev.to API key no longer works');
+    }
+    if (response.status === 403) {
+      throw new MissingPermission(
+        'dev.to did not let this API key unpublish the article. Reconnect dev.to with a key of the article author, then try again.'
+      );
+    }
+    if (response.status === 429) {
+      throw new PlatformLimit(
+        'dev.to is limiting requests right now. Try again in a minute, or delete it only in PostDelegate.'
+      );
+    }
+    if (!response.ok && response.status !== 404) {
+      throw new BadBody(
+        this.identifier,
+        text,
+        '{}',
+        'dev.to did not unpublish the article. Try again in a moment.'
+      );
+    }
+    // proof: it is among the account's unpublished articles, or readers no
+    // longer find it while the account still reads fine
+    const unpublished = await call(
+      'https://dev.to/api/articles/me/unpublished?per_page=1000',
+      { headers: { 'api-key': accessToken } }
+    )
+      .then(async (r) => (r.ok ? ((await r.json()) as { id: number }[]) : []))
+      .catch(() => []);
+    if (response.ok && unpublished.some((a) => String(a?.id) === String(postId))) {
+      return "Unpublished on dev.to: it's hidden from readers and kept as a draft in your dev.to dashboard.";
+    }
+    const read = await call(article).catch(() => undefined);
+    const me = await call('https://dev.to/api/users/me', {
+      headers: { 'api-key': accessToken },
+    }).catch(() => undefined);
+    if (read?.status !== 404 || !me?.ok) {
+      throw new BadBody(
+        this.identifier,
+        text,
+        '{}',
+        read?.ok
+          ? 'dev.to did not unpublish the article, readers can still see it. Try again later, or delete it only in PostDelegate.'
+          : 'dev.to could not confirm the article was unpublished. Try again in a moment.'
+      );
+    }
+    return response.ok
+      ? "Unpublished on dev.to: it's hidden from readers and kept as a draft in your dev.to dashboard."
+      : 'The article is no longer on dev.to.';
   }
 
   async post(

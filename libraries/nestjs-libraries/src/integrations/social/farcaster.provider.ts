@@ -7,6 +7,10 @@ import {
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import dayjs from 'dayjs';
 import {
+  BadBody,
+  MissingPermission,
+  PlatformLimit,
+  RefreshToken,
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -224,6 +228,44 @@ export class FarcasterProvider
         status: 'published',
       },
     ];
+  }
+
+  // Deletes each cast of the post (one per channel, the stored hashes are
+  // comma separated) with the signer it already posts with
+  // (PD_FF_ENGAGEMENT). Replies are separate casts and go first.
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const hashes = postId.split(',').map((p) => p.trim()).filter(Boolean);
+    await this.deleteEach('casts', hashes, async (targetHash) => {
+      try {
+        const result = await client.deleteCast({ signerUuid: accessToken, targetHash });
+        if (!result?.success) {
+          throw new Error('not deleted');
+        }
+      } catch (err: any) {
+        const status = err?.response?.status;
+        if (status === 429) {
+          throw new PlatformLimit(
+            'Farcaster is limiting requests right now. Try again later, or delete it only in PostDelegate.'
+          );
+        }
+        if (status === 401) {
+          throw new RefreshToken(this.identifier, JSON.stringify(err?.response?.data || {}), '{}', 'Farcaster signer expired');
+        }
+        if (status === 403) {
+          throw new MissingPermission(
+            'Farcaster did not let the PostDelegate signer delete this cast. Reconnect Farcaster, then try again.'
+          );
+        }
+        throw new BadBody(
+          this.identifier,
+          JSON.stringify(err?.response?.data || {}),
+          '{}',
+          err?.response?.data?.message
+            ? `Farcaster did not delete the cast: ${err.response.data.message}`
+            : 'Farcaster did not delete the cast. Try again in a moment.'
+        );
+      }
+    });
   }
 
   async comment(

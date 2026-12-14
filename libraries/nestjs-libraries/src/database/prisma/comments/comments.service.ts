@@ -17,10 +17,54 @@ import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integ
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { isChannelReady } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import { organizationId } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
-import { PostComment } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import {
+  PlatformSearch,
+  PostComment,
+  SocialProvider,
+} from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import {
+  BadBody,
+  MissingPermission,
+  platformReason,
+  PlatformLimit,
+  RefreshToken,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 export const commentsEnabled = () =>
   ['on', 'optin'].includes((process.env.PD_FF_COMMENTS || '').trim().toLowerCase());
+
+// mentions, public search and replying to them, and deleting a published
+// post on the platform too (PD_FF_ENGAGEMENT). Like PD_FF_COMMENTS, the
+// backend has no cookie to read, so optin counts as on here.
+export const engagementEnabled = () =>
+  ['on', 'optin'].includes((process.env.PD_FF_ENGAGEMENT || '').trim().toLowerCase());
+
+export const ENGAGEMENT_POSTS_LIMIT = 25;
+
+// A platform call of the engagement features failed: the customer reads why
+// (a permission to reconnect for, a daily quota, the platform's refusal),
+// never our own failure
+export const engagementFailure = (err: unknown): never => {
+  if (err instanceof MissingPermission) {
+    throw new HttpException(err.message, HttpStatus.CONFLICT);
+  }
+  if (err instanceof PlatformLimit) {
+    throw new HttpException(err.message, HttpStatus.TOO_MANY_REQUESTS);
+  }
+  if (err instanceof RefreshToken) {
+    throw new HttpException(
+      'Reconnect the channel, its access expired',
+      HttpStatus.CONFLICT
+    );
+  }
+  if (err instanceof HttpException) {
+    throw err;
+  }
+  throw new BadRequestException(
+    (err instanceof BadBody && platformReason(err)) ||
+      'The platform did not answer. Try again in a moment.'
+  );
+};
 
 export const COMMENT_POSTS_LIMIT = 12;
 // a burst of matching comments is answered over several runs
@@ -97,15 +141,40 @@ export class CommentsService {
       : undefined;
   }
 
+  // a channel with mentions or public search (PD_FF_ENGAGEMENT)
+  private engagementProvider(integration: Integration) {
+    if (integration.type !== 'social') return undefined;
+    const provider = this._integrationManager.getSocialIntegration(
+      integration.providerIdentifier
+    );
+    return provider && (this.canReadMentions(provider) || this.canSearch(provider))
+      ? provider
+      : undefined;
+  }
+
+  private canReadMentions(provider: SocialProvider) {
+    return !!provider.mentionPosts && provider.mentionsAvailable !== false;
+  }
+
+  private canSearch(provider: SocialProvider) {
+    return !!provider.searchPublicPosts && provider.searchAvailable !== false;
+  }
+
   // the channel, its provider and a current token; a token that can't be
   // refreshed leaves the channel as it is, the view only shows an error
-  private async channel(orgId: string, integrationId: string) {
+  private async channel(
+    orgId: string,
+    integrationId: string,
+    pick: (integration: Integration) => SocialProvider | undefined = (
+      integration
+    ) => this.provider(integration)
+  ) {
     const integration = await this._integrationService.getIntegrationById(
       orgId,
       integrationId
     );
     const provider = integration && isChannelReady(integration)
-      ? this.provider(integration)
+      ? pick(integration)
       : undefined;
     if (!integration || !provider) {
       throw new NotFoundException('Channel not found');
@@ -199,6 +268,107 @@ export class CommentsService {
     if (!provider.deleteComment) throw new BadRequestException('Not supported');
     await provider.deleteComment(integration.internalId, integration.token, commentId);
     return { deleted: true };
+  }
+
+  // the channels of the Mentions and Search tabs, with what each can do
+  async engagementChannels(orgId: string) {
+    const list = await this._integrationService.getIntegrationsList(orgId);
+    return list.flatMap((integration) => {
+      const provider = isChannelReady(integration)
+        ? this.engagementProvider(integration)
+        : undefined;
+      if (!provider) return [];
+      return [
+        {
+          id: integration.id,
+          name: integration.name,
+          picture: integration.picture,
+          identifier: integration.providerIdentifier,
+          mentions: this.canReadMentions(provider),
+          search: this.canSearch(provider),
+          reply: !!provider.replyToPost && provider.replyToPostAvailable !== false,
+          replyMaxLength: provider.maxLength(),
+          searchLimitHint: provider.searchLimitHint || null,
+        },
+      ];
+    });
+  }
+
+  async mentions(orgId: string, integrationId: string) {
+    const { integration, provider } = await this.channel(
+      orgId,
+      integrationId,
+      (item) => this.engagementProvider(item)
+    );
+    if (!this.canReadMentions(provider)) {
+      throw new BadRequestException('Not supported');
+    }
+    try {
+      return await provider.mentionPosts!(
+        integration.internalId,
+        integration.token,
+        ENGAGEMENT_POSTS_LIMIT
+      );
+    } catch (err) {
+      return engagementFailure(err);
+    }
+  }
+
+  async search(orgId: string, integrationId: string, search: PlatformSearch) {
+    const query = (search.query || '').trim();
+    if (!query) throw new BadRequestException('Write what to search for');
+    const { integration, provider } = await this.channel(
+      orgId,
+      integrationId,
+      (item) => this.engagementProvider(item)
+    );
+    if (!this.canSearch(provider)) {
+      throw new BadRequestException('Not supported');
+    }
+    try {
+      return await provider.searchPublicPosts!(
+        integration.internalId,
+        integration.token,
+        { ...search, query },
+        ENGAGEMENT_POSTS_LIMIT
+      );
+    } catch (err) {
+      return engagementFailure(err);
+    }
+  }
+
+  // a reply from the channel to a post it found in Mentions or Search
+  async replyToPost(
+    orgId: string,
+    integrationId: string,
+    postId: string,
+    message: string
+  ) {
+    const text = (message || '').trim();
+    if (!text) throw new BadRequestException('Write a reply first');
+    const { integration, provider } = await this.channel(
+      orgId,
+      integrationId,
+      (item) => this.engagementProvider(item)
+    );
+    if (!provider.replyToPost || provider.replyToPostAvailable === false) {
+      throw new BadRequestException('Not supported');
+    }
+    if (text.length > provider.maxLength()) {
+      throw new BadRequestException(
+        `A reply can be at most ${provider.maxLength()} characters here`
+      );
+    }
+    try {
+      return await provider.replyToPost(
+        integration.internalId,
+        integration.token,
+        postId,
+        text
+      );
+    } catch (err) {
+      return engagementFailure(err);
+    }
   }
 
   async createRule(

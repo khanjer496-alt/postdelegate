@@ -16,6 +16,7 @@ import {
   PendingCheckResponse,
   PostDetails,
   PostResponse,
+  PublishedPost,
   SocialProvider,
   ViewsMetric,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
@@ -26,6 +27,7 @@ import {
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { metaGraphCall } from '@gitroom/nestjs-libraries/integrations/social/meta.graph.call';
 import {
   FacebookDto,
   FACEBOOK_PRESET_MAX_CHARS,
@@ -1182,6 +1184,33 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         status: 'success',
       },
     ];
+  }
+
+  // pages_manage_posts (a default scope, approved) lets the Page delete its
+  // own posts, photos and videos (PD_FF_ENGAGEMENT). Facebook removes the
+  // comments under the post with it, so only the post is deleted. A post
+  // confirmed gone counts as deleted, so a stopped delete can be retried.
+  deleteRepliesWithPost = true;
+  // A story with several media went out as several stories and only the
+  // last one's id is stored, so stories are refused rather than half
+  // deleted (they expire on Facebook after 24 hours anyway)
+  deletePublishedRefusal = (published: PublishedPost) =>
+    String(published.releaseURL || '').startsWith('https://www.facebook.com/stories/')
+      ? 'Facebook stories cannot be deleted from PostDelegate (a story with several media is several stories). Delete it on Facebook, or wait for it to expire.'
+      : undefined;
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const post = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(
+      postId
+    )}`;
+    const token = `access_token=${encodeURIComponent(accessToken)}`;
+    await metaGraphCall(
+      { identifier: this.identifier, network: 'Facebook' },
+      `${post}?${token}`,
+      { method: 'DELETE' },
+      'PostDelegate to delete Page posts',
+      'Facebook is limiting requests from this Page right now. Try again later, or delete it only in PostDelegate.',
+      `${post}?fields=id&${token}`
+    );
   }
 
   async accountStats(id: string, accessToken: string): Promise<AccountStats> {

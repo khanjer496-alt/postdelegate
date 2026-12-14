@@ -532,6 +532,29 @@ export class MastodonProvider extends SocialAbstract implements SocialProvider {
     );
   }
 
+  // the instance the channel posts to (mastodon-custom: its own)
+  protected deleteInstance(integration: Integration) {
+    return process.env.MASTODON_URL || 'https://mastodon.social';
+  }
+
+  // DELETE /api/v1/statuses/:id with write:statuses, a default scope
+  // (PD_FF_ENGAGEMENT). Replies are separate statuses, deleted first.
+  async deletePublishedPost(
+    id: string,
+    accessToken: string,
+    postId: string,
+    integration: Integration
+  ) {
+    const instance = this.deleteInstance(integration);
+    await this.verifiedDelete(
+      'Mastodon',
+      `${instance}/api/v1/statuses/${encodeURIComponent(postId)}`,
+      { Authorization: `Bearer ${accessToken}` },
+      // a dead or moved instance answers 404 for everything
+      { containerUrl: `${instance}/api/v1/accounts/verify_credentials` }
+    );
+  }
+
   async postPending(
     id: string,
     accessToken: string,

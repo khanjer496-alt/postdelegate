@@ -130,6 +130,11 @@ export interface Integrations {
   additionalSettings: string;
   changeNickName: boolean;
   recentPosts?: boolean;
+  // a published post can be deleted on the network too (PD_FF_ENGAGEMENT)
+  deleteOnPlatform?: boolean;
+  deleteOnPlatformNotice?: string;
+  deleteOnPlatformLabel?: string;
+  deleteOnPlatformHint?: string;
   time: {
     time: number;
   }[];

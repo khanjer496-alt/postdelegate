@@ -87,6 +87,10 @@ export class MastodonCustomProvider extends MastodonProvider {
     }
   }
 
+  protected override deleteInstance(integration: Integration) {
+    return this.instanceUrl(integration);
+  }
+
   override async post(
     id: string,
     accessToken: string,

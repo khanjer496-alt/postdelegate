@@ -59,6 +59,12 @@ import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.m
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
 import { ApprovalMark } from '@gitroom/frontend/components/approvals/approval.status.badge';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
+import {
+  deletePostPath,
+  offersDeleteOnPlatform,
+  useConfirmDeletePublished,
+} from '@gitroom/frontend/components/launches/delete.published.post';
+import { useFeature } from '@gitroom/frontend/components/features/feature.flags.client';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import copy from 'copy-to-clipboard';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
@@ -191,6 +197,9 @@ export const usePostActions = (onMutate?: () => void) => {
   const modal = useModals();
   const toaster = useToaster();
   const { integrations, reloadCalendarView } = useCalendar();
+  const engagementOn = useFeature('engagement');
+  // deleting on the network speaks for the brand: admins only
+  const user = useUser();
 
   const mutate = useCallback(() => {
     reloadCalendarView();
@@ -283,9 +292,30 @@ export const usePostActions = (onMutate?: () => void) => {
     [modal, t]
   );
 
+  // a published post whose channel can delete it on the network too
+  // (PD_FF_ENGAGEMENT) asks whether to, unticked by default
+  const confirmDeletePublished = useConfirmDeletePublished();
+
   const deletePost = useCallback(
     (post: any) => async () => {
+      const channel = integrations.find((i) => i.id === post.integration?.id);
+      let onPlatform = false;
       if (
+        channel &&
+        offersDeleteOnPlatform({
+          engagementOn,
+          role: user?.role,
+          state: post.state,
+          channel,
+          repeats: !!post.intervalInDays,
+        })
+      ) {
+        const answer = await confirmDeletePublished(channel);
+        if (!answer) {
+          return;
+        }
+        onPlatform = answer.onPlatform;
+      } else if (
         !(await deleteDialog(
           t(
             'are_you_sure_you_want_to_delete_post',
@@ -300,7 +330,7 @@ export const usePostActions = (onMutate?: () => void) => {
         return;
       }
 
-      const response = await fetch(`/posts/${post.group}`, {
+      const response = await fetch(deletePostPath(post.group, onPlatform), {
         method: 'DELETE',
       });
       mutate();
@@ -315,12 +345,15 @@ export const usePostActions = (onMutate?: () => void) => {
         return;
       }
 
+      // the network can say what it did, e.g. moved it to its Trash
+      const { message } = await response.json().catch(() => ({}));
       toaster.show(
-        t('post_deleted_successfully', 'Post deleted successfully'),
+        (onPlatform && typeof message === 'string' && message) ||
+          t('post_deleted_successfully', 'Post deleted successfully'),
         'success'
       );
     },
-    [toaster, t, fetch, mutate]
+    [toaster, t, fetch, mutate, integrations, confirmDeletePublished, engagementOn, user]
   );
 
   const openStatistics = useCallback(

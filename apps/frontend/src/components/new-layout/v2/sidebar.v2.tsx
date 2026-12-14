@@ -364,8 +364,10 @@ export const SidebarV2: FC<{ collapsed: boolean; onToggle: () => void }> = ({
   const visible = useVisible();
   const campaignsOn = useFeature('campaigns');
   const smartlinksOn = useFeature('smartlinks');
+  // the Comments page also holds Mentions and Search (PD_FF_ENGAGEMENT)
   const commentsOn = useFeature('comments');
   const adsOn = useFeature('ads');
+  const engagementOn = useFeature('engagement');
 
   // the classic menu hides the main items until a plan is picked
   const showMain =
@@ -400,7 +402,7 @@ export const SidebarV2: FC<{ collapsed: boolean; onToggle: () => void }> = ({
     ...(smartlinksOn
       ? [{ name: t('smartlinks', 'SmartLinks'), icon: <Icon name="link-2" size={16} />, path: '/smartlinks' } as MenuItem]
       : []),
-    ...(commentsOn
+    ...(commentsOn || engagementOn
       ? [{ name: t('comments', 'Comments'), icon: <Icon name="message-circle" size={16} />, path: '/comments' } as MenuItem]
       : []),
     ...(adsOn

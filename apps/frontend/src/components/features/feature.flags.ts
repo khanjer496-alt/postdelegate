@@ -15,6 +15,8 @@ export const FEATURE_FLAGS = {
   free_plan: 'PD_FF_FREE_PLAN',
   comments: 'PD_FF_COMMENTS',
   ads: 'PD_FF_ADS',
+  // mentions, public search and deleting a published post on the network
+  engagement: 'PD_FF_ENGAGEMENT',
 } as const;
 
 export type FeatureKey = keyof typeof FEATURE_FLAGS;
