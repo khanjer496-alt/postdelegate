@@ -344,8 +344,10 @@ export class WordpressProvider
       return;
     }
     if (response.status === 404) {
+      // only "no such post", never a post type route that is gone
       const read = await call('GET').catch(() => undefined);
-      if (read?.status === 404) {
+      const gone = read?.status === 404 && (await read.json().catch(() => ({})));
+      if (gone?.code === 'rest_post_invalid_id') {
         return;
       }
     }

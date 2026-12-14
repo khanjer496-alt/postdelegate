@@ -6,6 +6,7 @@ import {
   PostResponse,
   ProviderAuthorizationCredentials,
   ProviderAuthorizationRevocation,
+  PublishedPost,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
@@ -396,6 +397,10 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
   // stored ids are comma separated), with the edit scope. Reddit answers
   // 200 even when nothing was deleted, so /api/info must show every one
   // deleted before it counts.
+  deletePublishedRefusal = (published: PublishedPost) =>
+    published.releaseId.split(',').some((p) => !p.trim())
+      ? "One of this post's subreddit submissions never showed up on Reddit, so PostDelegate cannot delete all of it there."
+      : undefined;
   async deletePublishedPost(id: string, accessToken: string, postId: string) {
     const names = postId
       .split(',')

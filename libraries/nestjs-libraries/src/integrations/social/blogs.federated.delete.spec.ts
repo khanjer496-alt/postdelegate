@@ -60,6 +60,14 @@ describe('WordPress moves the post to the Trash', () => {
     expect(new WordpressProvider().deletePublishedRefusal(published)).toBeUndefined();
   });
 
+  it('counts a 404 only for an unknown post id, never for a post type route that is gone', async () => {
+    answers((method) => ({ status: 404, body: { code: method === 'GET' ? 'rest_post_invalid_id' : 'rest_post_invalid_id' } }));
+    await expect(new WordpressProvider().deletePublishedPost('site', token, '12', {} as any, published)).resolves.toBeUndefined();
+    jest.restoreAllMocks();
+    answers(() => ({ status: 404, body: { code: 'rest_no_route' } }));
+    await expect(new WordpressProvider().deletePublishedPost('site', token, '12', {} as any, published)).rejects.toBeInstanceOf(BadBody);
+  });
+
   it.each([
     [403, MissingPermission],
     [429, PlatformLimit],

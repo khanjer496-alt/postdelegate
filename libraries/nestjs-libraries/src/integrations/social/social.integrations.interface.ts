@@ -209,8 +209,6 @@ export interface PostComment {
   replies: PostComment[];
 }
 
-// A public post read from the platform for the mentions and search views
-// (PD_FF_ENGAGEMENT), usually written by another account
 // A published row of the post being deleted on its network (PD_FF_ENGAGEMENT)
 export interface PublishedPost {
   releaseId: string;
@@ -219,6 +217,8 @@ export interface PublishedPost {
   settings?: string | null; // the stored settings JSON
 }
 
+// A public post read from the platform for the mentions and search views
+// (PD_FF_ENGAGEMENT), usually written by another account
 export interface PlatformPost {
   id: string;
   text: string;
@@ -555,8 +555,8 @@ export interface SocialProvider
   replyToPostAvailable?: boolean; // false when the permission replyToPost needs is not requested (PD_FF_ENGAGEMENT)
   deletePublishedAvailable?: boolean; // false when the permission deletePublishedPost needs is not requested (PD_FF_ENGAGEMENT)
   deleteOnPlatformNotice?: string; // shown under "Also delete it on {network}", e.g. an API cost the customer pays
-  deleteRepliesWithPost?: boolean;
-  deletePublishedRefusal?: (published: PublishedPost) => string | undefined; // why this published row can't be deleted there (checked for every row before anything is deleted, then a 409) // the network deletes the thread replies/comments under a post with it, so deletePublishedPost gets only the root
+  deleteRepliesWithPost?: boolean; // the network deletes the thread replies/comments under a post with it, so deletePublishedPost gets only the root
+  deletePublishedRefusal?: (published: PublishedPost) => string | undefined; // why this published row can't be deleted there (checked for every row before anything is deleted, then a 409)
   searchLimitHint?: string; // The platform's search quota, shown next to the search box
   externalUrl?: (
     url: string

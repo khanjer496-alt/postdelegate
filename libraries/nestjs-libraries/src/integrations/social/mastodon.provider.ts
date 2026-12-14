@@ -9,8 +9,6 @@ import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import {
   BadBody,
-  MissingPermission,
-  PlatformLimit,
   RefreshToken,
   SocialAbstract,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -540,54 +538,18 @@ export class MastodonProvider extends SocialAbstract implements SocialProvider {
   }
 
   // DELETE /api/v1/statuses/:id with write:statuses, a default scope
-  // (PD_FF_ENGAGEMENT). Replies are separate statuses, deleted first. A
-  // 404 counts as deleted only when reading the status back answers 404.
+  // (PD_FF_ENGAGEMENT). Replies are separate statuses, deleted first.
   async deletePublishedPost(
     id: string,
     accessToken: string,
     postId: string,
     integration: Integration
   ) {
-    const url = `${this.deleteInstance(integration)}/api/v1/statuses/${encodeURIComponent(postId)}`;
-    const call = (method: 'DELETE' | 'GET') =>
-      fetch(url, {
-        method,
-        signal: AbortSignal.timeout(30_000),
-        headers: { Authorization: `Bearer ${accessToken}` },
-        // @ts-ignore - undici-only option, not in the lib.dom RequestInit type
-        dispatcher: getSsrfSafeDispatcher(),
-      });
-    const response = await call('DELETE');
-    if (response.ok) {
-      return;
-    }
-    const body = await response.text().catch(() => '');
-    if (response.status === 404) {
-      const read = await call('GET').catch(() => undefined);
-      if (read?.status === 404) {
-        return;
-      }
-      throw new BadBody(
-        this.identifier,
-        body,
-        '{}',
-        read?.ok
-          ? 'Mastodon did not delete the post, it is still there. Try again later, or delete it only in PostDelegate.'
-          : 'Mastodon could not confirm the post was deleted. Try again in a moment.'
-      );
-    }
-    if (response.status === 401) {
-      throw new RefreshToken(this.identifier, body, '{}', 'Mastodon access expired');
-    }
-    if (response.status === 403) {
-      throw new MissingPermission('Reconnect Mastodon to allow PostDelegate to delete posts.');
-    }
-    if (response.status === 429) {
-      throw new PlatformLimit(
-        'Mastodon is limiting requests from this account right now. Try again later, or delete it only in PostDelegate.'
-      );
-    }
-    throw new BadBody(this.identifier, body, '{}', 'Mastodon did not delete the post. Try again in a moment.');
+    await this.verifiedDelete(
+      'Mastodon',
+      `${this.deleteInstance(integration)}/api/v1/statuses/${encodeURIComponent(postId)}`,
+      { Authorization: `Bearer ${accessToken}` }
+    );
   }
 
   async postPending(

@@ -1533,9 +1533,9 @@ export class XProvider extends SocialAbstract implements SocialProvider {
         'X rate limit for deleting posts is reached. Try again in 15 minutes, or delete it only in PostDelegate.'
       );
     }
+    // X's status travels as "code", the way twitter-api-v2 errors arrive
     const known = this.handleErrors(
-      JSON.stringify(response.body),
-      response.status
+      JSON.stringify({ code: response.status, body: response.body })
     );
     throw new BadBody(
       this.identifier,

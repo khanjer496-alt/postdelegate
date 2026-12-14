@@ -60,6 +60,12 @@ describe('Reddit deletes the submissions of a post', () => {
     ]);
   });
 
+  it('refuses a post whose submission in one subreddit never showed up', () => {
+    const provider = new RedditOwnKeyProvider();
+    expect(provider.deletePublishedRefusal({ releaseId: ',abc' })).toMatch(/never showed up/);
+    expect(provider.deletePublishedRefusal({ releaseId: 'aa,abc' })).toBeUndefined();
+  });
+
   it('never trusts a 200 when the post is still there or missing from /api/info', async () => {
     answers((url) => (url.includes('/api/info') ? info({ name: 't3_aa', author: 'brand' }) : { body: {} }));
     await expect(new RedditOwnKeyProvider().deletePublishedPost('me', 't', 'aa')).rejects.toThrow('still there');
