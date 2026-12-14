@@ -23,7 +23,7 @@ import { YoutubeSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/provide
 import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
 import { tikTokPostFailureReason } from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.failure';
 import * as publicationProgress from '@gitroom/nestjs-libraries/integrations/publication.progress';
-import { MissingPermission } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { MissingPermission, PlatformLimit } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 // MeasurementService never throws; these flows only need it to answer
 const measurement = {
@@ -3539,20 +3539,30 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     expect(postRepository.deletePost).toHaveBeenCalled();
   });
 
-  it('only deletes here unless the person asked, or with the flag off', async () => {
+  it('deletes only the root where the network removes its replies with it', async () => {
+    const { service, deletePublishedPost } = make({ deleteRepliesWithPost: true });
+    await service.deletePost('org', 'group', true, true);
+    expect(deletePublishedPost.mock.calls).toEqual([['th-user', 'token', 'th-root']]);
+  });
+
+  it('only deletes here unless the person asked', async () => {
     const asked = make();
     await asked.service.deletePost('org', 'group', true);
     expect(asked.deletePublishedPost).not.toHaveBeenCalled();
+    expect(asked.postRepository.deletePost).toHaveBeenCalled();
+  });
 
+  it('never turns a network delete into a delete here only (flag off, or not a person)', async () => {
     const api = make();
-    await api.service.deletePost('org', 'group', false, true);
+    await expect(api.service.deletePost('org', 'group', false, true)).rejects.toMatchObject({ status: 404 });
     expect(api.deletePublishedPost).not.toHaveBeenCalled();
+    expect(api.postRepository.deletePost).not.toHaveBeenCalled();
 
     process.env.PD_FF_ENGAGEMENT = 'off';
     const off = make();
-    await off.service.deletePost('org', 'group', true, true);
+    await expect(off.service.deletePost('org', 'group', true, true)).rejects.toMatchObject({ status: 404 });
     expect(off.deletePublishedPost).not.toHaveBeenCalled();
-    expect(off.postRepository.deletePost).toHaveBeenCalled();
+    expect(off.postRepository.deletePost).not.toHaveBeenCalled();
   });
 
   it('never deletes on the network while the delete here would be refused', async () => {
@@ -3563,10 +3573,59 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     expect(postRepository.deletePost).not.toHaveBeenCalled();
   });
 
-  it('skips a network that cannot delete or lacks the permission', async () => {
-    const { service, postRepository, deletePublishedPost } = make({ deletePublishedAvailable: false });
-    await service.deletePost('org', 'group', true, true);
+  it.each([
+    ['the permission is not requested', { deletePublishedAvailable: false }, undefined],
+    ['the network cannot delete posts', { deletePublishedPost: undefined }, undefined],
+    ['a published row has no id there', {}, { id: 'reply', releaseId: 'missing' }],
+    ['a published row has no id at all', {}, { id: 'reply', releaseId: null }],
+    ['the channel was removed', {}, { id: 'reply', integration: { deletedAt: new Date() } }],
+  ])('refuses (409) and deletes nothing when %s', async (_case, provider, row: any) => {
+    const { service, postRepository, deletePublishedPost } = make(provider);
+    if (row) {
+      const rows = await postRepository.getPostsByGroup();
+      postRepository.getPostsByGroup.mockResolvedValue(
+        rows.map((p: any) =>
+          p.id === row.id
+            ? { ...p, ...row, integration: row.integration ? { ...channel, ...row.integration } : p.integration }
+            : p
+        )
+      );
+    }
+    await expect(service.deletePost('org', 'group', true, true)).rejects.toMatchObject({ status: 409 });
     expect(deletePublishedPost).not.toHaveBeenCalled();
+    expect(postRepository.deletePost).not.toHaveBeenCalled();
+  });
+
+  it('refuses (409) when nothing of the post is published', async () => {
+    const { service, postRepository } = make();
+    postRepository.getPostsByGroup.mockResolvedValue([
+      { id: 'root', parentPostId: null, state: 'QUEUE', releaseId: null, integrationId: 'channel', integration: channel },
+    ]);
+    await expect(service.deletePost('org', 'group', true, true)).rejects.toMatchObject({ status: 409 });
+    expect(postRepository.deletePost).not.toHaveBeenCalled();
+  });
+
+  it('says how many replies went when a later row fails, and keeps the post here', async () => {
+    const deletePublishedPost = jest
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new PlatformLimit('Threads allows 100 deletes a day.'));
+    const { service, postRepository } = make({ deletePublishedPost, name: 'Threads' });
+    await expect(service.deletePost('org', 'group', true, true)).rejects.toMatchObject({
+      status: 429,
+      message:
+        '1 reply was removed on Threads; the post itself is still live there and in PostDelegate. Threads allows 100 deletes a day.',
+    });
+    expect(deletePublishedPost).toHaveBeenCalledTimes(2);
+    expect(postRepository.deletePost).not.toHaveBeenCalled();
+  });
+
+  it('finishes on a retry where the rows deleted before are confirmed gone', async () => {
+    // the provider confirms a row already deleted is gone and resolves
+    const deletePublishedPost = jest.fn().mockResolvedValue(undefined);
+    const { service, postRepository } = make({ deletePublishedPost });
+    await expect(service.deletePost('org', 'group', true, true)).resolves.toEqual({ id: 'root' });
+    expect(deletePublishedPost.mock.calls.map((call) => call[2])).toEqual(['th-second', 'th-reply', 'th-root']);
     expect(postRepository.deletePost).toHaveBeenCalled();
   });
 

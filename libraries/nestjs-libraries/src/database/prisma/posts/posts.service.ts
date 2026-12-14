@@ -1302,7 +1302,11 @@ export class PostsService {
       for (const post of groupPosts) assertAgentPostWrite(orgId, post.integrationId, 'delete');
       await this._approvalPolicyService.assertAgentGuardrails(orgId, { type: 'agent', source: 'MCP' }, [...new Set(groupPosts.map(p => p.integrationId))], { countsTowardLimit: false });
     }
-    if (onPlatform && byUser && !agent && engagementEnabled()) {
+    if (onPlatform) {
+      // never quietly turns into a delete here only
+      if (!byUser || agent || !engagementEnabled()) {
+        throw new NotFoundException();
+      }
       await this.deletePublishedOnPlatform(orgId, group);
     }
     const post = await this._postRepository.deletePost(
@@ -1343,8 +1347,10 @@ export class PostsService {
 
   // The group's published rows deleted on the network through the provider's
   // deletePublishedPost, the last reply of the thread first and the post
-  // last. A network that can't delete posts, or a row it never published, is
-  // left alone.
+  // last. Every published row is checked first: one the network can't
+  // delete refuses the whole request (409), so the person asked to delete
+  // it there never gets a delete here only. A network that removes the
+  // replies with the post (deleteRepliesWithPost) gets only the post.
   private async deletePublishedOnPlatform(orgId: string, group: string) {
     // the network delete can't be undone: it never runs while the delete
     // here would still be refused (a tracked agent publication that is
@@ -1364,52 +1370,85 @@ export class PostsService {
       }
       return count;
     };
-    const rows = groupPosts
-      .filter(
-        (post) =>
-          post.state === 'PUBLISHED' &&
-          !!post.releaseId &&
-          post.releaseId !== 'missing' &&
-          !!post.integration &&
-          !post.integration.deletedAt
-      )
-      .sort((a, b) => depth(b.id) - depth(a.id));
-
-    for (const post of rows) {
-      const provider = this._integrationManager.getSocialIntegration(
-        post.integration!.providerIdentifier
+    const published = groupPosts.filter((post) => post.state === 'PUBLISHED');
+    const refuse = (message: string) => {
+      throw new HttpException(
+        `${message} Delete it only in PostDelegate, or delete it there yourself.`,
+        HttpStatus.CONFLICT
       );
+    };
+    if (!published.length) {
+      refuse('This post is not published, there is nothing to delete on the network.');
+    }
+
+    const rows = [];
+    for (const post of published) {
+      const integration = post.integration;
+      if (!integration || integration.deletedAt) {
+        refuse('The channel of this post was removed, so PostDelegate cannot delete it there.');
+      }
+      const provider = this._integrationManager.getSocialIntegration(
+        integration!.providerIdentifier
+      );
+      const network = provider?.name || integration!.providerIdentifier;
       if (
         !provider?.deletePublishedPost ||
         provider.deletePublishedAvailable === false
       ) {
+        refuse(`PostDelegate cannot delete posts on ${network}.`);
+      }
+      // the network removes the replies under the post with it
+      if (provider!.deleteRepliesWithPost && post.parentPostId) {
         continue;
       }
-
-      const integration = post.integration!;
-      if (dayjs(integration.tokenExpiration).isBefore(dayjs())) {
-        const data = await this._refreshIntegrationService.refresh(
-          integration,
-          '',
-          true
-        );
-        if (!data || !data.accessToken) {
-          throw new HttpException(
-            'Reconnect the channel to delete the post there too, or delete it only in PostDelegate',
-            HttpStatus.CONFLICT
-          );
-        }
-        integration.token = data.accessToken;
+      if (!post.releaseId || post.releaseId === 'missing') {
+        refuse(`PostDelegate does not know this post's id on ${network}, so it cannot delete it there.`);
       }
+      rows.push({ post, provider: provider!, network });
+    }
+    rows.sort((a, b) => depth(b.post.id) - depth(a.post.id));
 
+    let removed = 0;
+    for (const { post, provider, network } of rows) {
       try {
-        await provider.deletePublishedPost(
+        const integration = post.integration!;
+        if (dayjs(integration.tokenExpiration).isBefore(dayjs())) {
+          const data = await this._refreshIntegrationService.refresh(
+            integration,
+            '',
+            true
+          );
+          if (!data || !data.accessToken) {
+            throw new HttpException(
+              'Reconnect the channel to delete the post there too, or delete it only in PostDelegate',
+              HttpStatus.CONFLICT
+            );
+          }
+          integration.token = data.accessToken;
+        }
+        await provider.deletePublishedPost!(
           integration.internalId,
           integration.token,
           post.releaseId!
         );
+        removed++;
       } catch (err) {
-        engagementFailure(err);
+        try {
+          engagementFailure(err);
+        } catch (failure) {
+          // the replies go first: the post itself is still live
+          if (!removed || !(failure instanceof HttpException)) {
+            throw failure;
+          }
+          throw new HttpException(
+            `${removed} ${
+              removed === 1 ? 'reply was' : 'replies were'
+            } removed on ${network}; the post itself is still live there and in PostDelegate. ${
+              failure.message
+            }`,
+            failure.getStatus()
+          );
+        }
       }
     }
   }

@@ -251,11 +251,13 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
 
   private async checkLoaded(
     mediaContainerId: string,
-    accessToken: string
+    accessToken: string,
+    attempts = 150,
+    tooLong = 'Threads took too long to process the media, please try again'
   ): Promise<boolean> {
     // Bounded (the old version recursed forever and could hang the activity
-    // into a timeout): ~5.5 minutes at 2.2s intervals.
-    for (let i = 0; i < 150; i++) {
+    // into a timeout): ~5.5 minutes at 2.2s intervals by default.
+    for (let i = 0; i < attempts; i++) {
       const status = await this.checkContainerStatus(
         mediaContainerId,
         accessToken
@@ -269,12 +271,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       await timer(2200);
     }
 
-    throw new BadBody(
-      this.identifier,
-      '{}',
-      '{}',
-      'Threads took too long to process the media, please try again'
-    );
+    throw new BadBody(this.identifier, '{}', '{}', tooLong);
   }
 
   private async fetchUserInfo(accessToken: string) {
@@ -961,7 +958,8 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
     init: RequestInit,
     allow: string,
     limit: string,
-    gone?: () => any
+    // a delete: the URL that reads the object, to confirm it is gone
+    goneUrl?: string
   ) {
     const response = await fetch(url, {
       ...init,
@@ -975,9 +973,10 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
     }
 
     const code = Number(body?.error?.code);
-    // 100/33: the object does not exist (any more)
-    if (gone && code === 100 && Number(body?.error?.error_subcode) === 33) {
-      return gone();
+    // 100/33: the object does not exist (any more), or this token may not
+    // see it. Only a read that fails the same way proves it is gone.
+    if (goneUrl && code === 100 && Number(body?.error?.error_subcode) === 33) {
+      return this.confirmGone(goneUrl);
     }
     // 10 and 200-299 are Graph's permission errors: the token was granted
     // without the permission this call needs
@@ -1000,6 +999,32 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       JSON.stringify(body),
       '{}',
       body?.error?.message || 'Threads did not answer, try again'
+    );
+  }
+
+  private async confirmGone(url: string) {
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(30_000),
+      // @ts-ignore - undici-only option, not in the lib.dom RequestInit type
+      dispatcher: getSsrfSafeDispatcher(),
+    }).catch(() => undefined);
+    const body = await response?.json().catch(() => ({}));
+    const error = body?.error;
+    if (
+      response &&
+      !response.ok &&
+      Number(error?.code) === 100 &&
+      Number(error?.error_subcode) === 33
+    ) {
+      return { success: true };
+    }
+    throw new BadBody(
+      this.identifier,
+      JSON.stringify(body || {}),
+      '{}',
+      response?.ok && body?.id
+        ? 'Threads did not delete the post, it is still there. Try again later, or delete it only in PostDelegate.'
+        : 'Threads could not confirm the post was deleted. Try again in a moment.'
     );
   }
 
@@ -1063,8 +1088,10 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
 
   // threads_manage_replies (with threads_manage_mentions or
   // threads_keyword_search for a post of another account): a text reply
-  // from the channel. The container is invisible until threads_publish, and
-  // a container is published once, so a retry never posts the reply twice.
+  // from the channel. The container is invisible until threads_publish,
+  // which is sent once (no automatic retry). The person waits ~30 s at
+  // most; trying again after a timeout makes a new container, so the
+  // message says to check Threads first.
   async replyToPost(
     id: string,
     accessToken: string,
@@ -1082,26 +1109,48 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       'PostDelegate to reply to posts',
       'Threads is limiting replies from this account right now. Try again later.'
     );
-    const { threadId, permalink } = await this.publishThread(
-      id,
+    await this.checkLoaded(
+      containerId,
       accessToken,
-      containerId
+      12,
+      'Threads is still processing the reply. Check the post on Threads before trying again, so it is not posted twice.'
     );
+    const { id: threadId } = await this.engagementCall(
+      `https://graph.threads.net/v1.0/${id}/threads_publish?creation_id=${encodeURIComponent(
+        containerId
+      )}&access_token=${encodeURIComponent(accessToken)}`,
+      { method: 'POST' },
+      'PostDelegate to reply to posts',
+      'Threads is limiting replies from this account right now. Try again later.'
+    );
+    // the reply is out: its link is a nice-to-have
+    const permalink = await this.engagementCall(
+      `https://graph.threads.net/v1.0/${threadId}?fields=id,permalink&access_token=${encodeURIComponent(
+        accessToken
+      )}`,
+      {},
+      'PostDelegate to read posts',
+      ''
+    )
+      .then((post) => post?.permalink as string | undefined)
+      .catch(() => undefined);
     return { id: threadId, url: permalink };
   }
 
   // threads_delete: deletes one of the channel's own posts (100 a day per
-  // account). A post that is already gone counts as deleted, so a delete
-  // the daily limit stopped halfway can be tried again.
+  // account). A post confirmed gone counts as deleted, so a delete the
+  // daily limit stopped halfway can be tried again.
   async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const post = `https://graph.threads.net/v1.0/${encodeURIComponent(
+      postId
+    )}`;
+    const token = `access_token=${encodeURIComponent(accessToken)}`;
     await this.engagementCall(
-      `https://graph.threads.net/v1.0/${encodeURIComponent(
-        postId
-      )}?access_token=${encodeURIComponent(accessToken)}`,
+      `${post}?${token}`,
       { method: 'DELETE' },
       'PostDelegate to delete posts',
       'Threads allows 100 deletes a day per account and this account reached it. Try again tomorrow, or delete it only in PostDelegate.',
-      () => ({ success: true })
+      `${post}?fields=id&${token}`
     );
   }
 

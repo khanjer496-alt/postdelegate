@@ -249,8 +249,8 @@ describe('ThreadsProvider replies and deletes', () => {
     );
   });
 
-  it('counts a post that is already gone as deleted, so a stopped delete can run again', async () => {
-    const { instance } = answers(() => ({
+  it('counts a post as deleted only when a read confirms it is gone', async () => {
+    const { instance, calls } = answers(() => ({
       status: 400,
       body: {
         error: {
@@ -263,8 +263,78 @@ describe('ThreadsProvider replies and deletes', () => {
     await expect(
       instance.deletePublishedPost('user-1', 'token', 'th-9')
     ).resolves.toBeUndefined();
+    expect(calls.map((call) => [call.method, call.url])).toEqual([
+      ['DELETE', 'https://graph.threads.net/v1.0/th-9?access_token=token'],
+      ['GET', 'https://graph.threads.net/v1.0/th-9?fields=id&access_token=token'],
+    ]);
     // a read of a post that does not exist is still an error
     await expect(instance.mentionPosts('user-1', 'token', 25)).rejects.toBeInstanceOf(BadBody);
+  });
+
+  it('never reports a delete when the post can still be read, or the read fails otherwise', async () => {
+    const stillThere = answers((_url, method) =>
+      method === 'DELETE'
+        ? { status: 400, body: {
+        error: {
+          message: 'Unsupported delete request. Object with ID th-9 does not exist',
+          code: 100,
+          error_subcode: 33,
+        },
+      } }
+        : { body: { id: 'th-9' } }
+    );
+    await expect(
+      stillThere.instance.deletePublishedPost('user-1', 'token', 'th-9')
+    ).rejects.toThrow('Threads did not delete the post, it is still there.');
+    jest.restoreAllMocks();
+
+    const unknown = answers((_url, method) =>
+      method === 'DELETE'
+        ? { status: 400, body: {
+        error: {
+          message: 'Unsupported delete request. Object with ID th-9 does not exist',
+          code: 100,
+          error_subcode: 33,
+        },
+      } }
+        : { status: 500, body: { error: { message: 'Service unavailable', code: 2 } } }
+    );
+    await expect(
+      unknown.instance.deletePublishedPost('user-1', 'token', 'th-9')
+    ).rejects.toThrow('Threads could not confirm the post was deleted.');
+  });
+
+  it('waits about 30 s at most for a reply, then says to check Threads first', async () => {
+    const { instance, calls } = answers((url, method) => {
+      if (method === 'POST' && url.endsWith('/user-1/threads')) {
+        return { body: { id: 'container-1' } };
+      }
+      return { body: { status: 'IN_PROGRESS' } };
+    });
+    await expect(
+      instance.replyToPost('user-1', 'token', 'th-1', 'Hello')
+    ).rejects.toThrow('Check the post on Threads before trying again');
+    expect(calls.filter((call) => call.url.includes('fields=status'))).toHaveLength(12);
+    expect(calls.some((call) => call.url.includes('/threads_publish'))).toBe(false);
+  });
+
+  it('returns the reply without its link when the link cannot be read', async () => {
+    const { instance, calls } = answers((url, method) => {
+      if (method === 'POST' && url.endsWith('/user-1/threads')) {
+        return { body: { id: 'container-1' } };
+      }
+      if (url.includes('/container-1?fields=status')) {
+        return { body: { status: 'FINISHED' } };
+      }
+      if (url.includes('/threads_publish')) {
+        return { body: { id: 'reply-1' } };
+      }
+      return { status: 500, body: { error: { message: 'oops', code: 2 } } };
+    });
+    await expect(
+      instance.replyToPost('user-1', 'token', 'th-1', 'Hello')
+    ).resolves.toEqual({ id: 'reply-1', url: undefined });
+    expect(calls.filter((call) => call.url.includes('/threads_publish'))).toHaveLength(1);
   });
 
   it('names the daily delete limit and the missing permission', async () => {

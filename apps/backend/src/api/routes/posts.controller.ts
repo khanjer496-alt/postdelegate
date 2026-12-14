@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpException,
+  NotFoundException,
   Param,
   Post,
   Put,
@@ -12,6 +13,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { engagementEnabled } from '@gitroom/nestjs-libraries/database/prisma/comments/comments.service';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization, User } from '@prisma/client';
 import { ChangePostDateDto } from '@gitroom/nestjs-libraries/dtos/posts/change.post.status.dto';
@@ -355,6 +357,9 @@ export class PostsController {
     @GetOrgFromRequest() org: Organization,
     @Param('group') group: string
   ) {
+    if (!engagementEnabled()) {
+      throw new NotFoundException();
+    }
     return this._postsService.deletePost(org.id, group, true, true);
   }
 

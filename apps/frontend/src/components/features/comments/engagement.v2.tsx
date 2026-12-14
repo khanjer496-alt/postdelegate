@@ -279,7 +279,7 @@ const NoChannel: FC<{ error?: Error }> = ({ error }) => {
     <EmptyV2 title={t('engagement_no_channels', 'No channel for this yet')}>
       {t(
         'engagement_no_channels_hint',
-        'Connect a channel whose network shares mentions or public search (Threads, once its optional permissions are enabled) to use this tab.'
+        'Connect a channel whose network shares mentions or public search, with those permissions allowed, to use this tab.'
       )}
     </EmptyV2>
   );

@@ -94,7 +94,7 @@ export const DeletePublishedPost: FC<{
           <span className="text-[13px] text-textItemBlur">
             {t(
               'delete_on_platform_hint',
-              'Removes the post from {{network}}, with the thread replies PostDelegate published under it. This cannot be undone.',
+              'Removes the post from {{network}}, with the thread replies that were scheduled with it in PostDelegate. Other replies, such as automatic ones, may stay. This cannot be undone.',
               { network }
             )}
           </span>
