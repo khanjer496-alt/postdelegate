@@ -195,6 +195,8 @@ export const usePostActions = (onMutate?: () => void) => {
   const toaster = useToaster();
   const { integrations, reloadCalendarView } = useCalendar();
   const engagementOn = useFeature('engagement');
+  // deleting on the network speaks for the brand: admins only
+  const user = useUser();
 
   const mutate = useCallback(() => {
     reloadCalendarView();
@@ -299,6 +301,8 @@ export const usePostActions = (onMutate?: () => void) => {
         modal.openModal({
           id: 'delete-published-post',
           title: t('are_you_sure', 'Are you sure?'),
+          askClose: false,
+          destructive: true,
           onClose: () => resolve(false),
           children: (
             <DeletePublishedPost
@@ -317,6 +321,7 @@ export const usePostActions = (onMutate?: () => void) => {
       let onPlatform = false;
       if (
         engagementOn &&
+        user?.role !== 'USER' &&
         post.state === 'PUBLISHED' &&
         channel?.deleteOnPlatform
       ) {
@@ -341,7 +346,7 @@ export const usePostActions = (onMutate?: () => void) => {
       }
 
       const response = await fetch(
-        `/posts/${post.group}${onPlatform ? '?onPlatform=true' : ''}`,
+        `/posts/${post.group}${onPlatform ? '/on-platform' : ''}`,
         {
           method: 'DELETE',
         }
@@ -363,7 +368,7 @@ export const usePostActions = (onMutate?: () => void) => {
         'success'
       );
     },
-    [toaster, t, fetch, mutate, integrations, confirmDeletePublished, engagementOn]
+    [toaster, t, fetch, mutate, integrations, confirmDeletePublished, engagementOn, user]
   );
 
   const openStatistics = useCallback(

@@ -545,9 +545,13 @@ export const CommentsV2: FC = () => {
         />
       )}
       <div
-        role="tabpanel"
-        id={`comments-v2-panel-${section}`}
-        aria-labelledby={`comments-v2-tab-${section}`}
+        {...(tabs.length > 1
+          ? {
+              role: 'tabpanel',
+              id: `comments-v2-panel-${section}`,
+              'aria-labelledby': `comments-v2-tab-${section}`,
+            }
+          : {})}
         className="flex flex-col gap-[16px] min-w-0"
       >
         {section === 'comments' && (

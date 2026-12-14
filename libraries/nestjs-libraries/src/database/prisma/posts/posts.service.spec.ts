@@ -3511,11 +3511,14 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
       getSocialIntegration: jest.fn().mockReturnValue(network),
     });
     Object.assign(postRepository, {
+      // a chain, listed out of order: root <- reply <- second <- queued
       getPostsByGroup: jest.fn().mockResolvedValue([
-        { id: 'root', parentPostId: null, state: 'PUBLISHED', releaseId: 'th-root', integrationId: 'channel', integration: channel },
         { id: 'reply', parentPostId: 'root', state: 'PUBLISHED', releaseId: 'th-reply', integrationId: 'channel', integration: channel },
-        { id: 'queued', parentPostId: 'root', state: 'QUEUE', releaseId: null, integrationId: 'channel', integration: channel },
+        { id: 'root', parentPostId: null, state: 'PUBLISHED', releaseId: 'th-root', integrationId: 'channel', integration: channel },
+        { id: 'second', parentPostId: 'reply', state: 'PUBLISHED', releaseId: 'th-second', integrationId: 'channel', integration: channel },
+        { id: 'queued', parentPostId: 'second', state: 'QUEUE', releaseId: null, integrationId: 'channel', integration: channel },
       ]),
+      mcpDeleteBlocked: jest.fn().mockResolvedValue(false),
       deletePost: jest.fn().mockResolvedValue({ id: 'root' }),
     });
     const list = jest.fn(() => (async function* () {})());
@@ -3525,10 +3528,11 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     return { service, postRepository, deletePublishedPost, refresh };
   };
 
-  it('deletes the published rows on the network, replies first, then here', async () => {
+  it('deletes the published rows on the network, last reply first, then here', async () => {
     const { service, postRepository, deletePublishedPost } = make();
     await expect(service.deletePost('org', 'group', true, true)).resolves.toEqual({ id: 'root' });
     expect(deletePublishedPost.mock.calls).toEqual([
+      ['th-user', 'token', 'th-second'],
       ['th-user', 'token', 'th-reply'],
       ['th-user', 'token', 'th-root'],
     ]);
@@ -3549,6 +3553,14 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     await off.service.deletePost('org', 'group', true, true);
     expect(off.deletePublishedPost).not.toHaveBeenCalled();
     expect(off.postRepository.deletePost).toHaveBeenCalled();
+  });
+
+  it('never deletes on the network while the delete here would be refused', async () => {
+    const { service, postRepository, deletePublishedPost } = make();
+    postRepository.mcpDeleteBlocked.mockResolvedValue(true);
+    await expect(service.deletePost('org', 'group', true, true)).rejects.toThrow('active or uncertain');
+    expect(deletePublishedPost).not.toHaveBeenCalled();
+    expect(postRepository.deletePost).not.toHaveBeenCalled();
   });
 
   it('skips a network that cannot delete or lacks the permission', async () => {

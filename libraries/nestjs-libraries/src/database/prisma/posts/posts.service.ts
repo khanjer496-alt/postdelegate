@@ -1342,10 +1342,29 @@ export class PostsService {
   }
 
   // The group's published rows deleted on the network through the provider's
-  // deletePublishedPost, replies before the post they answer. A network that
-  // can't delete posts, or a row it never published, is left alone.
+  // deletePublishedPost, the last reply of the thread first and the post
+  // last. A network that can't delete posts, or a row it never published, is
+  // left alone.
   private async deletePublishedOnPlatform(orgId: string, group: string) {
-    const rows = (await this._postRepository.getPostsByGroup(orgId, group))
+    // the network delete can't be undone: it never runs while the delete
+    // here would still be refused (a tracked agent publication that is
+    // active or uncertain)
+    if (await this._postRepository.mcpDeleteBlocked(orgId, group)) {
+      throw new BadRequestException(
+        'This publication is active or uncertain. Reconcile it before deleting; deletion cannot prove it was cancelled.'
+      );
+    }
+    const groupPosts = await this._postRepository.getPostsByGroup(orgId, group);
+    // thread rows form a chain (each answers the previous one)
+    const parent = new Map(groupPosts.map((post) => [post.id, post.parentPostId]));
+    const depth = (id: string) => {
+      let count = 0;
+      for (let at = parent.get(id); at && count < groupPosts.length; at = parent.get(at)) {
+        count++;
+      }
+      return count;
+    };
+    const rows = groupPosts
       .filter(
         (post) =>
           post.state === 'PUBLISHED' &&
@@ -1354,7 +1373,7 @@ export class PostsService {
           !!post.integration &&
           !post.integration.deletedAt
       )
-      .sort((a, b) => Number(!a.parentPostId) - Number(!b.parentPostId));
+      .sort((a, b) => depth(b.id) - depth(a.id));
 
     for (const post of rows) {
       const provider = this._integrationManager.getSocialIntegration(

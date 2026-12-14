@@ -17,7 +17,6 @@ import { Organization, User } from '@prisma/client';
 import { ChangePostDateDto } from '@gitroom/nestjs-libraries/dtos/posts/change.post.status.dto';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { GetPostsListDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.list.dto';
-import { DeletePostDto } from '@gitroom/nestjs-libraries/dtos/posts/delete.post.dto';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { ApiTags } from '@nestjs/swagger';
 import { GeneratorDto } from '@gitroom/nestjs-libraries/dtos/generator/generator.dto';
@@ -342,15 +341,21 @@ export class PostsController {
   @Delete('/:group')
   deletePost(
     @GetOrgFromRequest() org: Organization,
-    @Param('group') group: string,
-    @Query() query: DeletePostDto
+    @Param('group') group: string
   ) {
-    return this._postsService.deletePost(
-      org.id,
-      group,
-      true,
-      query.onPlatform === 'true'
-    );
+    return this._postsService.deletePost(org.id, group, true);
+  }
+
+  // deletes the post here and the published post on the network too
+  // (PD_FF_ENGAGEMENT); it speaks for the brand, so admins only, like
+  // replying to and deleting comments
+  @Delete('/:group/on-platform')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  deletePostOnPlatform(
+    @GetOrgFromRequest() org: Organization,
+    @Param('group') group: string
+  ) {
+    return this._postsService.deletePost(org.id, group, true, true);
   }
 
   @Put('/:id/date')

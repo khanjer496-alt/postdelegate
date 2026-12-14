@@ -287,6 +287,7 @@ export class CommentsService {
           mentions: this.canReadMentions(provider),
           search: this.canSearch(provider),
           reply: !!provider.replyToPost && provider.replyToPostAvailable !== false,
+          replyMaxLength: provider.maxLength(),
           searchLimitHint: provider.searchLimitHint || null,
         },
       ];
@@ -352,6 +353,11 @@ export class CommentsService {
     );
     if (!provider.replyToPost || provider.replyToPostAvailable === false) {
       throw new BadRequestException('Not supported');
+    }
+    if (text.length > provider.maxLength()) {
+      throw new BadRequestException(
+        `A reply can be at most ${provider.maxLength()} characters here`
+      );
     }
     try {
       return await provider.replyToPost(

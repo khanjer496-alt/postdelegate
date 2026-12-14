@@ -249,6 +249,24 @@ describe('ThreadsProvider replies and deletes', () => {
     );
   });
 
+  it('counts a post that is already gone as deleted, so a stopped delete can run again', async () => {
+    const { instance } = answers(() => ({
+      status: 400,
+      body: {
+        error: {
+          message: 'Unsupported delete request. Object with ID th-9 does not exist',
+          code: 100,
+          error_subcode: 33,
+        },
+      },
+    }));
+    await expect(
+      instance.deletePublishedPost('user-1', 'token', 'th-9')
+    ).resolves.toBeUndefined();
+    // a read of a post that does not exist is still an error
+    await expect(instance.mentionPosts('user-1', 'token', 25)).rejects.toBeInstanceOf(BadBody);
+  });
+
   it('names the daily delete limit and the missing permission', async () => {
     const limited = answers(() => ({
       status: 429,

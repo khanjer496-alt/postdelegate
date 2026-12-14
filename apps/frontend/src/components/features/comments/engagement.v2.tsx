@@ -25,6 +25,7 @@ interface EngagementChannel {
   mentions: boolean;
   search: boolean;
   reply: boolean;
+  replyMaxLength: number;
   searchLimitHint: string | null;
 }
 
@@ -46,7 +47,13 @@ const when = (date: string) =>
   });
 
 // the backend's message (a permission to reconnect for, a daily quota) is
-// what the customer reads, so it travels in the error
+// what the customer reads, so it travels in the error with the status
+class EngagementError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
 const useJson = <T,>() => {
   const fetch = useFetch();
   return useCallback(
@@ -59,7 +66,7 @@ const useJson = <T,>() => {
             Array.isArray(json.message) ? json.message[0] : json.message
           )
           .catch(() => undefined);
-        throw new Error(message || String(response.status));
+        throw new EngagementError(message || '', response.status);
       }
       return (await response.json()) as T;
     },
@@ -73,7 +80,7 @@ const useEngagementChannels = () =>
   });
 
 const useMentions = (channel?: string) =>
-  useSWR(
+  useSWR<PlatformPost[], EngagementError>(
     channel ? `/comments/engagement/${channel}/mentions` : null,
     useJson<PlatformPost[]>(),
     { revalidateOnFocus: false, shouldRetryOnError: false }
@@ -82,27 +89,24 @@ const useMentions = (channel?: string) =>
 // every search counts against the platform's daily quota: it runs once per
 // submit, never again on focus, reconnect or an error
 const useSearchResults = (path: string | null) =>
-  useSWR(path, useJson<PlatformPost[]>(), {
+  useSWR<PlatformPost[], EngagementError>(path, useJson<PlatformPost[]>(), {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     revalidateIfStale: false,
     shouldRetryOnError: false,
   });
 
-// a message the backend sent is a sentence; a bare status code is not
-const errorText = (error: Error | undefined, fallback: string) =>
-  error?.message && !/^\d+$/.test(error.message) ? error.message : fallback;
-
-const ErrorNotice: FC<{ error: Error; fallback: string }> = ({
+// 409: the channel needs a reconnect (a missing permission or an expired
+// token), its fix is on the Channels page
+const ErrorNotice: FC<{ error: EngagementError; fallback: string }> = ({
   error,
   fallback,
 }) => {
   const t = useT();
-  const text = errorText(error, fallback);
   return (
     <div className="flex flex-wrap items-center gap-[8px] text-[12.5px] text-pdInk3">
-      <span className="flex-1 min-w-[200px]">{text}</span>
-      {/^Reconnect/i.test(text) && (
+      <span className="flex-1 min-w-[200px]">{error.message || fallback}</span>
+      {error.status === 409 && (
         <Link href="/channels" className={buttonV2.ghost}>
           {t('engagement_open_channels', 'Open Channels')}
         </Link>
@@ -194,7 +198,7 @@ const PostRow: FC<{
           <input
             className={inputV2}
             value={message}
-            maxLength={2200}
+            maxLength={channel.replyMaxLength}
             required
             autoFocus
             aria-label={t('comments_reply_label', 'Reply to @{{username}}', {
@@ -275,7 +279,7 @@ const NoChannel: FC<{ error?: Error }> = ({ error }) => {
     <EmptyV2 title={t('engagement_no_channels', 'No channel for this yet')}>
       {t(
         'engagement_no_channels_hint',
-        'Connect a Threads account to see the posts that mention it and to search public posts.'
+        'Connect a channel whose network shares mentions or public search (Threads, once its optional permissions are enabled) to use this tab.'
       )}
     </EmptyV2>
   );
@@ -371,13 +375,16 @@ export const SearchSection: FC = () => {
     e.preventDefault();
     const q = query.trim();
     if (!q) return;
-    setPath(
-      `/comments/engagement/${channel.id}/search?${new URLSearchParams({
-        q,
-        sort,
-        mode,
-      }).toString()}`
-    );
+    const next = `/comments/engagement/${channel.id}/search?${new URLSearchParams(
+      { q, sort, mode }
+    ).toString()}`;
+    // the same search again (after an error, or for fresh results) runs once
+    // more, a new one runs by its new key
+    if (next === path) {
+      results.mutate();
+    } else {
+      setPath(next);
+    }
   };
 
   return (

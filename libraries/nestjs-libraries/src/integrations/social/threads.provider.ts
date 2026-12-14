@@ -24,6 +24,7 @@ import { Plug } from '@gitroom/helpers/decorators/plug.decorator';
 import { Integration } from '@prisma/client';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 
 export class ThreadsProvider extends SocialAbstract implements SocialProvider {
   identifier = 'threads';
@@ -959,15 +960,25 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
     url: string,
     init: RequestInit,
     allow: string,
-    limit: string
+    limit: string,
+    gone?: () => any
   ) {
-    const response = await fetch(url, init);
+    const response = await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(30_000),
+      // @ts-ignore - undici-only option, not in the lib.dom RequestInit type
+      dispatcher: getSsrfSafeDispatcher(),
+    });
     const body = await response.json().catch(() => ({}));
     if (response.ok && !body?.error) {
       return body;
     }
 
     const code = Number(body?.error?.code);
+    // 100/33: the object does not exist (any more)
+    if (gone && code === 100 && Number(body?.error?.error_subcode) === 33) {
+      return gone();
+    }
     // 10 and 200-299 are Graph's permission errors: the token was granted
     // without the permission this call needs
     if (code === 10 || (code >= 200 && code <= 299)) {
@@ -1080,15 +1091,17 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
   }
 
   // threads_delete: deletes one of the channel's own posts (100 a day per
-  // account)
+  // account). A post that is already gone counts as deleted, so a delete
+  // the daily limit stopped halfway can be tried again.
   async deletePublishedPost(id: string, accessToken: string, postId: string) {
     await this.engagementCall(
       `https://graph.threads.net/v1.0/${encodeURIComponent(
         postId
-      )}?access_token=${accessToken}`,
+      )}?access_token=${encodeURIComponent(accessToken)}`,
       { method: 'DELETE' },
       'PostDelegate to delete posts',
-      'Threads allows 100 deletes a day per account and this account reached it. Try again tomorrow, or delete it only in PostDelegate.'
+      'Threads allows 100 deletes a day per account and this account reached it. Try again tomorrow, or delete it only in PostDelegate.',
+      () => ({ success: true })
     );
   }
 

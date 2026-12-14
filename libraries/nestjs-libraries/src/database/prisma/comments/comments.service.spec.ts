@@ -426,6 +426,7 @@ describe('CommentsService mentions and public search (PD_FF_ENGAGEMENT)', () => 
       searchPublicPosts: jest.fn().mockResolvedValue([found]),
       replyToPost: jest.fn().mockResolvedValue({ id: 'reply-9', url: 'https://www.threads.com/@brand/post/r9' }),
       searchLimitHint: '2,200 searches a day',
+      maxLength: () => 500,
       ...over,
     });
     return context;
@@ -442,6 +443,7 @@ describe('CommentsService mentions and public search (PD_FF_ENGAGEMENT)', () => 
         mentions: false,
         search: true,
         reply: true,
+        replyMaxLength: 500,
         searchLimitHint: '2,200 searches a day',
       },
     ]);
@@ -505,6 +507,14 @@ describe('CommentsService mentions and public search (PD_FF_ENGAGEMENT)', () => 
       service.replyToPost('org-1', 'int-1', 'th-1', ' Thanks! ')
     ).resolves.toEqual({ id: 'reply-9', url: 'https://www.threads.com/@brand/post/r9' });
     expect((provider as any).replyToPost).toHaveBeenCalledWith('ig-1', 'token', 'th-1', 'Thanks!');
+  });
+
+  it('refuses a reply longer than the network allows', async () => {
+    const { service, provider } = engagement();
+    await expect(
+      service.replyToPost('org-1', 'int-1', 'th-1', 'a'.repeat(501))
+    ).rejects.toThrow('at most 500 characters');
+    expect((provider as any).replyToPost).not.toHaveBeenCalled();
   });
 
   it('refuses a reply when the provider cannot reply to posts', async () => {
