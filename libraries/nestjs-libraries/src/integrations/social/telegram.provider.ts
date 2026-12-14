@@ -476,6 +476,8 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
   // hours, and in a channel only with the right to delete or post. Several
   // media go out as albums and only the first message id is kept, so those
   // posts are refused rather than half deleted.
+  deleteOnPlatformNotice =
+    'Telegram only lets the bot delete messages from the last 48 hours.';
   deletePublishedRefusal = (published: PublishedPost) => {
     let media = 0;
     try {

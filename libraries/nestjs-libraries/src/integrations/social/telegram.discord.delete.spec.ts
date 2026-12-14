@@ -36,6 +36,10 @@ describe('Telegram deletes a published message', () => {
     expect(bot.deleteMessage).toHaveBeenCalledWith('-100123', 42);
   });
 
+  it('tells the dialog about the 48 hour limit', () => {
+    expect(new TelegramProvider().deleteOnPlatformNotice).toMatch(/48 hours/);
+  });
+
   it('refuses an album up front, it only knows the first message', () => {
     const provider = new TelegramProvider();
     expect(provider.deletePublishedRefusal({ releaseId: '42', image: '[{"path":"a"},{"path":"b"}]' })).toMatch(/album/);

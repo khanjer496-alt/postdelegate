@@ -49,6 +49,10 @@ describe('WordPress moves the post to the Trash', () => {
     expect(calls[0].headers.Authorization).toBe(`Basic ${Buffer.from('u:p').toString('base64')}`);
   });
 
+  it('tells the dialog the post goes to the Trash', () => {
+    expect(new WordpressProvider().deleteOnPlatformNotice).toMatch(/Trash/);
+  });
+
   it('accepts one already in the Trash, refuses one without a type', async () => {
     answers(() => ({ status: 410, body: { code: 'rest_already_trashed' } }));
     await expect(new WordpressProvider().deletePublishedPost('site', token, '12', {} as any, published)).resolves.toBeUndefined();

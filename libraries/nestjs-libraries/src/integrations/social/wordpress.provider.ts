@@ -297,6 +297,8 @@ export class WordpressProvider
   // The post moved to the site's Trash (DELETE without force, so it can
   // still be restored there) with the Application Password it already
   // uses (PD_FF_ENGAGEMENT). The REST route is the post type it went out as.
+  deleteOnPlatformNotice =
+    "WordPress moves the post to the site's Trash, where it can still be restored.";
   private wordpressType(published: PublishedPost) {
     try {
       const type = JSON.parse(published?.settings || '{}')?.type;
