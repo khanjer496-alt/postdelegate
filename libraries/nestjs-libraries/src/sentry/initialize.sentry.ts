@@ -27,9 +27,9 @@ export const setSentryUserContext = (params: {
 };
 
 // Requests to these paths post a secret (saving an AI key posts the
-// workspace's raw OpenAI key), so their body is never attached to an error or
-// a trace
-const secretBodyPaths = ['/ai-credentials', '/integrations/social-connect', '/integrations/extension-refresh', '/integrations/moltbook'];
+// workspace's raw OpenAI key), or other people's private messages (the
+// Messages inbox), so their body is never attached to an error or a trace
+const secretBodyPaths = ['/ai-credentials', '/integrations/social-connect', '/integrations/extension-refresh', '/integrations/moltbook', '/messages'];
 
 export const dropSecretRequestBody = <T extends Sentry.Event>(event: T): T => {
   const path = (event.request?.url || '').split(/[?#]/)[0] + '/';

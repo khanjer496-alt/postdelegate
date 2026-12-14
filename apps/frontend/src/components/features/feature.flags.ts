@@ -16,6 +16,7 @@ export const FEATURE_FLAGS = {
   comments: 'PD_FF_COMMENTS',
   // mentions, public search and deleting a published post on the network
   engagement: 'PD_FF_ENGAGEMENT',
+  messages: 'PD_FF_MESSAGES',
 } as const;
 
 export type FeatureKey = keyof typeof FEATURE_FLAGS;

@@ -1,7 +1,12 @@
+import { createHash } from 'crypto';
 import {
   AnalyticsData,
   AccountStats,
   AuthTokenDetails,
+  ConversationMessage,
+  ConversationThread,
+  MessageConversation,
+  MessageParticipant,
   PendingCheckResponse,
   PostDetails,
   PostResponse,
@@ -13,6 +18,8 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import dayjs from 'dayjs';
 import {
   BadBody,
+  MessagingFailed,
+  MessagingFailure,
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -30,6 +37,82 @@ import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashbo
 
 export const META_GRAPH_API_VERSION = 'v25.0';
 
+// Where the Messages inbox (PD_FF_MESSAGES) reads a Meta inbox: a Page's
+// Messenger inbox with Facebook Login (graph.facebook.com), or an Instagram
+// professional account with Instagram Login (graph.instagram.com)
+export interface MetaInbox {
+  host: 'graph.facebook.com' | 'graph.instagram.com';
+  platform: 'messenger' | 'instagram';
+  // the channel's own username, which also marks its own messages
+  username?: string;
+}
+const MESSENGER_INBOX: MetaInbox = {
+  host: 'graph.facebook.com',
+  platform: 'messenger',
+};
+// Meta only returns the details of the 20 most recent messages of a thread
+const THREAD_MESSAGES = 20;
+const MESSAGE_FIELDS = 'id,created_time,from,to,message';
+// error subcodes of a reply Meta refused outside the standard messaging
+// window (Messenger, Instagram)
+const OUTSIDE_WINDOW_SUBCODES = [2018278, 2534022];
+// code 100 is an invalid request: a read Meta refuses with it is read again
+// with the documented minimal query (Meta words these errors in many ways,
+// so the code decides, not the message); a deleted or unknown object
+// (subcode 33) is not a query problem
+const metaQueryError = (error: any) =>
+  error?.code === 100 && error?.error_subcode !== 33;
+// Without field expansion each message is read on its own, one at a time and
+// spaced out (Meta allows only a couple of conversation calls a second), and
+// a whole read gives up after META_READ_MS instead of hanging
+const META_READ_GAP_MS = 500;
+const META_READ_MS = 25_000;
+const META_CALL_MS = 15_000;
+// whether a Page token holds the messaging permissions, per Page (and token)
+const MESSAGING_GRANTS = new Map<string, { token: string; granted?: boolean; until: number }>();
+const MESSAGING_GRANTS_MS = 5 * 60 * 1000;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// an object that no longer exists or can't be read: a deleted message
+const metaMissing = (error: any) =>
+  error?.code === 100 && error?.error_subcode === 33;
+
+// error subcodes Meta answers while the app itself may not message yet (the
+// permission is not approved, or the app is in development mode): reconnecting
+// would not help
+const APP_NOT_ALLOWED_SUBCODES = [2018028];
+
+export const metaMessagingFailure = (
+  code?: number,
+  subcode?: number
+): MessagingFailure => {
+  if (subcode && OUTSIDE_WINDOW_SUBCODES.includes(subcode)) return 'window';
+  if (subcode && APP_NOT_ALLOWED_SUBCODES.includes(subcode)) return 'unavailable';
+  // 190/102 an expired or revoked token
+  if (code === 190 || code === 102) return 'reconnect';
+  // 10/230/2xx a refused permission: the token may lack it, or the app or
+  // the account may not allow messages yet, which the inbox tells apart.
+  // Anything else (code 3, rate limits 4/17/613, a recipient who can't be
+  // reached, an outage) is not fixed by reconnecting
+  if (
+    code === 10 ||
+    code === 230 ||
+    (typeof code === 'number' && code >= 200 && code < 300)
+  ) {
+    return 'permission';
+  }
+  return 'unavailable';
+};
+
+// Meta sends ISO dates with a +0000 offset, and conversation update times
+// as unix seconds on graph.instagram.com
+const metaTime = (value: unknown) => {
+  const date =
+    typeof value === 'number' || /^\d+$/.test(String(value))
+      ? new Date(Number(value) * 1000)
+      : new Date(String(value));
+  return isNaN(date.getTime()) ? new Date(0).toISOString() : date.toISOString();
+};
+
 @Rules(
   "Facebook posts can be text only, or include photos or a video. If it's a story, it must have at least one attachment (photo or video), and each media is published as a separate story. Video posts (not stories) can carry an optional title."
 )
@@ -40,6 +123,8 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   optionalScopes = [
     'business_management',
     'pages_manage_engagement',
+    'pages_manage_metadata',
+    'pages_messaging',
     'read_insights',
   ];
   override get analyticsAvailable() {
@@ -48,6 +133,18 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   override get plugsAvailable() {
     return this.scopes.includes('pages_manage_engagement');
   }
+  // the Messages inbox (PD_FF_MESSAGES) needs pages_messaging, and Meta lists
+  // pages_manage_metadata for reading a Page's conversations; both are only
+  // requested when FACEBOOK_OPTIONAL_SCOPES lists them
+  override get messagesAvailable() {
+    return ['pages_messaging', 'pages_manage_metadata'].every((scope) =>
+      this.scopes.includes(scope)
+    );
+  }
+  // Meta's standard messaging window, no message tags are used
+  messageReplyWindowHours = 24;
+  // Messenger counts characters
+  messageMaxChars = 2000;
   get scopes() {
     return this.requestedScopes([
       'pages_show_list',
@@ -1114,6 +1211,296 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       'Facebook is limiting requests from this Page right now. Try again later, or delete it only in PostDelegate.',
       `${post}?fields=id&${token}`
     );
+  }
+
+  // The Messages inbox (PD_FF_MESSAGES): one Graph call that never retries,
+  // so a sent message is never sent twice; a send without an answer (no
+  // response, or a Meta server error) is `unconfirmed`, never assumed lost.
+  // A failure becomes MessagingFailed without the response, the URL or the
+  // token. A read Meta refuses with code 100 is read again from fallbackUrl,
+  // the documented minimal query, for this request only (`onFallback` is
+  // told). `missing: 'skip'` answers undefined for an object that no longer
+  // exists. `deadline` ends the call when a longer read runs out of time.
+  private async metaMessaging(
+    url: string,
+    init: RequestInit = {},
+    options: {
+      fallbackUrl?: string;
+      missing?: 'skip';
+      deadline?: number;
+      onFallback?: () => void;
+    } = {}
+  ): Promise<any> {
+    const left = options.deadline ? options.deadline - Date.now() : META_CALL_MS * 2;
+    if (left <= 0) throw new MessagingFailed('unavailable');
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(Math.min(left, META_CALL_MS * 2)),
+      });
+    } catch (err) {
+      throw new MessagingFailed(init.method === 'POST' ? 'unconfirmed' : 'unavailable');
+    }
+    const body: any = await response.json().catch(() => ({}));
+    if (response.ok && !body?.error) {
+      return body;
+    }
+    const code = body?.error?.code;
+    const subcode = body?.error?.error_subcode;
+    if (init.method === 'POST' && response.status >= 500) {
+      console.error('messages: Meta Graph send without an answer', response.status, code);
+      throw new MessagingFailed('unconfirmed');
+    }
+    if (options.fallbackUrl && metaQueryError(body?.error)) {
+      console.warn('messages: Meta refused field expansion, reading the documented way', code, subcode);
+      options.onFallback?.();
+      return this.metaMessaging(options.fallbackUrl, init, {
+        missing: options.missing,
+        deadline: options.deadline,
+      });
+    }
+    if (options.missing === 'skip' && metaMissing(body?.error)) {
+      return undefined;
+    }
+    console.error('messages: Meta Graph call failed', code, subcode);
+    throw new MessagingFailed(metaMessagingFailure(code, subcode));
+  }
+
+  // the newest messages of a conversation with their details. With field
+  // expansion they came with the conversation; otherwise Meta lists the ids
+  // and each message is read on its own, the documented way
+  private async metaThreadMessages(
+    conversation: any,
+    accessToken: string,
+    inbox: MetaInbox,
+    max: number,
+    deadline: number
+  ): Promise<any[]> {
+    let listed: any[] | undefined = conversation?.messages?.data;
+    if (!listed) {
+      const read = await this.metaMessaging(
+        `https://${inbox.host}/${META_GRAPH_API_VERSION}/${encodeURIComponent(
+          conversation.id
+        )}?fields=messages&access_token=${accessToken}`,
+        {},
+        { deadline }
+      );
+      listed = read?.messages?.data || [];
+    }
+    const newest = listed.slice(0, max);
+    if (newest.every((message) => message?.from)) {
+      return newest;
+    }
+    // One at a time, spaced out: Meta allows only a couple of conversation
+    // calls a second. A deleted message is skipped; any other failure (a
+    // rate limit, a permission, an outage, the read running out of time)
+    // fails the whole read, so the reply window is never worked out from a
+    // partial thread
+    const detailed: any[] = [];
+    let first = true;
+    for (const message of newest) {
+      if (!message?.from) {
+        if (!first) await wait(META_READ_GAP_MS);
+        first = false;
+      }
+      const read = message?.from
+        ? message
+        : await this.metaMessaging(
+            `https://${inbox.host}/${META_GRAPH_API_VERSION}/${encodeURIComponent(
+              message.id
+            )}?fields=${MESSAGE_FIELDS}&access_token=${accessToken}`,
+            {},
+            { missing: 'skip', deadline }
+          );
+      if (read) detailed.push(read);
+    }
+    return detailed;
+  }
+
+  private metaIsSelf(id: string, inbox: MetaInbox, person: any) {
+    return (
+      !!person &&
+      (person.id === id ||
+        (!!inbox.username && person.username === inbox.username))
+    );
+  }
+
+  // the other person of a conversation: from its participants, or from its
+  // messages when Meta did not list them
+  private metaParticipant(
+    id: string,
+    inbox: MetaInbox,
+    conversation: any,
+    messages: any[]
+  ): MessageParticipant {
+    const people = [
+      ...(conversation?.participants?.data || []),
+      ...messages.flatMap((message) => [
+        message?.from,
+        ...(message?.to?.data || []),
+      ]),
+    ];
+    const other = people.find(
+      (person) => person?.id && !this.metaIsSelf(id, inbox, person)
+    );
+    return {
+      id: other?.id || '',
+      name: other?.name || other?.username || '',
+      ...(other?.username ? { username: other.username } : {}),
+    };
+  }
+
+  private metaMessage(
+    id: string,
+    inbox: MetaInbox,
+    message: any
+  ): ConversationMessage {
+    return {
+      id: message.id,
+      text: message.message || '',
+      createdAt: metaTime(message.created_time),
+      own: this.metaIsSelf(id, inbox, message.from),
+    };
+  }
+
+  // The Messages inbox (PD_FF_MESSAGES), pages_messaging: the Page's latest
+  // Messenger conversations. The Instagram Login provider reads its inbox
+  // through the same calls on graph.instagram.com
+  async listConversations(
+    id: string,
+    accessToken: string,
+    limit: number,
+    inbox: MetaInbox = MESSENGER_INBOX
+  ): Promise<MessageConversation[]> {
+    const root = `https://${inbox.host}/${META_GRAPH_API_VERSION}/${id}/conversations?platform=${inbox.platform}&limit=${limit}&access_token=${accessToken}`;
+    const fields = encodeURIComponent(
+      `id,updated_time,participants,messages.limit(1){${MESSAGE_FIELDS}}`
+    );
+    // Without field expansion the list is read with its documented fields
+    // only, and shown without the last message: reading it would be one more
+    // call for every conversation
+    let expanded = true;
+    const { data = [] } = await this.metaMessaging(`${root}&fields=${fields}`, {}, {
+      fallbackUrl: `${root}&fields=${encodeURIComponent('id,updated_time,participants')}`,
+      deadline: Date.now() + META_READ_MS,
+      onFallback: () => {
+        expanded = false;
+      },
+    });
+    const conversations: MessageConversation[] = [];
+    for (const conversation of data) {
+      const [latest] = expanded
+        ? conversation?.messages?.data || []
+        : [];
+      conversations.push({
+        id: conversation.id,
+        participant: this.metaParticipant(
+          id,
+          inbox,
+          conversation,
+          latest ? [latest] : []
+        ),
+        snippet: latest?.message || '',
+        updatedAt: metaTime(conversation.updated_time || latest?.created_time),
+      });
+    }
+    return conversations.sort(
+      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+    );
+  }
+
+  async conversationMessages(
+    id: string,
+    accessToken: string,
+    conversationId: string,
+    inbox: MetaInbox = MESSENGER_INBOX
+  ): Promise<ConversationThread> {
+    const root = `https://${inbox.host}/${META_GRAPH_API_VERSION}/${encodeURIComponent(
+      conversationId
+    )}?access_token=${accessToken}`;
+    const fields = encodeURIComponent(
+      `id,participants,messages.limit(${THREAD_MESSAGES}){${MESSAGE_FIELDS}}`
+    );
+    const deadline = Date.now() + META_READ_MS;
+    const conversation = await this.metaMessaging(`${root}&fields=${fields}`, {}, {
+      fallbackUrl: `${root}&fields=messages`,
+      deadline,
+    });
+    const messages = await this.metaThreadMessages(
+      { ...conversation, id: conversationId },
+      accessToken,
+      inbox,
+      THREAD_MESSAGES,
+      deadline
+    );
+    return {
+      participant: this.metaParticipant(id, inbox, conversation, messages),
+      messages: messages
+        .map((message) => this.metaMessage(id, inbox, message))
+        .sort(
+          (a, b) =>
+            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+        ),
+    };
+  }
+
+  // Whether the Page token holds both messaging permissions (the Page's
+  // granted scopes, read with the app token), kept a few minutes per Page and
+  // token. undefined when Meta can't say
+  async messagingPermissionGranted(id: string, accessToken: string) {
+    const token = createHash('sha256').update(accessToken || '').digest('hex');
+    const cached = MESSAGING_GRANTS.get(id);
+    if (cached && cached.token === token && cached.until > Date.now()) {
+      return cached.granted;
+    }
+    const granted = await this.metaPermissionGranted(accessToken);
+    if (MESSAGING_GRANTS.size > 1000) MESSAGING_GRANTS.clear();
+    MESSAGING_GRANTS.set(id, { token, granted, until: Date.now() + MESSAGING_GRANTS_MS });
+    return granted;
+  }
+
+  private async metaPermissionGranted(accessToken: string) {
+    try {
+      const { data } = await (
+        await fetch(
+          `https://graph.facebook.com/${META_GRAPH_API_VERSION}/debug_token?input_token=${accessToken}&access_token=${process.env.FACEBOOK_APP_ID}|${process.env.FACEBOOK_APP_SECRET}`,
+          { signal: AbortSignal.timeout(30_000) }
+        )
+      ).json();
+      if (!data?.is_valid || !Array.isArray(data.scopes)) return undefined;
+      return ['pages_messaging', 'pages_manage_metadata'].every((scope) =>
+        data.scopes.includes(scope)
+      );
+    } catch (err) {
+      return undefined;
+    }
+  }
+
+  // A standard reply (messaging_type RESPONSE on Messenger) inside Meta's
+  // 24-hour window; no message tag is sent. Sent once, never retried.
+  async sendConversationMessage(
+    id: string,
+    accessToken: string,
+    recipientId: string,
+    message: string,
+    inbox: MetaInbox = MESSENGER_INBOX
+  ) {
+    const sent = await this.metaMessaging(
+      `https://${inbox.host}/${META_GRAPH_API_VERSION}/${id}/messages?access_token=${accessToken}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipient: { id: recipientId },
+          ...(inbox.platform === 'messenger'
+            ? { messaging_type: 'RESPONSE' }
+            : {}),
+          message: { text: message },
+        }),
+      }
+    );
+    return { id: (sent?.message_id as string) || '' };
   }
 
   async accountStats(id: string, accessToken: string): Promise<AccountStats> {

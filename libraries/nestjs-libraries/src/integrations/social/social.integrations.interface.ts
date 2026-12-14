@@ -171,6 +171,26 @@ export interface IAuthenticator {
     integration: Integration,
     published: PublishedPost
   ): Promise<string | void>; // Deletes one of the channel's published posts on the platform (postId is the stored releaseId), when the user asked for it while deleting the post here (PD_FF_ENGAGEMENT). Resolves only when the post is gone, with what happened there when it says more than "deleted" (e.g. moved to a Trash); throws MissingPermission / PlatformLimit
+  listConversations?(
+    id: string,
+    accessToken: string,
+    limit: number
+  ): Promise<MessageConversation[]>; // Latest direct-message threads of the channel for the Messages inbox (PD_FF_MESSAGES), newest first. Throws MessagingFailed when the platform call fails
+  conversationMessages?(
+    id: string,
+    accessToken: string,
+    conversationId: string
+  ): Promise<ConversationThread>; // The other person and the latest messages of one thread, oldest first. Throws MessagingFailed
+  sendConversationMessage?(
+    id: string,
+    accessToken: string,
+    recipientId: string,
+    message: string
+  ): Promise<{ id: string }>; // Sends a text message as the channel. Not idempotent and never retried. Throws MessagingFailed
+  messagingPermissionGranted?(
+    id: string,
+    accessToken: string
+  ): Promise<boolean | undefined>; // Whether the token holds the messaging permission, undefined when the platform can't tell. Never throws
   changeNickname?(
     id: string,
     accessToken: string,
@@ -235,6 +255,35 @@ export interface PlatformSearch {
   recent: boolean;
   // the query is a topic (tag) instead of a keyword
   topic: boolean;
+}
+
+// The person on the other side of a direct-message thread (PD_FF_MESSAGES)
+export interface MessageParticipant {
+  id: string; // the id the platform sends replies to
+  name: string;
+  username?: string;
+}
+
+// A direct-message thread of the channel in the Messages inbox
+export interface MessageConversation {
+  id: string;
+  participant: MessageParticipant;
+  snippet: string; // the newest message, empty when it had no text
+  updatedAt: string; // ISO 8601
+}
+
+// One message of a thread. `own` is a message the channel itself sent.
+// `text` is empty for an attachment, a sticker or a shared post.
+export interface ConversationMessage {
+  id: string;
+  text: string;
+  createdAt: string; // ISO 8601
+  own: boolean;
+}
+
+export interface ConversationThread {
+  participant: MessageParticipant;
+  messages: ConversationMessage[]; // oldest first
 }
 
 export interface AnalyticsData {
@@ -562,6 +611,13 @@ export interface SocialProvider
   deleteRepliesWithPost?: boolean; // the network deletes the thread replies/comments under a post with it, so deletePublishedPost gets only the root
   deletePublishedRefusal?: (published: PublishedPost) => string | undefined; // why this published row can't be deleted there (checked for every row before anything is deleted, then a 409)
   searchLimitHint?: string; // The platform's search quota, shown next to the search box
+  messagesAvailable?: boolean; // true only when the permission the Messages inbox needs is requested (PD_FF_MESSAGES)
+  messageReplyWindowHours?: number; // replies are only allowed this long after the other person's last message, none when not set
+  messageMaxBytes?: number; // the longest text message the platform takes, in UTF-8 bytes
+  messageMaxChars?: number; // the longest text message the platform takes, in characters
+  // shown when the platform refuses messages for a permission the account
+  // itself controls (e.g. Instagram's "Allow access to messages")
+  messagingAccessHint?: string;
   externalUrl?: (
     url: string
   ) => Promise<{ client_id: string; client_secret: string }>;

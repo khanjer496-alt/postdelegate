@@ -41,6 +41,7 @@ const ICON_BY_PATH: Record<string, string> = {
   '/campaigns': 'tag',
   '/smartlinks': 'link-2',
   '/comments': 'message-circle',
+  '/messages': 'messages-square',
   '/channels': 'radio-tower',
   '/settings': 'settings-2',
   '/billing': 'credit-card',
@@ -73,7 +74,7 @@ const useVisible = () => {
 const GROUPS: { key: string; label: [string, string]; paths: string[] }[] = [
   { key: 'plan', label: ['nav_group_plan', 'Plan'], paths: ['/launches', '/review', '/ideas'] },
   { key: 'create', label: ['nav_group_create', 'Create'], paths: ['/studio', '/media', '/agents'] },
-  { key: 'measure', label: ['nav_group_measure', 'Measure'], paths: ['/analytics', '/campaigns', '/smartlinks', '/comments'] },
+  { key: 'measure', label: ['nav_group_measure', 'Measure'], paths: ['/analytics', '/campaigns', '/smartlinks', '/comments', '/messages'] },
   { key: 'workspace', label: ['nav_group_workspace', 'Workspace'], paths: ['/channels', '/settings', '/billing'] },
 ];
 
@@ -366,6 +367,7 @@ export const SidebarV2: FC<{ collapsed: boolean; onToggle: () => void }> = ({
   // the Comments page also holds Mentions and Search (PD_FF_ENGAGEMENT)
   const commentsOn = useFeature('comments');
   const engagementOn = useFeature('engagement');
+  const messagesOn = useFeature('messages');
 
   // the classic menu hides the main items until a plan is picked
   const showMain =
@@ -403,8 +405,19 @@ export const SidebarV2: FC<{ collapsed: boolean; onToggle: () => void }> = ({
     ...(commentsOn || engagementOn
       ? [{ name: t('comments', 'Comments'), icon: <Icon name="message-circle" size={16} />, path: '/comments' } as MenuItem]
       : []),
+    ...(messagesOn
+      ? [
+          // direct messages are admin-only, like the endpoints
+          {
+            name: t('messages', 'Messages'),
+            icon: <Icon name="messages-square" size={16} />,
+            path: '/messages',
+            role: ['ADMIN', 'SUPERADMIN'],
+          } as MenuItem,
+        ]
+      : []),
   ];
-  const items = [...all.filter(visible), channelsItem, ...featureItems];
+  const items = [...all.filter(visible), channelsItem, ...featureItems.filter(visible)];
   // the affiliates page exists but the classic menu hides its entry; the
   // v2 sidebar shows it at the bottom like the mockup, same role rule
   const showAffiliates = useAndroidTwa() === false;

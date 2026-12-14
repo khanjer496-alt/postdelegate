@@ -243,6 +243,25 @@ export class PlatformLimit extends Error {
   }
 }
 
+// A failed call of the Messages inbox (PD_FF_MESSAGES). `reconnect`: the
+// token no longer works; `permission`: the platform refused for a permission,
+// which the token may lack or the account or app may not allow yet (the inbox
+// checks which); `window`: the platform refused a reply outside its messaging
+// window; `unconfirmed`: a send got no answer, it may or may not have gone
+// out; `unavailable`: any other failure. Never attach the upstream response,
+// URL or token.
+export type MessagingFailure =
+  | 'reconnect'
+  | 'permission'
+  | 'window'
+  | 'unconfirmed'
+  | 'unavailable';
+export class MessagingFailed extends Error {
+  constructor(public reason: MessagingFailure) {
+    super(`Messaging failed: ${reason}`);
+  }
+}
+
 // An explicit read failure, distinct from a successful empty analytics dataset.
 // Never attach the upstream response, request URL, token or exception cause.
 export class AnalyticsUnavailable extends Error {
@@ -940,6 +959,12 @@ export abstract class SocialAbstract {
       '{}',
       `${network} did not delete the post. Try again in a moment.`
     );
+  }
+
+  // the Messages inbox is only offered by providers that request a messaging
+  // permission (PD_FF_MESSAGES)
+  get messagesAvailable() {
+    return false;
   }
 
   // Explicit allowlist: an env typo must never request an unreviewed permission.

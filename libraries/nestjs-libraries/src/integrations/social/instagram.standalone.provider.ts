@@ -2,6 +2,8 @@ import {
   AnalyticsData,
   AuthTokenDetails,
   CommentPost,
+  ConversationThread,
+  MessageConversation,
   PostComment,
   PostDetails,
   PostResponse,
@@ -13,17 +15,29 @@ import dayjs from 'dayjs';
 import {
   BadBody,
   AnalyticsUnavailable,
+  MessagingFailed,
   markPartialAnalytics,
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { InstagramDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/instagram.dto';
 import { InstagramProvider } from '@gitroom/nestjs-libraries/integrations/social/instagram.provider';
-import { META_GRAPH_API_VERSION } from '@gitroom/nestjs-libraries/integrations/social/facebook.provider';
+import {
+  FacebookProvider,
+  META_GRAPH_API_VERSION,
+  MetaInbox,
+  metaMessagingFailure,
+} from '@gitroom/nestjs-libraries/integrations/social/facebook.provider';
 import { Integration } from '@prisma/client';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 
 const instagramProvider = new InstagramProvider();
+// the Messages inbox reads Instagram through the same Meta calls as a Page's
+// Messenger inbox, on graph.instagram.com
+const facebookProvider = new FacebookProvider();
+// the account username of a token, for the Messages inbox
+const INBOX_USERNAMES = new Map<string, { username: string; until: number }>();
+const INBOX_USERNAME_MS = 10 * 60 * 1000;
 
 // pages of 50 comments read per post (the comments view and auto-replies)
 const COMMENT_PAGES = 4;
@@ -42,6 +56,7 @@ export class InstagramStandaloneProvider
   optionalScopes = [
     'instagram_business_manage_comments',
     'instagram_business_manage_insights',
+    'instagram_business_manage_messages',
   ];
   override get analyticsAvailable() {
     return ['instagram_business_manage_insights'].every((scope) =>
@@ -56,6 +71,18 @@ export class InstagramStandaloneProvider
   override get commentsAvailable() {
     return this.scopes.includes('instagram_business_manage_comments');
   }
+  // the Messages inbox (PD_FF_MESSAGES) needs instagram_business_manage_messages,
+  // which is only requested when INSTAGRAM_STANDALONE_OPTIONAL_SCOPES lists it
+  override get messagesAvailable() {
+    return this.scopes.includes('instagram_business_manage_messages');
+  }
+  // Meta's standard messaging window, no message tags are used
+  messageReplyWindowHours = 24;
+  messageMaxBytes = 1000;
+  // a refused permission while the token holds it: the account owner has
+  // not let apps read the messages
+  messagingAccessHint =
+    "If the channel already allowed messages, turn on 'Allow access to messages' in the Instagram app: Settings and activity > Messages and story replies > Message controls > Connected tools.";
   get scopes() {
     return this.requestedScopes([
       'instagram_business_basic',
@@ -456,6 +483,79 @@ export class InstagramStandaloneProvider
       `https://graph.instagram.com/${META_GRAPH_API_VERSION}/${commentId}?access_token=${token}`,
       { method: 'DELETE' }
     );
+  }
+
+  // The Messages inbox (PD_FF_MESSAGES), instagram_business_manage_messages:
+  // the account's DMs through the Instagram Login conversations and send API.
+  // Its username also marks its own messages, in case Meta lists the account
+  // under another id. Kept for a few minutes per account, so a polled thread
+  // does not read /me every time
+  private async inbox(id: string, token: string): Promise<MetaInbox> {
+    const cached = INBOX_USERNAMES.get(id);
+    let username = cached && cached.until > Date.now() ? cached.username : undefined;
+    if (!username) {
+      let me: any;
+      try {
+        me = await (
+          await fetch(
+            `https://graph.instagram.com/${META_GRAPH_API_VERSION}/me?fields=user_id,username&access_token=${token}`,
+            { signal: AbortSignal.timeout(30_000) }
+          )
+        ).json();
+      } catch (err) {
+        throw new MessagingFailed('unavailable');
+      }
+      if (me?.error || !me?.username) {
+        throw new MessagingFailed(
+          metaMessagingFailure(me?.error?.code, me?.error?.error_subcode)
+        );
+      }
+      username = me.username as string;
+      if (INBOX_USERNAMES.size > 1000) INBOX_USERNAMES.clear();
+      INBOX_USERNAMES.set(id, { username, until: Date.now() + INBOX_USERNAME_MS });
+    }
+    return { host: 'graph.instagram.com', platform: 'instagram', username };
+  }
+
+  async listConversations(
+    id: string,
+    accessToken: string,
+    limit: number
+  ): Promise<MessageConversation[]> {
+    const [token] = accessToken.split('___');
+    return facebookProvider.listConversations(
+      id,
+      token,
+      limit,
+      await this.inbox(id, token)
+    );
+  }
+
+  async conversationMessages(
+    id: string,
+    accessToken: string,
+    conversationId: string
+  ): Promise<ConversationThread> {
+    const [token] = accessToken.split('___');
+    return facebookProvider.conversationMessages(
+      id,
+      token,
+      conversationId,
+      await this.inbox(id, token)
+    );
+  }
+
+  async sendConversationMessage(
+    id: string,
+    accessToken: string,
+    recipientId: string,
+    message: string
+  ) {
+    const [token] = accessToken.split('___');
+    return facebookProvider.sendConversationMessage(id, token, recipientId, message, {
+      host: 'graph.instagram.com',
+      platform: 'instagram',
+    });
   }
 
   async accountStats(id: string, accessToken: string) {
