@@ -7,6 +7,7 @@ import {
   PostResponse,
   SocialProvider,
   ViewsMetric,
+  BoostablePost,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import dayjs from 'dayjs';
@@ -230,6 +231,10 @@ export class InstagramStandaloneProvider
   // it publishes through the same provider, so it stores the same permalinks
   isPublicReleaseURL(releaseURL: string, settings: Partial<InstagramDto>) {
     return instagramProvider.isPublicReleaseURL(releaseURL, settings);
+  }
+
+  boostObjectives(post: BoostablePost) {
+    return instagramProvider.boostObjectives(post);
   }
 
   async post(

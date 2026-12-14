@@ -33,15 +33,15 @@ import {
 export class AdsController {
   constructor(private _adsService: AdsService) {}
 
-  private check() {
-    if (!adsEnabled()) {
+  private check(org: Organization) {
+    if (!adsEnabled(org.id)) {
       throw new NotFoundException();
     }
   }
 
   @Get('/channels')
   channels(@GetOrgFromRequest() org: Organization) {
-    this.check();
+    this.check(org);
     return this._adsService.channels(org.id);
   }
 
@@ -52,7 +52,7 @@ export class AdsController {
     @GetOrgFromRequest() org: Organization,
     @Param('integration') integration: string
   ) {
-    this.check();
+    this.check(org);
     return this._adsService.accounts(org.id, integration);
   }
 
@@ -60,16 +60,12 @@ export class AdsController {
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   selectAccount(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('integration') integration: string,
     @Body() body: AdAccountSelectDto
   ) {
-    this.check();
-    return this._adsService.selectAccount(
-      org.id,
-      integration,
-      body.adsIntegrationId,
-      body.adAccountId
-    );
+    this.check(org);
+    return this._adsService.selectAccount(org.id, user.id, integration, body);
   }
 
   @Get('/:integration/posts')
@@ -77,7 +73,7 @@ export class AdsController {
     @GetOrgFromRequest() org: Organization,
     @Param('integration') integration: string
   ) {
-    this.check();
+    this.check(org);
     return this._adsService.posts(org.id, integration);
   }
 
@@ -86,8 +82,19 @@ export class AdsController {
     @GetOrgFromRequest() org: Organization,
     @Param('integration') integration: string
   ) {
-    this.check();
+    this.check(org);
     return this._adsService.boosts(org.id, integration);
+  }
+
+  // the boosts that may still spend on or through the channel, listed
+  // before it is disconnected or deleted
+  @Get('/:integration/live')
+  live(
+    @GetOrgFromRequest() org: Organization,
+    @Param('integration') integration: string
+  ) {
+    this.check(org);
+    return this._adsService.liveBoosts(org.id, integration);
   }
 
   @Post('/:integration/boosts')
@@ -98,7 +105,7 @@ export class AdsController {
     @Param('integration') integration: string,
     @Body() body: BoostPostDto
   ) {
-    this.check();
+    this.check(org);
     return this._adsService.boost(org.id, user.id, integration, body);
   }
 
@@ -109,7 +116,7 @@ export class AdsController {
     @Param('id') id: string,
     @Body() body: AdStatusDto
   ) {
-    this.check();
+    this.check(org);
     return this._adsService.setStatus(org.id, id, body.active);
   }
 }

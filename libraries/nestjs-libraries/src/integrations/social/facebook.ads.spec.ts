@@ -46,7 +46,11 @@ const PAGES = {
     ],
   },
 };
-const isPages = (call: Call) => call.url.includes('/me/accounts');
+// the Page lookup: own Pages, business portfolios and their Pages
+const isPages = (call: Call) =>
+  /\/me\/accounts|\/me\/businesses|_pages\?/.test(call.url);
+const pages = (call: Call) =>
+  call.url.includes('/me/accounts') ? PAGES : { json: { data: [] } };
 // Marketing API calls after the Page lookup
 const writes = (calls: Call[]) => calls.filter((call) => !isPages(call));
 
@@ -62,6 +66,7 @@ const boost = {
   endTime: new Date('2026-12-21T10:00:00Z'),
   countries: ['US', 'CA'],
   specialAdCategories: [] as any[],
+  deadline: Date.now() + 10 * 60 * 1000,
 };
 
 const ADS_ENV = 'business_management ads_management ads_read pages_manage_ads instagram_basic';
@@ -116,7 +121,9 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
 
   it('lists the ad accounts with the user token once the ad permissions are granted', async () => {
     const { calls } = graph(({ url }) =>
-      url.includes('/me/permissions')
+      url.includes('/me?')
+        ? { json: { name: 'Ana Admin' } }
+        : url.includes('/me/permissions')
         ? {
             json: {
               data: ['ads_management', 'ads_read', 'pages_manage_ads'].map(
@@ -127,7 +134,10 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
         : {
             json: {
               data: [
-                { id: 'act_42', name: 'Shop', currency: 'USD', account_status: 1, min_daily_budget: 100 },
+                {
+                  id: 'act_42', name: 'Shop', currency: 'USD', account_status: 1, min_daily_budget: 100,
+                  business_name: 'Shop LLC', default_dsa_beneficiary: 'Shop LLC', default_dsa_payor: 'Shop LLC',
+                },
                 { id: 'act_43', name: 'Old', currency: 'JPY', account_status: 2, min_daily_budget: 150 },
               ],
             },
@@ -135,8 +145,14 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
     );
     const accounts = await provider.adAccounts(integration);
     expect(accounts).toEqual([
-      { id: 'act_42', name: 'Shop', currency: 'USD', minDailyBudget: 100, active: true },
-      { id: 'act_43', name: 'Old', currency: 'JPY', minDailyBudget: 150, active: false },
+      {
+        id: 'act_42', name: 'Shop', currency: 'USD', minDailyBudget: 100, active: true,
+        owner: 'Shop LLC', beneficiary: 'Shop LLC', payor: 'Shop LLC',
+      },
+      {
+        id: 'act_43', name: 'Old', currency: 'JPY', minDailyBudget: 150, active: false,
+        owner: 'Ana Admin (personal)', beneficiary: undefined, payor: undefined,
+      },
     ]);
     expect(calls.every((call) => call.url.includes('access_token=USER-TOKEN'))).toBe(true);
     expect(calls.some((call) => call.url.includes('PAGE-TOKEN'))).toBe(false);
@@ -160,12 +176,21 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
     ).rejects.toBeInstanceOf(AdsAccessError);
   });
 
-  it('creates a paused campaign, a lifetime-budget ad set, the creative and the ad, then turns it on', async () => {
+  it('creates a paused campaign, a lifetime-budget ad set, the creative and the ad, and never turns it on', async () => {
     let id = 0;
     const { calls } = graph((call) =>
-      isPages(call) ? PAGES : { json: { id: `obj-${++id}`, success: true } }
+      isPages(call) ? pages(call) : { json: { id: `obj-${++id}`, success: true } }
     );
-    const result = await provider.boostPost(integration, boost);
+    const saved: string[] = [];
+    const result = await provider.boostPost(integration, {
+      ...boost,
+      onCampaign: async (campaignId) => {
+        saved.push(campaignId);
+        // saved before anything else was created
+        expect(writes(calls)).toHaveLength(1);
+      },
+    });
+    expect(saved).toEqual(['obj-1']);
     expect(result).toEqual({
       campaignId: 'obj-1',
       adSetId: 'obj-2',
@@ -177,9 +202,8 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
       'POST /v25.0/act_42/adsets',
       'POST /v25.0/act_42/adcreatives',
       'POST /v25.0/act_42/ads',
-      'POST /v25.0/obj-1',
     ]);
-    const [campaign, adSet, creative, ad, activate] = writes(calls).map((call) => call.body);
+    const [campaign, adSet, creative, ad] = writes(calls).map((call) => call.body);
     expect(campaign).toMatchObject({
       objective: 'OUTCOME_ENGAGEMENT',
       status: 'PAUSED',
@@ -205,12 +229,108 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
     expect(adSet.daily_budget).toBeUndefined();
     expect(creative).toMatchObject({ object_story_id: '1001_555' });
     expect(ad).toMatchObject({ adset_id: 'obj-2', creative: { creative_id: 'obj-3' } });
-    expect(activate).toMatchObject({ status: 'ACTIVE' });
+    // the campaign stays paused: the caller turns it on once the ids are saved
+    expect(writes(calls).some((call) => call.url.endsWith('/obj-1'))).toBe(false);
+  });
+
+  it('deletes the campaign when its id can not be saved', async () => {
+    let id = 0;
+    const { calls } = graph((call) => (isPages(call) ? pages(call) : { json: { id: `obj-${++id}` } }));
+    await expect(
+      provider.boostPost(integration, {
+        ...boost,
+        onCampaign: async () => {
+          throw new Error('database down');
+        },
+      })
+    ).rejects.toThrow('database down');
+    expect(writes(calls).map((call) => [new URL(call.url).pathname, call.body.status])).toEqual([
+      ['/v25.0/act_42/campaigns', 'PAUSED'],
+      ['/v25.0/obj-1', 'DELETED'],
+    ]);
+  });
+
+  it('names who benefits and who pays for ads shown in the EU, and refuses them without', async () => {
+    const refused = graph((call) => (isPages(call) ? pages(call) : { json: { id: 'x' } }));
+    await expect(
+      provider.boostPost(integration, { ...boost, countries: ['US', 'DE'] })
+    ).rejects.toThrow(/EU/);
+    expect(refused.calls).toEqual([]);
+    jest.restoreAllMocks();
+
+    let id = 0;
+    const { calls } = graph((call) => (isPages(call) ? pages(call) : { json: { id: `obj-${++id}` } }));
+    await provider.boostPost(integration, {
+      ...boost,
+      countries: ['DE'],
+      beneficiary: 'Shop LLC',
+      payor: 'Shop LLC',
+    });
+    expect(writes(calls)[1].body).toMatchObject({ dsa_beneficiary: 'Shop LLC', dsa_payor: 'Shop LLC' });
+
+    // outside the EU nothing is sent
+    jest.restoreAllMocks();
+    const us = graph((call) => (isPages(call) ? pages(call) : { json: { id: 'y' } }));
+    await provider.boostPost(integration, { ...boost, beneficiary: 'Shop LLC', payor: 'Shop LLC' });
+    expect(writes(us.calls)[1].body.dsa_beneficiary).toBeUndefined();
+  });
+
+  it('never calls the platform past the deadline', async () => {
+    const { calls } = graph(() => PAGES);
+    await expect(
+      provider.boostPost(integration, { ...boost, deadline: Date.now() - 1 })
+    ).rejects.toThrow('too long');
+    expect(calls).toEqual([]);
+  });
+
+  it('finds Pages of the user\'s business portfolios, like the connect flow', async () => {
+    let id = 0;
+    const { calls } = graph((call) =>
+      call.url.includes('/me/accounts')
+        ? { json: { data: [] } }
+        : call.url.includes('/me/businesses')
+        ? { json: { data: [{ id: 'b1' }] } }
+        : call.url.includes('/b1/owned_pages')
+        ? { json: { data: [{ id: '7007' }] } }
+        : call.url.includes('_pages')
+        ? { json: { data: [] } }
+        : { json: { id: `obj-${++id}` } }
+    );
+    await provider.boostPost(integration, { ...boost, ownerId: '7007', postId: '7007_1' });
+    expect(calls.find((call) => call.url.includes('/adcreatives'))!.body).toMatchObject({
+      object_story_id: '7007_1',
+    });
+  });
+
+  it('stops a boost by deleting its campaign, or pausing it when that fails', async () => {
+    const ref = { adAccountId: 'act_42', campaignId: 'c1', adId: 'a1' };
+    graph(() => ({ json: { success: true } }));
+    await expect(provider.stopBoost(integration, ref)).resolves.toBe('deleted');
+    jest.restoreAllMocks();
+    graph((call) =>
+      call.body.status === 'DELETED' ? { status: 500, json: { error: { code: 1, message: 'x' } } } : { json: {} }
+    );
+    await expect(provider.stopBoost(integration, ref)).resolves.toBe('paused');
+    jest.restoreAllMocks();
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    graph(() => ({ status: 500, json: { error: { code: 1, message: 'down' } } }));
+    await expect(provider.stopBoost(integration, ref)).rejects.toThrow('did not stop');
+  });
+
+  it('offers only the objectives a Facebook post allows', () => {
+    expect(provider.boostObjectives({ releaseId: '1_2', content: 'Hello', settings: {} })).toEqual([
+      'engagement',
+      'awareness',
+    ]);
+    expect(
+      provider.boostObjectives({ releaseId: '1_2', content: 'See https://shop.example', settings: {} })
+    ).toEqual(['engagement', 'traffic', 'awareness']);
+    expect(provider.boostObjectives({ releaseId: '1', content: '', settings: { post_type: 'story' } })).toEqual([]);
   });
 
   it('declares special ad categories with the targeted countries', async () => {
     let id = 0;
-    const { calls } = graph((call) => (isPages(call) ? PAGES : { json: { id: `obj-${++id}` } }));
+    const { calls } = graph((call) => (isPages(call) ? pages(call) : { json: { id: `obj-${++id}` } }));
     await provider.boostPost(integration, {
       ...boost,
       objective: 'awareness',
@@ -238,7 +358,7 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
 
   it('deletes the campaign when a later step fails, so nothing is left to spend', async () => {
     const { calls } = graph((call) => {
-      if (isPages(call)) return PAGES;
+      if (isPages(call)) return pages(call);
       if (call.url.includes('/adcreatives')) {
         return {
           status: 400,
@@ -261,7 +381,7 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
   it('pauses the campaign when it can not be deleted, and says so when it can not be stopped', async () => {
     const failing = (statuses: string[]) =>
       graph((call) => {
-        if (isPages(call)) return PAGES;
+        if (isPages(call)) return pages(call);
         if (call.url.includes('/ads') && !call.url.includes('/adsets')) {
           return { status: 500, json: { error: { code: 1, message: 'Timeout' } } };
         }
@@ -288,7 +408,7 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
     let id = 0;
     const { calls } = graph((call) =>
       isPages(call)
-        ? PAGES
+        ? pages(call)
         : call.url.includes('fields=post_id')
         ? { json: { post_id: '777' } }
         : { json: { id: `obj-${++id}` } }
@@ -298,7 +418,7 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
       object_story_id: '1001_777',
     });
 
-    const other = graph((call) => (isPages(call) ? PAGES : { json: { id: 'x' } }));
+    const other = graph((call) => (isPages(call) ? pages(call) : { json: { id: 'x' } }));
     await expect(
       provider.boostPost(integration, { ...boost, postId: '2002_1' })
     ).rejects.toThrow('not published by the channel');
@@ -306,7 +426,7 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
   });
 
   it('refuses a Page the connected user does not manage before any campaign', async () => {
-    const { calls } = graph((call) => (isPages(call) ? PAGES : { json: { id: 'x' } }));
+    const { calls } = graph((call) => (isPages(call) ? pages(call) : { json: { id: 'x' } }));
     await expect(
       provider.boostPost(integration, { ...boost, ownerId: '5005', postId: '5005_1' })
     ).rejects.toThrow("doesn't manage that Page");
@@ -317,7 +437,7 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
     let id = 0;
     const { calls } = graph((call) =>
       isPages(call)
-        ? PAGES
+        ? pages(call)
         : call.url.includes('fields=id%2Cmedia_type')
         ? { json: { id: '18000', media_type: 'VIDEO', media_product_type: 'REELS' } }
         : { json: { id: `obj-${++id}` } }
@@ -343,7 +463,7 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
   });
 
   it('says what to link when the Instagram account has no Page of the connected user', async () => {
-    const { calls } = graph((call) => (isPages(call) ? PAGES : { json: { id: 'x' } }));
+    const { calls } = graph((call) => (isPages(call) ? pages(call) : { json: { id: 'x' } }));
     await expect(
       provider.checkBoostOwner(integration, { network: 'instagram', ownerId: '9009' })
     ).rejects.toThrow(/link the Instagram account to a Facebook Page/);
@@ -374,7 +494,7 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
         ? {
             json: {
               data: [
-                { campaign_id: 'c1', spend: '12.34', impressions: '1000', reach: '800', clicks: '25' },
+                { campaign_id: 'c1', account_currency: 'USD', spend: '12.34', impressions: '1000', reach: '800', clicks: '25' },
               ],
             },
           }
@@ -393,7 +513,8 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
       { adAccountId: 'act_42', campaignId: 'c2', adId: 'ad2' },
     ]);
     expect(result).toEqual({
-      c1: { status: 'active', spend: 12.34, impressions: 1000, reach: 800, clicks: 25 },
+      // spend in cents, like the budgets
+      c1: { status: 'active', spend: 1234, impressions: 1000, reach: 800, clicks: 25 },
       c2: {
         status: 'rejected',
         reviewFeedback: 'Ads can not promote adult content',
@@ -414,5 +535,21 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
       ['/v25.0/c1', 'PAUSED'],
       ['/v25.0/c1', 'ACTIVE'],
     ]);
+  });
+});
+
+describe('Instagram posts boosted through Facebook (PD_FF_ADS)', () => {
+  it('offers engagement and awareness for a published media, nothing for a story or a non-media release', () => {
+    const { InstagramProvider } = require('@gitroom/nestjs-libraries/integrations/social/instagram.provider');
+    const { InstagramStandaloneProvider } = require('@gitroom/nestjs-libraries/integrations/social/instagram.standalone.provider');
+    for (const provider of [new InstagramProvider(), new InstagramStandaloneProvider()]) {
+      expect(provider.adsNetwork).toBe('instagram');
+      expect(provider.boostObjectives({ releaseId: '18000', content: 'https://x.y', settings: {} })).toEqual([
+        'engagement',
+        'awareness',
+      ]);
+      expect(provider.boostObjectives({ releaseId: '18000', content: '', settings: { post_type: 'story' } })).toEqual([]);
+      expect(provider.boostObjectives({ releaseId: 'missing', content: '', settings: {} })).toEqual([]);
+    }
   });
 });

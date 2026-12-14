@@ -5,12 +5,18 @@ jest.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.re
   IntegrationRepository: class {},
   isOwnedIntegrationPicture: () => false,
 }));
+jest.mock('@gitroom/nestjs-libraries/database/prisma/ads/ads.service', () => ({
+  AdsService: class {},
+}));
 jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
   IntegrationManager: class {},
 }));
 jest.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
 
 import { IntegrationAuthorizationLifecycleService } from '@gitroom/nestjs-libraries/integrations/integration.authorization.lifecycle.service';
+
+// no boost to pause: the Ads stub answers like an organization without ads
+const ads = { pauseLiveBoosts: jest.fn().mockResolvedValue({ paused: 0, failed: [] }) };
 
 describe('IntegrationAuthorizationLifecycleService.checkAuthorizationsPage', () => {
   const env = { ...process.env };
@@ -38,7 +44,7 @@ describe('IntegrationAuthorizationLifecycleService.checkAuthorizationsPage', () 
       getSocialIntegration: () => ({ authorizationPolicy: {}, checkAuthorization }),
     };
     const service = new IntegrationAuthorizationLifecycleService(
-      repository as any, manager as any, {} as any
+      repository as any, manager as any, {} as any, ads as any
     );
 
     const result = await service.checkAuthorizationsPage();

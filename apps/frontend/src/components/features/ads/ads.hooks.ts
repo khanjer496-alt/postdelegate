@@ -12,11 +12,17 @@ export interface AdsChannel {
   identifier: string;
   // the objectives its posts can be boosted with
   objectives: ('engagement' | 'traffic' | 'awareness')[];
+  // listed only so its running boosts can be paused (it needs a reconnect,
+  // or nothing can boost its posts any more)
+  readOnly: boolean;
   adAccount: {
     adsIntegrationId: string;
     adAccountId: string;
     name: string;
     currency: string;
+    owner: string;
+    beneficiary: string | null;
+    payor: string | null;
   } | null;
 }
 
@@ -26,6 +32,13 @@ export interface AdAccount {
   currency: string;
   minDailyBudget: number;
   active: boolean;
+  // who the account, and so the bill, belongs to
+  owner: string;
+  // the account's EU beneficiary and payor defaults, when set
+  beneficiary?: string;
+  payor?: string;
+  // the highest daily budget PostDelegate allows for it, when known
+  maxDailyBudget: number | null;
   // the channel the ads run through, and its name
   adsIntegrationId: string;
   connection: string;
@@ -37,6 +50,8 @@ export interface BoostablePost {
   image: string | null;
   releaseURL: string | null;
   publishDate: string;
+  // the objectives this post can be boosted with
+  objectives: ('engagement' | 'traffic' | 'awareness')[];
 }
 
 export type BoostStatus =
@@ -68,6 +83,7 @@ export interface BoostRow {
   createdAt: string;
   status: BoostStatus;
   canPause: boolean;
+  canResume: boolean;
   error: string | null;
   reviewFeedback: string | null;
   spend: number | null;

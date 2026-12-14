@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { forwardRef, HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { IntegrationRepository, isOwnedIntegrationPicture } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { ProviderAuthorizationCredentials, SocialProvider } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
@@ -6,6 +6,7 @@ import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { TemporalService } from 'nestjs-temporal-core';
 import { isChannelDisconnected } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
+import { AdsService } from '@gitroom/nestjs-libraries/database/prisma/ads/ads.service';
 
 type CleanupRow = NonNullable<Awaited<ReturnType<IntegrationRepository['getIntegrationForCleanup']>>>;
 
@@ -16,7 +17,9 @@ export class IntegrationAuthorizationLifecycleService {
   constructor(
     private _repository: IntegrationRepository,
     private _manager: IntegrationManager,
-    private _temporalService: TemporalService
+    private _temporalService: TemporalService,
+    @Inject(forwardRef(() => AdsService))
+    private _ads: AdsService
   ) {}
 
   private enabled() {
@@ -80,6 +83,13 @@ export class IntegrationAuthorizationLifecycleService {
     const row = await this._repository.getIntegrationForCleanup(organizationId, integrationId);
     if (!row) throw new HttpException('Integration not found', HttpStatus.NOT_FOUND);
     const provider = this._manager.getSocialIntegration(row.providerIdentifier);
+    if (provider?.authorizationPolicy) {
+      this.requireEnabled();
+      if (!provider.revokeAuthorization) throw new HttpException('Provider data removal is unavailable. Please contact support.', HttpStatus.SERVICE_UNAVAILABLE);
+    }
+    // boosts shown on or run through the channel would keep spending with
+    // nothing left to pause them: paused while its token still exists
+    await this.pauseBoosts(organizationId, [integrationId]);
     if (!provider?.authorizationPolicy) {
       if (!provider?.revokeAuthorization) {
         return this._repository.deleteChannel(organizationId, integrationId);
@@ -92,8 +102,6 @@ export class IntegrationAuthorizationLifecycleService {
       this.revokeBestEffort(provider, row, [integrationId]);
       return deleted;
     }
-    this.requireEnabled();
-    if (!provider.revokeAuthorization) throw new HttpException('Provider data removal is unavailable. Please contact support.', HttpStatus.SERVICE_UNAVAILABLE);
     const marked = await this._repository.markAuthorizationDeletionRequested(organizationId, integrationId, expectedToken);
     if (!marked.matched) return { id: integrationId };
     try {
@@ -112,10 +120,18 @@ export class IntegrationAuthorizationLifecycleService {
     return { id: integrationId };
   }
 
+  // pauses the boosts that may still spend on or through these channels
+  // (all of the organization's without ids); best effort, never throws
+  pauseBoosts(organizationId: string, integrationIds?: string[]) {
+    return this._ads.pauseLiveBoosts(organizationId, integrationIds);
+  }
+
   async requestOrganizationDeletion(organizationId: string): Promise<string[]> {
     const rows = await this._repository.getAuthorizationIntegrationsForOrganization(organizationId);
     const owned = rows.filter((row) => !!this._manager.getSocialIntegration(row.providerIdentifier)?.authorizationPolicy);
     if (owned.length) this.requireEnabled();
+    // every boost of the organization, while the tokens still exist
+    await this.pauseBoosts(organizationId);
     // Providers outside the managed lifecycle that can revoke their grant:
     // best effort before the caller erases these channels' credentials
     for (const row of rows) {

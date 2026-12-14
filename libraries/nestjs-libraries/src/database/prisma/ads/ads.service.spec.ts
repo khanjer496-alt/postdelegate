@@ -3,6 +3,7 @@ jest.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.se
 
 import {
   adsEnabled,
+  adsInUse,
   AdsService,
   boostView,
 } from '@gitroom/nestjs-libraries/database/prisma/ads/ads.service';
@@ -85,8 +86,9 @@ const setup = ({ adsAvailable = true, account = {} as any, instagram = true } = 
       ...(instagram ? { instagram: ['engagement', 'awareness'] } : {}),
     },
     adAccounts: jest.fn().mockResolvedValue([
-      { id: 'act_42', name: 'Shop', currency: 'USD', minDailyBudget: 100, active: true, ...account },
+      { id: 'act_42', name: 'Shop', currency: 'USD', minDailyBudget: 100, active: true, owner: 'Shop LLC', ...account },
     ]),
+    stopBoost: jest.fn().mockResolvedValue('deleted'),
     checkBoostOwner: jest.fn().mockResolvedValue(undefined),
     boostPost: jest.fn().mockResolvedValue({
       campaignId: 'c1',
@@ -97,7 +99,10 @@ const setup = ({ adsAvailable = true, account = {} as any, instagram = true } = 
     adsInsights: jest.fn().mockResolvedValue({}),
     setAdStatus: jest.fn().mockResolvedValue(undefined),
   };
-  const instagramProvider = { adsNetwork: 'instagram' };
+  const instagramProvider = {
+    adsNetwork: 'instagram',
+    boostObjectives: jest.fn().mockReturnValue(['engagement', 'awareness']),
+  };
   const page = channel();
   const ig = channel({
     id: 'ig-1',
@@ -116,16 +121,23 @@ const setup = ({ adsAvailable = true, account = {} as any, instagram = true } = 
       adAccountId: 'act_42',
       name: 'Shop',
       currency: 'USD',
+      owner: 'Shop LLC',
+      beneficiary: 'Shop LLC',
+      payor: 'Shop LLC',
     })),
     saveLink: jest.fn().mockImplementation(async (org: string, id: string, data: any) => ({ integrationId: id, ...data })),
     publishedPosts: jest.fn().mockResolvedValue([]),
-    publishedPost: jest.fn().mockResolvedValue({ id: 'post-1', releaseId: '1001_555' }),
+    publishedPost: jest.fn().mockResolvedValue({ id: 'post-1', releaseId: '1001_555', content: 'Hi', settings: '{}' }),
     boosts: jest.fn().mockResolvedValue([]),
     getBoost: jest.fn().mockResolvedValue(null),
     boostByKey: jest.fn().mockResolvedValue(null),
     releaseSlot: jest.fn().mockResolvedValue({ count: 0 }),
+    liveBoosts: jest.fn().mockResolvedValue([]),
+    saveCampaign: jest.fn().mockResolvedValue({ id: 'boost-1' }),
     claimBoost: jest.fn().mockImplementation(async (org: string, data: any) => row({ ...data, id: 'boost-1' })),
-    finishBoost: jest.fn().mockImplementation(async (id: string, data: any) => row({ id, ...data })),
+    finishBoost: jest.fn().mockImplementation(async (id: string, data: any) =>
+      row({ id, campaignId: 'c1', adId: 'a1', ...data })
+    ),
   };
   const integrationService = {
     getIntegrationById: jest.fn().mockImplementation(async (org: string, id: string) => channels[id] || null),
@@ -137,25 +149,33 @@ const setup = ({ adsAvailable = true, account = {} as any, instagram = true } = 
     ),
   };
   const service = new AdsService(repository as any, integrationService as any, manager as any);
-  return { service, provider: facebook, repository, page, ig };
+  return { service, provider: facebook, igProvider: instagramProvider, repository, page, ig };
 };
 
 describe('AdsService (PD_FF_ADS)', () => {
-  it('is off unless PD_FF_ADS is on or optin', () => {
-    const original = process.env.PD_FF_ADS;
+  it('is off unless PD_FF_ADS is on, and optin opens it only to listed organizations', () => {
+    const original = { ...process.env };
     delete process.env.PD_FF_ADS;
-    expect(adsEnabled()).toBe(false);
+    expect(adsEnabled('org-1')).toBe(false);
+    expect(adsInUse()).toBe(false);
     process.env.PD_FF_ADS = ' ON ';
-    expect(adsEnabled()).toBe(true);
+    expect(adsEnabled('org-1')).toBe(true);
+    process.env.PD_FF_ADS = 'optin';
+    // the opt-in cookie alone never opens the money endpoints
+    expect(adsEnabled('org-1')).toBe(false);
+    expect(adsInUse()).toBe(true);
+    process.env.PD_FF_ADS_ORGS = 'org-2, org-1';
+    expect(adsEnabled('org-1')).toBe(true);
+    expect(adsEnabled('org-3')).toBe(false);
     process.env.PD_FF_ADS = 'off';
-    expect(adsEnabled()).toBe(false);
-    process.env.PD_FF_ADS = original;
+    expect(adsEnabled('org-1')).toBe(false);
+    process.env = original;
   });
 
   it('lists the channels an ads connection can boost, with their objectives', async () => {
     expect(await setup().service.channels('org-1')).toEqual([
-      expect.objectContaining({ id: 'int-1', objectives: ['engagement', 'traffic', 'awareness'], adAccount: null }),
-      expect.objectContaining({ id: 'ig-1', objectives: ['engagement', 'awareness'], adAccount: null }),
+      expect.objectContaining({ id: 'int-1', objectives: ['engagement', 'traffic', 'awareness'], readOnly: false, adAccount: null }),
+      expect.objectContaining({ id: 'ig-1', objectives: ['engagement', 'awareness'], readOnly: false, adAccount: null }),
     ]);
     expect((await setup({ instagram: false }).service.channels('org-1')).map((c: any) => c.id)).toEqual([
       'int-1',
@@ -164,34 +184,53 @@ describe('AdsService (PD_FF_ADS)', () => {
     expect(await setup({ adsAvailable: false }).service.channels('org-1')).toEqual([]);
   });
 
-  it('lists Instagram ad accounts through the Facebook connection after checking the link', async () => {
-    const { service, provider } = setup();
-    const accounts = await service.accounts('org-1', 'ig-1');
-    expect(provider.checkBoostOwner).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'int-1' }),
-      { network: 'instagram', ownerId: '3003' }
-    );
-    expect(accounts).toEqual([
-      expect.objectContaining({ id: 'act_42', adsIntegrationId: 'int-1', connection: 'My Page' }),
+  it('keeps a channel with a running boost listed, read-only, while it needs a reconnect', async () => {
+    const { service, repository, page } = setup();
+    page.refreshNeeded = true;
+    expect(await service.channels('org-1')).toEqual([]);
+    repository.liveBoosts.mockResolvedValue([row({ status: 'created', campaignId: 'c1' })]);
+    expect(await service.channels('org-1')).toEqual([
+      expect.objectContaining({ id: 'int-1', readOnly: true, objectives: [] }),
     ]);
-
-    provider.checkBoostOwner.mockRejectedValue(new Error('Link the Instagram account to a Facebook Page'));
-    await expect(service.accounts('org-1', 'ig-1')).rejects.toThrow('Link the Instagram account');
   });
 
-  it('saves only an active ad account of the chosen ads connection', async () => {
+  it('lists only posts that can be boosted, with the objectives each allows', async () => {
+    const { service, repository, igProvider } = setup();
+    igProvider.boostObjectives.mockImplementation((post: any) =>
+      post.settings.post_type === 'story' ? [] : ['engagement', 'traffic', 'awareness']
+    );
+    repository.publishedPosts.mockResolvedValue([
+      { id: 'p1', releaseId: '18000', content: '', settings: '{}' },
+      { id: 'p2', releaseId: '18001', content: '', settings: '{"post_type":"story"}' },
+    ]);
+    // the post allows traffic, the ads connection doesn't for Instagram
+    expect(await service.posts('org-1', 'ig-1')).toEqual([
+      { id: 'p1', releaseId: '18000', content: '', objectives: ['engagement', 'awareness'] },
+    ]);
+  });
+
+  it('saves only an active ad account of the chosen ads connection, with who links it', async () => {
     const { service, repository } = setup();
-    await expect(service.selectAccount('org-1', 'ig-1', 'int-1', 'act_99')).rejects.toThrow('not found');
-    await expect(service.selectAccount('org-1', 'ig-1', 'other', 'act_42')).rejects.toThrow('not found');
-    await service.selectAccount('org-1', 'ig-1', 'int-1', 'act_42');
+    const pick = (over: any = {}) =>
+      ({ adsIntegrationId: 'int-1', adAccountId: 'act_42', ownerConsent: true, ...over }) as any;
+    await expect(service.selectAccount('org-1', 'u1', 'ig-1', pick({ adAccountId: 'act_99' }))).rejects.toThrow('not found');
+    await expect(service.selectAccount('org-1', 'u1', 'ig-1', pick({ adsIntegrationId: 'other' }))).rejects.toThrow('not found');
+    await service.selectAccount('org-1', 'u1', 'ig-1', pick());
+    // EU beneficiary and payor default to the ads connection's name
     expect(repository.saveLink).toHaveBeenCalledWith('org-1', 'ig-1', {
       adsIntegrationId: 'int-1',
       adAccountId: 'act_42',
       name: 'Shop',
       currency: 'USD',
+      owner: 'Shop LLC',
+      beneficiary: 'My Page',
+      payor: 'My Page',
+      linkedById: 'u1',
     });
+    await service.selectAccount('org-1', 'u1', 'ig-1', pick({ beneficiary: ' Shop LLC ', payor: 'Agency' }));
+    expect(repository.saveLink.mock.calls[1][2]).toMatchObject({ beneficiary: 'Shop LLC', payor: 'Agency' });
     const inactive = setup({ account: { active: false } });
-    await expect(inactive.service.selectAccount('org-1', 'int-1', 'int-1', 'act_42')).rejects.toThrow(
+    await expect(inactive.service.selectAccount('org-1', 'u1', 'int-1', pick())).rejects.toThrow(
       "can't run ads"
     );
   });
@@ -230,21 +269,82 @@ describe('AdsService (PD_FF_ADS)', () => {
         totalBudget: 7000,
         startTime: new Date(now),
         endTime: new Date(now + 7 * 86400000),
+        beneficiary: 'Shop LLC',
+        payor: 'Shop LLC',
+        deadline: now + 90000,
       })
     );
-    expect(repository.finishBoost).toHaveBeenCalledWith('boost-1', {
-      status: 'created',
+    // the campaign id is saved as soon as the campaign exists
+    await provider.boostPost.mock.calls[0][1].onCampaign('c1');
+    expect(repository.saveCampaign).toHaveBeenCalledWith('boost-1', 'c1');
+    // all ids saved before it is turned on, then marked created
+    expect(repository.finishBoost.mock.calls).toEqual([
+      ['boost-1', { status: 'ready', campaignId: 'c1', adSetId: 's1', creativeId: 'cr1', adId: 'a1' }],
+      ['boost-1', { status: 'created' }],
+    ]);
+    expect(provider.setAdStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'int-1' }),
+      { adAccountId: 'act_42', campaignId: 'c1', adId: 'a1' },
+      true
+    );
+    expect(repository.finishBoost.mock.invocationCallOrder[0]).toBeLessThan(
+      provider.setAdStatus.mock.invocationCallOrder[0]
+    );
+    expect(created).toMatchObject({ id: 'boost-1', canPause: true });
+  });
+
+  it('never turns a boost on when its ids could not be saved, and deletes it', async () => {
+    const { service, provider, repository } = setup();
+    repository.finishBoost.mockRejectedValueOnce(new Error('database down'));
+    await expect(service.boost('org-1', 'user-1', 'int-1', body() as any)).rejects.toThrow(
+      'nothing was started'
+    );
+    expect(provider.setAdStatus).not.toHaveBeenCalled();
+    expect(provider.stopBoost).toHaveBeenCalledWith(expect.anything(), {
+      adAccountId: 'act_42',
       campaignId: 'c1',
-      adSetId: 's1',
-      creativeId: 'cr1',
       adId: 'a1',
     });
-    expect(created).toMatchObject({ id: 'boost-1', canPause: true });
+  });
+
+  it('stops a boost whose turn-on call timed out, and keeps the campaign when it can not', async () => {
+    const { service, provider, repository } = setup();
+    provider.setAdStatus.mockRejectedValue(new Error('The operation was aborted due to timeout'));
+    await expect(service.boost('org-1', 'user-1', 'int-1', body() as any)).rejects.toThrow('timeout');
+    expect(provider.stopBoost).toHaveBeenCalled();
+    expect(repository.finishBoost).toHaveBeenLastCalledWith('boost-1', {
+      status: 'failed',
+      error: 'The operation was aborted due to timeout',
+    });
+
+    const stuck = setup();
+    stuck.provider.setAdStatus.mockRejectedValue(new Error('timeout'));
+    stuck.provider.stopBoost.mockRejectedValue(new Error('down'));
+    await expect(stuck.service.boost('org-1', 'user-1', 'int-1', body() as any)).rejects.toThrow('timeout');
+    expect(stuck.repository.finishBoost).toHaveBeenLastCalledWith('boost-1', {
+      status: 'uncertain',
+      campaignId: 'c1',
+      error: expect.stringContaining('ad platform'),
+    });
+  });
+
+  it('refuses a daily budget above the ceiling for the ad account', async () => {
+    const { service, provider } = setup();
+    // 100 minimum x 1000 by default
+    await expect(
+      service.boost('org-1', 'user-1', 'int-1', body({ dailyBudget: 100001, totalBudget: 700007 }) as any)
+    ).rejects.toThrow('highest');
+    process.env.ADS_MAX_DAILY_MULTIPLE = '5';
+    await expect(
+      service.boost('org-1', 'user-1', 'int-1', body({ dailyBudget: 600, totalBudget: 4200 }) as any)
+    ).rejects.toThrow('highest');
+    delete process.env.ADS_MAX_DAILY_MULTIPLE;
+    expect(provider.boostPost).not.toHaveBeenCalled();
   });
 
   it('boosts an Instagram post through the Facebook connection the account was picked from', async () => {
     const { service, provider, repository } = setup();
-    repository.publishedPost.mockResolvedValue({ id: 'post-1', releaseId: '18000' });
+    repository.publishedPost.mockResolvedValue({ id: 'post-1', releaseId: '18000', content: '', settings: '{}' });
     await service.boost('org-1', 'user-1', 'ig-1', body() as any);
     expect(provider.boostPost).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'int-1' }),
@@ -341,12 +441,16 @@ describe('AdsService (PD_FF_ADS)', () => {
   it('never marks a created boost as failed when saving it fails', async () => {
     const { service, repository } = setup();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    repository.finishBoost.mockRejectedValue(new Error('database down'));
-    await expect(service.boost('org-1', 'user-1', 'int-1', body() as any)).rejects.toThrow(
-      'created, but PostDelegate could not save it'
-    );
-    expect(repository.finishBoost).toHaveBeenCalledTimes(1);
-    expect(repository.finishBoost.mock.calls[0][1]).toMatchObject({ status: 'created' });
+    const { provider } = { provider: (service as any)._integrationManager.getSocialIntegration('facebook') };
+    repository.finishBoost
+      .mockImplementationOnce(async (id: string, data: any) => row({ id, ...data }))
+      .mockRejectedValueOnce(new Error('database down'));
+    // it runs and its ids are saved ("ready"): shown and pausable, never stopped
+    const view = await service.boost('org-1', 'user-1', 'int-1', body() as any);
+    expect(view).toMatchObject({ canPause: true });
+    expect(provider.setAdStatus).toHaveBeenCalledWith(expect.anything(), expect.anything(), true);
+    expect(provider.stopBoost).not.toHaveBeenCalled();
+    expect(repository.finishBoost.mock.calls.map((call: any) => call[1].status)).toEqual(['ready', 'created']);
   });
 
   it('lists boosts with their live results, and still lists them when the platform fails', async () => {
@@ -406,6 +510,74 @@ describe('AdsService (PD_FF_ADS)', () => {
     await expect(service.setStatus('org-1', 'boost-1', true)).rejects.toThrow('ended');
     repository.getBoost.mockResolvedValue(row({ status: 'failed' }));
     await expect(service.setStatus('org-1', 'boost-1', false)).rejects.toThrow('not found');
+  });
+});
+
+describe('AdsService before a channel, organization or account is removed', () => {
+  const original = process.env.PD_FF_ADS;
+  afterEach(() => {
+    process.env.PD_FF_ADS = original;
+  });
+
+  it('pauses every boost that may still spend, through the ads connection, and logs what it could not', async () => {
+    process.env.PD_FF_ADS = 'on';
+    const { service, provider, repository, page } = setup();
+    page.refreshNeeded = true; // a channel waiting for a reconnect still has its user token
+    repository.liveBoosts.mockResolvedValue([
+      row({ id: 'b1', status: 'created', campaignId: 'c1', adId: 'a1' }),
+      row({ id: 'b2', status: 'uncertain', campaignId: 'c2', adId: null }),
+      row({ id: 'b3', status: 'created', campaignId: 'c3', adId: 'a3' }),
+    ]);
+    provider.setAdStatus
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('down'));
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const result = await service.pauseLiveBoosts('org-1', ['int-1']);
+    expect(repository.liveBoosts).toHaveBeenCalledWith('org-1', new Date(now), ['int-1']);
+    expect(provider.setAdStatus.mock.calls.map((call: any) => [call[1].campaignId, call[2]])).toEqual([
+      ['c1', false],
+      ['c2', false],
+      ['c3', false],
+    ]);
+    expect(result).toEqual({ paused: 2, failed: ['c3'] });
+    // the campaign that may still spend is never lost
+    expect(log.mock.calls[0][1]).toContain('"campaignId":"c3"');
+  });
+
+  it('never throws, and reads nothing while ads are off', async () => {
+    delete process.env.PD_FF_ADS;
+    const off = setup();
+    expect(await off.service.pauseLiveBoosts('org-1')).toEqual({ paused: 0, failed: [] });
+    expect(off.repository.liveBoosts).not.toHaveBeenCalled();
+
+    process.env.PD_FF_ADS = 'on';
+    const broken = setup();
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    broken.repository.liveBoosts.mockRejectedValue(new Error('table missing'));
+    await expect(broken.service.pauseLiveBoosts('org-1')).resolves.toEqual({ paused: 0, failed: [] });
+  });
+
+  it('lists the live boosts of a channel for the disconnect warning', async () => {
+    const { service, repository } = setup();
+    repository.liveBoosts.mockResolvedValue([row({ status: 'created', campaignId: 'c1', adId: 'a1' })]);
+    expect(await service.liveBoosts('org-1', 'int-1')).toEqual([
+      expect.objectContaining({ id: 'boost-1', canPause: true, maxTotal: 7000 }),
+    ]);
+    expect(repository.liveBoosts).toHaveBeenCalledWith('org-1', new Date(now), ['int-1']);
+  });
+
+  it('pauses an uncertain boost by its campaign, but never resumes it', async () => {
+    const { service, provider, repository } = setup();
+    repository.getBoost.mockResolvedValue(row({ status: 'uncertain', campaignId: 'c9', adId: null }));
+    await service.setStatus('org-1', 'boost-1', false);
+    expect(provider.setAdStatus).toHaveBeenCalledWith(
+      expect.anything(),
+      { adAccountId: 'act_42', campaignId: 'c9', adId: '' },
+      false
+    );
+    await expect(service.setStatus('org-1', 'boost-1', true)).rejects.toThrow('can not be resumed');
   });
 });
 

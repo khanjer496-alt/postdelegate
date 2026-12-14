@@ -8,6 +8,9 @@ const linkSelect = {
   adAccountId: true,
   name: true,
   currency: true,
+  owner: true,
+  beneficiary: true,
+  payor: true,
 } as const;
 
 const boostSelect = {
@@ -39,6 +42,7 @@ const postSelect = {
   image: true,
   releaseId: true,
   releaseURL: true,
+  settings: true,
   publishDate: true,
 } as const;
 
@@ -49,6 +53,13 @@ const published = (orgId: string, integrationId: string) => ({
   deletedAt: null,
   parentPostId: null,
   releaseId: { not: null },
+});
+
+// a boost that may be spending: a campaign exists and its end has not come
+const mayRun = (now: Date) => ({
+  campaignId: { not: null },
+  status: { in: ['creating', 'ready', 'created', 'uncertain'] },
+  endTime: { gt: now },
 });
 
 // the slot a boost holds while it may run: a post runs one boost at a time
@@ -88,6 +99,10 @@ export class AdsRepository {
       adAccountId: string;
       name: string;
       currency: string;
+      owner: string;
+      beneficiary: string | null;
+      payor: string | null;
+      linkedById: string;
     }
   ) {
     return this._link.model.adAccountLink.upsert({
@@ -138,6 +153,35 @@ export class AdsRepository {
     });
   }
 
+  // the boosts that may be spending, shown on or run through these channels
+  // (all of the organization's without ids)
+  liveBoosts(orgId: string, now: Date, integrationIds?: string[]) {
+    return this._boost.model.adBoost.findMany({
+      where: {
+        organizationId: orgId,
+        ...mayRun(now),
+        ...(integrationIds
+          ? {
+              OR: [
+                { integrationId: { in: integrationIds } },
+                { adsIntegrationId: { in: integrationIds } },
+              ],
+            }
+          : {}),
+      },
+      select: boostSelect,
+    });
+  }
+
+  // the campaign exists: its id is saved before anything else is created
+  saveCampaign(id: string, campaignId: string) {
+    return this._boost.model.adBoost.update({
+      where: { id },
+      data: { campaignId },
+      select: { id: true },
+    });
+  }
+
   // frees the post's slot once its boost has ended
   releaseSlot(integrationId: string, postId: string, now: Date) {
     return this._boost.model.adBoost.updateMany({
@@ -174,9 +218,11 @@ export class AdsRepository {
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === 'P2002'
       ) {
-        return String(err.meta?.target).includes('openSlot')
-          ? ('busy' as const)
-          : ('duplicate' as const);
+        // the same confirmation also holds the same post slot, and either
+        // unique index may refuse it first: the key decides
+        return (await this.boostByKey(orgId, String(data.idempotencyKey)))
+          ? ('duplicate' as const)
+          : ('busy' as const);
       }
       throw err;
     }
@@ -186,12 +232,13 @@ export class AdsRepository {
     id: string,
     data:
       | {
-          status: 'created';
+          status: 'ready';
           campaignId: string;
           adSetId: string;
           creativeId: string;
           adId: string;
         }
+      | { status: 'created' }
       | { status: 'uncertain'; campaignId?: string; error: string }
       | { status: 'failed'; error: string }
   ) {

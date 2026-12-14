@@ -106,15 +106,28 @@ const AdAccountCard: FC<{
   const admin = useAdmin();
   const [open, setOpen] = useState(!channel.adAccount);
   const [picked, setPicked] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [beneficiary, setBeneficiary] = useState('');
+  const [payor, setPayor] = useState('');
   const [busy, setBusy] = useState(false);
   const { data: accounts, error, isLoading } = useAdAccounts(
-    open && admin ? channel.id : undefined
+    open && admin && !channel.readOnly ? channel.id : undefined
+  );
+  const account = accounts?.find(
+    (item) => `${item.adsIntegrationId}|${item.id}` === picked
   );
 
   useEffect(() => {
     setOpen(!channel.adAccount);
     setPicked('');
   }, [channel.id, channel.adAccount?.adAccountId]);
+
+  // a new pick asks again, with that account's EU defaults
+  useEffect(() => {
+    setConsent(false);
+    setBeneficiary(account?.beneficiary || account?.connection || '');
+    setPayor(account?.payor || account?.connection || '');
+  }, [picked]);
 
   const save = async () => {
     setBusy(true);
@@ -124,6 +137,9 @@ const AdAccountCard: FC<{
         body: JSON.stringify({
           adsIntegrationId: picked.split('|')[0],
           adAccountId: picked.split('|')[1],
+          ownerConsent: consent,
+          beneficiary: beneficiary.trim() || undefined,
+          payor: payor.trim() || undefined,
         }),
       });
       if (!response.ok) {
@@ -151,6 +167,7 @@ const AdAccountCard: FC<{
       )}
       actions={
         admin &&
+        !channel.readOnly &&
         channel.adAccount &&
         !open && (
           <button type="button" className={buttonV2.ghost} onClick={() => setOpen(true)}>
@@ -164,8 +181,18 @@ const AdAccountCard: FC<{
           <span className="font-[700]">{channel.adAccount.name}</span>
           <span className="text-pdInk3">
             {' '}
-            · {channel.adAccount.adAccountId} · {channel.adAccount.currency}
+            · {channel.adAccount.adAccountId} · {channel.adAccount.currency} ·{' '}
+            {t('ads_billed_to', 'billed to {{owner}}', {
+              owner: channel.adAccount.owner || channel.adAccount.name,
+            })}
           </span>
+        </span>
+      ) : channel.readOnly ? (
+        <span className="text-[12.5px] text-[#ffb020]">
+          {t(
+            'ads_read_only',
+            'This channel needs a reconnect, or nothing can boost its posts any more. Its running boosts can still be paused below.'
+          )}
         </span>
       ) : !admin ? (
         <span className="text-[12.5px] text-pdInk3">
@@ -202,7 +229,7 @@ const AdAccountCard: FC<{
                 value={`${account.adsIntegrationId}|${account.id}`}
                 disabled={!account.active}
               >
-                {account.name} · {account.currency}
+                {account.name} · {account.currency} · {account.owner}
                 {account.adsIntegrationId !== channel.id
                   ? ` · ${t('ads_through', 'through {{name}}', {
                       name: account.connection,
@@ -212,10 +239,49 @@ const AdAccountCard: FC<{
               </option>
             ))}
           </select>
+          {account && (
+            <div className="basis-full flex flex-col gap-[8px]">
+              <label className="flex items-start gap-[8px] text-[12.5px]">
+                <input
+                  type="checkbox"
+                  className="mt-[2px]"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                />
+                <span>
+                  {t(
+                    'ads_owner_consent',
+                    'This ad account belongs to {{owner}} and is billed to them. I am the Facebook user who connected {{connection}}, or they agreed that this workspace boosts posts with it.',
+                    { owner: account.owner, connection: account.connection }
+                  )}
+                </span>
+              </label>
+              <div className="grid grid-cols-2 mobile:grid-cols-1 gap-[8px]">
+                <label className="flex flex-col gap-[4px] text-[12px] text-pdInk3">
+                  {t('ads_beneficiary', 'Who the ads benefit (shown in the EU)')}
+                  <input
+                    className={inputV2}
+                    maxLength={100}
+                    value={beneficiary}
+                    onChange={(e) => setBeneficiary(e.target.value)}
+                  />
+                </label>
+                <label className="flex flex-col gap-[4px] text-[12px] text-pdInk3">
+                  {t('ads_payor', 'Who pays for the ads (shown in the EU)')}
+                  <input
+                    className={inputV2}
+                    maxLength={100}
+                    value={payor}
+                    onChange={(e) => setPayor(e.target.value)}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
           <button
             type="button"
             className={buttonV2.primary}
-            disabled={!picked || busy}
+            disabled={!picked || !consent || busy}
             onClick={save}
           >
             {t('ads_use_account', 'Use this account')}
@@ -243,15 +309,16 @@ const BoostForm: FC<{
   const account = channel.adAccount!;
   const currency = account.currency;
   const { data: accounts } = useAdAccounts(channel.id);
-  const minimum =
-    accounts?.find(
-      (item) =>
-        item.id === account.adAccountId &&
-        item.adsIntegrationId === account.adsIntegrationId
-    )?.minDailyBudget || 0;
+  const linked = accounts?.find(
+    (item) =>
+      item.id === account.adAccountId &&
+      item.adsIntegrationId === account.adsIntegrationId
+  );
+  const minimum = linked?.minDailyBudget || 0;
+  const ceiling = linked?.maxDailyBudget || 0;
 
   const [objective, setObjective] = useState<Objective>(
-    channel.objectives[0] || 'engagement'
+    post.objectives[0] || 'engagement'
   );
   const [daily, setDaily] = useState('');
   const [days, setDays] = useState(7);
@@ -272,6 +339,12 @@ const BoostForm: FC<{
     ? t('ads_budget_low', "Meta's minimum for this ad account is {{amount}} a day", {
         amount: formatMinor(minimum, currency),
       })
+    : ceiling && dailyBudget > ceiling
+    ? t(
+        'ads_budget_ceiling',
+        'PostDelegate allows at most {{amount}} a day on this ad account. Use Meta Ads Manager for larger campaigns.',
+        { amount: formatMinor(ceiling, currency) }
+      )
     : !(days >= 1 && days <= MAX_DAYS)
     ? t('ads_days_range', 'Run it for 1 to {{max}} days', { max: MAX_DAYS })
     : !countryList.length || countryList.some((code) => !/^[A-Z]{2}$/.test(code))
@@ -314,10 +387,13 @@ const BoostForm: FC<{
     },
   ];
 
-  // Instagram posts have no link to send traffic to
+  // what this post allows: Traffic needs a link, and Instagram posts have
+  // none to send people to
   const objectives = allObjectives.filter((item) =>
-    channel.objectives.includes(item.key)
+    post.objectives.includes(item.key)
   );
+  // far above the minimum: a typo of a zero costs real money
+  const large = !!minimum && dailyBudget >= minimum * 20;
 
   const categoryLabels: Record<Category, string> = {
     housing: t('ads_category_housing', 'Housing'),
@@ -371,6 +447,7 @@ const BoostForm: FC<{
     const rows: [string, string][] = [
       [t('ads_summary_post', 'Post'), postText(post).slice(0, 120) || t('ads_no_text', 'No text')],
       [t('ads_summary_account', 'Ad account'), `${account.name} (${account.adAccountId})`],
+      [t('ads_summary_owner', 'Billed to'), account.owner || account.name],
       [t('ads_summary_objective', 'Objective'), objectives.find((item) => item.key === objective)!.label],
       [
         t('ads_summary_budget', 'Budget'),
@@ -403,6 +480,18 @@ const BoostForm: FC<{
             </div>
           ))}
         </dl>
+        {large && (
+          <span className="rounded-[10px] border border-[#ff5a5f] bg-[#ff5a5f26] p-[10px] text-[13px] font-[700] text-[#ff5a5f]">
+            {t(
+              'ads_large_budget',
+              'This is {{times}} times the minimum daily budget of this ad account. Check the amount: it is real money billed to {{owner}}.',
+              {
+                times: Math.floor(dailyBudget / minimum),
+                owner: account.owner || account.name,
+              }
+            )}
+          </span>
+        )}
         <div className="rounded-[10px] border border-[#c8ff4d55] bg-pdSurface2 p-[12px] flex flex-col gap-[4px]">
           <span className="text-[12px] text-pdInk3">
             {t('ads_max_total', 'Maximum total spend')}
@@ -679,7 +768,7 @@ const BoostsCard: FC<{
             const post = posts.find((item) => item.id === boost.postId);
             // pause works whatever the platform last said, while it may run
             const canPause = admin && boost.canPause && boost.status !== 'paused';
-            const canResume = admin && boost.canPause && boost.status === 'paused';
+            const canResume = admin && boost.canResume && boost.status === 'paused';
             return (
               <div
                 key={boost.id}
@@ -737,10 +826,7 @@ const BoostsCard: FC<{
                     {[
                       [
                         t('ads_spend', 'Spent'),
-                        formatMinor(
-                          Math.round(boost.spend * minorUnitFactor(boost.currency)),
-                          boost.currency
-                        ),
+                        formatMinor(boost.spend, boost.currency),
                       ],
                       [t('ads_impressions', 'Impressions'), number(boost.impressions)],
                       [t('ads_reach', 'Reach'), number(boost.reach)],
@@ -780,8 +866,9 @@ export const AdsV2: FC = () => {
     () => channels?.find((item) => item.id === picked) || channels?.[0],
     [channels, picked]
   );
+  // a read-only channel only shows its boosts, to pause them
   const { data: posts, error: postsError, isLoading: postsLoading } =
-    useBoostablePosts(channel?.id);
+    useBoostablePosts(channel?.readOnly ? undefined : channel?.id);
   const { mutate: refreshBoosts } = useBoosts(channel?.id);
   const selected = admin ? posts?.find((item) => item.id === post) : undefined;
   // a link from the calendar to a post that is not among the latest ones
@@ -830,7 +917,8 @@ export const AdsV2: FC = () => {
       ) : (
         <>
           <AdAccountCard channel={channel} onSaved={() => refreshChannels()} />
-          {channel.adAccount && (
+          {channel.readOnly && <BoostsCard channel={channel} posts={[]} />}
+          {channel.adAccount && !channel.readOnly && (
             <div className="grid grid-cols-[320px_minmax(0,1fr)] tablet:grid-cols-1 gap-[16px] items-start">
               <CardV2 title={t('ads_posts', 'Published posts')}>
                 {postsError ? (
@@ -839,7 +927,7 @@ export const AdsV2: FC = () => {
                   <span className="text-[12.5px] text-pdInk3">{t('ads_loading', 'Loading…')}</span>
                 ) : !posts?.length ? (
                   <span className="text-[12.5px] text-pdInk3">
-                    {t('ads_no_posts', 'No published posts on this channel yet.')}
+                    {t('ads_no_posts', 'No published post of this channel can be boosted yet. Stories can not be boosted.')}
                   </span>
                 ) : (
                   <div className="flex flex-col gap-[6px]">
@@ -887,7 +975,7 @@ export const AdsV2: FC = () => {
                   <span className="text-[12.5px] text-[#ffb020]">
                     {t(
                       'ads_post_missing',
-                      'That post is not among the {{count}} latest published posts of this channel, so it can not be boosted here.',
+                      'That post can not be boosted here: it is a story, or not among the {{count}} latest published posts of this channel that can be boosted.',
                       { count: posts?.length || 0 }
                     )}
                   </span>

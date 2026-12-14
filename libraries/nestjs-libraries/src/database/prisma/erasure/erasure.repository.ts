@@ -395,6 +395,12 @@ const sharedOrganizationSteps = (user: string, org: string): Step[] => [
     data: { createdById: null },
   },
   {
+    table: 'AdAccountLink.linkedById',
+    model: 'adAccountLink',
+    where: { linkedById: user, organizationId: org },
+    data: { linkedById: null },
+  },
+  {
     table: 'OAuthAuthorization',
     model: 'oAuthAuthorization',
     where: { userId: user, organizationId: org },
@@ -441,6 +447,12 @@ const userSteps = (user: string): Step[] => [
     model: 'adBoost',
     where: { createdById: user },
     data: { createdById: null },
+  },
+  {
+    table: 'AdAccountLink.linkedById',
+    model: 'adAccountLink',
+    where: { linkedById: user },
+    data: { linkedById: null },
   },
   {
     table: 'Post.lastMessageId',

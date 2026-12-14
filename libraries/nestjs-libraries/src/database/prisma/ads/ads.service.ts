@@ -14,36 +14,65 @@ import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/in
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { isChannelReady } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import {
+  AD_OBJECTIVES,
   AdAccount,
   AdObjective,
   AdsAccessError,
   BoostInsights,
   BoostPartialError,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { BoostPostDto } from '@gitroom/nestjs-libraries/dtos/ads/boost.post.dto';
+import {
+  AdAccountSelectDto,
+  BoostPostDto,
+} from '@gitroom/nestjs-libraries/dtos/ads/boost.post.dto';
 import { formatMinor } from '@gitroom/helpers/utils/ad.budget';
 
-export const adsEnabled = () =>
-  ['on', 'optin'].includes((process.env.PD_FF_ADS || '').trim().toLowerCase());
+const flag = () => (process.env.PD_FF_ADS || '').trim().toLowerCase();
+
+// The ad tables exist and boosts may run: PD_FF_ADS is on, or optin for
+// some organizations
+export const adsInUse = () => ['on', 'optin'].includes(flag());
+
+// Ads for this organization. optin opens the money endpoints only to the
+// organizations listed in PD_FF_ADS_ORGS, never to every organization that
+// sets the opt-in cookie.
+export const adsEnabled = (orgId: string) =>
+  flag() === 'on' ||
+  (flag() === 'optin' &&
+    (process.env.PD_FF_ADS_ORGS || '')
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .includes(orgId));
+
+// the highest daily budget allowed, as a multiple of the ad account's
+// minimum (ADS_MAX_DAILY_MULTIPLE, 1000 by default)
+const maxDailyMultiple = () => {
+  const value = Number(process.env.ADS_MAX_DAILY_MULTIPLE);
+  return Number.isFinite(value) && value >= 1 ? value : 1000;
+};
 
 export const BOOST_POSTS_LIMIT = 20;
 export const BOOSTS_LIMIT = 50;
+// all platform calls of one boost, account check included: well under a
+// proxy's request timeout and the CREATING_MS below
+const BOOST_DEADLINE_MS = 90 * 1000;
 // a boost still "creating" after this long stopped half way (a crash): a
-// campaign may exist, the Ads view asks to check it on the ad platform. The
-// platform calls of one boost time out well before.
+// campaign may exist, the Ads view asks to check it on the ad platform
 const CREATING_MS = 10 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ACCOUNT_INACTIVE =
   "This ad account can't run ads right now. Check it on your ad platform.";
+const CHECK_PLATFORM =
+  'Check the campaign on your ad platform and stop it there if it runs.';
 
 type Boost = NonNullable<Awaited<ReturnType<AdsRepository['getBoost']>>>;
 
 // Boosting published posts with the customer's own ad account (PD_FF_ADS).
 // A channel whose provider has an adsNetwork can be boosted through an "ads
 // connection": a channel whose provider manages ad accounts (adAccounts,
-// boostPost, adsInsights, setAdStatus) and boosts that network. The platform
-// bills the customer's ad account directly, PostDelegate never handles the
-// money.
+// boostPost, stopBoost, adsInsights, setAdStatus) and boosts that network.
+// The platform bills the customer's ad account directly, PostDelegate never
+// handles the money.
 @Injectable()
 export class AdsService {
   constructor(
@@ -73,6 +102,7 @@ export class AdsService {
       provider.adAccounts &&
       provider.checkBoostOwner &&
       provider.boostPost &&
+      provider.stopBoost &&
       provider.adsInsights &&
       provider.setAdStatus &&
       provider.boostsNetworks
@@ -122,7 +152,11 @@ export class AdsService {
   }
 
   // the ads connections that can boost a network, the channel itself first
-  private async adsConnections(orgId: string, channel: Integration, network: string) {
+  private async adsConnections(
+    orgId: string,
+    channel: Integration,
+    network: string
+  ) {
     const list = await this._integrationService.getIntegrationsList(orgId);
     return list
       .filter(
@@ -130,7 +164,9 @@ export class AdsService {
           isChannelReady(integration) &&
           this.adsProvider(integration)?.boostsNetworks?.[network]
       )
-      .sort((a, b) => Number(b.id === channel.id) - Number(a.id === channel.id));
+      .sort(
+        (a, b) => Number(b.id === channel.id) - Number(a.id === channel.id)
+      );
   }
 
   // a platform error as the customer should read it: missing ad access asks
@@ -153,12 +189,38 @@ export class AdsService {
     }
   }
 
+  // the objectives a published post can be boosted with: what the ads
+  // connection allows for its network and what the post itself allows
+  private objectives(
+    channel: Integration,
+    allowed: AdObjective[],
+    post: { releaseId: string | null; content: string; settings: string | null }
+  ) {
+    const provider = this.socialProvider(channel);
+    if (!post.releaseId || !provider?.boostObjectives) return allowed;
+    let settings: any = {};
+    try {
+      settings = JSON.parse(post.settings || '{}') || {};
+    } catch (err) {
+      settings = {};
+    }
+    const own = provider.boostObjectives({
+      releaseId: post.releaseId,
+      content: post.content,
+      settings,
+    });
+    return allowed.filter((objective) => own.includes(objective));
+  }
+
   // the channels whose posts can be boosted, with the objectives they allow
-  // and the ad account picked for them
+  // and the ad account picked for them. A channel that waits for a
+  // reconnect, or has no ads connection any more, stays listed read-only
+  // while one of its boosts may run, so it can still be paused.
   async channels(orgId: string) {
-    const [list, links] = await Promise.all([
+    const [list, links, live] = await Promise.all([
       this._integrationService.getIntegrationsList(orgId),
       this._adsRepository.links(orgId),
+      this._adsRepository.liveBoosts(orgId, new Date(Date.now())),
     ]);
     const connections = list.filter(
       (integration) =>
@@ -166,16 +228,23 @@ export class AdsService {
     );
     return list.flatMap((integration) => {
       const network = this.network(integration);
-      if (!network || !isChannelReady(integration)) return [];
-      const objectives = [
-        ...new Set(
-          connections.flatMap(
-            (connection) =>
-              this.adsProvider(connection)?.boostsNetworks?.[network] || []
-          )
-        ),
-      ];
-      if (!objectives.length) return [];
+      if (!network) return [];
+      const objectives = isChannelReady(integration)
+        ? [
+            ...new Set(
+              connections.flatMap(
+                (connection) =>
+                  this.adsProvider(connection)?.boostsNetworks?.[network] ||
+                  []
+              )
+            ),
+          ]
+        : [];
+      const running = live.some(
+        (boost) => boost.integrationId === integration.id
+      );
+      if (!objectives.length && !running) return [];
+      const link = links.find((item) => item.integrationId === integration.id);
       return [
         {
           id: integration.id,
@@ -183,9 +252,18 @@ export class AdsService {
           picture: integration.picture,
           identifier: integration.providerIdentifier,
           objectives,
-          adAccount:
-            links.find((link) => link.integrationId === integration.id) ||
-            null,
+          readOnly: !objectives.length,
+          adAccount: link
+            ? {
+                adsIntegrationId: link.adsIntegrationId,
+                adAccountId: link.adAccountId,
+                name: link.name,
+                currency: link.currency,
+                owner: link.owner,
+                beneficiary: link.beneficiary,
+                payor: link.payor,
+              }
+            : null,
         },
       ];
     });
@@ -203,6 +281,7 @@ export class AdsService {
     const accounts: (AdAccount & {
       adsIntegrationId: string;
       connection: string;
+      maxDailyBudget: number | null;
     })[] = [];
     let firstError: unknown;
     for (const connection of connections) {
@@ -218,6 +297,9 @@ export class AdsService {
             ...account,
             adsIntegrationId: connection.id,
             connection: connection.name,
+            maxDailyBudget: account.minDailyBudget
+              ? account.minDailyBudget * maxDailyMultiple()
+              : null,
           }))
         );
       } catch (err) {
@@ -230,16 +312,21 @@ export class AdsService {
     return accounts;
   }
 
+  // Links an ad account to a channel. The admin confirms (ownerConsent) that
+  // the Facebook user who connected the ads connection agreed to their ad
+  // account being used; the platform only lists accounts that user may
+  // advertise with.
   async selectAccount(
     orgId: string,
+    userId: string,
     integrationId: string,
-    adsIntegrationId: string,
-    adAccountId: string
+    body: AdAccountSelectDto
   ) {
     const accounts = await this.accounts(orgId, integrationId);
     const account = accounts.find(
       (item) =>
-        item.id === adAccountId && item.adsIntegrationId === adsIntegrationId
+        item.id === body.adAccountId &&
+        item.adsIntegrationId === body.adsIntegrationId
     );
     if (!account) {
       throw new NotFoundException('Ad account not found');
@@ -247,33 +334,58 @@ export class AdsService {
     if (!account.active) {
       throw new BadRequestException(ACCOUNT_INACTIVE);
     }
+    const connection = await this._integrationService.getIntegrationById(
+      orgId,
+      body.adsIntegrationId
+    );
+    const fallback = connection?.name || account.owner;
     return this._adsRepository.saveLink(orgId, integrationId, {
-      adsIntegrationId,
+      adsIntegrationId: body.adsIntegrationId,
       adAccountId: account.id,
       name: account.name,
       currency: account.currency,
+      owner: account.owner,
+      beneficiary: body.beneficiary?.trim() || account.beneficiary || fallback,
+      payor: body.payor?.trim() || account.payor || fallback,
+      linkedById: userId,
     });
   }
 
+  // the channel's published posts that can be boosted, with their objectives
   async posts(orgId: string, integrationId: string) {
-    await this.channel(orgId, integrationId);
-    return this._adsRepository.publishedPosts(
+    const { integration, network } = await this.channel(orgId, integrationId);
+    const link = await this._adsRepository.link(orgId, integrationId);
+    const allowed = link
+      ? (await this.adsConnection(orgId, link.adsIntegrationId).catch(
+          () => undefined
+        ))?.provider.boostsNetworks?.[network] || []
+      : [...AD_OBJECTIVES];
+    const posts = await this._adsRepository.publishedPosts(
       orgId,
       integrationId,
       BOOST_POSTS_LIMIT
     );
+    return posts.flatMap(({ settings, ...post }) => {
+      const objectives = this.objectives(integration, allowed, {
+        ...post,
+        settings,
+      });
+      return objectives.length ? [{ ...post, objectives }] : [];
+    });
   }
 
   // Creates the boost once the customer confirmed the summary. Everything is
   // checked before the row is claimed, the claim (unique idempotency key, one
-  // open slot per post) is written before any platform call, and the
-  // platform objects are created paused and only turned on once all exist.
+  // open slot per post) is written before any platform call, the campaign id
+  // is saved as soon as it exists, everything is created paused, and the
+  // campaign is only turned on once all ids are saved.
   async boost(
     orgId: string,
     userId: string,
     integrationId: string,
     body: BoostPostDto
   ) {
+    const deadline = Date.now() + BOOST_DEADLINE_MS;
     const existing = await this._adsRepository.boostByKey(
       orgId,
       body.idempotencyKey
@@ -299,11 +411,6 @@ export class AdsService {
       orgId,
       link.adsIntegrationId
     );
-    if (!provider.boostsNetworks?.[network]?.includes(body.objective as AdObjective)) {
-      throw new BadRequestException(
-        'This objective is not available for this post'
-      );
-    }
     const post = await this._adsRepository.publishedPost(
       orgId,
       integrationId,
@@ -312,10 +419,22 @@ export class AdsService {
     if (!post?.releaseId) {
       throw new NotFoundException('Only a published post can be boosted');
     }
+    const objectives = this.objectives(
+      integration,
+      provider.boostsNetworks?.[network] || [],
+      post
+    );
+    if (!objectives.includes(body.objective as AdObjective)) {
+      throw new BadRequestException(
+        'This objective is not available for this post'
+      );
+    }
 
     // read the account again: it may have been disabled, or its currency or
     // minimum changed since it was picked
-    const accounts = await this.platform(() => provider.adAccounts!(ads));
+    const accounts = await this.platform(() =>
+      provider.adAccounts!(ads, deadline)
+    );
     const account = accounts.find((item) => item.id === link.adAccountId);
     if (!account) {
       throw new BadRequestException(
@@ -336,6 +455,17 @@ export class AdsService {
           account.minDailyBudget,
           account.currency
         )} for this ad account`
+      );
+    }
+    if (
+      account.minDailyBudget &&
+      body.dailyBudget > account.minDailyBudget * maxDailyMultiple()
+    ) {
+      throw new BadRequestException(
+        `The daily budget is above the highest PostDelegate allows for this ad account (${formatMinor(
+          account.minDailyBudget * maxDailyMultiple(),
+          account.currency
+        )}). Use your ad platform for larger campaigns.`
       );
     }
 
@@ -377,6 +507,7 @@ export class AdsService {
       return this.repeated(row, integrationId, body);
     }
 
+    // 1. everything, paused
     let created;
     try {
       created = await provider.boostPost!(ads, {
@@ -391,37 +522,92 @@ export class AdsService {
         endTime,
         countries: body.countries,
         specialAdCategories: body.specialAdCategories,
+        beneficiary: link.beneficiary || undefined,
+        payor: link.payor || undefined,
+        deadline,
+        onCampaign: async (campaignId) => {
+          await this._adsRepository.saveCampaign(claim.id, campaignId);
+        },
       });
     } catch (err) {
       const error = this.platformError(err);
-      await this._adsRepository.finishBoost(
+      await this.finishFailed(
         claim.id,
-        err instanceof BoostPartialError
-          ? {
-              status: 'uncertain',
-              campaignId: err.campaignId,
-              error: String(error.message).slice(0, 500),
-            }
-          : { status: 'failed', error: String(error.message).slice(0, 500) }
+        err instanceof BoostPartialError ? err.campaignId : undefined,
+        error.message
+      );
+      throw error;
+    }
+    const ref = {
+      adAccountId: account.id,
+      campaignId: created.campaignId,
+      adId: created.adId,
+    };
+
+    // 2. the ids are saved before it can spend
+    let ready: Boost;
+    try {
+      ready = await this._adsRepository.finishBoost(claim.id, {
+        status: 'ready',
+        ...created,
+      });
+    } catch (err) {
+      const stopped = await provider.stopBoost!(ads, ref).catch(() => null);
+      if (!stopped) {
+        console.error('ads: boost could not be saved or stopped', claim.id, created);
+      }
+      throw new HttpException(
+        stopped
+          ? 'The boost could not be saved, nothing was started. Try again.'
+          : `The boost could not be saved. ${CHECK_PLATFORM}`,
+        HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+
+    // 3. turned on
+    try {
+      await provider.setAdStatus!(ads, ref, true);
+    } catch (err) {
+      // the call may have reached the platform: stop it whatever happened
+      const stopped = await provider.stopBoost!(ads, ref).catch(() => null);
+      const error = this.platformError(err);
+      await this.finishFailed(
+        claim.id,
+        stopped ? undefined : created.campaignId,
+        stopped ? error.message : `${error.message}. ${CHECK_PLATFORM}`
       );
       throw error;
     }
 
-    // the boost runs from here: a failure to record it must not read as
-    // "not created". The row keeps the post's slot until the boost ends.
+    // the boost runs from here, its ids are saved: a failure to mark it
+    // created leaves it "ready", which the Ads view shows and can pause
     try {
       return boostView(
-        await this._adsRepository.finishBoost(claim.id, {
-          status: 'created',
-          ...created,
-        })
+        await this._adsRepository.finishBoost(claim.id, { status: 'created' })
       );
     } catch (err) {
-      console.error('ads: boost created but not recorded', claim.id, created);
-      throw new HttpException(
-        'The boost was created, but PostDelegate could not save it. Manage it on your ad platform.',
-        HttpStatus.INTERNAL_SERVER_ERROR
+      console.error('ads: boost started but not marked created', claim.id);
+      return boostView(ready);
+    }
+  }
+
+  // records a boost that did not start: failed when nothing runs, uncertain
+  // (with the campaign id, so it can be paused) when a campaign may
+  private async finishFailed(
+    id: string,
+    campaignId: string | undefined,
+    message: string
+  ) {
+    const error = String(message).slice(0, 500);
+    try {
+      await this._adsRepository.finishBoost(
+        id,
+        campaignId
+          ? { status: 'uncertain', campaignId, error }
+          : { status: 'failed', error }
       );
+    } catch (err) {
+      console.error('ads: boost outcome not saved', id, campaignId);
     }
   }
 
@@ -457,7 +643,8 @@ export class AdsService {
       BOOSTS_LIMIT
     );
     const live = rows.filter(
-      (row) => row.status === 'created' && row.campaignId && row.adId
+      (row) =>
+        ['ready', 'created'].includes(row.status) && row.campaignId && row.adId
     );
     const insights: Record<string, BoostInsights> = {};
     let insightsError: string | null = null;
@@ -495,15 +682,15 @@ export class AdsService {
     };
   }
 
+  // Pause works on any boost with a campaign, whatever the platform said
+  // about it; resume only on a boost that started and has not ended
   async setStatus(orgId: string, id: string, active: boolean) {
     const boost = await this._adsRepository.getBoost(orgId, id);
-    if (
-      !boost ||
-      boost.status !== 'created' ||
-      !boost.campaignId ||
-      !boost.adId
-    ) {
+    if (!boost || !boost.campaignId || boost.status === 'failed') {
       throw new NotFoundException('Boost not found');
+    }
+    if (active && (boost.status !== 'created' || !boost.adId)) {
+      throw new BadRequestException('This boost can not be resumed');
     }
     if (active && boost.endTime.getTime() <= Date.now()) {
       throw new BadRequestException('This boost has ended');
@@ -519,12 +706,75 @@ export class AdsService {
         {
           adAccountId: boost.adAccountId,
           campaignId: boost.campaignId!,
-          adId: boost.adId!,
+          adId: boost.adId || '',
         },
         active
       )
     );
     return { active };
+  }
+
+  // the boosts that may be spending on or through these channels: shown
+  // before a channel is disconnected or deleted
+  async liveBoosts(orgId: string, integrationId: string) {
+    const rows = await this._adsRepository.liveBoosts(
+      orgId,
+      new Date(Date.now()),
+      [integrationId]
+    );
+    return rows.map((row) => boostView(row));
+  }
+
+  // Before a channel, an organization or an account is removed, while the
+  // ads connection's token still exists: pauses every boost that may still
+  // spend on or through those channels (all of the organization's without
+  // ids). Best effort, never throws. A boost that could not be paused is
+  // logged with its campaign, so it is never left spending unseen.
+  async pauseLiveBoosts(orgId: string, integrationIds?: string[]) {
+    const failed: string[] = [];
+    let paused = 0;
+    if (!adsInUse()) return { paused, failed };
+    try {
+      const rows = await this._adsRepository.liveBoosts(
+        orgId,
+        new Date(Date.now()),
+        integrationIds
+      );
+      for (const row of rows) {
+        try {
+          const { integration, provider } = await this.adsConnection(
+            orgId,
+            row.adsIntegrationId,
+            false
+          );
+          await provider.setAdStatus!(
+            integration,
+            {
+              adAccountId: row.adAccountId,
+              campaignId: row.campaignId!,
+              adId: row.adId || '',
+            },
+            false
+          );
+          paused++;
+        } catch (err) {
+          failed.push(row.campaignId!);
+          console.error(
+            'ads: live boost not paused before removal',
+            JSON.stringify({
+              organizationId: orgId,
+              boostId: row.id,
+              adAccountId: row.adAccountId,
+              campaignId: row.campaignId,
+              endTime: row.endTime,
+            })
+          );
+        }
+      }
+    } catch (err) {
+      console.error('ads: live boosts could not be read before removal', orgId);
+    }
+    return { paused, failed };
   }
 }
 
@@ -537,15 +787,14 @@ export const boostView = (
   now = Date.now()
 ) => {
   const ended = row.endTime.getTime() <= now;
+  const stale = row.createdAt.getTime() < now - CREATING_MS;
   const status =
     row.status === 'failed'
       ? 'failed'
-      : row.status === 'uncertain'
+      : row.status === 'uncertain' || (row.status === 'creating' && stale)
       ? 'uncertain'
       : row.status === 'creating'
-      ? row.createdAt.getTime() < now - CREATING_MS
-        ? 'uncertain'
-        : 'creating'
+      ? 'creating'
       : !insights
       ? ended
         ? 'completed'
@@ -567,8 +816,10 @@ export const boostView = (
     endTime: row.endTime,
     createdAt: row.createdAt,
     status,
-    // pause stays possible whatever the platform said, while the boost may run
-    canPause: row.status === 'created' && !ended,
+    // pause stays possible whatever the platform said, while a campaign
+    // exists that may run; resume only once it started
+    canPause: !!row.campaignId && row.status !== 'failed' && !ended,
+    canResume: row.status === 'created' && !!row.adId && !ended,
     error: row.error,
     reviewFeedback: insights?.reviewFeedback || null,
     spend: insights?.spend ?? null,

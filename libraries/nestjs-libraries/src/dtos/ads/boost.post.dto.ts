@@ -2,7 +2,9 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   ArrayUnique,
+  Equals,
   IsArray,
+  IsOptional,
   IsBoolean,
   IsIn,
   IsInt,
@@ -88,6 +90,24 @@ export class AdAccountSelectDto {
   @MinLength(1)
   @MaxLength(64)
   adAccountId: string;
+
+  // the admin confirms the Facebook user who connected the ads connection
+  // agreed to their ad account being used here
+  @Equals(true)
+  ownerConsent: boolean;
+
+  // who the ads benefit and who pays for them, sent for EU countries
+  // (Digital Services Act); the account's defaults or the channel name
+  // when left out
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  beneficiary?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  payor?: string;
 }
 
 export class AdStatusDto {

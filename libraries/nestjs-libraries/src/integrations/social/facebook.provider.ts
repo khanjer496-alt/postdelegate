@@ -12,6 +12,7 @@ import {
   BoostPostParams,
   BoostPostResult,
   BoostRef,
+  BoostablePost,
   PendingCheckResponse,
   PostDetails,
   PostResponse,
@@ -32,6 +33,7 @@ import {
 import { DribbbleDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/dribbble.dto';
 import { Integration } from '@prisma/client';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import { minorUnitFactor } from '@gitroom/helpers/utils/ad.budget';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
@@ -45,9 +47,16 @@ const ADS_SCOPES = ['ads_management', 'ads_read', 'pages_manage_ads'];
 const INSTAGRAM_ADS_SCOPE = 'instagram_basic';
 const ADS_ACCESS_MESSAGE =
   'Reconnect the Facebook channel and allow ad access to boost posts';
-// one Marketing API call; a boost makes at most 8 of them, well under the
-// 10 minutes after which an unfinished boost is shown as uncertain
-const ADS_REQUEST_TIMEOUT_MS = 30000;
+// the longest one Marketing API call may take. The calls of one boost also
+// share the caller's deadline (BoostPostParams.deadline), see AdsService.
+const ADS_REQUEST_TIMEOUT_MS = 20000;
+// Ads shown in the EU and its associated territories must name who benefits
+// from them and who pays for them (EU Digital Services Act)
+const DSA_COUNTRIES = [
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR',
+  'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK',
+  'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GF', 'GP', 'MQ', 'RE', 'YT', 'MF',
+];
 
 // How each boost objective maps to Meta's outcome-driven objectives (ODAX)
 const BOOST_OBJECTIVES: Record<
@@ -1448,22 +1457,31 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   // ad account. Plain fetch on purpose: a create call is never retried (a
   // retry could create a second campaign), and a failure never flags the
   // channel for a reconnect, publishing keeps working whatever an ad does.
+  // With a deadline (epoch ms) the call never runs past it.
   private async adsRequest(
     integration: Integration,
     path: string,
     params: Record<string, unknown> = {},
-    method: 'GET' | 'POST' = 'GET'
+    method: 'GET' | 'POST' = 'GET',
+    deadline?: number
   ): Promise<any> {
     const token = integration.refreshToken;
     if (!token) {
       throw new AdsAccessError(ADS_ACCESS_MESSAGE);
+    }
+    const timeout = Math.min(
+      ADS_REQUEST_TIMEOUT_MS,
+      deadline ? deadline - Date.now() : ADS_REQUEST_TIMEOUT_MS
+    );
+    if (timeout <= 0) {
+      throw new Error('Facebook took too long to answer, try again');
     }
     const url = new URL(
       `https://graph.facebook.com/${META_GRAPH_API_VERSION}${path}`
     );
     const init: RequestInit = {
       method,
-      signal: AbortSignal.timeout(ADS_REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeout),
     };
     if (method === 'GET') {
       for (const [key, value] of Object.entries(params)) {
@@ -1499,10 +1517,42 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     return json;
   }
 
-  async adAccounts(integration: Integration): Promise<AdAccount[]> {
+  // every page of a Graph list, up to 5 pages of 100, stopping at the deadline
+  private async adsList(
+    integration: Integration,
+    path: string,
+    fields: string,
+    deadline?: number
+  ) {
+    const items: any[] = [];
+    let after: string | undefined;
+    for (let page = 0; page < 5; page++) {
+      // later pages are skipped at the deadline, the first one never is
+      if (page && deadline && Date.now() >= deadline) break;
+      const { data = [], paging } = await this.adsRequest(
+        integration,
+        path,
+        { fields, limit: '100', ...(after ? { after } : {}) },
+        'GET',
+        deadline
+      );
+      items.push(...data);
+      after = paging?.next ? paging?.cursors?.after : undefined;
+      if (!after) break;
+    }
+    return items;
+  }
+
+  async adAccounts(
+    integration: Integration,
+    deadline?: number
+  ): Promise<AdAccount[]> {
     const { data: permissions = [] } = await this.adsRequest(
       integration,
-      '/me/permissions'
+      '/me/permissions',
+      {},
+      'GET',
+      deadline
     );
     const granted = permissions
       .filter((p: any) => p.status === 'granted')
@@ -1510,74 +1560,81 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     if (!ADS_SCOPES.every((scope) => granted.includes(scope))) {
       throw new AdsAccessError(ADS_ACCESS_MESSAGE);
     }
-    const accounts: AdAccount[] = [];
-    let after: string | undefined;
-    // 5 pages of 100 accounts is far more than a customer manages
-    for (let page = 0; page < 5; page++) {
-      const { data = [], paging } = await this.adsRequest(
-        integration,
-        '/me/adaccounts',
-        {
-          fields: 'id,name,currency,account_status,min_daily_budget',
-          limit: '100',
-          ...(after ? { after } : {}),
-        }
-      );
-      for (const account of data) {
-        accounts.push({
-          id: String(account.id),
-          name: account.name || String(account.id),
-          currency: account.currency,
-          minDailyBudget: Number(account.min_daily_budget) || 0,
-          // 1 ACTIVE; disabled, unsettled, in review or closed accounts
-          // don't deliver
-          active: Number(account.account_status) === 1,
-        });
-      }
-      after = paging?.next ? paging?.cursors?.after : undefined;
-      if (!after) break;
-    }
-    return accounts;
+    const { name: user } = await this.adsRequest(
+      integration,
+      '/me',
+      { fields: 'name' },
+      'GET',
+      deadline
+    );
+    const accounts = await this.adsList(
+      integration,
+      '/me/adaccounts',
+      'id,name,currency,account_status,min_daily_budget,business_name,default_dsa_beneficiary,default_dsa_payor',
+      deadline
+    );
+    return accounts.map((account) => ({
+      id: String(account.id),
+      name: account.name || String(account.id),
+      currency: account.currency,
+      minDailyBudget: Number(account.min_daily_budget) || 0,
+      // 1 ACTIVE; disabled, unsettled, in review or closed accounts don't
+      // deliver
+      active: Number(account.account_status) === 1,
+      // who the account (and so the bill) belongs to
+      owner: account.business_name || `${user || 'Facebook user'} (personal)`,
+      beneficiary: account.default_dsa_beneficiary || undefined,
+      payor: account.default_dsa_payor || undefined,
+    }));
   }
 
-  // The Pages the connected user manages, with the Instagram account linked
-  // to each
-  private async adPages(integration: Integration) {
-    const pages: { id: string; instagram?: string }[] = [];
-    let after: string | undefined;
-    for (let page = 0; page < 5; page++) {
-      const { data = [], paging } = await this.adsRequest(
+  // The Pages the connected user can advertise for, with the Instagram
+  // account linked to each: their own Pages and, like the connect flow, the
+  // Pages of their business portfolios
+  private async adPages(integration: Integration, deadline?: number) {
+    const fields = this.scopes.includes(INSTAGRAM_ADS_SCOPE)
+      ? 'id,instagram_business_account'
+      : 'id';
+    const pages = await this.adsList(integration, '/me/accounts', fields, deadline);
+    if (this.scopes.includes('business_management')) {
+      const businesses = await this.adsList(
         integration,
-        '/me/accounts',
-        {
-          fields: this.scopes.includes(INSTAGRAM_ADS_SCOPE)
-            ? 'id,instagram_business_account'
-            : 'id',
-          limit: '100',
-          ...(after ? { after } : {}),
+        '/me/businesses',
+        'id',
+        deadline
+      ).catch((): any[] => []);
+      for (const business of businesses) {
+        for (const edge of ['owned_pages', 'client_pages']) {
+          pages.push(
+            ...(await this.adsList(
+              integration,
+              `/${business.id}/${edge}`,
+              fields,
+              deadline
+            ).catch((): any[] => []))
+          );
         }
-      );
-      for (const item of data) {
-        pages.push({
-          id: String(item.id),
-          instagram: item.instagram_business_account?.id
-            ? String(item.instagram_business_account.id)
-            : undefined,
-        });
       }
-      after = paging?.next ? paging?.cursors?.after : undefined;
-      if (!after) break;
     }
-    return pages;
+    return pages.map((item) => ({
+      id: String(item.id),
+      instagram: item.instagram_business_account?.id
+        ? String(item.instagram_business_account.id)
+        : undefined,
+    }));
   }
 
   // The Page an ad is run as: the boosted Page itself, or the Page the
   // Instagram account is linked to
-  private async boostPage(integration: Integration, owner: BoostOwner) {
+  private async boostPage(
+    integration: Integration,
+    owner: BoostOwner,
+    deadline?: number
+  ) {
     if (!this.boostsNetworks[owner.network]) {
       throw new Error('This ads connection can not boost posts of that channel');
     }
-    const pages = await this.adPages(integration);
+    const pages = await this.adPages(integration, deadline);
     if (owner.network === 'facebook') {
       if (!pages.some((page) => page.id === owner.ownerId)) {
         throw new Error(
@@ -1599,18 +1656,34 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     await this.boostPage(integration, owner);
   }
 
+  // Its own Page posts: a story is gone within a day and has no feed post to
+  // promote, and Traffic needs a link to send people to
+  boostObjectives(post: BoostablePost): AdObjective[] {
+    if (post.settings?.post_type === 'story') return [];
+    const link =
+      !!post.settings?.url || /https?:\/\/\S+/i.test(post.content || '');
+    return link
+      ? ['engagement', 'traffic', 'awareness']
+      : ['engagement', 'awareness'];
+  }
+
   // The ad creative promotes the feed post itself (<page id>_<post id>). A
   // video or reel is stored by its video id, whose feed post is looked up.
   private async objectStoryId(
     integration: Integration,
     pageId: string,
-    postId: string
+    postId: string,
+    deadline: number
   ) {
     let storyId = postId;
     if (!postId.includes('_')) {
-      const { post_id } = await this.adsRequest(integration, `/${postId}`, {
-        fields: 'post_id',
-      });
+      const { post_id } = await this.adsRequest(
+        integration,
+        `/${postId}`,
+        { fields: 'post_id' },
+        'GET',
+        deadline
+      );
       if (!post_id) {
         throw new Error('Facebook does not allow boosting this post');
       }
@@ -1639,15 +1712,20 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
           object_story_id: await this.objectStoryId(
             integration,
             pageId,
-            boost.postId
+            boost.postId,
+            boost.deadline
           ),
         },
         placements: { publisher_platforms: ['facebook'] },
       };
     }
-    const media = await this.adsRequest(integration, `/${boost.postId}`, {
-      fields: 'id,media_type,media_product_type',
-    });
+    const media = await this.adsRequest(
+      integration,
+      `/${boost.postId}`,
+      { fields: 'id,media_type,media_product_type' },
+      'GET',
+      boost.deadline
+    );
     const video =
       media.media_type === 'VIDEO' || media.media_product_type === 'REELS';
     return {
@@ -1666,10 +1744,11 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
-  // Campaign, ad set, creative and ad, created paused and turned on only once
-  // all four exist. Any failure deletes the campaign (and with it the ad set
-  // and ad), or pauses it when the delete fails; BoostPartialError when even
-  // that could not be done.
+  // Campaign, ad set, creative and ad, all left PAUSED: the caller saves
+  // the ids and only then turns the campaign on with setAdStatus. The
+  // campaign id is handed to onCampaign as soon as it exists. Any failure
+  // deletes the campaign (and with it the ad set and ad), or pauses it when
+  // the delete fails; BoostPartialError when even that could not be done.
   async boostPost(
     integration: Integration,
     boost: BoostPostParams
@@ -1683,9 +1762,15 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     if (!this.boostsNetworks[boost.network]?.includes(boost.objective)) {
       throw new Error('This objective is not available for this post');
     }
+    const dsa = boost.countries.some((code) => DSA_COUNTRIES.includes(code));
+    if (dsa && (!boost.beneficiary || !boost.payor)) {
+      throw new Error(
+        'Ads shown in the EU must say who benefits from them and who pays for them. Add both to the ad account, then try again.'
+      );
+    }
     const setup = BOOST_OBJECTIVES[boost.objective];
     const name = `PostDelegate boost ${boost.reference}`;
-    const pageId = await this.boostPage(integration, boost);
+    const pageId = await this.boostPage(integration, boost, boost.deadline);
     const { creative, placements } = await this.boostCreative(
       integration,
       boost,
@@ -1712,10 +1797,12 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         // required since v24 when the budget is set on the ad set
         is_adset_budget_sharing_enabled: false,
       },
-      'POST'
+      'POST',
+      boost.deadline
     );
 
     try {
+      await boost.onCampaign?.(campaignId);
       const { id: adSetId } = await this.adsRequest(
         integration,
         `${account}/adsets`,
@@ -1734,6 +1821,9 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
             ? { destination_type: setup.destination_type }
             : {}),
           ...(setup.promotePage ? { promoted_object: { page_id: pageId } } : {}),
+          ...(dsa
+            ? { dsa_beneficiary: boost.beneficiary, dsa_payor: boost.payor }
+            : {}),
           targeting: {
             geo_locations: { countries: boost.countries },
             ...placements,
@@ -1742,13 +1832,15 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
           },
           status: 'ACTIVE',
         },
-        'POST'
+        'POST',
+        boost.deadline
       );
       const { id: creativeId } = await this.adsRequest(
         integration,
         `${account}/adcreatives`,
         creative,
-        'POST'
+        'POST',
+        boost.deadline
       );
       const { id: adId } = await this.adsRequest(
         integration,
@@ -1759,39 +1851,45 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
           creative: { creative_id: creativeId },
           status: 'ACTIVE',
         },
-        'POST'
-      );
-      await this.adsRequest(
-        integration,
-        `/${campaignId}`,
-        { status: 'ACTIVE' },
-        'POST'
+        'POST',
+        boost.deadline
       );
       return { campaignId, adSetId, creativeId, adId };
     } catch (err) {
-      if (await this.stopCampaign(integration, campaignId)) {
-        throw err;
+      try {
+        await this.stopBoost(integration, {
+          adAccountId: boost.adAccountId,
+          campaignId,
+          adId: '',
+        });
+      } catch (stop) {
+        throw new BoostPartialError(
+          `${(err as Error)?.message || 'The boost failed'}. Check campaign "${name}" in Meta Ads Manager and stop it there.`,
+          campaignId
+        );
       }
-      throw new BoostPartialError(
-        `${(err as Error)?.message || 'The boost failed'}. Check campaign "${name}" in Meta Ads Manager and stop it there.`,
-        campaignId
-      );
+      throw err;
     }
   }
 
-  // deletes a campaign that failed half way, or at least pauses it (the
+  // deletes a campaign, or at least pauses it when it can't be deleted (a
   // turn-on call may have reached Meta even when it failed here)
-  private async stopCampaign(integration: Integration, campaignId: string) {
-    for (const status of ['DELETED', 'PAUSED']) {
+  async stopBoost(integration: Integration, boost: BoostRef) {
+    for (const status of ['DELETED', 'PAUSED'] as const) {
       try {
-        await this.adsRequest(integration, `/${campaignId}`, { status }, 'POST');
-        return true;
+        await this.adsRequest(
+          integration,
+          `/${boost.campaignId}`,
+          { status },
+          'POST'
+        );
+        return status === 'DELETED' ? ('deleted' as const) : ('paused' as const);
       } catch (err) {
         // try the next way to stop it
       }
     }
-    console.error('facebook ads: could not stop a failed boost', campaignId);
-    return false;
+    console.error('facebook ads: could not stop a boost', boost.campaignId);
+    throw new Error('Facebook did not stop the campaign');
   }
 
   async adsInsights(
@@ -1818,7 +1916,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         `/${account}/insights`,
         {
           level: 'campaign',
-          fields: 'campaign_id,spend,impressions,reach,clicks',
+          fields: 'campaign_id,account_currency,spend,impressions,reach,clicks',
           date_preset: 'maximum',
           filtering: [
             { field: 'campaign.id', operator: 'IN', value: campaignIds },
@@ -1843,7 +1941,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       result[boost.campaignId] = {
         status: DELIVERY_STATUS[ad.effective_status] || 'with_issues',
         ...(feedback.length ? { reviewFeedback: String(feedback[0]) } : {}),
-        spend: Number(row.spend) || 0,
+        // in the minor unit of the account's currency, like the budgets
+        spend: Math.round(
+          (Number(row.spend) || 0) * minorUnitFactor(row.account_currency)
+        ),
         impressions: Number(row.impressions) || 0,
         reach: Number(row.reach) || 0,
         clicks: Number(row.clicks) || 0,

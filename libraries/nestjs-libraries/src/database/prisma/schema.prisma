@@ -2639,6 +2639,15 @@ model AdAccountLink {
   adAccountId      String
   name             String
   currency         String
+  // who the ad account, and so the bill, belongs to, as the platform names it
+  owner            String       @default("")
+  // who the ads benefit and who pays for them, sent for EU countries
+  // (Digital Services Act)
+  beneficiary      String?
+  payor            String?
+  // the admin who linked the ad account and confirmed they may use it;
+  // null after their account is erased
+  linkedById       String?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
@@ -2679,8 +2688,10 @@ model AdBoost {
   adSetId             String?
   creativeId          String?
   adId                String?
-  // creating, created, failed, or uncertain (a campaign may exist that could
-  // not be stopped or recorded). Delivery status is read from the platform.
+  // creating (campaignId set as soon as the campaign exists), ready (all of
+  // it created, still paused), created (turned on), failed (nothing runs) or
+  // uncertain (a campaign may run that could not be stopped or recorded).
+  // Delivery status is read from the platform.
   status              String       @default("creating")
   error               String?
   // the person who confirmed the spend; null after their account is erased

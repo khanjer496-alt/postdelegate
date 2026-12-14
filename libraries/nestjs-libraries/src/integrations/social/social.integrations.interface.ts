@@ -147,7 +147,10 @@ export interface IAuthenticator {
     accessToken: string,
     commentId: string
   ): Promise<void>;
-  adAccounts?(integration: Integration): Promise<AdAccount[]>; // The ad accounts the connected user can advertise with (PD_FF_ADS). Throws AdsAccessError when the ad permissions were not granted, other errors when the platform call fails
+  adAccounts?(
+    integration: Integration,
+    deadline?: number
+  ): Promise<AdAccount[]>; // The ad accounts the connected user can advertise with (PD_FF_ADS). Throws AdsAccessError when the ad permissions were not granted, other errors when the platform call fails
   checkBoostOwner?(
     integration: Integration,
     owner: BoostOwner
@@ -155,7 +158,12 @@ export interface IAuthenticator {
   boostPost?(
     integration: Integration,
     boost: BoostPostParams
-  ): Promise<BoostPostResult>; // Promotes a published post with the customer's own ad account. Spends the customer's money: called once per confirmed boost. Leaves nothing running when a step fails, or throws BoostPartialError when it could not make sure of that
+  ): Promise<BoostPostResult>; // Creates the boost of a published post with the customer's own ad account, all of it paused: setAdStatus turns it on once the caller saved the ids. Called once per confirmed boost. Leaves nothing behind when a step fails, or throws BoostPartialError when it could not make sure of that
+  stopBoost?(
+    integration: Integration,
+    boost: BoostRef
+  ): Promise<'deleted' | 'paused'>; // Deletes a boost's campaign, or pauses it when it can't be deleted; throws when it could do neither
+  boostObjectives?(post: BoostablePost): AdObjective[]; // On a channel with an adsNetwork: the objectives one of its published posts can be boosted with, [] when it can't be boosted (a story, a release that is not a post id...). Every objective when not implemented
   adsInsights?(
     integration: Integration,
     boosts: BoostRef[]
@@ -204,6 +212,20 @@ export interface AdAccount {
   minDailyBudget: number;
   // false when the platform would not deliver ads (disabled, unsettled...)
   active: boolean;
+  // who the account, and so the bill, belongs to (a business or a person)
+  owner: string;
+  // the account's defaults for who an ad benefits and who pays for it
+  // (EU Digital Services Act), when set
+  beneficiary?: string;
+  payor?: string;
+}
+
+// a published post, as boostObjectives() reads it
+export interface BoostablePost {
+  releaseId: string;
+  content: string;
+  // the post's provider settings (post_type, url...)
+  settings: any;
 }
 
 // The account whose post is promoted: its channel's adsNetwork and internalId
@@ -225,6 +247,14 @@ export interface BoostPostParams extends BoostOwner {
   endTime: Date;
   countries: string[];
   specialAdCategories: SpecialAdCategory[];
+  // who the ad benefits and who pays for it; required for EU countries
+  beneficiary?: string;
+  payor?: string;
+  // epoch ms: no platform call of the boost runs past it
+  deadline: number;
+  // called once the campaign exists, before anything else is created: the
+  // caller saves its id so nothing can spend unseen. A throw stops the boost.
+  onCampaign?: (campaignId: string) => Promise<void>;
 }
 
 export interface BoostPostResult {
@@ -237,6 +267,7 @@ export interface BoostPostResult {
 export interface BoostRef {
   adAccountId: string;
   campaignId: string;
+  // '' when the ad was never created
   adId: string;
 }
 
@@ -253,7 +284,7 @@ export interface BoostInsights {
   status: BoostDeliveryStatus;
   // why the platform rejected the ad or what holds it, when it says
   reviewFeedback?: string;
-  // in the major unit of the account currency, as the platform reports it
+  // in the minor unit of the account currency, like the budgets
   spend: number;
   impressions: number;
   reach: number;
