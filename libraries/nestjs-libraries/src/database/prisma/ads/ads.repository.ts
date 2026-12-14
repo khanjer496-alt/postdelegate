@@ -185,14 +185,14 @@ export class AdsRepository {
   }
 
   // a removal is coming: marks every open boost on or through these
-  // channels that no earlier removal stopped, also the ones still being
-  // created, so their request never turns them on. The removal's own time
-  // is the marker: it then pauses exactly the boosts it marked.
+  // channels, also the ones still being created, so their request never
+  // turns them on. The removal's own time is the marker, set whatever an
+  // earlier removal set (the channel may have been reconnected and the
+  // boost resumed on the platform since): it then pauses what it marked.
   requestStop(orgId: string, now: Date, integrationIds?: string[]) {
     return this._boost.model.adBoost.updateMany({
       where: {
         organizationId: orgId,
-        stopRequestedAt: null,
         ...open(now),
         ...onChannels(integrationIds),
       },
@@ -219,6 +219,37 @@ export class AdsRepository {
     });
   }
 
+  // live boosts of the organization an earlier removal marked but could not
+  // pause (a failed pause leaves pausedAt empty): retried by the next one
+  unpausedStops(orgId: string, now: Date, marker: Date) {
+    return this._boost.model.adBoost.findMany({
+      where: {
+        organizationId: orgId,
+        pausedAt: null,
+        AND: [
+          { stopRequestedAt: { not: null } },
+          { stopRequestedAt: { not: marker } },
+        ],
+        ...mayRun(now),
+      },
+      select: boostSelect,
+    });
+  }
+
+  // the removal that set this marker did not happen (refused, or it
+  // failed): its boosts may run again. One whose channel an earlier removal
+  // deleted stays stopped (this removal re-marked it).
+  releaseStop(orgId: string, marker: Date) {
+    return this._boost.model.adBoost.updateMany({
+      where: {
+        organizationId: orgId,
+        stopRequestedAt: marker,
+        integration: { deletedAt: null },
+      },
+      data: { stopRequestedAt: null },
+    });
+  }
+
   // whether a removal asked the boost to stop (a missing row counts too)
   async stopRequested(id: string) {
     const row = await this._boost.model.adBoost.findUnique({
@@ -228,9 +259,9 @@ export class AdsRepository {
     return !row || !!row.stopRequestedAt;
   }
 
-  // shown in the Ads view only: PostDelegate paused it (a date) or turned
-  // it back on (null). The platform may say otherwise, so removals never
-  // rely on it
+  // shown in the Ads view: PostDelegate paused it (a date), turned it back
+  // on, or could not pause it (null). The platform may say otherwise, so a
+  // removal pauses whatever it says; only a failed pause is retried by it
   setPaused(id: string, pausedAt: Date | null) {
     return this._boost.model.adBoost.update({
       where: { id },
@@ -309,7 +340,14 @@ export class AdsRepository {
       | { status: 'failed'; error: string }
   ) {
     return this._boost.model.adBoost.update({
-      where: { id },
+      // ready only from creating, created only from ready: a boost discarded
+      // or stopped meanwhile is never marked as running (P2025 instead)
+      where:
+        data.status === 'ready'
+          ? { id, status: 'creating' }
+          : data.status === 'created'
+          ? { id, status: 'ready' }
+          : { id },
       // a boost that never started frees its post right away
       data: {
         ...data,

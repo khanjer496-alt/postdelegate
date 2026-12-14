@@ -53,6 +53,7 @@ The release changes nothing a customer can see.
 | `FACEBOOK_OPTIONAL_SCOPES` | add `ads_management,ads_read,pages_manage_ads` (and `business_management` to find Pages of business portfolios; `instagram_basic` to boost Instagram posts) | The only place the ads permissions are asked. Channels connected before must reconnect to grant them. Until Meta App Review approves them, only app roles (admins, developers, testers) can grant them. |
 | `PD_FF_ADS` | unset, `optin` or `on` | `optin` opens Ads only to the organizations listed in `PD_FF_ADS_ORGS`; the opt-in cookie alone never opens the money endpoints. `on` opens it to every organization. |
 | `PD_FF_ADS_ORGS` | organization ids, comma or space separated | Used with `optin`. Start with our own test organization and the App Review test account. |
+| `OWNER_ALERT_EMAILS` | owner addresses, comma separated (already set for the #247 owner alerts) | Where a boost that could not be paused before a removal is emailed. Needs the email provider too. Unset sends nothing, and the log line is then the only record. |
 | `ADS_MAX_DAILY_MULTIPLE` | default `1000` | The highest daily budget PostDelegate accepts, as a multiple of the ad account's Meta minimum (about $1,000 a day on a $1 minimum). Above it the customer is sent to Meta Ads Manager. |
 
 Restart the `postiz` container after changing the file.
@@ -73,23 +74,34 @@ Every Meta call has a 20 second timeout, and a boost has 90 seconds in all;
 nothing is created with less than 20 seconds left. A boost is created
 paused, its ids are saved, and only then is it turned on, at the latest 105
 seconds after it was confirmed. Removing a channel, an account or an
-organization first marks its boosts (`stopRequestedAt`), so a boost request
-still running stops instead of turning on, then pauses every boost it
-marked within 30 seconds in all, whatever `pausedAt` says (a boost may have
-been resumed in Meta Ads Manager). A boost an earlier removal marked is not
-paused again. `pausedAt` is only what the Ads view shows. These need a person:
+organization first marks its open boosts with its own time
+(`stopRequestedAt`, also over an earlier removal's), so a boost request still
+running stops instead of turning on, then pauses every boost it marked within
+30 seconds in all, whatever `pausedAt` says (a boost may have been resumed in
+Meta Ads Manager, for example after the channel was reconnected). An
+organization removal pauses its boosts once, not again for each channel. A
+pause that failed leaves `pausedAt` empty; the next removal in the
+organization retries it. When the removal does not happen (refused, or it
+failed after the pause), its marker is cleared and the boosts may be resumed
+from the Ads page; a boost whose channel is already deleted stays stopped.
+`pausedAt` is otherwise only what the Ads view shows. These need a person:
 
 - A row with status `uncertain`, and the log lines `ads: boost could not be
   saved or stopped` or `ads: boost outcome not saved`: a campaign exists that
   could not be stopped or saved. The campaign id is on the row (`campaignId`)
   or in the log. Pause it, or Discard it (stops it on Meta and frees the
   post), from the Ads page, or stop it in Meta Ads Manager.
-- `ads: live boost not paused before removal {...}`: a channel, an
+- The owner alert email "Ad boost not paused: campaign ..." and the log line
+  `ads: live boost not paused before removal {...}`: a channel, an
   organization or an account was deleted, and this campaign could not be
-  paused first. The JSON holds the organization, ad account, campaign and end
-  date. For an erased organization this line is the only record left: pause
-  the campaign in Meta Ads Manager (the customer's account, so ask them or
-  their Meta support).
+  paused first. Both hold the organization, ad account, campaign, maximum
+  total and end date. The email goes to `OWNER_ALERT_EMAILS` past the hourly
+  alert cap, once per failed boost (a retry that fails again is only logged).
+  For an erased organization it is the only record left: pause the campaign
+  in Meta Ads Manager (the customer's account, so ask them or their Meta
+  support).
+- A customer whose channel is gone and who discards a boost with a campaign
+  gets the campaign name and id to pause in Meta Ads Manager themselves.
 
 ```sql
 -- boosts that may still spend (pausedAt: PostDelegate paused them last,
@@ -97,6 +109,13 @@ paused again. `pausedAt` is only what the Ads view shows. These need a person:
 SELECT id, "organizationId", "adAccountId", "campaignId", status, "maxTotal", currency, "endTime", "pausedAt", "stopRequestedAt"
   FROM "AdBoost"
   WHERE "campaignId" IS NOT NULL AND "endTime" > now()
+    AND status IN ('creating', 'ready', 'created', 'uncertain');
+
+-- marked by a removal but not paused: the next removal retries them
+SELECT id, "organizationId", "adAccountId", "campaignId", "endTime", "stopRequestedAt"
+  FROM "AdBoost"
+  WHERE "stopRequestedAt" IS NOT NULL AND "pausedAt" IS NULL
+    AND "campaignId" IS NOT NULL AND "endTime" > now()
     AND status IN ('creating', 'ready', 'created', 'uncertain');
 ```
 

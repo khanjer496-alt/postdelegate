@@ -53,7 +53,10 @@ const makeService = (
 };
 
 // no boost to pause: the Ads stub answers like an organization without ads
-const ads = { pauseLiveBoosts: jest.fn().mockResolvedValue({ paused: 0, failed: [] }) };
+const ads = {
+  pauseLiveBoosts: jest.fn().mockResolvedValue({ paused: 0, failed: [], marker: new Date(1000) }),
+  releaseStop: jest.fn().mockResolvedValue(undefined),
+};
 
 describe('IntegrationAuthorizationLifecycleService.closeWorkflows', () => {
   it('terminates the post, refresh and extra workflows of the organization', async () => {
@@ -164,11 +167,46 @@ describe('IntegrationAuthorizationLifecycleService revoke on delete', () => {
     );
   });
 
-  it('pauses every boost of an organization before it is deleted', async () => {
+  it('pauses every boost of an organization once before it is deleted, not again per channel', async () => {
     ads.pauseLiveBoosts.mockClear();
-    const { service } = make({});
-    await service.requestOrganizationDeletion('org-1');
+    const managed = { authorizationPolicy: {}, revokeAuthorization: jest.fn() };
+    const { service } = make(managed, [row, { ...row, id: 'int-2' }]);
+    (service as any).requireEnabled = jest.fn();
+    (service as any)._repository.markAuthorizationDeletionRequested = jest.fn(async () => ({ matched: true }));
+    (service as any)._temporalService = {
+      client: { getRawClient: () => ({ workflow: { start: jest.fn(async () => undefined) } }) },
+    };
+    await expect(service.requestOrganizationDeletion('org-1')).resolves.toEqual(['int-1', 'int-2']);
+    expect(ads.pauseLiveBoosts).toHaveBeenCalledTimes(1);
     expect(ads.pauseLiveBoosts).toHaveBeenCalledWith('org-1', undefined);
+  });
+
+  it('lets the boosts run again when the channel removal fails after pausing them', async () => {
+    ads.pauseLiveBoosts.mockClear();
+    ads.releaseStop.mockClear();
+    const { service, repository } = make({});
+    repository.deleteChannel.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.requestDeletion('org-1', 'int-1')).rejects.toThrow('db down');
+    expect(ads.releaseStop).toHaveBeenCalledWith('org-1', new Date(1000));
+  });
+
+  it('keeps the stop marker when the channel was removed', async () => {
+    ads.releaseStop.mockClear();
+    const { service } = make({});
+    await service.requestDeletion('org-1', 'int-1');
+    expect(ads.releaseStop).not.toHaveBeenCalled();
+  });
+
+  it('lets the boosts run again when an organization removal fails after pausing them', async () => {
+    ads.releaseStop.mockClear();
+    const managed = { authorizationPolicy: {}, revokeAuthorization: jest.fn() };
+    const { service } = make(managed);
+    (service as any).requireEnabled = jest.fn();
+    (service as any)._repository.markAuthorizationDeletionRequested = jest.fn(async () => {
+      throw new Error('db down');
+    });
+    await expect(service.requestOrganizationDeletion('org-1')).rejects.toThrow('db down');
+    expect(ads.releaseStop).toHaveBeenCalledWith('org-1', new Date(1000));
   });
 
   it('deletes the channel and its tokens first, then revokes the grant', async () => {

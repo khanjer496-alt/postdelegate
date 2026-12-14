@@ -16,7 +16,10 @@ jest.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
 import { IntegrationAuthorizationLifecycleService } from '@gitroom/nestjs-libraries/integrations/integration.authorization.lifecycle.service';
 
 // no boost to pause: the Ads stub answers like an organization without ads
-const ads = { pauseLiveBoosts: jest.fn().mockResolvedValue({ paused: 0, failed: [] }) };
+const ads = {
+  pauseLiveBoosts: jest.fn().mockResolvedValue({ paused: 0, failed: [], marker: new Date(1000) }),
+  releaseStop: jest.fn().mockResolvedValue(undefined),
+};
 
 describe('IntegrationAuthorizationLifecycleService.checkAuthorizationsPage', () => {
   const env = { ...process.env };

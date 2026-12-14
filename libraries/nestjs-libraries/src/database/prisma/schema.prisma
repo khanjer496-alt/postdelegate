@@ -2695,12 +2695,13 @@ model AdBoost {
   status              String       @default("creating")
   error               String?
   // set when its channel, ads connection or organization is being removed,
-  // to that removal's time: a boost request still running must not turn it
-  // on, and the removal pauses exactly the boosts it marked
+  // to that removal's time (also over an earlier one's): a boost request
+  // still running must not turn it on, and the removal pauses exactly the
+  // boosts it marked. Cleared when the removal does not happen.
   stopRequestedAt     DateTime?
-  // when PostDelegate last paused it (cleared on resume), for the Ads view
-  // only: it may have been resumed on the platform since, so removals pause
-  // by stopRequestedAt, never by this
+  // when PostDelegate last paused it (cleared on resume or a failed pause),
+  // for the Ads view: it may have been resumed on the platform since, so a
+  // removal pauses by stopRequestedAt; only a failed pause is retried by it
   pausedAt            DateTime?
   // the person who confirmed the spend; null after their account is erased
   createdById         String?

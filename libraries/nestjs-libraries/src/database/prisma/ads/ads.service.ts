@@ -26,6 +26,7 @@ import {
   BoostPostDto,
 } from '@gitroom/nestjs-libraries/dtos/ads/boost.post.dto';
 import { formatMinor } from '@gitroom/helpers/utils/ad.budget';
+import { OwnerAlertsService } from '@gitroom/nestjs-libraries/database/prisma/owner-alerts/owner.alerts.service';
 
 const flag = () => (process.env.PD_FF_ADS || '').trim().toLowerCase();
 
@@ -86,7 +87,8 @@ export class AdsService {
     private _adsRepository: AdsRepository,
     @Inject(forwardRef(() => IntegrationService))
     private _integrationService: IntegrationService,
-    private _integrationManager: IntegrationManager
+    private _integrationManager: IntegrationManager,
+    private _ownerAlerts: OwnerAlertsService
   ) {}
 
   private socialProvider(integration: Integration) {
@@ -789,11 +791,16 @@ export class AdsService {
       throw new NotFoundException('Boost not found');
     }
     if (boost.campaignId) {
+      // without the ad access, only the customer can stop it, on the platform
       const { integration, provider } = await this.adsConnection(
         orgId,
         boost.adsIntegrationId,
         false
-      );
+      ).catch(() => {
+        throw new BadRequestException(
+          `PostDelegate can no longer reach this boost's ad account. In the ad platform's ads manager, pause or delete campaign "PostDelegate boost ${boost.id}" (id ${boost.campaignId}), or reconnect the channel and discard it here.`
+        );
+      });
       await this.platform(() =>
         provider.stopBoost!(integration, {
           adAccountId: boost.adAccountId,
@@ -821,11 +828,6 @@ export class AdsService {
     return rows.map((row) => boostView(row));
   }
 
-  // Before a channel, an organization or an account is removed, while the
-  // ads connection's token still exists: pauses every boost that may still
-  // spend on or through those channels (all of the organization's without
-  // ids). Best effort, never throws. A boost that could not be paused is
-  // logged with its campaign, so it is never left spending unseen.
   private async pauseRow(orgId: string, row: Boost, deadline: number) {
     const { integration, provider } = await this.adsConnection(
       orgId,
@@ -842,29 +844,38 @@ export class AdsService {
       false,
       deadline
     );
-    await this._adsRepository
-      .setPaused(row.id, new Date(Date.now()))
-      .catch(() => console.error('ads: pause not recorded', row.id));
   }
 
+  // Before a channel, an organization or an account is removed, while the
+  // ads connection's token still exists: marks every open boost on or
+  // through those channels (all of the organization's without ids) with
+  // this removal's time, and pauses the ones that may spend, whatever was
+  // done to them before. Live boosts an earlier removal could not pause are
+  // retried. Best effort, never throws. A boost that could not be paused is
+  // logged and sent to the owner alerts with its campaign: for an erased
+  // organization that is the only record left. The marker is handed back,
+  // to release it when the removal does not happen.
   async pauseLiveBoosts(orgId: string, integrationIds?: string[]) {
     const failed: string[] = [];
     let paused = 0;
-    if (!adsInUse()) return { paused, failed };
+    if (!adsInUse()) return { paused, failed, marker: null };
+    const marker = new Date(Date.now());
     try {
-      const now = new Date(Date.now());
-      // first: a boost request still running never turns these on. The
-      // removal's time marks the boosts it stops; one an earlier removal
-      // stopped is not paused again
-      await this._adsRepository.requestStop(orgId, now, integrationIds);
-      // every boost this removal marked, also one PostDelegate paused that
-      // was resumed on the platform since
-      const rows = await this._adsRepository.boostsToPause(
+      // first: a boost request still running never turns these on
+      await this._adsRepository.requestStop(orgId, marker, integrationIds);
+      const own = await this._adsRepository.boostsToPause(
         orgId,
-        now,
-        now,
+        marker,
+        marker,
         integrationIds
       );
+      const retries = await this._adsRepository
+        .unpausedStops(orgId, marker, marker)
+        .catch((): Boost[] => []);
+      const rows = [
+        ...own.map((row) => ({ row, retry: false })),
+        ...retries.map((row) => ({ row, retry: true })),
+      ];
       // ten at a time, within one deadline every call keeps to: a removal
       // request waits for this
       const deadline = Date.now() + PAUSE_DEADLINE_MS;
@@ -873,32 +884,59 @@ export class AdsService {
         const results =
           Date.now() < deadline
             ? await Promise.allSettled(
-                batch.map((row) => this.pauseRow(orgId, row, deadline))
+                batch.map(({ row }) => this.pauseRow(orgId, row, deadline))
               )
             : batch.map(() => ({ status: 'rejected' as const }));
-        results.forEach((result, index) => {
+        for (const [index, result] of results.entries()) {
+          const { row, retry } = batch[index];
+          // a failed pause leaves pausedAt empty: the next removal retries it
+          await this._adsRepository
+            .setPaused(
+              row.id,
+              result.status === 'fulfilled' ? new Date(Date.now()) : null
+            )
+            .catch(() => console.error('ads: pause not recorded', row.id));
           if (result.status === 'fulfilled') {
             paused++;
-            return;
+            continue;
           }
-          const row = batch[index];
           failed.push(row.campaignId!);
-          console.error(
-            'ads: live boost not paused before removal',
-            JSON.stringify({
-              organizationId: orgId,
-              boostId: row.id,
-              adAccountId: row.adAccountId,
-              campaignId: row.campaignId,
-              endTime: row.endTime,
-            })
-          );
-        });
+          // a retry was alerted when it first failed
+          if (!retry) {
+            await this.notPaused(orgId, row);
+          }
+        }
       }
     } catch (err) {
       console.error('ads: live boosts could not be read before removal', orgId);
     }
-    return { paused, failed };
+    return { paused, failed, marker };
+  }
+
+  // a removal that did not happen (refused, or it failed): the boosts it
+  // marked may run again. Never throws.
+  async releaseStop(orgId: string, marker: Date | null) {
+    if (!marker) return;
+    await this._adsRepository
+      .releaseStop(orgId, marker)
+      .catch(() => console.error('ads: stop marker not released', orgId));
+  }
+
+  private async notPaused(orgId: string, row: Boost) {
+    const details = {
+      organizationId: orgId,
+      boostId: row.id,
+      adAccountId: row.adAccountId,
+      campaignId: row.campaignId!,
+      maxTotal: row.maxTotal,
+      currency: row.currency,
+      endTime: row.endTime,
+    };
+    console.error(
+      'ads: live boost not paused before removal',
+      JSON.stringify(details)
+    );
+    await this._ownerAlerts.boostNotPaused(details);
   }
 }
 

@@ -136,7 +136,7 @@ jobs:
         run: |
           pnpm exec prisma db push --skip-generate --schema libraries/nestjs-libraries/src/database/prisma/schema.prisma
           pnpm exec jest --runInBand --testMatch '**/ads.boost.pgtest.ts' --json --outputFile=/tmp/ads-boost-results.json
-          node -e 'const r=require("/tmp/ads-boost-results.json"); if(!r.success || r.numPendingTests || r.numTotalTests < 6) process.exit(1)'
+          node -e 'const r=require("/tmp/ads-boost-results.json"); if(!r.success || r.numPendingTests || r.numTotalTests < 11) process.exit(1)'
 
       - name: MCP actual native worker and provider fixture
         env:

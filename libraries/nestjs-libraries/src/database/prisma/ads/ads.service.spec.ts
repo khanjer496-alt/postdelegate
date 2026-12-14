@@ -136,6 +136,8 @@ const setup = ({ adsAvailable = true, account = {} as any, instagram = true } = 
     releaseSlot: jest.fn().mockResolvedValue({ count: 0 }),
     liveBoosts: jest.fn().mockResolvedValue([]),
     boostsToPause: jest.fn().mockResolvedValue([]),
+    unpausedStops: jest.fn().mockResolvedValue([]),
+    releaseStop: jest.fn().mockResolvedValue({ count: 0 }),
     requestStop: jest.fn().mockResolvedValue({ count: 0 }),
     stopRequested: jest.fn().mockResolvedValue(false),
     setPaused: jest.fn().mockResolvedValue({ id: 'boost-1' }),
@@ -154,8 +156,9 @@ const setup = ({ adsAvailable = true, account = {} as any, instagram = true } = 
       identifier === 'facebook' ? facebook : instagramProvider
     ),
   };
-  const service = new AdsService(repository as any, integrationService as any, manager as any);
-  return { service, provider: facebook, igProvider: instagramProvider, repository, page, ig };
+  const ownerAlerts = { boostNotPaused: jest.fn().mockResolvedValue(undefined) };
+  const service = new AdsService(repository as any, integrationService as any, manager as any, ownerAlerts as any);
+  return { service, provider: facebook, igProvider: instagramProvider, repository, page, ig, ownerAlerts, channels };
 };
 
 describe('AdsService (PD_FF_ADS)', () => {
@@ -445,6 +448,23 @@ describe('AdsService (PD_FF_ADS)', () => {
     await expect(service.discard('org-1', 'boost-1')).rejects.toThrow('not found');
   });
 
+  it('discards a boost with no campaign without the ad access, and says how to stop one that has a campaign', async () => {
+    const { service, provider, repository, channels } = setup();
+    const stale = { createdAt: new Date(now - 3 * 60000) };
+    delete channels['int-1']; // the ads connection was removed
+    repository.getBoost.mockResolvedValue(row({ status: 'creating', ...stale }));
+    await service.discard('org-1', 'boost-1');
+    expect(repository.finishBoost).toHaveBeenLastCalledWith('boost-1', { status: 'failed', error: 'Discarded' });
+
+    repository.finishBoost.mockClear();
+    repository.getBoost.mockResolvedValue(row({ status: 'uncertain', campaignId: 'c7', ...stale }));
+    await expect(service.discard('org-1', 'boost-1')).rejects.toThrow(
+      /ads manager, pause or delete campaign "PostDelegate boost boost-1" \(id c7\)/
+    );
+    expect(provider.stopBoost).not.toHaveBeenCalled();
+    expect(repository.finishBoost).not.toHaveBeenCalled();
+  });
+
   it('records a pause and a resume, and never resumes a boost a removal stopped', async () => {
     const { service, repository } = setup();
     repository.getBoost.mockResolvedValue(row({ status: 'created', campaignId: 'c1', adId: 'a1' }));
@@ -643,7 +663,7 @@ describe('AdsService (PD_FF_ADS)', () => {
   });
 
   it('keeps running boosts visible and pausable while the channel waits for a reconnect', async () => {
-    const { service, provider, repository, page } = setup();
+    const { service, provider, repository, page, ownerAlerts } = setup();
     page.refreshNeeded = true;
     repository.boosts.mockResolvedValue([row({ status: 'created', campaignId: 'c1', adId: 'a1' })]);
     await service.boosts('org-1', 'int-1');
@@ -688,7 +708,7 @@ describe('AdsService before a channel, organization or account is removed', () =
 
   it('pauses every boost that may still spend, through the ads connection, and logs what it could not', async () => {
     process.env.PD_FF_ADS = 'on';
-    const { service, provider, repository, page } = setup();
+    const { service, provider, repository, page, ownerAlerts } = setup();
     page.refreshNeeded = true; // a channel waiting for a reconnect still has its user token
     repository.boostsToPause.mockResolvedValue([
       // paused here before, resumed in Ads Manager since: paused again
@@ -716,17 +736,59 @@ describe('AdsService before a channel, organization or account is removed', () =
       ['c2', false, now + 30000],
       ['c3', false, now + 30000],
     ]);
-    expect(result).toEqual({ paused: 2, failed: ['c3'] });
-    // recorded, so a later removal does not pause them again
-    expect(repository.setPaused.mock.calls.map((call: any) => call[0])).toEqual(['b1', 'b2']);
-    // the campaign that may still spend is never lost
+    expect(result).toEqual({ paused: 2, failed: ['c3'], marker: new Date(now) });
+    // shown as paused; the one that failed stays unpaused, so the next
+    // removal retries it
+    expect(repository.setPaused.mock.calls).toEqual([
+      ['b1', new Date(now)],
+      ['b2', new Date(now)],
+      ['b3', null],
+    ]);
+    // the campaign that may still spend is never lost: logged and alerted
     expect(log.mock.calls[0][1]).toContain('"campaignId":"c3"');
+    expect(ownerAlerts.boostNotPaused).toHaveBeenCalledTimes(1);
+    expect(ownerAlerts.boostNotPaused).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 'org-1', boostId: 'b3', adAccountId: 'act_42', campaignId: 'c3' })
+    );
+  });
+
+  it('retries the boosts an earlier removal could not pause, and alerts them only once', async () => {
+    process.env.PD_FF_ADS = 'on';
+    const { service, provider, repository, ownerAlerts } = setup();
+    repository.unpausedStops.mockResolvedValue([
+      row({ id: 'old-1', status: 'created', campaignId: 'c8', adId: 'a8', stopRequestedAt: new Date(now - 3600000) }),
+      row({ id: 'old-2', status: 'created', campaignId: 'c9', adId: 'a9', stopRequestedAt: new Date(now - 3600000) }),
+    ]);
+    provider.setAdStatus.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('down'));
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const result = await service.pauseLiveBoosts('org-1', ['int-2']);
+    // the whole organization's, whatever channel this removal is about
+    expect(repository.unpausedStops).toHaveBeenCalledWith('org-1', new Date(now), new Date(now));
+    expect(result).toEqual({ paused: 1, failed: ['c9'], marker: new Date(now) });
+    expect(repository.setPaused.mock.calls).toEqual([
+      ['old-1', new Date(now)],
+      ['old-2', null],
+    ]);
+    expect(ownerAlerts.boostNotPaused).not.toHaveBeenCalled();
+  });
+
+  it('releases a stop marker of a removal that did not happen, never throwing', async () => {
+    const { service, repository } = setup();
+    await service.releaseStop('org-1', new Date(now));
+    expect(repository.releaseStop).toHaveBeenCalledWith('org-1', new Date(now));
+    repository.releaseStop.mockClear();
+    await service.releaseStop('org-1', null);
+    expect(repository.releaseStop).not.toHaveBeenCalled();
+    repository.releaseStop.mockRejectedValue(new Error('down'));
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(service.releaseStop('org-1', new Date(now))).resolves.toBeUndefined();
   });
 
   it('never throws, and reads nothing while ads are off', async () => {
     delete process.env.PD_FF_ADS;
     const off = setup();
-    expect(await off.service.pauseLiveBoosts('org-1')).toEqual({ paused: 0, failed: [] });
+    expect(await off.service.pauseLiveBoosts('org-1')).toEqual({ paused: 0, failed: [], marker: null });
     expect(off.repository.boostsToPause).not.toHaveBeenCalled();
     expect(off.repository.requestStop).not.toHaveBeenCalled();
 
@@ -734,7 +796,11 @@ describe('AdsService before a channel, organization or account is removed', () =
     const broken = setup();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     broken.repository.boostsToPause.mockRejectedValue(new Error('table missing'));
-    await expect(broken.service.pauseLiveBoosts('org-1')).resolves.toEqual({ paused: 0, failed: [] });
+    await expect(broken.service.pauseLiveBoosts('org-1')).resolves.toEqual({
+      paused: 0,
+      failed: [],
+      marker: new Date(now),
+    });
   });
 
   it('lists the live boosts of a channel for the disconnect warning', async () => {

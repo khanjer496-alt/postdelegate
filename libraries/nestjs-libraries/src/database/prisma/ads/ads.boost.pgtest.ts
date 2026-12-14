@@ -4,6 +4,7 @@
 // the service's own dependencies are stand-ins: the database is real
 jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
 jest.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+jest.mock('@gitroom/nestjs-libraries/database/prisma/owner-alerts/owner.alerts.service', () => ({ OwnerAlertsService: class {} }));
 
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -109,6 +110,23 @@ it('frees the post once its boost failed or ended, never while it may run', asyn
   expect(typeof (await claim())).toBe('object');
 });
 
+it('moves a boost to ready only from creating, and to created only from ready', async () => {
+  const row = (await claim()) as any;
+  // discarded meanwhile: never marked as running afterwards
+  await repo.finishBoost(row.id, { status: 'failed', error: 'Discarded' });
+  await expect(repo.finishBoost(row.id, { status: 'ready', campaignId: 'c' } as any)).rejects.toMatchObject({
+    code: 'P2025',
+  });
+  await expect(repo.finishBoost(row.id, { status: 'created' })).rejects.toMatchObject({ code: 'P2025' });
+  expect((await db.adBoost.findUnique({ where: { id: row.id } }))!.status).toBe('failed');
+
+  const next = (await claim()) as any;
+  await expect(repo.finishBoost(next.id, { status: 'created' })).rejects.toMatchObject({ code: 'P2025' });
+  await repo.finishBoost(next.id, { status: 'ready', campaignId: 'c2' } as any);
+  await repo.finishBoost(next.id, { status: 'created' });
+  expect((await db.adBoost.findUnique({ where: { id: next.id } }))!.status).toBe('created');
+});
+
 it('lists the boosts that may still spend, on or through a channel', async () => {
   const live = await claim();
   await repo.saveCampaign((live as any).id, 'camp-1');
@@ -133,6 +151,7 @@ describe('pausing before a removal, through the service', () => {
       if (!active) paused.push(boost.campaignId);
     }),
   };
+  const alerts = { boostNotPaused: jest.fn(async () => undefined) };
   const service = () =>
     new AdsService(
       repo,
@@ -140,11 +159,12 @@ describe('pausing before a removal, through the service', () => {
         getIntegrationById: async (orgId: string, id: string) =>
           db.integration.findFirst({ where: { organizationId: orgId, id } }),
       } as any,
-      { getSocialIntegration: () => provider } as any
+      { getSocialIntegration: () => provider } as any,
+      alerts as any
     );
-  const live = async (postId: string, campaignId: string) => {
-    const row = await claim({ postId });
-    await repo.saveCampaign((row as any).id, campaignId);
+  const live = async (postId: string, campaignId: string, over: Record<string, any> = {}) => {
+    const row = await claim({ postId, ...over });
+    await repo.finishBoost((row as any).id, { status: 'ready', campaignId, adId: `ad-${campaignId}` } as any);
     await repo.finishBoost((row as any).id, { status: 'created' });
     return (row as any).id as string;
   };
@@ -157,6 +177,10 @@ describe('pausing before a removal, through the service', () => {
   });
   beforeEach(() => {
     paused.length = 0;
+    alerts.boostNotPaused.mockClear();
+    provider.setAdStatus.mockImplementation(async (_: any, boost: any, active: boolean) => {
+      if (!active) paused.push(boost.campaignId);
+    });
   });
 
   it('pauses a boost resumed in Meta Ads Manager since PostDelegate paused it', async () => {
@@ -167,7 +191,7 @@ describe('pausing before a removal, through the service', () => {
     expect(paused).toEqual(['camp-r']);
   });
 
-  it('sends one pause per boost for an organization removal, and none for a later one', async () => {
+  it('sends one pause per boost for an organization removal, and stops the ones still being created', async () => {
     await live('post-a', 'camp-a');
     await live('post-b', 'camp-b');
     const creating = await claim({ postId: 'post-c' }); // no campaign yet
@@ -175,11 +199,90 @@ describe('pausing before a removal, through the service', () => {
     expect(paused.sort()).toEqual(['camp-a', 'camp-b']);
     // the boost request still running sees it and never turns it on
     expect(await repo.stopRequested((creating as any).id)).toBe(true);
+  });
 
-    // the account deletion that follows, or a channel delete: already
-    // stopped by the organization's removal
+  it('pauses again on delete, reconnect, resume in Meta Ads Manager, delete again', async () => {
+    const id = await live('post-d', 'camp-d');
     await service().pauseLiveBoosts(org, [integration]);
-    await service().pauseLiveBoosts(org);
-    expect(paused.sort()).toEqual(['camp-a', 'camp-b']);
+    // the channel is deleted, then connected again: the same row is back
+    await db.integration.update({ where: { id: integration }, data: { deletedAt: new Date() } });
+    await db.integration.update({ where: { id: integration }, data: { deletedAt: null } });
+    // the customer resumes the campaign in Ads Manager: nothing here knows
+    const first = (await db.adBoost.findUnique({ where: { id } }))!.stopRequestedAt!;
+    await new Promise((done) => setTimeout(done, 5));
+    const second = await service().pauseLiveBoosts(org, [integration]);
+    expect(paused).toEqual(['camp-d', 'camp-d']);
+    expect(second.paused).toBe(1);
+    const after = (await db.adBoost.findUnique({ where: { id } }))!;
+    expect(after.stopRequestedAt!.getTime()).toBeGreaterThan(first.getTime());
+    expect(after.pausedAt).not.toBeNull();
+  });
+
+  it('retries a pause that failed at a later removal, and alerts it once', async () => {
+    const other = await db.integration.create({
+      data: {
+        organizationId: org,
+        internalId: `page-${randomUUID()}`,
+        name: 'Second page',
+        providerIdentifier: 'facebook',
+        type: 'social',
+        token: 'fixture',
+        refreshToken: 'user',
+      },
+    });
+    try {
+      const failing = await live('post-f', 'camp-f');
+      await live('post-o', 'camp-o', { integrationId: other.id, adsIntegrationId: other.id });
+      provider.setAdStatus.mockImplementation(async (_: any, boost: any, active: boolean) => {
+        if (boost.campaignId === 'camp-f') throw new Error('down');
+        if (!active) paused.push(boost.campaignId);
+      });
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      expect(await service().pauseLiveBoosts(org, [integration])).toMatchObject({ paused: 0, failed: ['camp-f'] });
+      expect(alerts.boostNotPaused).toHaveBeenCalledTimes(1);
+      expect((await db.adBoost.findUnique({ where: { id: failing } }))!.pausedAt).toBeNull();
+
+      // the other channel's removal pauses its own boost and retries this one
+      provider.setAdStatus.mockImplementation(async (_: any, boost: any, active: boolean) => {
+        if (!active) paused.push(boost.campaignId);
+      });
+      expect(await service().pauseLiveBoosts(org, [other.id])).toMatchObject({ paused: 2, failed: [] });
+      expect(paused.sort()).toEqual(['camp-f', 'camp-o']);
+      expect((await db.adBoost.findUnique({ where: { id: failing } }))!.pausedAt).not.toBeNull();
+      expect(alerts.boostNotPaused).toHaveBeenCalledTimes(1);
+
+      // retried once paused: never again
+      paused.length = 0;
+      await service().pauseLiveBoosts(org, [other.id]);
+      expect(paused).toEqual(['camp-o']);
+    } finally {
+      await db.adBoost.deleteMany({ where: { integrationId: other.id } });
+      await db.integration.delete({ where: { id: other.id } });
+    }
+  });
+
+  it('lets the boosts run again when the removal did not happen', async () => {
+    const id = await live('post-x', 'camp-x');
+    const earlier = await live('post-y', 'camp-y');
+    const old = new Date(Date.now() - 60000);
+    await db.adBoost.update({ where: { id: earlier }, data: { stopRequestedAt: old } });
+    const { marker } = await service().pauseLiveBoosts(org, [integration]);
+    expect((await db.adBoost.findUnique({ where: { id } }))!.stopRequestedAt).toEqual(marker);
+    await service().releaseStop(org, marker);
+    expect((await db.adBoost.findUnique({ where: { id } }))!.stopRequestedAt).toBeNull();
+    // the removal re-marked the earlier one too: it is released with it
+    expect((await db.adBoost.findUnique({ where: { id: earlier } }))!.stopRequestedAt).toBeNull();
+  });
+
+  it('keeps a boost stopped when its channel is gone, though a later removal did not happen', async () => {
+    const id = await live('post-g', 'camp-g');
+    await db.integration.update({ where: { id: integration }, data: { deletedAt: new Date() } });
+    try {
+      const { marker } = await service().pauseLiveBoosts(org, [integration]);
+      await service().releaseStop(org, marker);
+      expect((await db.adBoost.findUnique({ where: { id } }))!.stopRequestedAt).toEqual(marker);
+    } finally {
+      await db.integration.update({ where: { id: integration }, data: { deletedAt: null } });
+    }
   });
 });
