@@ -23,7 +23,7 @@ import { YoutubeSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/provide
 import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
 import { tikTokPostFailureReason } from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.failure';
 import * as publicationProgress from '@gitroom/nestjs-libraries/integrations/publication.progress';
-import { MissingPermission, PlatformLimit } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { MissingPermission, PlatformLimit, RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 // MeasurementService never throws; these flows only need it to answer
 const measurement = {
@@ -3511,12 +3511,11 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
       getSocialIntegration: jest.fn().mockReturnValue(network),
     });
     Object.assign(postRepository, {
-      // a chain, listed out of order: root <- reply <- second <- queued
+      // a chain, listed out of order: root <- reply <- second
       getPostsByGroup: jest.fn().mockResolvedValue([
         { id: 'reply', parentPostId: 'root', state: 'PUBLISHED', releaseId: 'th-reply', integrationId: 'channel', integration: channel },
         { id: 'root', parentPostId: null, state: 'PUBLISHED', releaseId: 'th-root', integrationId: 'channel', integration: channel },
         { id: 'second', parentPostId: 'reply', state: 'PUBLISHED', releaseId: 'th-second', integrationId: 'channel', integration: channel },
-        { id: 'queued', parentPostId: 'second', state: 'QUEUE', releaseId: null, integrationId: 'channel', integration: channel },
       ]),
       mcpDeleteBlocked: jest.fn().mockResolvedValue(false),
       deletePost: jest.fn().mockResolvedValue({ id: 'root' }),
@@ -3642,6 +3641,61 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     });
   });
 
+  it('refuses (409) a repeating post, only its latest copy there is known', async () => {
+    const { service, postRepository, deletePublishedPost } = make();
+    const rows = await postRepository.getPostsByGroup();
+    postRepository.getPostsByGroup.mockResolvedValue(
+      rows.map((p: any) => (p.id === 'root' ? { ...p, intervalInDays: 7 } : p))
+    );
+    await expect(service.deletePost('org', 'group', true, true)).rejects.toMatchObject({
+      status: 409,
+      message:
+        'This post repeats, and PostDelegate only knows the latest copy. Delete the copies on the network, then delete it here.',
+    });
+    expect(deletePublishedPost).not.toHaveBeenCalled();
+    expect(postRepository.deletePost).not.toHaveBeenCalled();
+  });
+
+  it('refuses (409) while a reply of a published thread still waits to go out', async () => {
+    const { service, postRepository, deletePublishedPost } = make({ name: 'Threads' });
+    const rows = await postRepository.getPostsByGroup();
+    postRepository.getPostsByGroup.mockResolvedValue([
+      ...rows,
+      { id: 'queued', parentPostId: 'second', state: 'QUEUE', releaseId: null, integrationId: 'channel', integration: channel },
+    ]);
+    await expect(service.deletePost('org', 'group', true, true)).rejects.toMatchObject({ status: 409 });
+    await expect(service.deletePost('org', 'group', true, true)).rejects.toThrow('still waiting to be published on Threads');
+    expect(deletePublishedPost).not.toHaveBeenCalled();
+    expect(postRepository.deletePost).not.toHaveBeenCalled();
+  });
+
+  it('keeps the count of items gone inside a row, whatever the failure message becomes', async () => {
+    const failure = Object.assign(new RefreshToken('threads', '{}', '{}', 'expired'), {
+      partialDelete: { done: 1, total: 2, what: 'community posts' },
+    });
+    const deletePublishedPost = jest.fn().mockRejectedValue(failure);
+    const { service, postRepository } = make({ deletePublishedPost, name: 'Threads' });
+    postRepository.getPostsByGroup.mockResolvedValue([
+      { id: 'root', parentPostId: null, state: 'PUBLISHED', releaseId: 'a,b', integrationId: 'channel', integration: channel },
+    ]);
+    await expect(service.deletePost('org', 'group', true, true)).rejects.toMatchObject({
+      status: 409,
+      message:
+        'So far: 1 of 2 community posts deleted on Threads. The rest is still live there and in PostDelegate. Reconnect the channel, its access expired',
+    });
+  });
+
+  it("uses the network's own verb in the result and partial messages (unpublished)", async () => {
+    const deletePublishedPost = jest
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new PlatformLimit('Slow down.'));
+    const { service } = make({ deletePublishedPost, name: 'dev.to', deleteOnPlatformVerb: 'unpublished' });
+    await expect(service.deletePost('org', 'group', true, true)).rejects.toThrow(
+      'So far: 1 reply unpublished on dev.to.'
+    );
+  });
+
   it('deletes a row that went out before it ended in error (it has an id there)', async () => {
     const { service, postRepository, deletePublishedPost } = make();
     const rows = await postRepository.getPostsByGroup();
@@ -3686,7 +3740,7 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     await expect(service.deletePost('org', 'group', true, true)).rejects.toMatchObject({
       status: 429,
       message:
-        'Deleted so far: 1 reply on Threads. The rest is still live there and in PostDelegate. Threads allows 100 deletes a day.',
+        'So far: 1 reply deleted on Threads. The rest is still live there and in PostDelegate. Threads allows 100 deletes a day.',
     });
     expect(deletePublishedPost).toHaveBeenCalledTimes(2);
     expect(postRepository.deletePost).not.toHaveBeenCalled();

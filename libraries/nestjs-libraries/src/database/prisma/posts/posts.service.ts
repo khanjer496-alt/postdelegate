@@ -1400,6 +1400,13 @@ export class PostsService {
     if (!candidates.length) {
       refuse('This post is not published, there is nothing to delete on the network.');
     }
+    // each repeat publishes a new copy there and only the latest id is kept
+    if (groupPosts.some((post) => post.intervalInDays)) {
+      throw new HttpException(
+        'This post repeats, and PostDelegate only knows the latest copy. Delete the copies on the network, then delete it here.',
+        HttpStatus.CONFLICT
+      );
+    }
 
     // one integration object per channel, refreshed once and handed to
     // every row of it, so a provider can reuse one login per request
@@ -1428,6 +1435,17 @@ export class PostsService {
       }
       return { integration, provider: provider!, network };
     };
+
+    // a reply still waiting out its delay would publish into a deleted thread
+    const publishedChannels = new Set(candidates.map((post) => post.integrationId));
+    const waiting = groupPosts.find(
+      (post) => post.state === 'QUEUE' && publishedChannels.has(post.integrationId)
+    );
+    if (waiting) {
+      refuse(
+        `A reply of this post is still waiting to be published on ${providerOf(waiting).network}. Try again once the thread is finished.`
+      );
+    }
 
     // a row that failed without an id may still have gone out
     for (const post of groupPosts) {
@@ -1469,7 +1487,12 @@ export class PostsService {
     );
     const label = (network: string, integration: { name: string; providerIdentifier: string }) =>
       twice.has(integration.providerIdentifier) ? `${network} (${integration.name})` : network;
-    const deleted = new Map<string, { where: string; replies: number; post: boolean; said?: string }>();
+    const deleted = new Map<
+      string,
+      { where: string; verb: string; replies: number; post: boolean; said?: string }
+    >();
+    const verbOf = (provider: { deleteOnPlatformVerb?: string }) =>
+      provider.deleteOnPlatformVerb || 'deleted';
     const refreshed = new Set<string>();
 
     for (const { post, integration, provider, network } of rows) {
@@ -1501,6 +1524,7 @@ export class PostsService {
         );
         const done = deleted.get(integration.id) || {
           where: label(network, integration),
+          verb: verbOf(provider),
           replies: 0,
           post: false,
         };
@@ -1514,25 +1538,34 @@ export class PostsService {
         }
         deleted.set(integration.id, done);
       } catch (err) {
+        // items of this row already gone (a post sent to several
+        // communities), carried beside the message so no rewording drops it
+        const inside = (err as { partialDelete?: { done: number; total: number; what: string } })
+          ?.partialDelete;
         try {
           engagementFailure(err);
         } catch (failure) {
-          if (!deleted.size || !(failure instanceof HttpException)) {
+          if ((!deleted.size && !inside) || !(failure instanceof HttpException)) {
             throw failure;
           }
-          const sofar = [...deleted.values()]
-            .map(
+          const sofar = [
+            ...[...deleted.values()].map(
               (d) =>
                 `${[
                   d.replies ? `${d.replies} ${d.replies === 1 ? 'reply' : 'replies'}` : '',
                   d.post ? 'the post' : '',
                 ]
                   .filter(Boolean)
-                  .join(' and ')} on ${d.where}`
-            )
-            .join(', ');
+                  .join(' and ')} ${d.verb} on ${d.where}`
+            ),
+            ...(inside
+              ? [
+                  `${inside.done} of ${inside.total} ${inside.what} ${verbOf(provider)} on ${label(network, integration)}`,
+                ]
+              : []),
+          ].join(', ');
           throw new HttpException(
-            `Deleted so far: ${sofar}. The rest is still live there and in PostDelegate. ${failure.message}`,
+            `So far: ${sofar}. The rest is still live there and in PostDelegate. ${failure.message}`,
             failure.getStatus()
           );
         }
@@ -1542,7 +1575,13 @@ export class PostsService {
     // each channel speaks for itself: "Deleted on X." unless it said more
     const done = [...deleted.values()];
     return done.some((d) => d.said)
-      ? done.map((d) => d.said || `Deleted on ${d.where}.`).join(' ')
+      ? done
+          .map(
+            (d) =>
+              d.said ||
+              `${d.verb.charAt(0).toUpperCase()}${d.verb.slice(1)} on ${d.where}.`
+          )
+          .join(' ')
       : undefined;
   }
 

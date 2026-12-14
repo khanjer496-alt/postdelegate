@@ -375,6 +375,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           role: user?.role,
           state: channel.posts?.[0]?.state,
           channel: channelIntegration,
+          repeats: !!repeater || !!existingData?.posts?.[0]?.intervalInDays,
         })
           ? channelIntegration
           : undefined;
@@ -512,6 +513,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     engagementOn,
     user,
     confirmDeletePublished,
+    repeater,
   ]);
 
   // the save closes the composer, the frame of the standalone page closes

@@ -43,6 +43,7 @@ describe('offersDeleteOnPlatform', () => {
     ['the post failed', { state: 'ERROR' }],
     ['the channel cannot delete there', { channel: { deleteOnPlatform: false } }],
     ['the channel is unknown', { channel: undefined }],
+    ['the post repeats (only its latest copy is known)', { repeats: true }],
   ])('keeps the delete as it is when %s', (_case, change) => {
     expect(offersDeleteOnPlatform({ ...offer, ...change } as any)).toBe(false);
   });

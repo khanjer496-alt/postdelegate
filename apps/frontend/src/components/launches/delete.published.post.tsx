@@ -10,22 +10,26 @@ import { networkName } from '@gitroom/frontend/components/new-layout/v2/network.
 // (PD_FF_ENGAGEMENT): a published post, a channel whose provider can delete
 // there with its permission requested (deleteOnPlatform from the channel
 // list), and an admin, like the admin-only route. A token granted without
-// the permission is told to reconnect when the delete runs.
+// the permission is told to reconnect when the delete runs. Never for a
+// repeating post: only its latest copy on the network is known.
 export const offersDeleteOnPlatform = ({
   engagementOn,
   role,
   state,
   channel,
+  repeats,
 }: {
   engagementOn: boolean;
   role?: string;
   state?: string;
   channel?: { deleteOnPlatform?: boolean };
+  repeats?: boolean;
 }) =>
   engagementOn &&
   !!role &&
   role !== 'USER' &&
   state === 'PUBLISHED' &&
+  !repeats &&
   !!channel?.deleteOnPlatform;
 
 // the delete call: here only, or here and on the network

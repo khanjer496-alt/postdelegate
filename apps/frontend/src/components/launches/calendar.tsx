@@ -307,6 +307,7 @@ export const usePostActions = (onMutate?: () => void) => {
           role: user?.role,
           state: post.state,
           channel,
+          repeats: !!post.intervalInDays,
         })
       ) {
         const answer = await confirmDeletePublished(channel);

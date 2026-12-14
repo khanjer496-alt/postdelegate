@@ -558,6 +558,7 @@ export interface SocialProvider
   deleteOnPlatformNotice?: string; // shown under "Also delete it on {network}", e.g. an API cost the customer pays
   deleteOnPlatformLabel?: string; // the checkbox, when the network does something else than delete (e.g. "Also unpublish it on dev.to")
   deleteOnPlatformHint?: string; // what that does, in place of the generic "Removes the post from ..." hint
+  deleteOnPlatformVerb?: string; // what deletePublishedPost does, in the past tense, when not "deleted" (e.g. "unpublished"), for the result and partial messages
   deleteRepliesWithPost?: boolean; // the network deletes the thread replies/comments under a post with it, so deletePublishedPost gets only the root
   deletePublishedRefusal?: (published: PublishedPost) => string | undefined; // why this published row can't be deleted there (checked for every row before anything is deleted, then a 409)
   searchLimitHint?: string; // The platform's search quota, shown next to the search box
