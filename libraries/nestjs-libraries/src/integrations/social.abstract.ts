@@ -842,15 +842,21 @@ export abstract class SocialAbstract {
 
   // One REST delete of a published item (PD_FF_ENGAGEMENT): resolves only
   // when it is gone. A 404 (or 410) counts as deleted only when reading the
-  // item back answers 404 or 410 too; never a local-only delete.
+  // item back answers 404 or 410 too, and the account or blog it lived in
+  // (containerUrl) still reads fine, so a renamed blog or a dead instance is
+  // never taken for a deleted post.
   protected async verifiedDelete(
     network: string,
     url: string,
     headers: Record<string, string>,
-    readUrl = url,
-    method = 'DELETE',
-    body?: BodyInit
+    options: {
+      readUrl?: string;
+      method?: string;
+      body?: BodyInit;
+      containerUrl: string;
+    }
   ) {
+    const { readUrl = url, method = 'DELETE', body, containerUrl } = options;
     const call = (verb: string, to: string) =>
       fetch(to, {
         method: verb,
@@ -868,7 +874,16 @@ export abstract class SocialAbstract {
     if (response.status === 404 || response.status === 410) {
       const read = await call('GET', readUrl).catch(() => undefined);
       if (read?.status === 404 || read?.status === 410) {
-        return;
+        const container = await call('GET', containerUrl).catch(() => undefined);
+        if (container?.ok) {
+          return;
+        }
+        throw new BadBody(
+          this.identifier,
+          text,
+          '{}',
+          `${network} could not confirm the post was deleted. Check it on ${network}, then delete it only in PostDelegate.`
+        );
       }
       throw new BadBody(
         this.identifier,

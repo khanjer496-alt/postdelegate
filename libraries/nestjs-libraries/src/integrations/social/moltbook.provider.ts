@@ -203,7 +203,8 @@ export class MoltbookProvider extends SocialAbstract implements SocialProvider {
     await this.verifiedDelete(
       'Moltbook',
       `${MOLTBOOK_API_BASE}/posts/${encodeURIComponent(postId)}`,
-      { Authorization: `Bearer ${accessToken}` }
+      { Authorization: `Bearer ${accessToken}` },
+      { containerUrl: `${MOLTBOOK_API_BASE}/agents/me` }
     );
   }
 

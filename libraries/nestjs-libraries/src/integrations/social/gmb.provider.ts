@@ -507,7 +507,11 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     await this.verifiedDelete(
       'Google Business Profile',
       `https://mybusiness.googleapis.com/v4/${postId}`,
-      { Authorization: `Bearer ${accessToken}` }
+      { Authorization: `Bearer ${accessToken}` },
+      {
+        // the location still lists its posts
+        containerUrl: `https://mybusiness.googleapis.com/v4/${postId.replace(/\/localPosts\/[^/]+$/, '')}/localPosts?pageSize=1`,
+      }
     );
   }
 

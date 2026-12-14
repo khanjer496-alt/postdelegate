@@ -176,7 +176,8 @@ export class DribbbleProvider extends SocialAbstract implements SocialProvider {
     await this.verifiedDelete(
       'Dribbble',
       `https://api.dribbble.com/v2/shots/${encodeURIComponent(postId)}`,
-      { Authorization: `Bearer ${accessToken}` }
+      { Authorization: `Bearer ${accessToken}` },
+      { containerUrl: 'https://api.dribbble.com/v2/user' }
     );
   }
 

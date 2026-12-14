@@ -106,9 +106,16 @@ describe('Mastodon deletes a published status', () => {
     ]);
   });
 
-  it('counts a 404 as deleted only when the status reads 404 too', async () => {
-    answers(() => ({ status: 404 }));
+  it('counts a 404 as deleted only when the status reads 404 too and the account still reads', async () => {
+    const calls = answers((url) => ({ status: url.endsWith('/verify_credentials') ? 200 : 404 }));
     await expect(new MastodonProvider().deletePublishedPost('me', 't', '1', {} as any)).resolves.toBeUndefined();
+    expect(calls[2].url).toBe('https://mastodon.social/api/v1/accounts/verify_credentials');
+    jest.restoreAllMocks();
+    // a dead or moved custom instance answers 404 for everything
+    answers(() => ({ status: 404 }));
+    const custom = new MastodonCustomProvider();
+    jest.spyOn(custom as any, 'instanceUrl').mockReturnValue('https://gone.instance');
+    await expect(custom.deletePublishedPost('me', 't', '1', {} as any)).rejects.toThrow('could not confirm');
     jest.restoreAllMocks();
     answers((_url, method) => (method === 'DELETE' ? { status: 404 } : { status: 200 }));
     await expect(new MastodonProvider().deletePublishedPost('me', 't', '1', {} as any)).rejects.toThrow('still there');

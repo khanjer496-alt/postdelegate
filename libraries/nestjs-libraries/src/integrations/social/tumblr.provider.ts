@@ -387,9 +387,13 @@ export class TumblrProvider extends SocialAbstract implements SocialProvider {
         'Content-Type': 'application/json',
         'User-Agent': TUMBLR_USER_AGENT,
       },
-      `${blog}/posts/${encodeURIComponent(postId)}`,
-      'POST',
-      JSON.stringify({ id: postId })
+      {
+        readUrl: `${blog}/posts/${encodeURIComponent(postId)}`,
+        method: 'POST',
+        body: JSON.stringify({ id: postId }),
+        // a renamed or deleted blog answers 404 for its posts too
+        containerUrl: `${blog}/info`,
+      }
     );
   }
 

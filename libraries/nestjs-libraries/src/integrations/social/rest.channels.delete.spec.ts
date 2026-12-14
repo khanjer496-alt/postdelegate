@@ -51,16 +51,30 @@ describe('the shared verified delete (Google Business Profile, Tumblr, Dribbble,
     ]);
   });
 
+  it('never takes a renamed Tumblr blog (every read 404s) for a deleted post', async () => {
+    answers(() => ({ status: 404 }));
+    await expect(new TumblrProvider().deletePublishedPost('oldname', 'tok', '77')).rejects.toThrow('could not confirm');
+  });
+
+  it("checks a Google post's location before trusting a 404", async () => {
+    const calls = answers((method, url) => ({ status: url.includes('?pageSize=1') ? 200 : 404 }));
+    await new GmbProvider().deletePublishedPost('locations/2', 'tok', NAME);
+    expect(calls[2].url).toBe('https://mybusiness.googleapis.com/v4/accounts/1/locations/2/localPosts?pageSize=1');
+  });
+
   it('never deletes a Google post it does not know the resource name of', async () => {
     const calls = answers(() => ({ status: 204 }));
     await expect(new GmbProvider().deletePublishedPost('l', 'tok', 'missing')).rejects.toBeInstanceOf(BadBody);
     expect(calls).toHaveLength(0);
   });
 
-  it('counts a 404 as deleted only when reading it back answers 404 too', async () => {
-    const calls = answers(() => ({ status: 404 }));
+  it('counts a 404 as deleted only when reading it back answers 404 too and the blog still reads', async () => {
+    const calls = answers((method, url) => ({ status: url.endsWith('/info') ? 200 : 404 }));
     await expect(new TumblrProvider().deletePublishedPost('myblog', 'tok', '77')).resolves.toBeUndefined();
-    expect(calls[1]).toMatchObject({ method: 'GET', url: 'https://api.tumblr.com/v2/blog/myblog/posts/77' });
+    expect(calls.slice(1).map((c) => [c.method, c.url])).toEqual([
+      ['GET', 'https://api.tumblr.com/v2/blog/myblog/posts/77'],
+      ['GET', 'https://api.tumblr.com/v2/blog/myblog/info'],
+    ]);
     jest.restoreAllMocks();
     answers((method) => ({ status: method === 'GET' ? 200 : 404 }));
     await expect(new DribbbleProvider().deletePublishedPost('me', 'tok', '55')).rejects.toThrow('Dribbble did not delete the post, it is still there');

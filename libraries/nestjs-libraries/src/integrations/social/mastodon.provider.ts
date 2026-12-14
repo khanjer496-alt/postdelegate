@@ -545,10 +545,13 @@ export class MastodonProvider extends SocialAbstract implements SocialProvider {
     postId: string,
     integration: Integration
   ) {
+    const instance = this.deleteInstance(integration);
     await this.verifiedDelete(
       'Mastodon',
-      `${this.deleteInstance(integration)}/api/v1/statuses/${encodeURIComponent(postId)}`,
-      { Authorization: `Bearer ${accessToken}` }
+      `${instance}/api/v1/statuses/${encodeURIComponent(postId)}`,
+      { Authorization: `Bearer ${accessToken}` },
+      // a dead or moved instance answers 404 for everything
+      { containerUrl: `${instance}/api/v1/accounts/verify_credentials` }
     );
   }
 
