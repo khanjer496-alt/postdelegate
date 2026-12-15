@@ -369,17 +369,15 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
     // before subscribing, and never unsubscribe the shared business account
     // if a single number could not be registered.
     const register = number.platform_type === 'NOT_APPLICABLE';
-    if (!register && (number.platform_type !== 'CLOUD_API' ||
-        (number.status && number.status !== 'CONNECTED'))) {
+    // The phone_numbers request includes status. A Cloud API number
+    // without a confirmed connected state cannot be used as a ready inbox.
+    if (!register && (number.platform_type !== 'CLOUD_API' || number.status !== 'CONNECTED')) {
       return 'This number is not connected to the WhatsApp Cloud API. Finish setup in WhatsApp Manager and connect again.';
     }
     if (register && !signup.pin) {
       return 'This number is not registered yet. Connect again and enter its 6-digit PIN, or register it in WhatsApp Manager.';
     }
-    const subscribed = await this.request(graph(`${wabaId}/subscribed_apps`), token, {
-      method: 'POST',
-    }).catch(() => undefined);
-    if (subscribed?.success !== true) {
+    if (!(await this.subscribe(wabaId, token))) {
       return 'Incoming WhatsApp messages could not be switched on. Connect the channel again to try again.';
     }
     if (register) {
@@ -432,6 +430,21 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
       refreshToken,
       expiresIn: dayjs().add(TOKEN_CHECK_DAYS, 'days').unix() - dayjs().unix(),
     };
+  }
+
+  private async subscribe(account: string, token: string) {
+    const result = await this.request(graph(`${account}/subscribed_apps`), token, {
+      method: 'POST',
+    }).catch(() => undefined);
+    return result?.success === true;
+  }
+
+  async ensureGrantSubscription(credentials: ProviderAuthorizationCredentials) {
+    const { token, wabaId } = this.split(credentials.accessToken);
+    if (!token || !wabaId || wabaId !== credentials.rootInternalId || !NUMERIC_ID.test(wabaId)) {
+      return false;
+    }
+    return this.subscribe(wabaId, token);
   }
 
   // A removed channel stops this app's webhooks for its WhatsApp Business

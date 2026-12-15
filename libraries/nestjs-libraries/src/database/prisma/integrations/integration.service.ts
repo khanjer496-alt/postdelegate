@@ -267,6 +267,13 @@ export class IntegrationService {
       rootInternalId,
       !!channelProvider?.messagesByWebhook
     );
+    // A previous channel's revocation may have completed between the
+    // platform signup and this commit, before a live owner was visible.
+    if (channelProvider?.ensureGrantSubscription && integration?.rootInternalId) {
+      await this._authorizationLifecycle.ensureLiveGrantSubscription(
+        channelProvider, integration.rootInternalId
+      );
+    }
     if (integration?.id)
       await this._measurementService.channelConnected(org, integration.id);
 

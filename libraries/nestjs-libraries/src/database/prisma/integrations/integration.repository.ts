@@ -817,10 +817,10 @@ export class IntegrationRepository {
     );
   }
 
-  refreshNeeded(org: string, id: string, expectedToken?: string) {
+  refreshNeeded(org: string, id: string, expectedToken?: string, messagingGeneration?: string) {
     return this.updateManyIfTokenMatches(
       this._integration.model.integration,
-      { id, organizationId: org, deletedAt: null, refreshNeeded: false },
+      { id, organizationId: org, deletedAt: null, refreshNeeded: false, ...(messagingGeneration ? { messagingGeneration } : {}) },
       expectedToken,
       { refreshNeeded: true }
     );
@@ -1345,6 +1345,20 @@ export class IntegrationRepository {
     return this._integration.model.integration.count({
       where: { rootInternalId, providerIdentifier: { in: providerIdentifiers }, deletedAt: null, id: { notIn: excludeIds } },
     });
+  }
+
+  // Only for restoring a shared subscription. Re-read a live channel
+  // after the platform call, never reuse credentials from a deleted row.
+  async getLiveSubscriptionOwner(rootInternalId: string, providerIdentifier: string, excludeIds: string[]) {
+    return this.decryptRow(await this._integration.model.integration.findFirst({
+      where: {
+        rootInternalId, providerIdentifier, deletedAt: null,
+        organization: { deletedAt: null }, id: { notIn: excludeIds },
+        messagingGeneration: { not: null }, messagingConnectedAt: { not: null }, token: { not: '' },
+      },
+      orderBy: [{ messagingConnectedAt: 'desc' }, { id: 'asc' }],
+      select: { ...authorizationSelect, messagingGeneration: true },
+    }));
   }
 
   async findAuthorizationGrantCandidates(subject: string) {

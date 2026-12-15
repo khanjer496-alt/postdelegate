@@ -706,6 +706,11 @@ export interface SocialProvider
   revokeAuthorization?(
     credentials: ProviderAuthorizationCredentials
   ): Promise<ProviderAuthorizationRevocation>;
+  // Idempotently restore an account-wide subscription using a live
+  // channel's credentials after connect or a concurrent revocation.
+  ensureGrantSubscription?(
+    credentials: ProviderAuthorizationCredentials
+  ): Promise<boolean>;
   // Providers with the same group (one Google project) share an account's
   // grant: revoking it for one channel ends it for every channel of that
   // account (same rootInternalId) in the group. The deleted channel's tokens

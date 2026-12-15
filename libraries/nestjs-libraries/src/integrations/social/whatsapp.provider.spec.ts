@@ -86,7 +86,7 @@ describe('WhatsappProvider', () => {
     });
 
   it('rejects a pending reconnect before contacting Meta when setup was turned off', async () => {
-    const calls = meta(['111'], { '111': [{ id: '901', platform_type: 'CLOUD_API' }] });
+    const calls = meta(['111'], { '111': [{ id: '901', platform_type: 'CLOUD_API', status: 'CONNECTED' }] });
     delete process.env.WHATSAPP_CONFIG_ID;
     expect(await provider().authenticate({ code: signup(), codeVerifier: '' })).toContain('unavailable');
     expect(calls).toHaveLength(0);
@@ -95,7 +95,7 @@ describe('WhatsappProvider', () => {
   it('onboards the account and number the signup finished with, among several', async () => {
     const calls = meta(['111', '222'], {
       '222': [
-        { id: '901', display_phone_number: '+1 555 000 1111', verified_name: 'Shop', platform_type: 'CLOUD_API' },
+        { id: '901', display_phone_number: '+1 555 000 1111', verified_name: 'Shop', platform_type: 'CLOUD_API', status: 'CONNECTED' },
         { id: '902', display_phone_number: '+1 555 000 2222', verified_name: 'Shop 2', platform_type: 'NOT_APPLICABLE' },
       ],
     });
@@ -135,12 +135,20 @@ describe('WhatsappProvider', () => {
   });
 
   it('takes the only account and number without session info', async () => {
-    meta(['111'], { '111': [{ id: '901', platform_type: 'CLOUD_API' }] });
+    meta(['111'], { '111': [{ id: '901', platform_type: 'CLOUD_API', status: 'CONNECTED' }] });
     expect(await provider().authenticate({ code: signup(), codeVerifier: '' })).toMatchObject({ id: '901', rootInternalId: '111' });
   });
 
+  it.each([undefined, 'PENDING'])('requires a connected Cloud API status, received %s', async (status) => {
+    const calls = meta(['111'], { '111': [{ id: '901', platform_type: 'CLOUD_API', status }] });
+    const result = await provider().authenticate({ code: signup(), codeVerifier: '' });
+    expect(result).toContain('Finish setup');
+    expect(calls.find((call) => call.url.includes('/phone_numbers'))!.url).toContain('platform_type,status');
+    expect(calls.some((call) => call.url.includes('/subscribed_apps'))).toBe(false);
+  });
+
   it('registers only a number that is not registered, never with a made-up PIN', async () => {
-    let numbers = [{ id: '901', platform_type: 'CLOUD_API' }];
+    let numbers: { id: string; platform_type: string; status?: string }[] = [{ id: '901', platform_type: 'CLOUD_API', status: 'CONNECTED' }];
     const calls = graph((url) => {
       if (url.includes('/oauth/access_token')) return { body: { access_token: 'biz-token' } };
       if (url.includes('/debug_token'))
@@ -197,6 +205,16 @@ describe('WhatsappProvider', () => {
     await expect(provider().refreshToken('tok___111')).rejects.toBeInstanceOf(RefreshTransient);
     jest.spyOn(global, 'fetch').mockRejectedValue(new Error('network'));
     await expect(provider().refreshToken('tok___111')).rejects.toBeInstanceOf(RefreshTransient);
+  });
+
+  it('restores a shared account subscription only with matching live credentials', async () => {
+    const calls = graph(() => ({ body: { success: true } }));
+    const credentials = { accessToken: 'current___111', internalId: '902', rootInternalId: '111' };
+    expect(await provider().ensureGrantSubscription(credentials)).toBe(true);
+    expect(await provider().ensureGrantSubscription({ ...credentials, rootInternalId: '222' })).toBe(false);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toContain('/111/subscribed_apps');
+    expect(calls[0].init).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer current' } });
   });
 
   it('stops the webhooks of the account when its channel is removed', async () => {

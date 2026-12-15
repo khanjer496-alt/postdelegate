@@ -427,6 +427,26 @@ describe('IntegrationService.createOrUpdateIntegration comment rules', () => {
     return { saved, comments };
   };
 
+  it('rechecks a shared subscription after the new channel has committed', async () => {
+    const provider = { ensureGrantSubscription: jest.fn(), messagesByWebhook: true };
+    const lifecycle = { ensureLiveGrantSubscription: jest.fn() };
+    const repository = {
+      createOrUpdateIntegration: jest.fn().mockResolvedValue({ id: 'new', rootInternalId: 'business' }),
+    };
+    const service = new IntegrationService(
+      repository as any, {} as any, { getSocialIntegration: () => provider } as any,
+      {} as any, {} as any, {} as any, lifecycle as any,
+      { restartPollers: jest.fn().mockResolvedValue(undefined) } as any, measurement as any
+    );
+    await service.createOrUpdateIntegration(
+      undefined, false, 'org', 'Shop', undefined, 'social', 'number', 'inbox', 'token'
+    );
+    expect(lifecycle.ensureLiveGrantSubscription).toHaveBeenCalledWith(provider, 'business');
+    expect(repository.createOrUpdateIntegration.mock.invocationCallOrder[0]).toBeLessThan(
+      lifecycle.ensureLiveGrantSubscription.mock.invocationCallOrder[0]
+    );
+  });
+
   it('starts the comment rules of a reconnected channel', async () => {
     const { saved, comments } = await connect(false);
     expect(saved).toEqual({ id: 'int-1', organizationId: 'org' });

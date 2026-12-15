@@ -577,6 +577,22 @@ describe('IntegrationRepository channel lifecycle on (re)connect', () => {
     });
   });
 
+  it('repairs only a live grant and never marks a newer reconnect that reused its token', async () => {
+    const { repo, rows } = makeStore([]);
+    const first = await connectInbox(repo);
+    expect(await repo.getLiveSubscriptionOwner('business', 'inbox', [first.id])).toBeNull();
+    expect(await repo.getLiveSubscriptionOwner('other', 'inbox', [])).toBeNull();
+    const owner = await repo.getLiveSubscriptionOwner('business', 'inbox', []);
+    expect(owner?.token).toBe('credential');
+    await connectInbox(repo);
+    expect(await repo.refreshNeeded('org-1', first.id, 'credential', owner!.messagingGeneration!)).toEqual({ count: 0 });
+    expect(rows[0].refreshNeeded).toBe(false);
+    rows[0].messagingConnectedAt = null;
+    expect(await repo.getLiveSubscriptionOwner('business', 'inbox', [])).toBeNull();
+    await repo.deleteChannel('org-1', first.id, true);
+    expect(await repo.getLiveSubscriptionOwner('business', 'inbox', [])).toBeNull();
+  });
+
   it('rechecks exclusive ownership at write time, including disabled channels', async () => {
     const { repo, rows } = makeStore([
       row({ internalId: 'number', providerIdentifier: 'inbox', organizationId: 'org-2', disabled: true }),
