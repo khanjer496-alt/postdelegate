@@ -863,3 +863,52 @@ describe('ad budget units', () => {
     expect(formatMinor(1500, 'JPY')).toBe('¥1,500');
   });
 });
+
+describe('REVIEW – boost confirmation and lifecycle', () => {
+  it('does not spend on a different same-currency account after review', async () => {
+    const { service, provider, repository } = setup();
+    const original = await repository.link('org-1', 'int-1');
+    expect(original.adAccountId).toBe('act_42');
+    const confirmed = body();
+    repository.link.mockResolvedValue({ ...original, adAccountId: 'act_77' });
+    const [account] = await provider.adAccounts();
+    provider.adAccounts.mockResolvedValue([{ ...account, id: 'act_77' }]);
+    await service.boost('org-1', 'user-1', 'int-1', confirmed as any).catch(() => undefined);
+    expect(provider.boostPost.mock.calls.map((args) => args[1].adAccountId)).not.toContain('act_77');
+  });
+
+  it('keeps a removed connection paused when a slow resume completes afterward', async () => {
+    const original = process.env.PD_FF_ADS;
+    process.env.PD_FF_ADS = 'on';
+    try {
+      const { service, provider, repository } = setup();
+      const activeRow = row({ status: 'created', campaignId: 'c1', adId: 'a1', pausedAt: new Date(now - 1000) });
+      repository.getBoost.mockResolvedValue(activeRow);
+      repository.boostsToPause.mockResolvedValue([activeRow]);
+      let acknowledge!: () => void;
+      const waiting = new Promise<void>((resolve) => { acknowledge = resolve; });
+      let entered!: () => void;
+      const started = new Promise<void>((resolve) => { entered = resolve; });
+      const states: boolean[] = [];
+      provider.setAdStatus.mockImplementation(async (_integration, _ref, active) => {
+        if (active) { entered(); await waiting; }
+        states.push(active);
+      });
+      const resuming = service.setStatus('org-1', 'boost-1', true).catch(() => undefined);
+      await started;
+      repository.stopRequested.mockResolvedValue(true);
+      const removal = await service.pauseLiveBoosts('org-1', ['int-1']);
+      expect(removal.paused).toBe(1);
+      acknowledge();
+      await resuming;
+      expect(states).not.toEqual([false, true]);
+    } finally {
+      if (original === undefined) delete process.env.PD_FF_ADS;
+      else process.env.PD_FF_ADS = original;
+    }
+  });
+
+  it('refuses an ambiguous thousands separator', () => {
+    expect(toMinorUnits('1,000', 'USD')).toBeNaN();
+  });
+});

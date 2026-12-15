@@ -819,3 +819,34 @@ describe('MessagesService webhook', () => {
     expect(await status(service.webhook('whatsapp', raw, {}))).toBe(503);
   });
 });
+
+it('REVIEW – a delayed inbound message must not follow a number into a different workspace', async () => {
+  const oldEnv = process.env;
+  process.env = { ...oldEnv, PD_FF_MESSAGES: 'on' };
+  try {
+    const { service, provider, repository, integrationService } = webhookSetup();
+    const original = { id: 'one', organizationId: 'first', createdAt: new Date(now - 4*3600000) };
+    const replacement = { id: 'two', organizationId: 'second', createdAt: new Date(now - 3600000) };
+    const raw = Buffer.from(JSON.stringify({ object: 'whatsapp_business_account' }));
+    provider.parseMessagesWebhook.mockReturnValue([{
+      type: 'message', channelId: 'phone-1', accountId: 'waba-1',
+      conversationId: '15550001111', participantName: 'Customer',
+      message: { id: 'wamid.retry', text: 'Sample', createdAt: new Date(now - 2*3600000).toISOString() }
+    }]);
+    integrationService.getMessagingChannelsByInternalId.mockResolvedValueOnce([original]).mockResolvedValueOnce([replacement]);
+    await service.webhook('whatsapp', raw, {});
+    await service.webhook('whatsapp', raw, {});
+    const owners = repository.saveMessages.mock.calls.flatMap(([rows]) => rows.map((r: any) => r.organizationId));
+    expect(owners).toEqual(['first']);
+  } finally { process.env = oldEnv; }
+});
+
+it('REVIEW – 50 recent outgoing replies must not hide an inbound message inside the reply window', async () => {
+  const { service, repository } = webhookSetup();
+  const history = Array.from({length: 50}, (_, i) =>
+    stored({ own: true, platformMessageId: 'out'+i, sentAt: new Date(now-60000*(i+1)) })
+  ).concat([stored({own:false, sentAt:new Date(now-3600000)})]);
+  repository.thread.mockImplementation(async (_org, _channel, _id, limit) => history.slice(0,limit));
+  const thread = await service.messages('org-1','int-1','15550001111');
+  expect(thread.canReply).toBe(true);
+});

@@ -590,3 +590,12 @@ describe('Instagram posts boosted through Facebook (PD_FF_ADS)', () => {
     }
   });
 });
+
+it('REVIEW – a negative reply is not confirmation of a stopped ad', async () => {
+  const provider = new FacebookProvider();
+  const ref = { adAccountId: 'act_42', campaignId: 'c1', adId: 'a1' };
+  const { spy } = graph(() => ({ json: { success: false } }));
+  try {
+    await expect(provider.stopBoost(integration, ref)).rejects.toThrow();
+  } finally { spy.mockRestore(); }
+});

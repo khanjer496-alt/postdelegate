@@ -423,3 +423,8 @@ describe('InstagramStandaloneProvider inbox', () => {
     ).rejects.toMatchObject({ reason: 'window' });
   });
 });
+
+it('REVIEW – a 2xx DM response without a message ID is unconfirmed', async () => {
+  graph(() => ({body: {}}));
+  await expect(new FacebookProvider().sendConversationMessage('page-1','page-token','psid-1','Hello')).rejects.toMatchObject({ reason: 'unconfirmed' });
+});

@@ -356,3 +356,8 @@ describe('ThreadsProvider replies and deletes', () => {
     ).rejects.toThrow('Reconnect Threads to allow PostDelegate to delete posts.');
   });
 });
+
+it('REVIEW – a negative delete result cannot be reported as deleted', async () => {
+  const { instance } = answers(() => ({ body: { success: false } }));
+  await expect(instance.deletePublishedPost('user-1', 'token', 'th-9')).rejects.toThrow();
+});

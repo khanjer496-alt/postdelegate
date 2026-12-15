@@ -355,3 +355,8 @@ describe('WhatsappProvider', () => {
     expect(provider().parseMessagesWebhook({ object: 'page' })).toEqual([]);
   });
 });
+
+it('REVIEW – missing delivery identifier is not an accepted send', async () => {
+  graph(() => ({ body: {} }));
+  await expect(provider().sendConversationMessage('phone-1', 'token___waba-1', '15550001111', 'Hello')).rejects.toMatchObject({ reason:'unconfirmed' });
+});

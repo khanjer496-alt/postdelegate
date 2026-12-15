@@ -150,3 +150,8 @@ it('does nothing when the set picker is dismissed', async () => {
   expect(mockFetch).not.toHaveBeenCalled();
   expect(mockOpen).toHaveBeenCalledTimes(1);
 });
+
+it('REVIEW – never opens an empty publishing composer for an inbox-only workspace', async () => {
+  const dialog = await openComposer([channel('messages', { messagingOnly: true })]);
+  expect(dialog.id).not.toBe('add-edit-modal');
+});
