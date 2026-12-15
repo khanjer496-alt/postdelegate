@@ -147,6 +147,33 @@ export interface IAuthenticator {
     accessToken: string,
     commentId: string
   ): Promise<void>;
+  adAccounts?(
+    integration: Integration,
+    deadline?: number
+  ): Promise<AdAccount[]>; // The ad accounts the connected user can advertise with (PD_FF_ADS). Throws AdsAccessError when the ad permissions were not granted, other errors when the platform call fails
+  checkBoostOwner?(
+    integration: Integration,
+    owner: BoostOwner
+  ): Promise<void>; // Throws, with what to link on the platform, when this ads connection can't promote posts of that account
+  boostPost?(
+    integration: Integration,
+    boost: BoostPostParams
+  ): Promise<BoostPostResult>; // Creates the boost of a published post with the customer's own ad account, all of it paused: setAdStatus turns it on once the caller saved the ids. Called once per confirmed boost. Leaves nothing behind when a step fails, or throws BoostPartialError when it could not make sure of that
+  stopBoost?(
+    integration: Integration,
+    boost: BoostRef
+  ): Promise<'deleted' | 'paused'>; // Deletes a boost's campaign, or pauses it when it can't be deleted; throws when it could do neither
+  boostObjectives?(post: BoostablePost): AdObjective[]; // On a channel with an adsNetwork: the objectives one of its published posts can be boosted with, [] when it can't be boosted (a story, a release that is not a post id...). Every objective when not implemented
+  adsInsights?(
+    integration: Integration,
+    boosts: BoostRef[]
+  ): Promise<Record<string, BoostInsights>>; // Delivery status and results of boosts, by campaign id. Throws when the platform call fails
+  setAdStatus?(
+    integration: Integration,
+    boost: BoostRef,
+    active: boolean,
+    deadline?: number
+  ): Promise<void>; // Pauses or resumes a boost, never calling past the deadline (epoch ms) when given
   mentionPosts?(
     id: string,
     accessToken: string,
@@ -205,6 +232,120 @@ export interface IAuthenticator {
     id: string,
     accessToken: string
   ): Promise<{ id: string; url: string }[]>;
+}
+
+// Boosting a published post with the customer's own ad account (PD_FF_ADS).
+// Amounts are in the minor unit of the ad account's currency (cents for USD,
+// whole yen for JPY); the platform bills the ad account directly.
+export const AD_OBJECTIVES = ['engagement', 'traffic', 'awareness'] as const;
+export type AdObjective = (typeof AD_OBJECTIVES)[number];
+// Ads about these topics are restricted by law and platform policy, the
+// customer has to declare them
+export const SPECIAL_AD_CATEGORIES = [
+  'housing',
+  'employment',
+  'financial',
+  'politics',
+] as const;
+export type SpecialAdCategory = (typeof SPECIAL_AD_CATEGORIES)[number];
+
+export interface AdAccount {
+  id: string;
+  name: string;
+  currency: string;
+  // the platform's smallest daily budget for this account, minor units
+  minDailyBudget: number;
+  // false when the platform would not deliver ads (disabled, unsettled...)
+  active: boolean;
+  // who the account, and so the bill, belongs to (a business or a person)
+  owner: string;
+  // the account's defaults for who an ad benefits and who pays for it
+  // (EU Digital Services Act), when set
+  beneficiary?: string;
+  payor?: string;
+}
+
+// a published post, as boostObjectives() reads it
+export interface BoostablePost {
+  releaseId: string;
+  content: string;
+  // the post's provider settings (post_type, url...)
+  settings: any;
+}
+
+// The account whose post is promoted: its channel's adsNetwork and internalId
+export interface BoostOwner {
+  network: string;
+  ownerId: string;
+}
+
+export interface BoostPostParams extends BoostOwner {
+  // our id of the boost, so the platform objects can be traced back to it
+  reference: string;
+  adAccountId: string;
+  // the platform's id of the published post (Post.releaseId)
+  postId: string;
+  objective: AdObjective;
+  // a lifetime budget: the platform never spends more than this in total
+  totalBudget: number;
+  startTime: Date;
+  endTime: Date;
+  countries: string[];
+  specialAdCategories: SpecialAdCategory[];
+  // who the ad benefits and who pays for it; required for EU countries
+  beneficiary?: string;
+  payor?: string;
+  // epoch ms: no platform call of the boost runs past it
+  deadline: number;
+  // called once the campaign exists, before anything else is created: the
+  // caller saves its id so nothing can spend unseen. A throw stops the boost.
+  onCampaign?: (campaignId: string) => Promise<void>;
+}
+
+export interface BoostPostResult {
+  campaignId: string;
+  adSetId: string;
+  creativeId: string;
+  adId: string;
+}
+
+export interface BoostRef {
+  adAccountId: string;
+  campaignId: string;
+  // '' when the ad was never created
+  adId: string;
+}
+
+export type BoostDeliveryStatus =
+  | 'active'
+  | 'paused'
+  | 'in_review'
+  | 'rejected'
+  | 'with_issues'
+  | 'pending_billing'
+  | 'archived';
+
+export interface BoostInsights {
+  status: BoostDeliveryStatus;
+  // why the platform rejected the ad or what holds it, when it says
+  reviewFeedback?: string;
+  // in the minor unit of the account currency, like the budgets
+  spend: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+}
+
+// adAccounts() when the connected user did not grant the ad permissions: the
+// channel has to be reconnected, publishing is not affected
+export class AdsAccessError extends Error {}
+
+// boostPost() when a step failed and the campaign it made may still exist
+// (cleaning it up failed too): the customer has to check it on the platform
+export class BoostPartialError extends Error {
+  constructor(message: string, public campaignId: string) {
+    super(message);
+  }
 }
 
 // A post of the channel in the comments view (PD_FF_COMMENTS)
@@ -600,6 +741,9 @@ export interface SocialProvider
   analyticsAvailable?: boolean;
   plugsAvailable?: boolean;
   commentsAvailable?: boolean; // false when the permission the comments view needs is not requested (PD_FF_COMMENTS)
+  adsAvailable?: boolean; // true only when the ad permissions boosting needs are requested (PD_FF_ADS)
+  adsNetwork?: string; // The ad network that can promote this channel's published posts (PD_FF_ADS), matched against boostsNetworks
+  boostsNetworks?: Record<string, AdObjective[]>; // On an ads connection: the networks whose posts it can promote, with the objectives each allows
   mentionsAvailable?: boolean; // false when the permission mentionPosts needs is not requested (PD_FF_ENGAGEMENT)
   searchAvailable?: boolean; // false when the permission searchPublicPosts needs is not requested (PD_FF_ENGAGEMENT)
   replyToPostAvailable?: boolean; // false when the permission replyToPost needs is not requested (PD_FF_ENGAGEMENT)

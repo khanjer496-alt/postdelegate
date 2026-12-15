@@ -10,6 +10,7 @@ import {
 } from '@gitroom/nestjs-libraries/services/email.service';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import { formatMinor } from '@gitroom/helpers/utils/ad.budget';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -205,6 +206,32 @@ export const feedbackAlertEmail = (
     line('Answer', choice.replace(/_/g, ' ')),
     line('Note', text),
     emailButton(adminWorkspaceUrl(orgId), 'Open in admin'),
+  ].join(''),
+});
+
+// A boost (PD_FF_ADS) that may still spend on the customer's ad account after
+// its channel, account or organization was removed: the email may be the
+// only record left of it (an erased organization)
+export interface BoostNotPaused {
+  organizationId: string;
+  boostId: string;
+  adAccountId: string;
+  campaignId: string;
+  maxTotal: number;
+  currency: string;
+  endTime: Date;
+}
+
+export const boostNotPausedEmail = (boost: BoostNotPaused) => ({
+  subject: `Ad boost not paused: campaign ${boost.campaignId}`,
+  html: [
+    `<p style="margin:0 0 8px">A channel, account or organization was removed, and this boost could not be paused on the ad platform. It may keep spending on the customer's ad account until it ends.</p>`,
+    line('Organization', boost.organizationId),
+    line('Ad account', boost.adAccountId),
+    line('Campaign', `${boost.campaignId} ("PostDelegate boost ${boost.boostId}")`),
+    line('Up to', formatMinor(boost.maxTotal, boost.currency)),
+    line('Ends', boost.endTime.toISOString()),
+    `<p style="margin:0 0 8px">Ask the customer to pause it in the ad platform's ads manager. The next removal in this organization tries again.</p>`,
   ].join(''),
 });
 
@@ -549,6 +576,24 @@ export class OwnerAlertsService {
     } catch (err) {
       this._logger.warn(
         `Could not send an owner alert. kind=${alert.kind} code=${
+          (err as { code?: string })?.code || (err as Error)?.name || 'unknown'
+        }`
+      );
+    }
+  }
+
+  // never throws, never capped or skipped: an ad boost may be spending money
+  // nobody else will see (the organization may be erased)
+  async boostNotPaused(boost: BoostNotPaused) {
+    try {
+      if (!this.enabled()) {
+        return;
+      }
+      const email = boostNotPausedEmail(boost);
+      await this.send(email.subject, email.html);
+    } catch (err) {
+      this._logger.warn(
+        `Could not send an ad boost alert. code=${
           (err as { code?: string })?.code || (err as Error)?.name || 'unknown'
         }`
       );

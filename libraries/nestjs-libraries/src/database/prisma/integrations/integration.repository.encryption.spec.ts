@@ -81,6 +81,7 @@ const makeStore = (initial: any[]) => {
     plugs: { updateMany: jest.fn() },
     commentReplyRule: { deleteMany: jest.fn() },
     commentAutoReply: { deleteMany: jest.fn() },
+    adAccountLink: { deleteMany: jest.fn() },
   };
   const repo = new IntegrationRepository(
     { model: { integration } } as any,
@@ -480,6 +481,13 @@ describe('IntegrationRepository token encryption', () => {
       // and the comment ids its auto-replies answered, which outlive their rule
       expect(tx.commentAutoReply.deleteMany).toHaveBeenCalledWith({
         where: { integrationId: 'int-1', organizationId: 'org-1' },
+      });
+      // and the ad account it boosted posts with
+      expect(tx.adAccountLink.deleteMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: 'org-1',
+          OR: [{ integrationId: 'int-1' }, { adsIntegrationId: 'int-1' }],
+        },
       });
     });
 
