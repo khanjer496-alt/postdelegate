@@ -531,7 +531,8 @@ describe('MessagesService stored inbox', () => {
     const { service, repository } = webhookSetup();
     expect(await service.deleteExpiredMessages()).toEqual({ deleted: 3 });
     const before: Date = repository.deleteOlderThan.mock.calls[0][0];
-    const days = (Date.now() - before.getTime()) / 86400000;
+    // dayjs() reads the real clock, not the Date.now mock
+    const days = (new Date().getTime() - before.getTime()) / 86400000;
     expect(Math.round(days)).toBe(365);
   });
 
