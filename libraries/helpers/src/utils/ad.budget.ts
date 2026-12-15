@@ -13,8 +13,11 @@ export const minorUnitFactor = (currency: string) =>
 // "1,000" is refused rather than read as 1.00
 export const toMinorUnits = (amount: string | number, currency: string) => {
   const text = String(amount).trim();
-  if (!/^\d+([.,]\d+)?$/.test(text)) return NaN;
-  return Math.round(Number(text.replace(',', '.')) * minorUnitFactor(currency));
+  const factor = minorUnitFactor(currency);
+  if (!(factor === 1 ? /^\d+$/ : /^\d+(?:[.,]\d{1,2})?$/).test(text)) return NaN;
+  const [whole, fraction = ''] = text.split(/[.,]/);
+  const units = Number(whole) * factor + Number(fraction.padEnd(2, '0'));
+  return Number.isSafeInteger(units) ? units : NaN;
 };
 
 export const formatMinor = (amount: number, currency: string, locale?: string) => {

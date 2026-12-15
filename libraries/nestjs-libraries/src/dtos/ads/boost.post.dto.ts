@@ -6,6 +6,8 @@ import {
   IsArray,
   IsOptional,
   IsBoolean,
+  IsDateString,
+  ValidateIf,
   IsIn,
   IsInt,
   IsString,
@@ -41,6 +43,30 @@ export class BoostPostDto {
   @MinLength(1)
   @MaxLength(100)
   postId: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(512)
+  releaseId: string;
+
+  @IsDateString()
+  postVersion: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  adAccountId: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  adsIntegrationId: string;
+
+  @Matches(/^[a-f0-9]{64}$/)
+  linkVersion: string;
+
+  @Equals(true)
+  confirmed: boolean;
 
   @IsIn(AD_OBJECTIVES)
   objective: AdObjective;
@@ -80,6 +106,9 @@ export class BoostPostDto {
 }
 
 export class AdAccountSelectDto {
+  @Matches(/^[a-f0-9]{64}$/)
+  accountVersion: string;
+
   // the channel the ads run through (the ads connection the account came from)
   @IsString()
   @MinLength(1)
@@ -113,4 +142,35 @@ export class AdAccountSelectDto {
 export class AdStatusDto {
   @IsBoolean()
   active: boolean;
+
+  // A pause never requires a current quote or a healthy connection.
+  @ValidateIf((body) => body.active)
+  @Equals(true)
+  confirmed?: boolean;
+
+  @ValidateIf((body) => body.active)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  adAccountId?: string;
+
+  @ValidateIf((body) => body.active)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  adsIntegrationId?: string;
+
+  @ValidateIf((body) => body.active)
+  @Matches(/^[A-Z]{3}$/)
+  currency?: string;
+
+  @ValidateIf((body) => body.active)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_DAILY_BUDGET * MAX_BOOST_DAYS)
+  maxTotal?: number;
+
+  @ValidateIf((body) => body.active)
+  @IsDateString()
+  version?: string;
 }

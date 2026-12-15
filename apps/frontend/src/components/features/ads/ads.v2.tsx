@@ -111,7 +111,7 @@ const AdAccountCard: FC<{
   const [beneficiary, setBeneficiary] = useState('');
   const [payor, setPayor] = useState('');
   const [busy, setBusy] = useState(false);
-  const { data: accounts, error, isLoading } = useAdAccounts(
+  const { data: accounts, error, isLoading, mutate: refreshAccounts } = useAdAccounts(
     open && admin && !channel.readOnly ? channel.id : undefined
   );
   const account = accounts?.find(
@@ -129,22 +129,28 @@ const AdAccountCard: FC<{
     setBeneficiary(account?.beneficiary || account?.connection || '');
     // the payor is whoever the ad account bills
     setPayor(account?.payor || account?.owner || '');
-  }, [picked]);
+  }, [picked, account?.accountVersion]);
 
   const save = async () => {
+    if (!account?.active || !consent || busy) return;
     setBusy(true);
     try {
       const response = await fetch(`/ads/${channel.id}/account`, {
         method: 'PUT',
         body: JSON.stringify({
-          adsIntegrationId: picked.split('|')[0],
-          adAccountId: picked.split('|')[1],
+          accountVersion: account.accountVersion,
+          adsIntegrationId: account.adsIntegrationId,
+          adAccountId: account.id,
           ownerConsent: consent,
           beneficiary: beneficiary.trim() || undefined,
           payor: payor.trim() || undefined,
         }),
       });
       if (!response.ok) {
+        if (response.status === 409) {
+          setConsent(false);
+          void refreshAccounts();
+        }
         toaster.show(
           (await responseError(response)) ||
             t('ads_failed', 'That did not work. Try again.'),
@@ -155,6 +161,8 @@ const AdAccountCard: FC<{
       toaster.show(t('ads_account_saved', 'Ad account saved'), 'success');
       setOpen(false);
       onSaved();
+    } catch {
+      toaster.show(t('ads_link_unknown', 'Could not confirm the linked account. Reload before trying again.'), 'warning');
     } finally {
       setBusy(false);
     }
@@ -239,7 +247,7 @@ const AdAccountCard: FC<{
                 value={`${account.adsIntegrationId}|${account.id}`}
                 disabled={!account.active}
               >
-                {account.name} · {account.currency} · {account.owner}
+                {account.name} · {account.id} · {account.currency} · {account.owner}
                 {account.adsIntegrationId !== channel.id
                   ? ` · ${t('ads_through', 'through {{name}}', {
                       name: account.connection,
@@ -343,8 +351,14 @@ const BoostForm: FC<{
   const total = Number.isFinite(dailyBudget) ? dailyBudget * days : NaN;
   const countryList = parseCountries(countries);
 
-  const problem = !(dailyBudget > 0)
-    ? t('ads_budget_missing', 'Enter a daily budget')
+  const problem = !account.linkVersion || !linked?.active ||
+      linked.currency !== currency || linked.owner !== account.owner ||
+      linked.name !== account.name
+    ? t('ads_check_account', 'Check the selected ad account before continuing.')
+    : !(dailyBudget > 0)
+    ? minorUnitFactor(currency) === 1
+      ? t('ads_whole_amount', 'Enter a whole amount without separators.')
+      : t('ads_decimal_amount', 'Use up to two decimal places and no thousands separators.')
     : linked && !minimum
     ? t(
         'ads_budget_no_minimum',
@@ -360,7 +374,7 @@ const BoostForm: FC<{
         'PostDelegate allows at most {{amount}} a day on this ad account. Use your ad platform for larger campaigns.',
         { amount: formatMinor(ceiling, currency) }
       )
-    : !(days >= 1 && days <= MAX_DAYS)
+    : !(Number.isInteger(days) && days >= 1 && days <= MAX_DAYS)
     ? t('ads_days_range', 'Run it for 1 to {{max}} days', { max: MAX_DAYS })
     : !countryList.length || countryList.some((code) => !/^[A-Z]{2}$/.test(code))
     ? t('ads_countries_invalid', 'Enter two-letter country codes, like US or GB')
@@ -418,14 +432,20 @@ const BoostForm: FC<{
   };
 
   const confirm = async () => {
-    if (!review || busy) return;
+    if (!review || !understood || problem || busy) return;
     setBusy(true);
     try {
       const response = await fetch(`/ads/${channel.id}/boosts`, {
         method: 'POST',
         body: JSON.stringify({
           idempotencyKey: review,
+          confirmed: understood,
+          adAccountId: account.adAccountId,
+          adsIntegrationId: account.adsIntegrationId,
+          linkVersion: account.linkVersion,
           postId: post.id,
+          releaseId: post.releaseId,
+          postVersion: post.updatedAt,
           objective,
           dailyBudget,
           days,
@@ -447,12 +467,19 @@ const BoostForm: FC<{
         onDone();
         return;
       }
-      toaster.show(
-        t('ads_boost_created', 'Boost created. Meta reviews it before it starts.'),
-        'success'
-      );
+      const result = await response.json();
+      if (!result?.id) throw new Error('Missing boost receipt');
+      if (result.status === 'uncertain' || result.status === 'creating') {
+        toaster.show(t('ads_check_boost', 'Check the boost status before trying again.'), 'warning');
+      } else {
+        toaster.show(t('ads_boost_saved', 'Boost saved. Check the delivery status below.'), 'success');
+      }
       onDone();
       onCancel();
+    } catch {
+      // A lost response may still have created the boost. Keep its key.
+      toaster.show(t('ads_check_boost', 'Check the boost status before trying again.'), 'warning');
+      onDone();
     } finally {
       setBusy(false);
     }
@@ -463,6 +490,9 @@ const BoostForm: FC<{
       [t('ads_summary_post', 'Post'), postText(post).slice(0, 120) || t('ads_no_text', 'No text')],
       [t('ads_summary_account', 'Ad account'), `${account.name} (${account.adAccountId})`],
       [t('ads_summary_owner', 'Billed to'), account.owner || account.name],
+      [t('ads_summary_connection', 'Connected through'), linked?.connection || account.adsIntegrationId],
+      [t('ads_summary_payor', 'Payor'), account.payor || '—'],
+      [t('ads_summary_beneficiary', 'Beneficiary'), account.beneficiary || '—'],
       [t('ads_summary_objective', 'Objective'), objectives.find((item) => item.key === objective)!.label],
       [
         t('ads_summary_budget', 'Budget'),
@@ -495,6 +525,7 @@ const BoostForm: FC<{
             </div>
           ))}
         </dl>
+        {problem && <p role="alert" className="text-[13px] text-[#ffb020]">{problem}</p>}
         {large && (
           <span className="rounded-[10px] border border-[#ff5a5f] bg-[#ff5a5f26] p-[10px] text-[13px] font-[700] text-[#ff5a5f]">
             {t(
@@ -558,7 +589,7 @@ const BoostForm: FC<{
           <button
             type="button"
             className={buttonV2.primary}
-            disabled={!understood || busy}
+            disabled={!understood || busy || !!problem}
             onClick={confirm}
           >
             {busy
@@ -636,7 +667,7 @@ const BoostForm: FC<{
             min={1}
             max={MAX_DAYS}
             value={days}
-            onChange={(e) => setDays(Math.floor(Number(e.target.value)) || 0)}
+            onChange={(e) => setDays(Number(e.target.value) || 0)}
           />
         </label>
         <label className="flex flex-col gap-[4px] text-[12.5px] font-[700]">
@@ -738,13 +769,35 @@ const BoostsCard: FC<{
   };
 
   const setActive = async (boost: BoostRow, active: boolean) => {
+    if (busy === boost.id) return;
     setBusy(boost.id);
     try {
+      if (active && !(await deleteDialog(
+        t('ads_resume_spend', 'Resume on the original ad account {{account}}? The lifetime limit stays {{total}} ({{currency}}) including prior spend, through {{end}}.', {
+          account: boost.adAccountId,
+          total: formatMinor(boost.maxTotal, boost.currency),
+          currency: boost.currency,
+          end: when(boost.endTime),
+        }),
+        t('ads_resume', 'Resume'),
+        t('ads_resume_title', 'Confirm ad spending'),
+        t('cancel', 'Cancel'),
+        false
+      ))) return;
       const response = await fetch(`/ads/boosts/${boost.id}/status`, {
         method: 'PUT',
-        body: JSON.stringify({ active }),
+        body: JSON.stringify(active ? {
+          active,
+          confirmed: true,
+          adAccountId: boost.adAccountId,
+          adsIntegrationId: boost.adsIntegrationId,
+          maxTotal: boost.maxTotal,
+          currency: boost.currency,
+          version: boost.version,
+        } : { active }),
       });
       if (!response.ok) {
+        void mutate();
         toaster.show(
           (await responseError(response)) ||
             t('ads_failed', 'That did not work. Try again.'),
@@ -753,6 +806,9 @@ const BoostsCard: FC<{
         return;
       }
       await mutate();
+    } catch {
+      void mutate();
+      toaster.show(t('ads_status_unconfirmed', 'Could not confirm the status. Check Meta Ads Manager.'), 'warning');
     } finally {
       setBusy(null);
     }
@@ -815,7 +871,7 @@ const BoostsCard: FC<{
             const post = posts.find((item) => item.id === boost.postId);
             // pause works whatever the platform last said, while it may run
             const canPause = admin && boost.canPause && boost.status !== 'paused';
-            const canResume = admin && boost.canResume && boost.status === 'paused';
+            const canResume = admin && !channel.readOnly && boost.canResume && boost.status === 'paused';
             return (
               <div
                 key={boost.id}
@@ -865,6 +921,7 @@ const BoostsCard: FC<{
                   )}
                 </div>
                 <span className="text-[11.5px] text-pdInk3">
+                  {t('ads_original_account', 'Original ad account')} <bdi>{boost.adAccountId}</bdi> ·{' '}
                   {t('ads_boost_line', '{{daily}} a day · {{days}} days · up to {{total}} · {{countries}} · until {{end}}', {
                     daily: formatMinor(boost.dailyBudget, boost.currency),
                     days: boost.days,
@@ -924,7 +981,7 @@ export const AdsV2: FC = () => {
     [channels, picked]
   );
   // a read-only channel only shows its boosts, to pause them
-  const { data: posts, error: postsError, isLoading: postsLoading } =
+  const { data: posts, error: postsError, isLoading: postsLoading, mutate: refreshPosts } =
     useBoostablePosts(channel?.readOnly ? undefined : channel?.id);
   const { mutate: refreshBoosts } = useBoosts(channel?.id);
   const selected = admin ? posts?.find((item) => item.id === post) : undefined;
@@ -973,8 +1030,12 @@ export const AdsV2: FC = () => {
         </EmptyV2>
       ) : (
         <>
-          <AdAccountCard channel={channel} onSaved={() => refreshChannels()} />
-          {channel.readOnly && <BoostsCard channel={channel} posts={[]} />}
+          <AdAccountCard channel={channel} onSaved={() => {
+            setPost(undefined);
+            void refreshChannels();
+            void refreshPosts();
+          }} />
+          {(channel.readOnly || !channel.adAccount) && <BoostsCard channel={channel} posts={[]} />}
           {channel.adAccount && !channel.readOnly && (
             <div className="grid grid-cols-[320px_minmax(0,1fr)] tablet:grid-cols-1 gap-[16px] items-start">
               <CardV2 title={t('ads_posts', 'Published posts')}>
@@ -1039,10 +1100,14 @@ export const AdsV2: FC = () => {
                 )}
                 {selected && (
                   <BoostForm
-                    key={`${channel.id}-${selected.id}`}
+                    key={`${channel.id}-${selected.id}-${selected.releaseId}-${selected.updatedAt}-${channel.adAccount.linkVersion}`}
                     channel={channel}
                     post={selected}
-                    onDone={() => refreshBoosts()}
+                    onDone={() => {
+                      void refreshBoosts();
+                      void refreshChannels();
+                      void refreshPosts();
+                    }}
                     onCancel={() => setPost(undefined)}
                   />
                 )}

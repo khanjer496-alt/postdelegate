@@ -8,6 +8,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { Integration } from '@prisma/client';
 import { AdsRepository } from '@gitroom/nestjs-libraries/database/prisma/ads/ads.repository';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -23,6 +24,7 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import {
   AdAccountSelectDto,
+  AdStatusDto,
   BoostPostDto,
 } from '@gitroom/nestjs-libraries/dtos/ads/boost.post.dto';
 import { formatMinor } from '@gitroom/helpers/utils/ad.budget';
@@ -74,6 +76,26 @@ const NOT_SAVED =
   'The boost could not be saved, nothing was started. Try again.';
 
 type Boost = NonNullable<Awaited<ReturnType<AdsRepository['getBoost']>>>;
+type Link = NonNullable<Awaited<ReturnType<AdsRepository['link']>>>;
+type Published = NonNullable<Awaited<ReturnType<AdsRepository['publishedPost']>>>;
+
+// Opaque versions bind a review to the records shown without exposing
+// credentials. A reconnect can replace the identity behind the same row.
+const channelRevision = (channel: Integration) => [
+  channel.id, channel.providerIdentifier, channel.internalId,
+  channel.rootInternalId, channel.updatedAt,
+];
+const revision = (fields: unknown[]) =>
+  createHash('sha256').update(JSON.stringify(fields)).digest('hex');
+
+export const adLinkVersion = (link: Link, channel: Integration, ads: Integration) =>
+  revision([
+    link.id, link.updatedAt, link.adsIntegrationId, link.adAccountId,
+    link.name, link.currency, link.owner, link.beneficiary, link.payor,
+    channelRevision(channel), channelRevision(ads),
+  ]);
+
+const STALE_REVIEW = 'The post or billing details changed. Review the boost again.';
 
 // Boosting published posts with the customer's own ad account (PD_FF_ADS).
 // A channel whose provider has an adsNetwork can be boosted through an "ads
@@ -254,6 +276,7 @@ export class AdsService {
       );
       if (!objectives.length && !running) return [];
       const link = links.find((item) => item.integrationId === integration.id);
+      const through = connections.find((item) => item.id === link?.adsIntegrationId);
       return [
         {
           id: integration.id,
@@ -264,6 +287,7 @@ export class AdsService {
           readOnly: !objectives.length,
           adAccount: link
             ? {
+                linkVersion: through ? adLinkVersion(link, integration, through) : null,
                 adsIntegrationId: link.adsIntegrationId,
                 adAccountId: link.adAccountId,
                 name: link.name,
@@ -290,6 +314,7 @@ export class AdsService {
     const accounts: (AdAccount & {
       adsIntegrationId: string;
       connection: string;
+      accountVersion: string;
       maxDailyBudget: number | null;
     })[] = [];
     let firstError: unknown;
@@ -304,6 +329,11 @@ export class AdsService {
         accounts.push(
           ...list.map((account) => ({
             ...account,
+            accountVersion: revision([
+              channelRevision(integration), channelRevision(connection),
+              account.id, account.name, account.currency, account.owner,
+              account.beneficiary, account.payor,
+            ]),
             adsIntegrationId: connection.id,
             connection: connection.name,
             maxDailyBudget: account.minDailyBudget
@@ -331,6 +361,9 @@ export class AdsService {
     integrationId: string,
     body: AdAccountSelectDto
   ) {
+    if (body.ownerConsent !== true) {
+      throw new BadRequestException('Confirm permission to use this ad account');
+    }
     const accounts = await this.accounts(orgId, integrationId);
     const account = accounts.find(
       (item) =>
@@ -342,6 +375,9 @@ export class AdsService {
     }
     if (!account.active) {
       throw new BadRequestException(ACCOUNT_INACTIVE);
+    }
+    if (body.accountVersion !== account.accountVersion) {
+      throw new ConflictException('The ad account changed. Select it again.');
     }
     const fallback = account.connection || account.owner;
     return this._adsRepository.saveLink(orgId, integrationId, {
@@ -380,6 +416,24 @@ export class AdsService {
     });
   }
 
+  private assertReviewed(
+    body: BoostPostDto,
+    link: Link | null,
+    post: Published | null,
+    channel: Integration,
+    ads: Integration
+  ) {
+    if (
+      !link || !post || post.releaseId !== body.releaseId ||
+      post.updatedAt.toISOString() !== body.postVersion ||
+      link.adsIntegrationId !== body.adsIntegrationId ||
+      link.adAccountId !== body.adAccountId ||
+      adLinkVersion(link, channel, ads) !== body.linkVersion
+    ) {
+      throw new ConflictException(STALE_REVIEW);
+    }
+  }
+
   // Creates the boost once the customer confirmed the summary. Everything is
   // checked before the row is claimed, the claim (unique idempotency key, one
   // open slot per post) is written before any platform call, the campaign id
@@ -391,6 +445,9 @@ export class AdsService {
     integrationId: string,
     body: BoostPostDto
   ) {
+    if (body.confirmed !== true) {
+      throw new BadRequestException('Confirm the boost and its total first');
+    }
     const claimedAt = Date.now();
     const deadline = claimedAt + BOOST_DEADLINE_MS;
     const existing = await this._adsRepository.boostByKey(
@@ -437,6 +494,7 @@ export class AdsService {
       );
     }
 
+    this.assertReviewed(body, link, post, integration, ads);
     // read the account again: it may have been disabled, or its currency or
     // minimum changed since it was picked
     const accounts = await this.platform(() =>
@@ -456,8 +514,11 @@ export class AdsService {
         'The currency changed, review the boost again'
       );
     }
+    if (account.name !== link.name || account.owner !== link.owner) {
+      throw new ConflictException('The billed account changed. Select it again.');
+    }
     // the ceiling is a multiple of it: without one there is no ceiling
-    if (!account.minDailyBudget) {
+    if (!Number.isSafeInteger(account.minDailyBudget) || account.minDailyBudget <= 0) {
       throw new BadRequestException(
         "The ad platform did not say this ad account's minimum daily budget, so PostDelegate can't check the budget. Try again later."
       );
@@ -589,15 +650,23 @@ export class AdsService {
     // turned off meanwhile. Checked again after the turn-on call: a removal
     // that came during it stops the boost here.
     const activateBy = claimedAt + IN_FLIGHT_MS - ACTIVATION_MARGIN_MS;
+    const checkReview = async () => {
+      const [{ still, through }, currentLink, currentPost] = await Promise.all([
+        this.assertMayStart(orgId, claim.id, integrationId, ads.id),
+        this._adsRepository.link(orgId, integrationId),
+        this._adsRepository.publishedPost(orgId, integrationId, body.postId),
+      ]);
+      this.assertReviewed(body, currentLink, currentPost, still, through);
+    };
     try {
-      await this.assertMayStart(orgId, claim.id, integrationId, ads.id);
+      await checkReview();
       if (Date.now() >= activateBy) {
         throw new BadRequestException(
           'The ad platform took too long, nothing was started. Try again.'
         );
       }
       await provider.setAdStatus!(ads, ref, true, activateBy);
-      await this.assertMayStart(orgId, claim.id, integrationId, ads.id);
+      await checkReview();
     } catch (err) {
       // the call may have reached the platform: stop it whatever happened
       const stopped = await provider.stopBoost!(ads, ref).catch(() => null);
@@ -607,6 +676,10 @@ export class AdsService {
         stopped ? undefined : created.campaignId,
         stopped ? error.message : `${error.message}. ${CHECK_PLATFORM}`
       );
+      if (!stopped) {
+        await this.notPaused(orgId, ready, true);
+        throw new ConflictException(`${error.message}. ${CHECK_PLATFORM}`);
+      }
       throw error;
     }
 
@@ -643,9 +716,10 @@ export class AdsService {
       !isChannelReady(through)
     ) {
       throw new BadRequestException(
-        'The channel was removed or turned off while the boost was created. Nothing was started.'
+        'The channel was removed or turned off while the boost was being activated.'
       );
     }
+    return { still, through };
   }
 
   // records a boost that did not start: failed when nothing runs, uncertain
@@ -671,9 +745,17 @@ export class AdsService {
   // the answer to a confirmation that was already sent
   private repeated(row: Boost, integrationId: string, body: BoostPostDto) {
     if (row.integrationId !== integrationId || row.postId !== body.postId) {
-      throw new ConflictException(
-        'This boost was already sent for another post'
-      );
+      throw new ConflictException('This boost was already sent for another post');
+    }
+    if (
+      row.adAccountId !== body.adAccountId || row.adsIntegrationId !== body.adsIntegrationId ||
+      row.releaseId !== body.releaseId || row.currency !== body.currency ||
+      row.dailyBudget !== body.dailyBudget || row.days !== body.days ||
+      row.maxTotal !== body.totalBudget || row.objective !== body.objective ||
+      JSON.stringify(row.countries) !== JSON.stringify(body.countries) ||
+      JSON.stringify(row.specialAdCategories) !== JSON.stringify(body.specialAdCategories)
+    ) {
+      throw new ConflictException(STALE_REVIEW);
     }
     // a failed attempt is not repeated with the same confirmation
     if (row.status === 'failed') {
@@ -714,19 +796,18 @@ export class AdsService {
           adsIntegrationId,
           false
         );
-        Object.assign(
-          insights,
-          await provider.adsInsights!(
-            ads,
-            live
-              .filter((row) => row.adsIntegrationId === adsIntegrationId)
-              .map((row) => ({
-                adAccountId: row.adAccountId,
-                campaignId: row.campaignId!,
-                adId: row.adId!,
-              }))
-          )
-        );
+        const refs = live.filter((row) => row.adsIntegrationId === adsIntegrationId)
+          .map((row) => ({
+            adAccountId: row.adAccountId,
+            campaignId: row.campaignId!,
+            adId: row.adId!,
+          }));
+        // The history limit no longer bounds the number of actionable rows.
+        for (let offset = 0; offset < refs.length; offset += BOOSTS_LIMIT) {
+          Object.assign(insights, await provider.adsInsights!(
+            ads, refs.slice(offset, offset + BOOSTS_LIMIT)
+          ));
+        }
       } catch (err) {
         insightsError = insightsError || this.platformError(err).message;
       }
@@ -741,7 +822,9 @@ export class AdsService {
 
   // Pause works on any boost with a campaign, whatever the platform said
   // about it; resume only on a boost that started and has not ended
-  async setStatus(orgId: string, id: string, active: boolean) {
+  async setStatus(orgId: string, id: string, body: AdStatusDto) {
+    const { active } = body;
+    if (typeof active !== 'boolean') throw new BadRequestException('Choose pause or resume');
     const boost = await this._adsRepository.getBoost(orgId, id);
     if (!boost || !boost.campaignId || boost.status === 'failed') {
       throw new NotFoundException('Boost not found');
@@ -760,25 +843,68 @@ export class AdsService {
     if (active && boost.endTime.getTime() <= Date.now()) {
       throw new BadRequestException('This boost has ended');
     }
+    const ref = {
+      adAccountId: boost.adAccountId,
+      campaignId: boost.campaignId,
+      adId: boost.adId || '',
+    };
+    // Always address the original campaign through its original connection,
+    // even when the channel now links to a different ad account.
     const { integration, provider } = await this.adsConnection(
-      orgId,
-      boost.adsIntegrationId,
-      false
+      orgId, boost.adsIntegrationId, active
     );
-    await this.platform(() =>
-      provider.setAdStatus!(
-        integration,
-        {
-          adAccountId: boost.adAccountId,
-          campaignId: boost.campaignId!,
-          adId: boost.adId || '',
-        },
-        active
-      )
-    );
-    await this._adsRepository
-      .setPaused(boost.id, active ? null : new Date(Date.now()))
-      .catch(() => console.error('ads: pause not recorded', boost.id));
+    if (!active) {
+      await this.platform(() => provider.setAdStatus!(integration, ref, false));
+      await this._adsRepository.setPaused(boost.id, new Date(Date.now()))
+        .catch(() => console.error('ads: pause not recorded', boost.id));
+      return { active };
+    }
+    if (
+      body.confirmed !== true || body.adAccountId !== boost.adAccountId ||
+      body.adsIntegrationId !== boost.adsIntegrationId || body.maxTotal !== boost.maxTotal ||
+      body.currency !== boost.currency || body.version !== boost.updatedAt.toISOString() ||
+      !boost.adSetId || !provider.checkBoostBudget
+    ) {
+      throw new ConflictException('Review the original ad account and spending limit before resuming.');
+    }
+    const accounts = await this.platform(() => provider.adAccounts!(integration));
+    const account = accounts.find((item) => item.id === boost.adAccountId);
+    if (!account?.active || account.currency !== boost.currency) {
+      throw new ConflictException('The original ad account is no longer available.');
+    }
+    await this.platform(() => provider.checkBoostBudget!(integration, {
+      ...ref, adSetId: boost.adSetId!, maxTotal: boost.maxTotal, endTime: boost.endTime,
+    }));
+    const checkResume = async () => {
+      const { through } = await this.assertMayStart(orgId, id, boost.integrationId, boost.adsIntegrationId);
+      if (through.token !== integration.token || through.refreshToken !== integration.refreshToken ||
+          boost.endTime.getTime() <= Date.now()) {
+        throw new ConflictException('The ad connection or campaign changed. Review it again.');
+      }
+    };
+    await checkResume();
+    try {
+      await this.platform(() => provider.setAdStatus!(integration, ref, true));
+      await checkResume();
+      const recorded = await this._adsRepository.recordResume(orgId, id, boost.updatedAt);
+      if (!recorded.count) {
+        throw new ConflictException('The boost changed while resuming. Review it again.');
+      }
+    } catch (err) {
+      // A timeout can still mean ACTIVE. A removal may already have erased
+      // the row, so compensate with the same credentials used to resume it.
+      const paused = await provider.setAdStatus!(integration, ref, false)
+        .then(() => true, () => false);
+      await this._adsRepository.setPaused(id, paused ? new Date(Date.now()) : null)
+        .catch(() => console.error('ads: resume outcome not recorded', id));
+      if (!paused) {
+        await this.notPaused(orgId, boost, true);
+        throw new ConflictException(CHECK_PLATFORM);
+      }
+      throw err instanceof HttpException
+        ? err
+        : new ConflictException('The boost was paused. Refresh before resuming.');
+    }
     return { active };
   }
 
@@ -973,6 +1099,9 @@ export const boostView = (
       : insights.status;
   return {
     id: row.id,
+    adAccountId: row.adAccountId,
+    adsIntegrationId: row.adsIntegrationId,
+    version: row.updatedAt,
     postId: row.postId,
     objective: row.objective,
     currency: row.currency,
@@ -989,7 +1118,7 @@ export const boostView = (
     // exists that may run; resume only once it started
     canPause: !!row.campaignId && row.status !== 'failed' && !ended && !inFlight,
     canResume:
-      row.status === 'created' && !!row.adId && !ended && !row.stopRequestedAt,
+      row.status === 'created' && !!row.adId && !!row.adSetId && !ended && !row.stopRequestedAt,
     // left unfinished: stopped on the platform and its post freed
     canDiscard:
       !inFlight && ['creating', 'ready', 'uncertain'].includes(row.status),

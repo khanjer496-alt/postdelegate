@@ -3,6 +3,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
 const linkSelect = {
+  id: true,
+  updatedAt: true,
   integrationId: true,
   adsIntegrationId: true,
   adAccountId: true,
@@ -14,6 +16,8 @@ const linkSelect = {
 } as const;
 
 const boostSelect = {
+  updatedAt: true,
+  adSetId: true,
   id: true,
   integrationId: true,
   adsIntegrationId: true,
@@ -39,6 +43,7 @@ const boostSelect = {
 } as const;
 
 const postSelect = {
+  updatedAt: true,
   id: true,
   content: true,
   image: true,
@@ -149,13 +154,32 @@ export class AdsRepository {
     });
   }
 
-  boosts(orgId: string, integrationId: string, take: number) {
-    return this._boost.model.adBoost.findMany({
-      where: { organizationId: orgId, integrationId },
-      select: boostSelect,
-      orderBy: { createdAt: 'desc' },
-      take,
-    });
+  // Limit history only. Every boost that can still spend or needs a
+  // decision must keep its pause/discard controls, even after 50 retries.
+  async boosts(orgId: string, integrationId: string, take: number) {
+    const where = { organizationId: orgId, integrationId };
+    const [recent, actionable] = await Promise.all([
+      this._boost.model.adBoost.findMany({
+        where,
+        select: boostSelect,
+        orderBy: { createdAt: 'desc' },
+        take,
+      }),
+      this._boost.model.adBoost.findMany({
+        where: {
+          ...where,
+          OR: [
+            { status: 'created', endTime: { gt: new Date(Date.now()) } },
+            { status: { in: ['creating', 'ready', 'uncertain'] } },
+          ],
+        },
+        select: boostSelect,
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    const rows = new Map(recent.map((row) => [row.id, row]));
+    for (const row of actionable) rows.set(row.id, row);
+    return [...rows.values()];
   }
 
   getBoost(orgId: string, id: string) {
@@ -270,6 +294,22 @@ export class AdsRepository {
       where: { id },
       data: { pausedAt },
       select: { id: true },
+    });
+  }
+
+  // Never overwrite a concurrent pause or a removal's stop marker with
+  // a stale acknowledgement from the ad platform.
+  recordResume(orgId: string, id: string, updatedAt: Date) {
+    return this._boost.model.adBoost.updateMany({
+      where: {
+        organizationId: orgId,
+        id,
+        updatedAt,
+        status: 'created',
+        stopRequestedAt: null,
+        endTime: { gt: new Date(Date.now()) },
+      },
+      data: { pausedAt: null },
     });
   }
 

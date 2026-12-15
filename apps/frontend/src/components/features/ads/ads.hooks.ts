@@ -16,6 +16,7 @@ export interface AdsChannel {
   // or nothing can boost its posts any more)
   readOnly: boolean;
   adAccount: {
+    linkVersion: string | null;
     adsIntegrationId: string;
     adAccountId: string;
     name: string;
@@ -27,6 +28,7 @@ export interface AdsChannel {
 }
 
 export interface AdAccount {
+  accountVersion: string;
   id: string;
   name: string;
   currency: string;
@@ -45,6 +47,8 @@ export interface AdAccount {
 }
 
 export interface BoostablePost {
+  releaseId: string;
+  updatedAt: string;
   id: string;
   content: string;
   image: string | null;
@@ -69,6 +73,9 @@ export type BoostStatus =
   | 'archived';
 
 export interface BoostRow {
+  adAccountId: string;
+  adsIntegrationId: string;
+  version: string;
   id: string;
   postId: string;
   objective: 'engagement' | 'traffic' | 'awareness';
