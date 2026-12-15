@@ -19,6 +19,9 @@ import { fromUtc, newDayjs } from '@gitroom/frontend/components/layout/set.timez
 import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { useRouter } from 'next/navigation';
+import { useFeature } from '@gitroom/frontend/components/features/feature.flags.client';
+import { useAdsChannels } from '@gitroom/frontend/components/features/ads/ads.hooks';
 import { ChannelAvatarV2, IconButton, Pill, PdStatus, statusPill } from './ui.v2';
 import {
   DraftSpreadCheckbox,
@@ -312,6 +315,10 @@ export const ListViewV2: FC = () => {
     setListPage,
   } = useCalendar();
   const { editPost, deletePost, openStatistics } = usePostActions();
+  const router = useRouter();
+  // channels that can boost a published post (PD_FF_ADS)
+  const adsOn = useFeature('ads');
+  const { data: adsChannels } = useAdsChannels(adsOn);
 
   const grouped = useMemo(() => {
     const groups: Record<string, any[]> = {};
@@ -472,6 +479,19 @@ export const ListViewV2: FC = () => {
                               <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 3v18h18M7 15l4-4 3 3 5-6" /></svg>
                             </IconButton>
                           )}
+                          {post.state === 'PUBLISHED' &&
+                            adsChannels?.some((channel) => channel.id === post.integration?.id) && (
+                              <IconButton
+                                label={t('ads_boost', 'Boost')}
+                                onClick={() =>
+                                  router.push(
+                                    `/ads?channel=${encodeURIComponent(post.integration.id)}&post=${encodeURIComponent(post.id)}`
+                                  )
+                                }
+                              >
+                                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" /></svg>
+                              </IconButton>
+                            )}
                           <IconButton label={t('delete', 'Delete')} onClick={deletePost(post)} className="hover:!text-[#ff5a5f]">
                             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" /></svg>
                           </IconButton>

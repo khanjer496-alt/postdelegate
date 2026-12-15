@@ -30,6 +30,13 @@ describe('parity feature flags', () => {
       resolveFeatureFlags({ PD_FF_COMMENTS: 'optin' }, 'comments').comments
     ).toBe(true);
   });
+  it('reads the ads flag from PD_FF_ADS, off by default', () => {
+    expect(resolveFeatureFlags({}).ads).toBe(false);
+    expect(resolveFeatureFlags({ PD_FF_COMMENTS: 'on' }).ads).toBe(false);
+    expect(resolveFeatureFlags({ PD_FF_ADS: 'on' }).ads).toBe(true);
+    expect(resolveFeatureFlags({ PD_FF_ADS: 'optin' }).ads).toBe(false);
+    expect(resolveFeatureFlags({ PD_FF_ADS: 'optin' }, 'ads').ads).toBe(true);
+  });
   it('reads the engagement flag from PD_FF_ENGAGEMENT, separate from comments', () => {
     expect(resolveFeatureFlags({}).engagement).toBe(false);
     expect(resolveFeatureFlags({ PD_FF_COMMENTS: 'on' }).engagement).toBe(false);

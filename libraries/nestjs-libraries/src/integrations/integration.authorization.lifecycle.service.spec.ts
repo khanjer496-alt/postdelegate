@@ -8,6 +8,9 @@ jest.mock(
     isOwnedIntegrationPicture: () => false,
   })
 );
+jest.mock('@gitroom/nestjs-libraries/database/prisma/ads/ads.service', () => ({
+  AdsService: class {},
+}));
 jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
   IntegrationManager: class {},
 }));
@@ -43,9 +46,16 @@ const makeService = (
   const service = new IntegrationAuthorizationLifecycleService(
     {} as any,
     {} as any,
-    { client: { getRawClient: () => ({ workflow }) } } as any
+    { client: { getRawClient: () => ({ workflow }) } } as any,
+    ads as any
   );
   return { service, terminated };
+};
+
+// no boost to pause: the Ads stub answers like an organization without ads
+const ads = {
+  pauseLiveBoosts: jest.fn().mockResolvedValue({ paused: 0, failed: [], marker: new Date(1000) }),
+  releaseStop: jest.fn().mockResolvedValue(undefined),
 };
 
 describe('IntegrationAuthorizationLifecycleService.closeWorkflows', () => {
@@ -116,6 +126,11 @@ describe('IntegrationAuthorizationLifecycleService.closeWorkflows', () => {
 // Providers without an authorizationPolicy that can revoke their grant (Reddit):
 // revoked best effort when the channel is deleted, tokens deleted with it
 describe('IntegrationAuthorizationLifecycleService revoke on delete', () => {
+  const realFlag = process.env.INTEGRATION_AUTHORIZATION_LIFECYCLE_ENABLED;
+  afterEach(() => {
+    if (realFlag === undefined) delete process.env.INTEGRATION_AUTHORIZATION_LIFECYCLE_ENABLED;
+    else process.env.INTEGRATION_AUTHORIZATION_LIFECYCLE_ENABLED = realFlag;
+  });
   const row = {
     id: 'int-1',
     organizationId: 'org-1',
@@ -136,15 +151,64 @@ describe('IntegrationAuthorizationLifecycleService revoke on delete', () => {
       ),
       deleteChannel: jest.fn(async (_org: string, id: string) => ({ id })),
       countLiveChannelsOnGrant: jest.fn(async () => 0),
+      markAuthorizationDeletionRequested: jest.fn(async () => ({ matched: true })),
     };
     const manager = { getSocialIntegration: () => provider };
+    const workflow = { start: jest.fn(async () => undefined) };
     const service = new IntegrationAuthorizationLifecycleService(
       repository as any,
       manager as any,
-      {} as any
+      { client: { getRawClient: () => ({ workflow }) } } as any,
+      ads as any
     );
     return { service, repository };
   };
+
+  it('pauses the boosts of a channel before deleting it, while its token exists', async () => {
+    ads.pauseLiveBoosts.mockClear();
+    const { service, repository } = make({});
+    await service.requestDeletion('org-1', 'int-1');
+    expect(ads.pauseLiveBoosts).toHaveBeenCalledWith('org-1', ['int-1']);
+    expect(ads.pauseLiveBoosts.mock.invocationCallOrder[0]).toBeLessThan(
+      repository.deleteChannel.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('pauses every boost of an organization once before it is deleted, not again per channel', async () => {
+    ads.pauseLiveBoosts.mockClear();
+    process.env.INTEGRATION_AUTHORIZATION_LIFECYCLE_ENABLED = 'true';
+    const managed = { authorizationPolicy: {}, revokeAuthorization: jest.fn() };
+    const { service } = make(managed, [row, { ...row, id: 'int-2' }]);
+    await expect(service.requestOrganizationDeletion('org-1')).resolves.toEqual(['int-1', 'int-2']);
+    expect(ads.pauseLiveBoosts).toHaveBeenCalledTimes(1);
+    expect(ads.pauseLiveBoosts).toHaveBeenCalledWith('org-1', undefined);
+  });
+
+  it('lets the boosts run again when the channel removal fails after pausing them', async () => {
+    ads.pauseLiveBoosts.mockClear();
+    ads.releaseStop.mockClear();
+    const { service, repository } = make({});
+    repository.deleteChannel.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.requestDeletion('org-1', 'int-1')).rejects.toThrow('db down');
+    expect(ads.releaseStop).toHaveBeenCalledWith('org-1', new Date(1000));
+  });
+
+  it('keeps the stop marker when the channel was removed', async () => {
+    ads.releaseStop.mockClear();
+    const { service } = make({});
+    await service.requestDeletion('org-1', 'int-1');
+    expect(ads.releaseStop).not.toHaveBeenCalled();
+  });
+
+  it('lets the boosts run again when an organization removal fails after pausing them', async () => {
+    ads.releaseStop.mockClear();
+    process.env.INTEGRATION_AUTHORIZATION_LIFECYCLE_ENABLED = 'true';
+    const managed = { authorizationPolicy: {}, revokeAuthorization: jest.fn() };
+    const { service, repository } = make(managed);
+    repository.markAuthorizationDeletionRequested.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.requestOrganizationDeletion('org-1')).rejects.toThrow('db down');
+    expect(ads.releaseStop).toHaveBeenCalledWith('org-1', new Date(1000));
+  });
 
   it('deletes the channel and its tokens first, then revokes the grant', async () => {
     const revokeAuthorization = jest.fn(async () => ({ status: 'revoked' }));
@@ -266,7 +330,8 @@ describe('IntegrationAuthorizationLifecycleService revoke on delete, shared gran
     const service = new IntegrationAuthorizationLifecycleService(
       repository as any,
       manager as any,
-      {} as any
+      {} as any,
+      ads as any
     );
     return { service, repository, revokeAuthorization };
   };
@@ -401,7 +466,8 @@ describe('IntegrationAuthorizationLifecycleService.processDeletion, shared grant
         youtube,
         gmb: { authorizationGrantGroup: GROUP, revokeAuthorization: jest.fn() },
       }) as any,
-      { client: { getRawClient: () => ({ workflow }) } } as any
+      { client: { getRawClient: () => ({ workflow }) } } as any,
+      ads as any
     );
     return { service, repository, youtube };
   };

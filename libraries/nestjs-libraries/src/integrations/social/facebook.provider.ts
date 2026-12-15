@@ -1,7 +1,18 @@
 import {
+  AdAccount,
+  AdObjective,
+  AdsAccessError,
+  BoostOwner,
+  BoostPartialError,
   AnalyticsData,
   AccountStats,
   AuthTokenDetails,
+  BoostDeliveryStatus,
+  BoostInsights,
+  BoostPostParams,
+  BoostPostResult,
+  BoostRef,
+  BoostablePost,
   PendingCheckResponse,
   PostDetails,
   PostResponse,
@@ -24,11 +35,77 @@ import {
 import { DribbbleDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/dribbble.dto';
 import { Integration } from '@prisma/client';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import { minorUnitFactor } from '@gitroom/helpers/utils/ad.budget';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 
 export const META_GRAPH_API_VERSION = 'v25.0';
+
+// The ad permissions boosting needs; requested only when listed in
+// FACEBOOK_OPTIONAL_SCOPES (PD_FF_ADS). instagram_basic adds Instagram posts
+// of accounts linked to the user's Pages.
+const ADS_SCOPES = ['ads_management', 'ads_read', 'pages_manage_ads'];
+const INSTAGRAM_ADS_SCOPE = 'instagram_basic';
+const ADS_ACCESS_MESSAGE =
+  'Reconnect the Facebook channel and allow ad access to boost posts';
+// the longest one Marketing API call may take. The calls of one boost also
+// share the caller's deadline (BoostPostParams.deadline), see AdsService.
+const ADS_REQUEST_TIMEOUT_MS = 20000;
+// Ads shown in the EU and its associated territories must name who benefits
+// from them and who pays for them (EU Digital Services Act)
+const DSA_COUNTRIES = [
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR',
+  'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK',
+  'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GF', 'GP', 'MQ', 'RE', 'YT', 'MF',
+];
+
+// How each boost objective maps to Meta's outcome-driven objectives (ODAX)
+const BOOST_OBJECTIVES: Record<
+  AdObjective,
+  {
+    objective: string;
+    optimization_goal: string;
+    destination_type?: string;
+    promotePage?: boolean;
+  }
+> = {
+  engagement: {
+    objective: 'OUTCOME_ENGAGEMENT',
+    optimization_goal: 'POST_ENGAGEMENT',
+    destination_type: 'ON_POST',
+  },
+  traffic: { objective: 'OUTCOME_TRAFFIC', optimization_goal: 'LINK_CLICKS' },
+  awareness: {
+    objective: 'OUTCOME_AWARENESS',
+    optimization_goal: 'REACH',
+    promotePage: true,
+  },
+};
+
+const SPECIAL_AD_CATEGORY_VALUES = {
+  housing: 'HOUSING',
+  employment: 'EMPLOYMENT',
+  // replaced CREDIT in January 2025
+  financial: 'FINANCIAL_PRODUCTS_SERVICES',
+  politics: 'ISSUES_ELECTIONS_POLITICS',
+} as const;
+
+// Meta's effective_status of an ad, as the Ads view shows it
+const DELIVERY_STATUS: Record<string, BoostDeliveryStatus> = {
+  ACTIVE: 'active',
+  PAUSED: 'paused',
+  CAMPAIGN_PAUSED: 'paused',
+  ADSET_PAUSED: 'paused',
+  PENDING_REVIEW: 'in_review',
+  IN_PROCESS: 'in_review',
+  PREAPPROVED: 'in_review',
+  DISAPPROVED: 'rejected',
+  WITH_ISSUES: 'with_issues',
+  PENDING_BILLING_INFO: 'pending_billing',
+  ARCHIVED: 'archived',
+  DELETED: 'archived',
+};
 
 @Rules(
   "Facebook posts can be text only, or include photos or a video. If it's a story, it must have at least one attachment (photo or video), and each media is published as a separate story. Video posts (not stories) can carry an optional title."
@@ -41,12 +118,32 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     'business_management',
     'pages_manage_engagement',
     'read_insights',
+    // boosting a published post (PD_FF_ADS), see adAccounts / boostPost
+    'ads_management',
+    'ads_read',
+    'pages_manage_ads',
+    'instagram_basic',
   ];
   override get analyticsAvailable() {
     return ['read_insights'].every((scope) => this.scopes.includes(scope));
   }
   override get plugsAvailable() {
     return this.scopes.includes('pages_manage_engagement');
+  }
+  override get adsAvailable() {
+    return ADS_SCOPES.every((scope) => this.scopes.includes(scope));
+  }
+  // its own Page posts can be boosted, through itself or another Facebook
+  // connection of the same user
+  adsNetwork = 'facebook';
+  // Instagram posts have no link to send traffic to
+  get boostsNetworks(): Record<string, AdObjective[]> {
+    return {
+      facebook: ['engagement', 'traffic', 'awareness'],
+      ...(this.scopes.includes(INSTAGRAM_ADS_SCOPE)
+        ? { instagram: ['engagement', 'awareness'] as AdObjective[] }
+        : {}),
+    };
   }
   get scopes() {
     return this.requestedScopes([
@@ -1382,5 +1479,555 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       console.error('Error fetching Facebook video post analytics:', err);
       return [];
     }
+  }
+
+  // Marketing API calls (PD_FF_ADS). They run with the user token the channel
+  // was connected with (kept as refreshToken), a Page token can't manage an
+  // ad account. Plain fetch on purpose: a create call is never retried (a
+  // retry could create a second campaign), and a failure never flags the
+  // channel for a reconnect, publishing keeps working whatever an ad does.
+  // With a deadline (epoch ms) the call never runs past it.
+  private async adsRequest(
+    integration: Integration,
+    path: string,
+    params: Record<string, unknown> = {},
+    method: 'GET' | 'POST' = 'GET',
+    deadline?: number
+  ): Promise<any> {
+    const token = integration.refreshToken;
+    if (!token) {
+      throw new AdsAccessError(ADS_ACCESS_MESSAGE);
+    }
+    const timeout = Math.min(
+      ADS_REQUEST_TIMEOUT_MS,
+      deadline ? deadline - Date.now() : ADS_REQUEST_TIMEOUT_MS
+    );
+    if (timeout <= 0) {
+      throw new Error('Facebook took too long to answer, try again');
+    }
+    const url = new URL(
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}${path}`
+    );
+    const init: RequestInit = {
+      method,
+      signal: AbortSignal.timeout(timeout),
+    };
+    if (method === 'GET') {
+      for (const [key, value] of Object.entries(params)) {
+        url.searchParams.set(
+          key,
+          typeof value === 'string' ? value : JSON.stringify(value)
+        );
+      }
+      url.searchParams.set('access_token', token);
+    } else {
+      init.headers = { 'Content-Type': 'application/json' };
+      init.body = JSON.stringify({ ...params, access_token: token });
+    }
+    const response = await fetch(url.toString(), init);
+    const json = await response.json().catch(() => ({}));
+    if (json?.error || !response.ok) {
+      const error = json?.error || {};
+      const message =
+        error.error_user_msg || error.message || 'Facebook did not answer';
+      // 190: the token expired or was revoked; 10 / 200 / 294: a permission
+      // the ad calls need is missing
+      if (
+        error.code === 190 ||
+        ((error.code === 10 || error.code === 200 || error.code === 294) &&
+          /permission|ads_management|ads_read|instagram_basic/i.test(
+            error.message || ''
+          ))
+      ) {
+        throw new AdsAccessError(ADS_ACCESS_MESSAGE);
+      }
+      throw new Error(message);
+    }
+    return json;
+  }
+
+  // A create call of a boost: only with a full call's time left before the
+  // deadline, so a boost is refused before an object is created rather than
+  // left half way when the time runs out
+  private adsCreate(
+    integration: Integration,
+    path: string,
+    params: Record<string, unknown>,
+    deadline: number
+  ) {
+    if (deadline - Date.now() < ADS_REQUEST_TIMEOUT_MS) {
+      throw new Error('Facebook took too long to answer, try again');
+    }
+    return this.adsRequest(integration, path, params, 'POST', deadline);
+  }
+
+  // every page of a Graph list, up to 5 pages of 100, stopping at the deadline
+  private async adsList(
+    integration: Integration,
+    path: string,
+    fields: string,
+    deadline?: number
+  ) {
+    const items: any[] = [];
+    let after: string | undefined;
+    for (let page = 0; page < 5; page++) {
+      // later pages are skipped at the deadline, the first one never is
+      if (page && deadline && Date.now() >= deadline) break;
+      const { data = [], paging } = await this.adsRequest(
+        integration,
+        path,
+        { fields, limit: '100', ...(after ? { after } : {}) },
+        'GET',
+        deadline
+      );
+      items.push(...data);
+      after = paging?.next ? paging?.cursors?.after : undefined;
+      if (!after) break;
+    }
+    return items;
+  }
+
+  async adAccounts(
+    integration: Integration,
+    deadline?: number
+  ): Promise<AdAccount[]> {
+    const { data: permissions = [] } = await this.adsRequest(
+      integration,
+      '/me/permissions',
+      {},
+      'GET',
+      deadline
+    );
+    const granted = permissions
+      .filter((p: any) => p.status === 'granted')
+      .map((p: any) => p.permission);
+    if (!ADS_SCOPES.every((scope) => granted.includes(scope))) {
+      throw new AdsAccessError(ADS_ACCESS_MESSAGE);
+    }
+    const { name: user } = await this.adsRequest(
+      integration,
+      '/me',
+      { fields: 'name' },
+      'GET',
+      deadline
+    );
+    const accounts = await this.adsList(
+      integration,
+      '/me/adaccounts',
+      'id,name,currency,account_status,min_daily_budget,business_name,default_dsa_beneficiary,default_dsa_payor',
+      deadline
+    );
+    return accounts.map((account) => ({
+      id: String(account.id),
+      name: account.name || String(account.id),
+      currency: account.currency,
+      minDailyBudget: Number(account.min_daily_budget) || 0,
+      // 1 ACTIVE; disabled, unsettled, in review or closed accounts don't
+      // deliver
+      active: Number(account.account_status) === 1,
+      // who the account (and so the bill) belongs to
+      owner: account.business_name || `${user || 'Facebook user'} (personal)`,
+      beneficiary: account.default_dsa_beneficiary || undefined,
+      payor: account.default_dsa_payor || undefined,
+    }));
+  }
+
+  // The Page an ad is run as: the boosted Page itself, or the Page the
+  // Instagram account is linked to. The connected user must manage it:
+  // their own Pages first (usually one call), then, like the connect flow,
+  // a Page they manage through a business portfolio
+  private async boostPage(
+    integration: Integration,
+    owner: BoostOwner,
+    deadline?: number
+  ) {
+    if (!this.boostsNetworks[owner.network]) {
+      throw new Error('This ads connection can not boost posts of that channel');
+    }
+    const instagram = owner.network === 'instagram';
+    const fields = instagram ? 'id,instagram_business_account' : 'id';
+    const matches = (page: any) =>
+      instagram
+        ? String(page.instagram_business_account?.id || '') === owner.ownerId
+        : String(page.id) === owner.ownerId;
+    const own = (
+      await this.adsList(integration, '/me/accounts', fields, deadline)
+    ).find(matches);
+    if (own) {
+      return String(own.id);
+    }
+    const business = this.scopes.includes('business_management')
+      ? instagram
+        ? await this.businessPage(integration, fields, matches, deadline)
+        : await this.managedPage(integration, owner.ownerId, deadline)
+      : undefined;
+    if (business) {
+      return business;
+    }
+    throw new Error(
+      instagram
+        ? 'This Instagram account is not linked to a Facebook Page the connected Facebook user manages. In Meta Business Suite, link the Instagram account to a Facebook Page (Settings > Linked accounts), make sure the ad account can use that Page, then try again.'
+        : "The Facebook user of this connection doesn't manage that Page. Connect the Page with a user who manages it."
+    );
+  }
+
+  // the one Page, looked up directly: Meta gives its access token only to a
+  // user who can manage it (the token itself is not kept)
+  private async managedPage(
+    integration: Integration,
+    pageId: string,
+    deadline?: number
+  ) {
+    const page = await this.adsRequest(
+      integration,
+      `/${pageId}`,
+      { fields: 'id,access_token' },
+      'GET',
+      deadline
+    ).catch((): null => null);
+    return page?.access_token ? pageId : undefined;
+  }
+
+  // the Page of the user's business portfolios an Instagram account is
+  // linked to: the first match ends the search, and so does the deadline
+  private async businessPage(
+    integration: Integration,
+    fields: string,
+    matches: (page: any) => boolean,
+    deadline?: number
+  ) {
+    const businesses = await this.adsList(
+      integration,
+      '/me/businesses',
+      'id',
+      deadline
+    ).catch((): any[] => []);
+    for (const business of businesses) {
+      for (const edge of ['owned_pages', 'client_pages']) {
+        if (deadline && Date.now() >= deadline) return undefined;
+        const found = (
+          await this.adsList(
+            integration,
+            `/${business.id}/${edge}`,
+            fields,
+            deadline
+          ).catch((): any[] => [])
+        ).find(matches);
+        if (found) return String(found.id);
+      }
+    }
+    return undefined;
+  }
+
+  async checkBoostOwner(integration: Integration, owner: BoostOwner) {
+    await this.boostPage(integration, owner);
+  }
+
+  // Its own Page posts: a story is gone within a day and has no feed post to
+  // promote, and Traffic needs a link to send people to
+  boostObjectives(post: BoostablePost): AdObjective[] {
+    if (post.settings?.post_type === 'story') return [];
+    const link =
+      !!post.settings?.url || /https?:\/\/\S+/i.test(post.content || '');
+    return link
+      ? ['engagement', 'traffic', 'awareness']
+      : ['engagement', 'awareness'];
+  }
+
+  // The ad creative promotes the feed post itself (<page id>_<post id>). A
+  // video or reel is stored by its video id, whose feed post is looked up.
+  private async objectStoryId(
+    integration: Integration,
+    pageId: string,
+    postId: string,
+    deadline: number
+  ) {
+    let storyId = postId;
+    if (!postId.includes('_')) {
+      const { post_id } = await this.adsRequest(
+        integration,
+        `/${postId}`,
+        { fields: 'post_id' },
+        'GET',
+        deadline
+      );
+      if (!post_id) {
+        throw new Error('Facebook does not allow boosting this post');
+      }
+      storyId = String(post_id).includes('_')
+        ? String(post_id)
+        : `${pageId}_${post_id}`;
+    }
+    if (!storyId.startsWith(`${pageId}_`)) {
+      throw new Error('This post was not published by the channel');
+    }
+    return storyId;
+  }
+
+  // What the ad shows and where: a Facebook post on Facebook, an Instagram
+  // post on Instagram feed and Stories, and Reels when it is a video
+  private async boostCreative(
+    integration: Integration,
+    boost: BoostPostParams,
+    pageId: string,
+    name: string
+  ) {
+    if (boost.network === 'facebook') {
+      return {
+        creative: {
+          name,
+          object_story_id: await this.objectStoryId(
+            integration,
+            pageId,
+            boost.postId,
+            boost.deadline
+          ),
+        },
+        placements: { publisher_platforms: ['facebook'] },
+      };
+    }
+    const media = await this.adsRequest(
+      integration,
+      `/${boost.postId}`,
+      { fields: 'id,media_type,media_product_type' },
+      'GET',
+      boost.deadline
+    );
+    const video =
+      media.media_type === 'VIDEO' || media.media_product_type === 'REELS';
+    return {
+      creative: {
+        name,
+        object_id: pageId,
+        instagram_user_id: boost.ownerId,
+        source_instagram_media_id: boost.postId,
+      },
+      placements: {
+        publisher_platforms: ['instagram'],
+        instagram_positions: video
+          ? ['stream', 'story', 'reels']
+          : ['stream', 'story'],
+      },
+    };
+  }
+
+  // Campaign, ad set, creative and ad, all left PAUSED: the caller saves
+  // the ids and only then turns the campaign on with setAdStatus. The
+  // campaign id is handed to onCampaign as soon as it exists. Any failure
+  // deletes the campaign (and with it the ad set and ad), or pauses it when
+  // the delete fails; BoostPartialError when even that could not be done.
+  async boostPost(
+    integration: Integration,
+    boost: BoostPostParams
+  ): Promise<BoostPostResult> {
+    if (boost.specialAdCategories.includes('politics')) {
+      // needs Meta's ad authorization and a "Paid for by" disclaimer
+      throw new Error(
+        'Ads about social issues, elections or politics need Meta ad authorization and a disclaimer. Create them in Meta Ads Manager.'
+      );
+    }
+    if (!this.boostsNetworks[boost.network]?.includes(boost.objective)) {
+      throw new Error('This objective is not available for this post');
+    }
+    const dsa = boost.countries.some((code) => DSA_COUNTRIES.includes(code));
+    if (dsa && (!boost.beneficiary || !boost.payor)) {
+      throw new Error(
+        'Ads shown in the EU must say who benefits from them and who pays for them. Add both to the ad account, then try again.'
+      );
+    }
+    const setup = BOOST_OBJECTIVES[boost.objective];
+    const name = `PostDelegate boost ${boost.reference}`;
+    const pageId = await this.boostPage(integration, boost, boost.deadline);
+    const { creative, placements } = await this.boostCreative(
+      integration,
+      boost,
+      pageId,
+      name
+    );
+    const account = `/${boost.adAccountId}`;
+    const categories = boost.specialAdCategories.map(
+      (category) => SPECIAL_AD_CATEGORY_VALUES[category]
+    );
+
+    const { id: campaignId } = await this.adsCreate(
+      integration,
+      `${account}/campaigns`,
+      {
+        name,
+        objective: setup.objective,
+        buying_type: 'AUCTION',
+        status: 'PAUSED',
+        special_ad_categories: categories,
+        ...(categories.length
+          ? { special_ad_category_country: boost.countries }
+          : {}),
+        // required since v24 when the budget is set on the ad set
+        is_adset_budget_sharing_enabled: false,
+      },
+      boost.deadline
+    );
+
+    try {
+      await boost.onCampaign?.(campaignId);
+      const { id: adSetId } = await this.adsCreate(
+        integration,
+        `${account}/adsets`,
+        {
+          name,
+          campaign_id: campaignId,
+          // a lifetime budget is a hard cap on the whole boost, a daily
+          // budget may overspend a day by up to 75%
+          lifetime_budget: boost.totalBudget,
+          start_time: boost.startTime.toISOString(),
+          end_time: boost.endTime.toISOString(),
+          billing_event: 'IMPRESSIONS',
+          optimization_goal: setup.optimization_goal,
+          bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
+          ...(setup.destination_type
+            ? { destination_type: setup.destination_type }
+            : {}),
+          ...(setup.promotePage ? { promoted_object: { page_id: pageId } } : {}),
+          ...(dsa
+            ? { dsa_beneficiary: boost.beneficiary, dsa_payor: boost.payor }
+            : {}),
+          targeting: {
+            geo_locations: { countries: boost.countries },
+            ...placements,
+            // only the countries the customer picked, no audience expansion
+            targeting_automation: { advantage_audience: 0 },
+          },
+          status: 'ACTIVE',
+        },
+        boost.deadline
+      );
+      const { id: creativeId } = await this.adsCreate(
+        integration,
+        `${account}/adcreatives`,
+        creative,
+        boost.deadline
+      );
+      const { id: adId } = await this.adsCreate(
+        integration,
+        `${account}/ads`,
+        {
+          name,
+          adset_id: adSetId,
+          creative: { creative_id: creativeId },
+          status: 'ACTIVE',
+        },
+        boost.deadline
+      );
+      return { campaignId, adSetId, creativeId, adId };
+    } catch (err) {
+      try {
+        await this.stopBoost(integration, {
+          adAccountId: boost.adAccountId,
+          campaignId,
+          adId: '',
+        });
+      } catch (stop) {
+        throw new BoostPartialError(
+          `${(err as Error)?.message || 'The boost failed'}. Check campaign "${name}" in Meta Ads Manager and stop it there.`,
+          campaignId
+        );
+      }
+      throw err;
+    }
+  }
+
+  // deletes a campaign, or at least pauses it when it can't be deleted (a
+  // turn-on call may have reached Meta even when it failed here)
+  async stopBoost(integration: Integration, boost: BoostRef) {
+    for (const status of ['DELETED', 'PAUSED'] as const) {
+      try {
+        await this.adsRequest(
+          integration,
+          `/${boost.campaignId}`,
+          { status },
+          'POST'
+        );
+        return status === 'DELETED' ? ('deleted' as const) : ('paused' as const);
+      } catch (err) {
+        // try the next way to stop it
+      }
+    }
+    console.error('facebook ads: could not stop a boost', boost.campaignId);
+    throw new Error('Facebook did not stop the campaign');
+  }
+
+  async adsInsights(
+    integration: Integration,
+    boosts: BoostRef[]
+  ): Promise<Record<string, BoostInsights>> {
+    const result: Record<string, BoostInsights> = {};
+    if (!boosts.length) return result;
+
+    // the ad's status says paused, in review or rejected
+    const statuses = await this.adsRequest(integration, '/', {
+      ids: boosts.map((boost) => boost.adId).join(','),
+      fields: 'effective_status,ad_review_feedback,issues_info',
+    });
+
+    const metrics: Record<string, any> = {};
+    const accounts = [...new Set(boosts.map((boost) => boost.adAccountId))];
+    for (const account of accounts) {
+      const campaignIds = boosts
+        .filter((boost) => boost.adAccountId === account)
+        .map((boost) => boost.campaignId);
+      const { data = [] } = await this.adsRequest(
+        integration,
+        `/${account}/insights`,
+        {
+          level: 'campaign',
+          fields: 'campaign_id,account_currency,spend,impressions,reach,clicks',
+          date_preset: 'maximum',
+          filtering: [
+            { field: 'campaign.id', operator: 'IN', value: campaignIds },
+          ],
+          limit: '100',
+        }
+      );
+      for (const row of data) {
+        metrics[row.campaign_id] = row;
+      }
+    }
+
+    for (const boost of boosts) {
+      const ad = statuses?.[boost.adId] || {};
+      const row = metrics[boost.campaignId] || {};
+      const feedback = [
+        ...Object.values(ad.ad_review_feedback?.global || {}),
+        ...(ad.issues_info || []).map(
+          (issue: any) => issue.error_message || issue.error_summary
+        ),
+      ].filter(Boolean);
+      result[boost.campaignId] = {
+        status: DELIVERY_STATUS[ad.effective_status] || 'with_issues',
+        ...(feedback.length ? { reviewFeedback: String(feedback[0]) } : {}),
+        // in the minor unit of the account's currency, like the budgets
+        spend: Math.round(
+          (Number(row.spend) || 0) * minorUnitFactor(row.account_currency)
+        ),
+        impressions: Number(row.impressions) || 0,
+        reach: Number(row.reach) || 0,
+        clicks: Number(row.clicks) || 0,
+      };
+    }
+    return result;
+  }
+
+  async setAdStatus(
+    integration: Integration,
+    boost: BoostRef,
+    active: boolean,
+    deadline?: number
+  ) {
+    await this.adsRequest(
+      integration,
+      `/${boost.campaignId}`,
+      { status: active ? 'ACTIVE' : 'PAUSED' },
+      'POST',
+      deadline
+    );
   }
 }

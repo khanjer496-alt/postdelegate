@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { forwardRef, HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { IntegrationRepository, isOwnedIntegrationPicture } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { ProviderAuthorizationCredentials, SocialProvider } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
@@ -6,6 +6,7 @@ import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { TemporalService } from 'nestjs-temporal-core';
 import { isChannelDisconnected } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
+import { AdsService } from '@gitroom/nestjs-libraries/database/prisma/ads/ads.service';
 
 type CleanupRow = NonNullable<Awaited<ReturnType<IntegrationRepository['getIntegrationForCleanup']>>>;
 
@@ -16,7 +17,9 @@ export class IntegrationAuthorizationLifecycleService {
   constructor(
     private _repository: IntegrationRepository,
     private _manager: IntegrationManager,
-    private _temporalService: TemporalService
+    private _temporalService: TemporalService,
+    @Inject(forwardRef(() => AdsService))
+    private _ads: AdsService
   ) {}
 
   private enabled() {
@@ -76,26 +79,48 @@ export class IntegrationAuthorizationLifecycleService {
     }
   }
 
-  async requestDeletion(organizationId: string, integrationId: string, expectedToken?: string): Promise<{ id: string }> {
+  // pauseBoosts false: the caller (an organization removal) paused them all
+  async requestDeletion(organizationId: string, integrationId: string, expectedToken?: string, pauseBoosts = true): Promise<{ id: string }> {
     const row = await this._repository.getIntegrationForCleanup(organizationId, integrationId);
     if (!row) throw new HttpException('Integration not found', HttpStatus.NOT_FOUND);
     const provider = this._manager.getSocialIntegration(row.providerIdentifier);
+    if (provider?.authorizationPolicy) {
+      this.requireEnabled();
+      if (!provider.revokeAuthorization) throw new HttpException('Provider data removal is unavailable. Please contact support.', HttpStatus.SERVICE_UNAVAILABLE);
+    }
+    // boosts shown on or run through the channel would keep spending with
+    // nothing left to pause them: paused while its token still exists. When
+    // the removal does not happen after all, they may run again.
+    const { marker } = pauseBoosts
+      ? await this.pauseBoosts(organizationId, [integrationId])
+      : { marker: null };
+    try {
+      const removed = await this.removeChannel(organizationId, integrationId, row, provider, expectedToken);
+      if (!removed && marker) await this._ads.releaseStop(organizationId, marker);
+      return { id: integrationId };
+    } catch (error) {
+      if (marker) await this._ads.releaseStop(organizationId, marker);
+      throw error;
+    }
+  }
+
+  // false when the channel was not removed (its token changed meanwhile)
+  private async removeChannel(organizationId: string, integrationId: string, row: any, provider: any, expectedToken?: string): Promise<boolean> {
     if (!provider?.authorizationPolicy) {
       if (!provider?.revokeAuthorization) {
-        return this._repository.deleteChannel(organizationId, integrationId);
+        await this._repository.deleteChannel(organizationId, integrationId);
+        return true;
       }
       // A provider outside the managed lifecycle that can still revoke its
       // grant: the channel and its stored tokens are deleted first, then the
       // grant is revoked with the credentials already in memory - best
       // effort, it never blocks or delays the removal.
-      const deleted = await this._repository.deleteChannel(organizationId, integrationId, true);
+      await this._repository.deleteChannel(organizationId, integrationId, true);
       this.revokeBestEffort(provider, row, [integrationId]);
-      return deleted;
+      return true;
     }
-    this.requireEnabled();
-    if (!provider.revokeAuthorization) throw new HttpException('Provider data removal is unavailable. Please contact support.', HttpStatus.SERVICE_UNAVAILABLE);
     const marked = await this._repository.markAuthorizationDeletionRequested(organizationId, integrationId, expectedToken);
-    if (!marked.matched) return { id: integrationId };
+    if (!marked.matched) return false;
     try {
       await this._temporalService.client.getRawClient().workflow.start('integrationDataDeletionWorkflowV1', {
         workflowId: `integration-data-delete_${integrationId}`,
@@ -109,13 +134,30 @@ export class IntegrationAuthorizationLifecycleService {
         throw new HttpException('Provider data removal is pending. Please try again later.', HttpStatus.SERVICE_UNAVAILABLE);
       }
     }
-    return { id: integrationId };
+    return true;
+  }
+
+  // pauses the boosts that may still spend on or through these channels
+  // (all of the organization's without ids); best effort, never throws
+  pauseBoosts(organizationId: string, integrationIds?: string[]) {
+    return this._ads.pauseLiveBoosts(organizationId, integrationIds);
   }
 
   async requestOrganizationDeletion(organizationId: string): Promise<string[]> {
     const rows = await this._repository.getAuthorizationIntegrationsForOrganization(organizationId);
     const owned = rows.filter((row) => !!this._manager.getSocialIntegration(row.providerIdentifier)?.authorizationPolicy);
     if (owned.length) this.requireEnabled();
+    // every boost of the organization, once, while the tokens still exist
+    const { marker } = await this.pauseBoosts(organizationId);
+    try {
+      return await this.removeOrganizationChannels(organizationId, rows, owned);
+    } catch (error) {
+      if (marker) await this._ads.releaseStop(organizationId, marker);
+      throw error;
+    }
+  }
+
+  private async removeOrganizationChannels(organizationId: string, rows: any[], owned: any[]): Promise<string[]> {
     // Providers outside the managed lifecycle that can revoke their grant:
     // best effort before the caller erases these channels' credentials
     for (const row of rows) {
@@ -128,7 +170,8 @@ export class IntegrationAuthorizationLifecycleService {
         /**empty**/
       }
     }
-    for (const row of owned) await this.requestDeletion(organizationId, row.id);
+    // their boosts were paused just before
+    for (const row of owned) await this.requestDeletion(organizationId, row.id, undefined, false);
     return owned.map((row) => row.id);
   }
 
