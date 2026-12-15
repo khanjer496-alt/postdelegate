@@ -70,27 +70,32 @@ export class IntegrationAuthorizationLifecycleService {
   // A grant-wide unsubscribe can finish after another workspace connected.
   // Both the new connection and the old removal reconcile after committing,
   // so the last platform call sees the current owners in either ordering.
-  async ensureLiveGrantSubscription(provider: SocialProvider, account: string, removedIds: string[] = []) {
-    if (!provider.ensureGrantSubscription || !provider.authorizationGrantGroup) return;
-    const owner = await this._repository.getLiveSubscriptionOwner(account, provider.identifier, removedIds);
-    if (!owner) return;
+  async ensureLiveGrantSubscription(
+    provider: SocialProvider, account: string, removedIds: string[] = [], generation?: string
+  ) {
+    if (!provider.ensureGrantSubscription || !provider.authorizationGrantGroup) return false;
+    const owner = await this._repository.getLiveSubscriptionOwner(account, provider.identifier, removedIds, generation);
+    if (!owner) return false;
     const confirmed = await provider.ensureGrantSubscription(this.credentials(owner)).catch(() => false);
     // The last owner can disappear during this call. Even a lost
     // response might have left an orphaned subscription in that case.
     if (provider.revokeAuthorization && !(await this.grantStillInUse(provider, owner, removedIds))) {
       await this.revokeBestEffort(provider, owner, removedIds);
-      return;
+      return false;
     }
     if (!confirmed) {
       // A failed repair must not mark a newer reconnect as broken.
-      await this._repository.refreshNeeded(
-        owner.organizationId, owner.id, owner.token, owner.messagingGeneration || undefined
-      );
+      if (!generation) {
+        await this._repository.refreshNeeded(
+          owner.organizationId, owner.id, owner.token, owner.messagingGeneration || undefined
+        );
+      }
       throw new HttpException(
         'Incoming messages could not be switched on. Please reconnect the channel.',
         HttpStatus.SERVICE_UNAVAILABLE
       );
     }
+    return true;
   }
 
   // Providers outside the managed lifecycle that can revoke their grant: best

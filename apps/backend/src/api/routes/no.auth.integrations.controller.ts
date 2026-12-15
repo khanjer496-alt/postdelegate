@@ -309,6 +309,7 @@ export class NoAuthIntegrationsController {
       additionalSettings,
       scopeWarnings,
       rootInternalId,
+      beforeConnect,
       // eslint-disable-next-line no-async-promise-executor
     } = await new Promise<AuthTokenDetails>(async (res) => {
       try {
@@ -347,6 +348,7 @@ export class NoAuthIntegrationsController {
             // the channel breaks again as soon as the access token expires
             return res({
               ...newAuth,
+              beforeConnect: auth.beforeConnect,
               scopeWarnings: auth.scopeWarnings,
               refreshToken: auth.refreshToken,
               expiresIn: auth.expiresIn,
@@ -495,6 +497,16 @@ export class NoAuthIntegrationsController {
         integration,
         { id: String(id), username }
       );
+    }
+
+    // The provider may need a one-time setup step. No platform change
+    // until all account, ownership, migration and plan checks have passed.
+    if (beforeConnect) {
+      const setupError = await beforeConnect().catch(() => 'Channel setup failed. Please connect again.');
+      if (setupError) {
+        await this._measurementService.channelConnectFailed(org.id, integration, 'provider_error', body.state);
+        throw new NotEnoughScopes(setupError);
+      }
     }
 
     const createUpdate =

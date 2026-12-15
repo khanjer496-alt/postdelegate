@@ -584,7 +584,13 @@ describe('IntegrationRepository channel lifecycle on (re)connect', () => {
     expect(await repo.getLiveSubscriptionOwner('other', 'inbox', [])).toBeNull();
     const owner = await repo.getLiveSubscriptionOwner('business', 'inbox', []);
     expect(owner?.token).toBe('credential');
-    await connectInbox(repo);
+    expect(rows[0].refreshNeeded).toBe(true);
+    const next = await connectInbox(repo);
+    expect(await repo.getLiveSubscriptionOwner('business', 'inbox', [], first.messagingGeneration!)).toBeNull();
+    expect(await repo.confirmMessagingSetup('org-1', first.id, first.messagingGeneration!, 'credential')).toEqual({ count: 0 });
+    expect(await repo.confirmMessagingSetup('org-1', first.id, next.messagingGeneration!, 'wrong')).toEqual({ count: 0 });
+    expect(rows[0].refreshNeeded).toBe(true);
+    expect(await repo.confirmMessagingSetup('org-1', first.id, next.messagingGeneration!, 'credential')).toEqual({ count: 1 });
     expect(await repo.refreshNeeded('org-1', first.id, 'credential', owner!.messagingGeneration!)).toEqual({ count: 0 });
     expect(rows[0].refreshNeeded).toBe(false);
     rows[0].messagingConnectedAt = null;

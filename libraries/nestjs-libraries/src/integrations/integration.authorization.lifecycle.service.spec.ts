@@ -356,7 +356,7 @@ describe('Shared inbox subscription on reconnect', () => {
     expect(subscribed()).toBe(true);
     finishDelete();
     await settle();
-    expect(repository.getLiveSubscriptionOwner).toHaveBeenLastCalledWith('business', 'inbox', ['old']);
+    expect(repository.getLiveSubscriptionOwner).toHaveBeenLastCalledWith('business', 'inbox', ['old'], undefined);
     expect(provider.ensureGrantSubscription).toHaveBeenCalledTimes(2);
     expect(provider.ensureGrantSubscription).toHaveBeenLastCalledWith(expect.objectContaining({
       accessToken: 'current-token', rootInternalId: 'business', internalId: 'number-2',
@@ -387,6 +387,16 @@ describe('Shared inbox subscription on reconnect', () => {
     expect(provider.revokeAuthorization).toHaveBeenCalledTimes(1);
     expect(provider.ensureGrantSubscription).toHaveBeenCalledTimes(1);
     expect(subscribed()).toBe(false);
+  });
+
+  it('never marks a healthy sibling when a pending setup cannot subscribe', async () => {
+    const { service, provider, repository, connect } = setup();
+    await connect();
+    provider.ensureGrantSubscription.mockResolvedValueOnce(false);
+    await expect(service.ensureLiveGrantSubscription(provider as any, 'business', [], 'pending'))
+      .rejects.toMatchObject({ status: 503 });
+    expect(repository.getLiveSubscriptionOwner).toHaveBeenLastCalledWith('business', 'inbox', [], 'pending');
+    expect(repository.refreshNeeded).not.toHaveBeenCalled();
   });
 
   it('flags only the failed generation for reconnect when confirmation is missing', async () => {

@@ -708,7 +708,9 @@ export class IntegrationRepository {
             });
             await tx.directMessage.deleteMany({ where: { organizationId: org, integrationId: previous.id } });
           }
-          const connection = { messagingGeneration: randomUUID(), messagingConnectedAt: new Date() };
+          // A crash after commit must leave a reconnect prompt, never a
+          // ready inbox without a confirmed platform subscription.
+          const connection = { messagingGeneration: randomUUID(), messagingConnectedAt: new Date(), refreshNeeded: true };
           return previous && !previous.deletedAt
             ? tx.integration.update({
                 where: { id: previous.id, organizationId: org, deletedAt: null },
@@ -814,6 +816,15 @@ export class IntegrationRepository {
       { id, organizationId: org, deletedAt: null, refreshNeeded: false },
       expectedToken,
       { tokenExpiration: until }
+    );
+  }
+
+  confirmMessagingSetup(org: string, id: string, generation: string, expectedToken: string) {
+    return this.updateManyIfTokenMatches(
+      this._integration.model.integration,
+      { id, organizationId: org, deletedAt: null, messagingGeneration: generation, refreshNeeded: true },
+      expectedToken,
+      { refreshNeeded: false }
     );
   }
 
@@ -1349,14 +1360,17 @@ export class IntegrationRepository {
 
   // Only for restoring a shared subscription. Re-read a live channel
   // after the platform call, never reuse credentials from a deleted row.
-  async getLiveSubscriptionOwner(rootInternalId: string, providerIdentifier: string, excludeIds: string[]) {
+  async getLiveSubscriptionOwner(
+    rootInternalId: string, providerIdentifier: string, excludeIds: string[], generation?: string
+  ) {
     return this.decryptRow(await this._integration.model.integration.findFirst({
       where: {
         rootInternalId, providerIdentifier, deletedAt: null,
         organization: { deletedAt: null }, id: { notIn: excludeIds },
-        messagingGeneration: { not: null }, messagingConnectedAt: { not: null }, token: { not: '' },
+        messagingGeneration: generation || { not: null }, messagingConnectedAt: { not: null }, token: { not: '' },
       },
-      orderBy: [{ messagingConnectedAt: 'desc' }, { id: 'asc' }],
+      // Recovery prefers a healthy sibling over a pending reconnect.
+      orderBy: [{ refreshNeeded: 'asc' }, { messagingConnectedAt: 'desc' }, { id: 'asc' }],
       select: { ...authorizationSelect, messagingGeneration: true },
     }));
   }

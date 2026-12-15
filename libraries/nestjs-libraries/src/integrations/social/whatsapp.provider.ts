@@ -303,9 +303,9 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
 
   // The Tech Provider onboarding after Embedded Signup: exchange the code for
   // the business token, take the account and number the customer finished
-  // the signup with (checked against what the token was granted), subscribe
-  // this app to the account's webhooks and register a number that is not
-  // registered yet. Anything ambiguous is refused rather than guessed. The
+  // the signup with (checked against what the token was granted) and defer
+  // registration until the workspace is allowed to connect that number.
+  // Anything ambiguous is refused rather than guessed. The
   // account stays the customer's own, billed to their own payment method.
   async authenticate(params: { code: string; codeVerifier: string; refresh?: string }) {
     // A reconnect may have started before a flag or credential changed.
@@ -377,20 +377,14 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
     if (register && !signup.pin) {
       return 'This number is not registered yet. Connect again and enter its 6-digit PIN, or register it in WhatsApp Manager.';
     }
-    if (register) {
-      const registration = await this.request(graph(`${number.id}/register`), token, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messaging_product: 'whatsapp', pin: signup.pin }),
-      }).catch(() => undefined);
-      if (registration?.success !== true) {
-        return 'The phone number could not be registered for the WhatsApp Cloud API. Check its PIN in WhatsApp Manager and connect again.';
-      }
-    }
-
+    const pin = signup.pin;
+    const phoneId = String(number.id);
     return {
+      ...(register && pin
+        ? { beforeConnect: () => this.registerNumber(phoneId, token, pin) }
+        : {}),
       scopeWarnings: [`${this.messagingNotice.text} ${BILLING_HUB}`],
-      id: String(number.id),
+      id: phoneId,
       name: number.verified_name || number.display_phone_number || 'WhatsApp',
       accessToken: `${token}___${wabaId}`,
       refreshToken: `${token}___${wabaId}`,
@@ -399,6 +393,18 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
       username: number.display_phone_number || '',
       rootInternalId: wabaId,
     };
+  }
+
+  private async registerNumber(phoneId: string, token: string, pin: string) {
+    const registration = await this.request(graph(`${phoneId}/register`), token, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', pin }),
+    }).catch(() => undefined);
+    if (registration?.success !== true) {
+      return 'The phone number could not be registered for the WhatsApp Cloud API. Check its PIN in WhatsApp Manager and connect again.';
+    }
+    return undefined;
   }
 
   // The business token does not expire: a refresh checks every week that it

@@ -116,6 +116,9 @@ describe('WhatsappProvider', () => {
     // FB.login's code is exchanged without a redirect URI
     expect(calls[0].url).not.toContain('redirect_uri');
     expect(calls.some((call) => call.url.includes('/222/subscribed_apps') && call.init.method === 'POST')).toBe(false);
+    expect(calls.some((call) => call.url.includes('/register'))).toBe(false);
+    expect(JSON.stringify(auth)).not.toContain('123456');
+    expect(await auth.beforeConnect()).toBeUndefined();
     const register = calls.find((call) => call.url.includes('/902/register'));
     expect(JSON.parse(register!.init.body)).toEqual({ messaging_product: 'whatsapp', pin: '123456' });
   });
@@ -156,7 +159,8 @@ describe('WhatsappProvider', () => {
       if (url.includes('/phone_numbers')) return { body: { data: numbers } };
       return { body: { success: true } };
     });
-    await provider().authenticate({ code: signup({ pin: '123456' }), codeVerifier: '' });
+    const existing = await provider().authenticate({ code: signup({ pin: '123456' }), codeVerifier: '' });
+    expect(existing).not.toHaveProperty('beforeConnect');
     expect(calls.some((call) => call.url.includes('/register'))).toBe(false);
     numbers = [{ id: '901', platform_type: 'NOT_APPLICABLE' }];
     const noPin: any = await provider().authenticate({ code: signup(), codeVerifier: '' });
@@ -177,9 +181,11 @@ describe('WhatsappProvider', () => {
       if (url.includes('/phone_numbers')) return { body: { data: [{ id: '901', platform_type: 'NOT_APPLICABLE' }] } };
       return { body: { success: !url.endsWith('/register') } };
     });
-    const result = await provider().authenticate({ code: signup({ pin: '123456' }), codeVerifier: '' });
-    expect(typeof result).toBe('string');
-    expect(result).not.toHaveProperty('accessToken');
+    const result: any = await provider().authenticate({ code: signup({ pin: '123456' }), codeVerifier: '' });
+    expect(calls.some((call) => call.url.includes('/register'))).toBe(false);
+    const error = await result.beforeConnect();
+    expect(error).toContain('could not be registered');
+    expect(error).not.toContain('123456');
     expect(calls.some((call) => call.url.includes('/register'))).toBe(true);
     expect(calls.some((call) => call.url.includes('/subscribed_apps'))).toBe(false);
   });

@@ -577,6 +577,9 @@ export type GenerateAuthUrlResponse = {
 };
 
 export type AuthTokenDetails = {
+  // In-process setup that can change the external account. Run only after
+  // ownership and plan checks. Keep any one-time inputs out of stored data.
+  beforeConnect?: () => Promise<string | undefined>;
   scopeWarnings?: string[];
   id: string;
   name: string;

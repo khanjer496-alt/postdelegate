@@ -427,21 +427,37 @@ describe('IntegrationService.createOrUpdateIntegration comment rules', () => {
     return { saved, comments };
   };
 
-  it('rechecks a shared subscription after the new channel has committed', async () => {
+  it.each(['confirmed', 'unconfirmed', 'reconnected'])('activates a committed inbox only after confirmation (%s)', async (state) => {
     const provider = { ensureGrantSubscription: jest.fn(), messagesByWebhook: true };
-    const lifecycle = { ensureLiveGrantSubscription: jest.fn() };
+    const lifecycle = { ensureLiveGrantSubscription: jest.fn().mockResolvedValue(state !== 'unconfirmed') };
+    const pending = { id: 'new', rootInternalId: 'business', messagingGeneration: 'generation', refreshNeeded: true, token: 'token' };
     const repository = {
-      createOrUpdateIntegration: jest.fn().mockResolvedValue({ id: 'new', rootInternalId: 'business' }),
+      createOrUpdateIntegration: jest.fn().mockResolvedValue(pending),
+      confirmMessagingSetup: jest.fn().mockResolvedValue({ count: state === 'reconnected' ? 0 : 1 }),
     };
     const service = new IntegrationService(
       repository as any, {} as any, { getSocialIntegration: () => provider } as any,
       {} as any, {} as any, {} as any, lifecycle as any,
       { restartPollers: jest.fn().mockResolvedValue(undefined) } as any, measurement as any
     );
-    await service.createOrUpdateIntegration(
+    const result = service.createOrUpdateIntegration(
       undefined, false, 'org', 'Shop', undefined, 'social', 'number', 'inbox', 'token'
     );
-    expect(lifecycle.ensureLiveGrantSubscription).toHaveBeenCalledWith(provider, 'business');
+    if (state === 'confirmed') {
+      await expect(result).resolves.toMatchObject({ refreshNeeded: false });
+    } else {
+      await expect(result).rejects.toMatchObject({ status: 409 });
+      expect(pending.refreshNeeded).toBe(true);
+    }
+    if (state === 'unconfirmed') {
+      expect(repository.confirmMessagingSetup).not.toHaveBeenCalled();
+    } else {
+      expect(repository.confirmMessagingSetup).toHaveBeenCalledWith('org', 'new', 'generation', 'token');
+      expect(lifecycle.ensureLiveGrantSubscription.mock.invocationCallOrder[0]).toBeLessThan(
+        repository.confirmMessagingSetup.mock.invocationCallOrder[0]
+      );
+    }
+    expect(lifecycle.ensureLiveGrantSubscription).toHaveBeenCalledWith(provider, 'business', [], 'generation');
     expect(repository.createOrUpdateIntegration.mock.invocationCallOrder[0]).toBeLessThan(
       lifecycle.ensureLiveGrantSubscription.mock.invocationCallOrder[0]
     );

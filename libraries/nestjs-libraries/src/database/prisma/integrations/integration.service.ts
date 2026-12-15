@@ -269,10 +269,18 @@ export class IntegrationService {
     );
     // A previous channel's revocation may have completed between the
     // platform signup and this commit, before a live owner was visible.
-    if (channelProvider?.ensureGrantSubscription && integration?.rootInternalId) {
-      await this._authorizationLifecycle.ensureLiveGrantSubscription(
-        channelProvider, integration.rootInternalId
-      );
+    if (channelProvider?.messagesByWebhook) {
+      const generation = integration.messagingGeneration;
+      if (!generation || !integration.rootInternalId ||
+          !(await this._authorizationLifecycle.ensureLiveGrantSubscription(
+            channelProvider, integration.rootInternalId, [], generation
+          )) ||
+          !(await this._integrationRepository.confirmMessagingSetup(
+            org, integration.id, generation, integration.token
+          )).count) {
+        throw new HttpException('Channel setup changed. Please reconnect the channel.', HttpStatus.CONFLICT);
+      }
+      integration.refreshNeeded = false;
     }
     if (integration?.id)
       await this._measurementService.channelConnected(org, integration.id);
