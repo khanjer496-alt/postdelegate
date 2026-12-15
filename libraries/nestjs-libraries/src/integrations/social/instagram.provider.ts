@@ -7,6 +7,8 @@ import {
   PostResponse,
   SocialProvider,
   ViewsMetric,
+  AdObjective,
+  BoostablePost,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -33,6 +35,8 @@ export class InstagramProvider
   implements SocialProvider
 {
   identifier = 'instagram';
+  // its published posts can be boosted through a Facebook ads connection (PD_FF_ADS)
+  adsNetwork = 'instagram';
   name = 'Instagram\n(Facebook Business)';
   isBetweenSteps = true;
   toolTip = 'Instagram must be business and connected to a Facebook page';
@@ -75,6 +79,16 @@ export class InstagramProvider
         releaseURL
       )
     );
+  }
+
+  // Boosting through a Facebook ads connection (PD_FF_ADS): a story is gone
+  // within a day, a release that is not a media id (a container or profile
+  // fallback) can't be promoted, and a post has no link to send traffic to
+  boostObjectives(post: BoostablePost): AdObjective[] {
+    return post.settings?.post_type === 'story' ||
+      !/^\d+$/.test(post.releaseId || '')
+      ? []
+      : ['engagement', 'awareness'];
   }
 
   maxLength() {

@@ -11,6 +11,8 @@ import React, {
 } from 'react';
 import { useClickOutside } from '@mantine/hooks';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { formatMinor } from '@gitroom/helpers/utils/ad.budget';
+import { useFeature } from '@gitroom/frontend/components/features/feature.flags.client';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { errorMessage } from '@gitroom/frontend/components/launches/import/import.posts.modal';
@@ -165,10 +167,50 @@ export const Menu: FC<{
     },
     [show]
   );
+  // boosts (PD_FF_ADS) shown on or run through this channel, listed before
+  // it is disabled or deleted. Only asked while ads are on, and never holds
+  // the dialog up for long.
+  const adsOn = useFeature('ads');
+  const liveBoostsWarning = useCallback(
+    async (removed: boolean) => {
+      if (!adsOn) {
+        return '';
+      }
+      const live: { maxTotal: number; currency: string; endTime: string }[] =
+        await fetch(`/ads/${id}/live`, { signal: AbortSignal.timeout(5000) })
+          .then((response) => (response.ok ? response.json() : []))
+          .catch(() => []);
+      if (!live.length) {
+        return '';
+      }
+      const list = live
+        .map(
+          (boost) =>
+            `${t('up_to', 'up to')} ${formatMinor(boost.maxTotal, boost.currency)}, ${t('until', 'until')} ${new Date(boost.endTime).toLocaleDateString()}`
+        )
+        .join('; ');
+      return removed
+        ? t(
+            'delete_channel_live_boosts',
+            'It has {{count}} boost(s) that may still be spending ({{list}}). They will be paused on the ad platform first; if one can not be paused, stop it there.',
+            { count: live.length, list }
+          )
+        : t(
+            'disable_channel_live_boosts',
+            'It has {{count}} boost(s) that keep running and spending on the ad platform while it is disabled ({{list}}). Pause them on the Ads page or on the ad platform.',
+            { count: live.length, list }
+          );
+    },
+    [id, t, adsOn]
+  );
   const disableChannel = useCallback(async () => {
+    const boosts = await liveBoostsWarning(false);
     if (
       !(await deleteDialog(
-        t('are_you_sure_disable_channel', 'Are you sure you want to disable this channel?'),
+        [
+          t('are_you_sure_disable_channel', 'Are you sure you want to disable this channel?'),
+          boosts,
+        ].filter(Boolean).join(' '),
         t('disable_channel_title', 'Disable Channel')
       ))
     ) {
@@ -193,12 +235,14 @@ export const Menu: FC<{
     toast.show(t('channel_disabled', 'Channel Disabled'), 'success');
     setShow(false);
     onChange(false);
-  }, [t]);
+  }, [t, liveBoostsWarning]);
   const deleteChannel = useCallback(async () => {
+    const boosts = await liveBoostsWarning(true);
     if (
       !(await deleteDialog(
         [
           t('are_you_sure_delete_channel', 'Are you sure you want to delete this channel?'),
+          boosts,
           findIntegration?.dataDeletionNotice,
         ].filter(Boolean).join(' '),
         t('delete_channel_title', 'Delete Channel')
@@ -250,7 +294,7 @@ export const Menu: FC<{
     );
     setShow(false);
     onChange(true);
-  }, [t, extensionId, id, findIntegration?.dataDeletionNotice]);
+  }, [t, extensionId, id, findIntegration?.dataDeletionNotice, liveBoostsWarning]);
 
   const enableChannel = useCallback(async () => {
     const response = await fetch('/integrations/enable', {

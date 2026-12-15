@@ -82,6 +82,7 @@ import { PublicSmartLinksController } from '@gitroom/backend/api/routes/public.s
 import { CommentsController } from '@gitroom/backend/api/routes/comments.controller';
 import { messagesControllers } from '@gitroom/backend/api/routes/messages.controller';
 import { PublicMessagesWebhookController } from '@gitroom/backend/api/routes/public.messages.webhook.controller';
+import { AdsController } from '@gitroom/backend/api/routes/ads.controller';
 import { ContentReportsController } from '@gitroom/backend/api/routes/content.reports.controller';
 import { AdminContentReportsController } from '@gitroom/backend/api/routes/admin.content.reports.controller';
 import { PublicContentReportsController } from '@gitroom/backend/api/routes/public.content.reports.controller';
@@ -127,6 +128,7 @@ const authenticatedController = [
   // the Messages inbox exists only while its flag is on, so with the flag
   // off every one of its routes is a 404, before any permission check
   ...messagesControllers(),
+  AdsController,
   ContentReportsController,
   AdminContentReportsController,
 ];

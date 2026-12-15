@@ -42,6 +42,7 @@ const ICON_BY_PATH: Record<string, string> = {
   '/smartlinks': 'link-2',
   '/comments': 'message-circle',
   '/messages': 'messages-square',
+  '/ads': 'zap',
   '/channels': 'radio-tower',
   '/settings': 'settings-2',
   '/billing': 'credit-card',
@@ -74,7 +75,7 @@ const useVisible = () => {
 const GROUPS: { key: string; label: [string, string]; paths: string[] }[] = [
   { key: 'plan', label: ['nav_group_plan', 'Plan'], paths: ['/launches', '/review', '/ideas'] },
   { key: 'create', label: ['nav_group_create', 'Create'], paths: ['/studio', '/media', '/agents'] },
-  { key: 'measure', label: ['nav_group_measure', 'Measure'], paths: ['/analytics', '/campaigns', '/smartlinks', '/comments', '/messages'] },
+  { key: 'measure', label: ['nav_group_measure', 'Measure'], paths: ['/analytics', '/campaigns', '/smartlinks', '/comments', '/messages', '/ads'] },
   { key: 'workspace', label: ['nav_group_workspace', 'Workspace'], paths: ['/channels', '/settings', '/billing'] },
 ];
 
@@ -366,6 +367,7 @@ export const SidebarV2: FC<{ collapsed: boolean; onToggle: () => void }> = ({
   const smartlinksOn = useFeature('smartlinks');
   // the Comments page also holds Mentions and Search (PD_FF_ENGAGEMENT)
   const commentsOn = useFeature('comments');
+  const adsOn = useFeature('ads');
   const engagementOn = useFeature('engagement');
   const messagesOn = useFeature('messages');
 
@@ -415,6 +417,9 @@ export const SidebarV2: FC<{ collapsed: boolean; onToggle: () => void }> = ({
             role: ['ADMIN', 'SUPERADMIN'],
           } as MenuItem,
         ]
+      : []),
+    ...(adsOn
+      ? [{ name: t('ads', 'Ads'), icon: <Icon name="zap" size={16} />, path: '/ads' } as MenuItem]
       : []),
   ];
   const items = [...all.filter(visible), channelsItem, ...featureItems.filter(visible)];

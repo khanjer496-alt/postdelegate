@@ -143,6 +143,7 @@ const setup = (
       pending: scenario.workflowsStopped === false ? 2 : 0,
     }),
     purgeAnalytics: jest.fn().mockResolvedValue(undefined),
+    pauseBoosts: jest.fn().mockResolvedValue({ paused: 0, failed: [] }),
     requestOrganizationDeletion: jest.fn().mockResolvedValue(['int-1']),
   };
   const manager = {
@@ -353,6 +354,11 @@ describe('ErasureService', () => {
 
       expect(s.repository.eraseOrganization).toHaveBeenCalledTimes(1);
       expect(s.repository.eraseOrganization).toHaveBeenCalledWith('org-sole');
+      // its boosts are paused while the ad tokens still exist
+      expect(s.lifecycle.pauseBoosts).toHaveBeenCalledWith('org-sole');
+      expect(s.lifecycle.pauseBoosts.mock.invocationCallOrder[0]).toBeLessThan(
+        s.repository.eraseOrganization.mock.invocationCallOrder[0]
+      );
       expect(s.repository.leaveSharedOrganization).not.toHaveBeenCalled();
       // the person leaves the shared workspace through the user erasure
       expect(s.repository.eraseUser).toHaveBeenCalledWith('u1');

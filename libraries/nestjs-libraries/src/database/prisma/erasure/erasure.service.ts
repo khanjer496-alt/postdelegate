@@ -484,6 +484,9 @@ export class ErasureService {
     }
 
     await this._repository.suspendOrganization(org.id);
+    // the organization's boosts would keep spending once its ad tokens and
+    // boost rows are gone: paused first, a failure is logged with its campaign
+    await this._lifecycle.pauseBoosts(org.id);
 
     const targets = await this._repository.getOrganizationWorkflowTargets(
       org.id

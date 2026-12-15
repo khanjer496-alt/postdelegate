@@ -94,6 +94,8 @@ import { CommentsRepository } from '@gitroom/nestjs-libraries/database/prisma/co
 import { CommentsService } from '@gitroom/nestjs-libraries/database/prisma/comments/comments.service';
 import { MessagesService } from '@gitroom/nestjs-libraries/database/prisma/messages/messages.service';
 import { MessagesRepository } from '@gitroom/nestjs-libraries/database/prisma/messages/messages.repository';
+import { AdsRepository } from '@gitroom/nestjs-libraries/database/prisma/ads/ads.repository';
+import { AdsService } from '@gitroom/nestjs-libraries/database/prisma/ads/ads.service';
 import { PostsEvergreenRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.evergreen.repository';
 import { PostsEvergreenService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.evergreen.service';
 import { PostsImportRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.import.repository';
@@ -219,6 +221,8 @@ import { ApprovalsService } from '@gitroom/nestjs-libraries/database/prisma/appr
     CommentsService,
     MessagesRepository,
     MessagesService,
+    AdsRepository,
+    AdsService,
     PostsEvergreenRepository,
     PostsEvergreenService,
     PostsImportRepository,

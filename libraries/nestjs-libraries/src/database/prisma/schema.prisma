@@ -92,6 +92,8 @@ model Organization {
   postImports         PostImport[]
   commentReplyRules     CommentReplyRule[]
   directMessages        DirectMessage[]
+  adAccountLinks        AdAccountLink[]
+  adBoosts              AdBoost[]
   trialOnboardingEmails TrialOnboardingEmail[]
   // Affiliate attribution, set once at registration and never changed
   referredByAffiliateId String?
@@ -563,6 +565,8 @@ model Integration {
   orderItems            OrderItems[]
   commentReplyRules     CommentReplyRule[]
   directMessages        DirectMessage[]
+  adAccountLink         AdAccountLink?
+  adBoosts              AdBoost[]
   plugs                 Plugs[]
   posts                 Post[]
 
@@ -2650,6 +2654,96 @@ model DirectMessage {
   @@index([integrationId, conversationId, sentAt])
   @@index([integrationId, sentAt])
   @@index([organizationId])
+}
+
+// How a channel's published posts are boosted (PD_FF_ADS): through which ads
+// connection (a channel whose user can manage ad accounts, the channel itself
+// for a Facebook Page) and with which of the customer's own ad accounts. The
+// platform bills that ad account directly, PostDelegate never handles the
+// money. Ids only, the token is the ads connection's.
+model AdAccountLink {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  integrationId    String       @unique
+  integration      Integration  @relation(fields: [integrationId], references: [id])
+  adsIntegrationId String
+  // the platform's ad account id (act_<id> on Meta)
+  adAccountId      String
+  name             String
+  currency         String
+  // who the ad account, and so the bill, belongs to, as the platform names it
+  owner            String       @default("")
+  // who the ads benefit and who pays for them, sent for EU countries
+  // (Digital Services Act)
+  beneficiary      String?
+  payor            String?
+  // the admin who linked the ad account and confirmed they may use it;
+  // null after their account is erased
+  linkedById       String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([organizationId])
+}
+
+// A published post boosted with the customer's ad account (PD_FF_ADS). The
+// row is written before any platform call: the idempotency key keeps a double
+// click or a retried request from creating a second campaign, and openSlot
+// (channel:post while the boost may run) keeps a post to one boost at a time.
+// Budgets are in the minor unit of the currency (cents, whole yen).
+model AdBoost {
+  id                  String       @id @default(cuid())
+  organizationId      String
+  organization        Organization @relation(fields: [organizationId], references: [id])
+  integrationId       String
+  integration         Integration  @relation(fields: [integrationId], references: [id])
+  // the ads connection the boost was created and is managed through
+  adsIntegrationId    String
+  // our post and the platform's id of it that was promoted
+  postId              String
+  releaseId           String
+  idempotencyKey      String
+  openSlot            String?      @unique
+  adAccountId         String
+  currency            String
+  // engagement, traffic or awareness
+  objective           String
+  specialAdCategories String[]     @default([])
+  countries           String[]     @default([])
+  dailyBudget         Int
+  days                Int
+  // dailyBudget x days, the lifetime budget: the most the boost can spend
+  maxTotal            Int
+  startTime           DateTime
+  endTime             DateTime
+  campaignId          String?
+  adSetId             String?
+  creativeId          String?
+  adId                String?
+  // creating (campaignId set as soon as the campaign exists), ready (all of
+  // it created, still paused), created (turned on), failed (nothing runs) or
+  // uncertain (a campaign may run that could not be stopped or recorded).
+  // Delivery status is read from the platform.
+  status              String       @default("creating")
+  error               String?
+  // set when its channel, ads connection or organization is being removed,
+  // to that removal's time (also over an earlier one's): a boost request
+  // still running must not turn it on, and the removal pauses exactly the
+  // boosts it marked. Cleared when the removal does not happen.
+  stopRequestedAt     DateTime?
+  // when PostDelegate last paused it (cleared on resume or a failed pause),
+  // for the Ads view: it may have been resumed on the platform since, so a
+  // removal pauses by stopRequestedAt; only a failed pause is retried by it
+  pausedAt            DateTime?
+  // the person who confirmed the spend; null after their account is erased
+  createdById         String?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, integrationId])
+  @@index([integrationId, postId])
 }
 
 // Internal measurement ledger. Export only dimension/day/cohort aggregates, never these rows.

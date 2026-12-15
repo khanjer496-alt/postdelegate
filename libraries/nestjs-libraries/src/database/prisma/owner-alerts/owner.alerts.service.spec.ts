@@ -329,6 +329,43 @@ describe('OwnerAlertsService.funnelEvent', () => {
     await internal.service.feedbackAnswered('org-1', 'stopped', 'too_expensive', '');
     expect(internal.email.sendEmail).not.toHaveBeenCalled();
   });
+
+  const boost = {
+    organizationId: 'org-1',
+    boostId: 'boost-1',
+    adAccountId: 'act_42',
+    campaignId: 'c3',
+    maxTotal: 7000,
+    currency: 'USD',
+    endTime: new Date('2026-12-20T00:00:00.000Z'),
+  };
+
+  it('emails an ad boost that was not paused, past the hourly cap and for a workspace already gone', async () => {
+    const { service, email, repo } = make({ getWorkspace: jest.fn(async () => null) });
+    redis.data.set(`owner-alert:hour:${Math.floor(Date.now() / HOUR)}`, '999');
+    await service.boostNotPaused(boost);
+    expect(repo.getWorkspace).not.toHaveBeenCalled();
+    expect(email.sendEmail).toHaveBeenCalledTimes(2);
+    const [, subject, html] = (email.sendEmail.mock.calls as any[])[0];
+    expect(subject).toBe('Ad boost not paused: campaign c3');
+    expect(html).toContain('act_42');
+    expect(html).toContain('PostDelegate boost boost-1');
+    expect(html).toContain('$70.00');
+    expect(html).toContain('2026-12-20T00:00:00.000Z');
+  });
+
+  it('never throws for an ad boost alert, and sends nothing without recipients', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const failing = make();
+    failing.email.sendEmail.mockRejectedValue(new Error('down'));
+    await expect(failing.service.boostNotPaused(boost)).resolves.toBeUndefined();
+    warn.mockRestore();
+
+    process.env.OWNER_ALERT_EMAILS = '';
+    const none = make();
+    await none.service.boostNotPaused(boost);
+    expect(none.email.sendEmail).not.toHaveBeenCalled();
+  });
 });
 
 const facts = (overrides: Partial<TrialFacts> = {}): TrialFacts => ({
