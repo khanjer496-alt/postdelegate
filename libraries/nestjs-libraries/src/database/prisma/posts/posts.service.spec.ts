@@ -3815,7 +3815,7 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     await expect(service.deletePost('org', 'group', true, true, { ...expected, releaseId: 'a,b' })).rejects.toMatchObject({
       status: 409,
       message:
-        'So far: 1 of 2 community posts deleted on Threads. The rest is still live there and in PostDelegate. Reconnect the channel, its access expired',
+        'So far: 1 of 2 community posts deleted on Threads. We kept the local post. Check the thread on the network and finish any remaining removals there. Reconnect the channel, its access expired',
     });
   });
 
@@ -3874,7 +3874,7 @@ describe('PostsService.deletePost on the network too (PD_FF_ENGAGEMENT)', () => 
     await expect(service.deletePost('org', 'group', true, true, expected)).rejects.toMatchObject({
       status: 429,
       message:
-        'So far: 1 reply deleted on Threads. The rest is still live there and in PostDelegate. Threads allows 100 deletes a day.',
+        'So far: 1 reply deleted on Threads. We kept the local post. Check the thread on the network and finish any remaining removals there. Threads allows 100 deletes a day.',
     });
     expect(deletePublishedPost).toHaveBeenCalledTimes(2);
     expect(postRepository.deletePost).not.toHaveBeenCalled();

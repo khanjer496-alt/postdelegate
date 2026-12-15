@@ -1081,8 +1081,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
   }
 
   // threads_delete: deletes one of the channel's own posts (100 a day per
-  // account). A post confirmed gone counts as deleted, so a delete the
-  // daily limit stopped halfway can be tried again.
+  // account). An inaccessible post is not evidence of a successful delete.
   async deletePublishedPost(id: string, accessToken: string, postId: string) {
     const post = `https://graph.threads.net/v1.0/${encodeURIComponent(
       postId
@@ -1092,7 +1091,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       `${post}?${token}`,
       { method: 'DELETE' },
       'PostDelegate to delete posts',
-      'Threads allows 100 deletes a day per account and this account reached it. Try again tomorrow, or delete it only in PostDelegate.',
+      'Threads reached its daily removal limit. Check the thread on Threads before removing any remaining posts.',
       `${post}?fields=id&${token}`
     );
   }

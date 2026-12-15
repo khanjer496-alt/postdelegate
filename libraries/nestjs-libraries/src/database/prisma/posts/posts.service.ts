@@ -1588,7 +1588,7 @@ export class PostsService {
               : []),
           ].join(', ');
           throw new HttpException(
-            `So far: ${sofar}. The rest is still live there and in PostDelegate. ${failure.message}`,
+            `So far: ${sofar}. We kept the local post. Check the thread on the network and finish any remaining removals there. ${failure.message}`,
             failure.getStatus()
           );
         }
