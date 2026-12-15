@@ -7,11 +7,15 @@ const mockFetch = jest.fn();
 const mockConfirm = jest.fn();
 const mockMutate = jest.fn();
 const mockData: Record<string, any> = {};
+let mockErrorPath = '';
 
 jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams('post=p1') }));
 jest.mock('swr', () => ({
   __esModule: true,
-  default: (path: string) => ({ data: mockData[path], mutate: mockMutate }),
+  default: (path: string) => ({
+    data: mockData[path], mutate: mockMutate,
+    error: mockErrorPath === path ? new Error('Offline') : undefined,
+  }),
 }));
 jest.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mockFetch }));
 jest.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: jest.fn() }) }));
@@ -25,6 +29,7 @@ jest.mock('@gitroom/react/translation/get.transation.service.client', () => ({
 const version = '2026-12-15T00:00:00.000Z';
 beforeEach(() => {
   jest.clearAllMocks();
+  mockErrorPath = '';
   mockData['/ads/channels'] = [{
     id: 'ch', name: 'Shop', objectives: ['engagement'],
     adAccount: {
@@ -102,3 +107,25 @@ it('shows and confirms the original account and amount, even after relinking', a
     maxTotal: 4000, currency: 'USD', version,
   });
 });
+
+
+it.each(['/ads/ch/boosts', '/ads/channels'])(
+  'keeps Pause available on cached results when %s fails to refresh',
+  async (path) => {
+    mockErrorPath = path;
+    mockData['/ads/ch/boosts'] = { boosts: [{
+      id: 'b1', postId: 'p1', adAccountId: 'act_9', adsIntegrationId: 'fb0',
+      status: 'active', canPause: true, maxTotal: 4000, dailyBudget: 1000,
+      days: 4, countries: ['US'], endTime: '2099-01-04T00:00:00Z', version,
+      currency: 'USD', spend: null,
+    }] };
+    const ui = render(React.createElement(AdsV2));
+    expect(ui.getByText(/last known/i)).toBeTruthy();
+    mockFetch.mockResolvedValueOnce(Response.json({ active: false }));
+    await act(async () => { fireEvent.click(ui.getByRole('button', { name: 'Pause' })); });
+    expect(mockFetch).toHaveBeenCalledWith('/ads/boosts/b1/status', {
+      method: 'PUT', body: JSON.stringify({ active: false }),
+    });
+    expect(mockConfirm).not.toHaveBeenCalled();
+  }
+);

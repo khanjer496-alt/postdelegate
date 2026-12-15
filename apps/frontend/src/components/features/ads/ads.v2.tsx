@@ -857,7 +857,12 @@ const BoostsCard: FC<{
       {data?.insightsError && (
         <span className="text-[12.5px] text-[#ffb020]">{data.insightsError}</span>
       )}
-      {error ? (
+      {error && data && (
+        <p role="alert" className="text-[12.5px] text-[#ffb020]">
+          {t('ads_cached_status', 'Showing the last known status. Refresh failed. You can still pause a boost.')}
+        </p>
+      )}
+      {error && !data ? (
         <span className="text-[12.5px] text-pdInk3">{error.message}</span>
       ) : !data ? (
         <span className="text-[12.5px] text-pdInk3">{t('ads_loading', 'Loading…')}</span>
@@ -870,8 +875,8 @@ const BoostsCard: FC<{
           {data.boosts.map((boost) => {
             const post = posts.find((item) => item.id === boost.postId);
             // pause works whatever the platform last said, while it may run
-            const canPause = admin && boost.canPause && boost.status !== 'paused';
-            const canResume = admin && !channel.readOnly && boost.canResume && boost.status === 'paused';
+            const canPause = admin && boost.canPause && (!!error || boost.status !== 'paused');
+            const canResume = admin && !channel.readOnly && !error && boost.canResume && boost.status === 'paused';
             return (
               <div
                 key={boost.id}
@@ -1015,7 +1020,7 @@ export const AdsV2: FC = () => {
         )
       }
     >
-      {channelsError ? (
+      {channelsError && !channel ? (
         <EmptyV2 title={t('ads_error', 'Ads could not be loaded')}>
           {t('ads_error_hint', 'Reload the page to try again.')}
         </EmptyV2>
@@ -1030,13 +1035,21 @@ export const AdsV2: FC = () => {
         </EmptyV2>
       ) : (
         <>
-          <AdAccountCard channel={channel} onSaved={() => {
-            setPost(undefined);
-            void refreshChannels();
-            void refreshPosts();
-          }} />
-          {(channel.readOnly || !channel.adAccount) && <BoostsCard channel={channel} posts={[]} />}
-          {channel.adAccount && !channel.readOnly && (
+          {channelsError ? (
+            <p role="alert" className="text-[12.5px] text-[#ffb020]">
+              {t('ads_cached_channels', 'Showing the last known channels. Refresh before starting or resuming a boost.')}
+            </p>
+          ) : (
+            <AdAccountCard channel={channel} onSaved={() => {
+              setPost(undefined);
+              void refreshChannels();
+              void refreshPosts();
+            }} />
+          )}
+          {(channel.readOnly || !channel.adAccount || channelsError) && (
+            <BoostsCard channel={channelsError ? { ...channel, readOnly: true } : channel} posts={[]} />
+          )}
+          {channel.adAccount && !channel.readOnly && !channelsError && (
             <div className="grid grid-cols-[320px_minmax(0,1fr)] tablet:grid-cols-1 gap-[16px] items-start">
               <CardV2 title={t('ads_posts', 'Published posts')}>
                 {postsError ? (

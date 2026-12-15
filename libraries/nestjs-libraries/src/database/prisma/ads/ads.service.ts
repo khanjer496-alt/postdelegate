@@ -877,8 +877,16 @@ export class AdsService {
     }));
     const checkResume = async () => {
       const { through } = await this.assertMayStart(orgId, id, boost.integrationId, boost.adsIntegrationId);
-      if (through.token !== integration.token || through.refreshToken !== integration.refreshToken ||
-          boost.endTime.getTime() <= Date.now()) {
+      // Account and budget checks may take long enough for another admin to
+      // pause the campaign. Check the reviewed revision immediately before
+      // ACTIVE, as well as after it and in the conditional acknowledgement.
+      const current = await this._adsRepository.getBoost(orgId, id);
+      if (
+        !current || current.status !== 'created' || current.stopRequestedAt ||
+        current.updatedAt.toISOString() !== body.version ||
+        current.endTime.getTime() <= Date.now() ||
+        through.token !== integration.token || through.refreshToken !== integration.refreshToken
+      ) {
         throw new ConflictException('The ad connection or campaign changed. Review it again.');
       }
     };

@@ -1048,6 +1048,21 @@ describe('reviewed account and original spending authority', () => {
     expect(provider.setAdStatus).not.toHaveBeenCalled();
   });
 
+  it('never sends ACTIVE when a pause completed during budget verification', async () => {
+    const { service, repository, provider } = setup();
+    const reviewed = live({ pausedAt: new Date(now - 1000) });
+    repository.getBoost.mockResolvedValue(reviewed);
+    provider.checkBoostBudget.mockImplementation(async () => {
+      repository.getBoost.mockResolvedValue({
+        ...reviewed, pausedAt: new Date(now), updatedAt: new Date(now + 1),
+      });
+    });
+    await expect(service.setStatus('org-1', 'boost-1', resume())).rejects.toThrow('changed');
+    expect(provider.checkBoostBudget).toHaveBeenCalledTimes(1);
+    expect(provider.setAdStatus).not.toHaveBeenCalled();
+    expect(repository.recordResume).not.toHaveBeenCalled();
+  });
+
   it('alerts the owner when a racing resume cannot be paused again', async () => {
     const { service, repository, provider, ownerAlerts } = setup();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
