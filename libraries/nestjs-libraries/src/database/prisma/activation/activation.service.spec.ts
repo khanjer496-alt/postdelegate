@@ -1,3 +1,8 @@
+jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
+  IntegrationManager: class {},
+}));
+const manager = { getMessagingOnlyIntegrations: () => ['inbox'] };
+
 import {
   ActivationService,
   ATTENTION_FAILED_POSTS_DAYS,
@@ -25,7 +30,7 @@ const makeRepository = () => ({
 
 const setup = () => {
   const repository = makeRepository();
-  const service = new ActivationService(repository as any);
+  const service = new ActivationService(repository as any, manager as any);
   return { service, repository };
 };
 
@@ -62,7 +67,11 @@ describe('ActivationService checklist', () => {
       'hasFailedPost',
       'hasTeammate',
     ] as const) {
-      expect(repository[fact]).toHaveBeenCalledWith('org1');
+      if (fact === 'hasChannel') {
+        expect(repository.hasChannel).toHaveBeenCalledWith('org1', ['inbox']);
+      } else {
+        expect(repository[fact]).toHaveBeenCalledWith('org1');
+      }
     }
   });
 

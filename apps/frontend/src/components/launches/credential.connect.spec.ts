@@ -23,6 +23,10 @@ const {
 import { Buffer } from 'buffer';
 
 const mockFetch = jest.fn();
+let mockRole = 'ADMIN';
+jest.mock('@gitroom/frontend/components/layout/user.context', () => ({
+  useUser: () => ({ role: mockRole }),
+}));
 const mockModal = {
   closeAll: jest.fn(),
   closeCurrent: jest.fn(),
@@ -112,6 +116,7 @@ import {
   isAvailableProviderList,
 } from './add.provider.component';
 import { ContinueIntegration } from './continue.integration';
+import { FeatureFlagsProvider } from '../features/feature.flags.client';
 
 const custom = [
   'nostr',
@@ -138,6 +143,7 @@ const navigate = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockRole = 'ADMIN';
   sessionStorage.clear();
   window.history.replaceState({ routerState: 'preserve' }, '', '/');
   mockFetch.mockResolvedValue({
@@ -161,6 +167,27 @@ describe('available channel picker', () => {
     { identifier: 'wallet', name: 'Wallet', isWeb3: true },
     { identifier: 'extension', name: 'Extension', isChromeExtension: true },
   ];
+
+  it.each([
+    ['ADMIN', true, false, true],
+    ['SUPERADMIN', true, false, true],
+    ['ADMIN', false, false, false],
+    ['USER', true, false, false],
+    ['ADMIN', true, true, false],
+  ] as const)('gates inbox-only connections by role %s, inbox %s and invite %s', (role, messages, invite, visible) => {
+    mockRole = role;
+    const view = render(React.createElement(
+      FeatureFlagsProvider, {
+        flags: { messages },
+        children: React.createElement(AddProviderComponent, {
+          invite,
+          social: [...social, { name: 'Example inbox', identifier: 'inbox', messagingOnly: true }],
+        }),
+      }
+    ));
+    expect(!!view.queryByRole('button', { name: /Example inbox/ })).toBe(visible);
+    expect(view.getByRole('button', { name: 'Google My Business' })).toBeTruthy();
+  });
 
   it('filters onboarding by name or identifier, clears empty results and preserves the connection handoff', () => {
     const view = render(

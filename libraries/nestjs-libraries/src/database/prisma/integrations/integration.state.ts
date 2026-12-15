@@ -70,6 +70,11 @@ export const channelState = (channel: ChannelFlags): ChannelState => {
   return 'ready';
 };
 
+// A messaging connection still counts toward the plan and can receive
+// messages, but is never a destination for posts or drafts.
+export const isPostingChannel = (channel: { messagingOnly?: boolean }) =>
+  !channel.messagingOnly;
+
 export const isChannelConnected = (channel: ChannelFlags) =>
   ['ready', 'reconnect'].includes(channelState(channel));
 

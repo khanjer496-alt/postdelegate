@@ -52,6 +52,10 @@ describe('IntegrationManager hidden providers', () => {
     process.env.PREVIEW_PROVIDER_ORGS = 'org-qa';
     process.env.HIDDEN_PROVIDERS = '';
     delete process.env.PD_FF_WHATSAPP;
+    process.env.PD_FF_MESSAGES = 'on';
+    process.env.WHATSAPP_APP_ID = 'test-app';
+    process.env.WHATSAPP_APP_SECRET = 'test-secret';
+    process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN = 'test-verify-token';
     process.env.WHATSAPP_CONFIG_ID = 'config-1';
     expect(manager.isHiddenFor('whatsapp', 'org-qa')).toBe(true);
     expect(await listed('org-qa')).not.toContain('whatsapp');
@@ -62,6 +66,11 @@ describe('IntegrationManager hidden providers', () => {
 
     process.env.WHATSAPP_CONFIG_ID = 'config-1';
     expect(manager.isHiddenFor('whatsapp', 'org-qa')).toBe(false);
+    const catalog = await manager.getAllIntegrations('org-qa');
+    expect(catalog.social.find((p) => p.identifier === 'whatsapp')?.messagingOnly).toBe(true);
+    process.env.PD_FF_MESSAGES = 'off';
+    expect(await listed('org-qa')).not.toContain('whatsapp');
+    process.env.PD_FF_MESSAGES = 'on';
     process.env.HIDDEN_PROVIDERS = 'whatsapp';
     expect(manager.isHiddenFor('whatsapp', 'org-1')).toBe(true);
     expect(manager.isHiddenFor('whatsapp', 'org-qa')).toBe(false);

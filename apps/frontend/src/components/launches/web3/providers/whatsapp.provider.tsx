@@ -24,26 +24,42 @@ const FROM_FACEBOOK = /^https:\/\/([a-z0-9-]+\.)?facebook\.com$/;
 declare global {
   interface Window {
     FB?: any;
-    fbAsyncInit?: () => void;
   }
 }
 
-// Meta's JS SDK, loaded once, from Meta, when the launcher opens
-const loadSdk = (launch: Launch) =>
-  new Promise<any>((resolve, reject) => {
-    const init = () => {
-      window.FB.init({ appId: launch.appId, autoLogAppEvents: true, xfbml: false, version: launch.version });
-      resolve(window.FB);
-    };
-    if (window.FB) return init();
-    window.fbAsyncInit = init;
-    const script = document.createElement('script');
-    script.src = 'https://connect.facebook.net/en_US/sdk.js';
-    script.async = true;
-    script.crossOrigin = 'anonymous';
-    script.onerror = () => reject(new Error('sdk'));
-    document.body.appendChild(script);
+// Share the script between mounts. A blocked or timed-out script must be
+// replaceable without making the user reload the whole calendar.
+let loading: Promise<void> | undefined;
+const loadSdk = async (launch: Launch) => {
+  if (!window.FB) {
+    loading ??= new Promise<void>((resolve, reject) => {
+      const script = document.createElement('script');
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        if (window.FB) {
+          resolve();
+        } else {
+          script.remove();
+          reject(new Error('SDK unavailable'));
+        }
+      };
+      const timeout = setTimeout(finish, 15000);
+      script.src = 'https://connect.facebook.net/en_US/sdk.js';
+      script.async = true;
+      script.crossOrigin = 'anonymous';
+      script.onload = script.onerror = finish;
+      document.body.appendChild(script);
+    }).finally(() => { loading = undefined; });
+    await loading;
+  }
+  // Signup requires login only. Do not opt the customer into Meta analytics.
+  window.FB.init({
+    appId: launch.appId, autoLogAppEvents: false, xfbml: false, version: launch.version,
   });
+};
 
 // WhatsApp Embedded Signup with Meta's JS SDK: FB.login with the WhatsApp
 // configuration, and the account and number the customer finished the signup
@@ -54,16 +70,29 @@ export const WhatsappProvider: FC<Web3ProviderInterface> = ({ onComplete, nonce 
   const launch = useMemo(() => readLaunch(nonce), [nonce]);
   const session = useRef<{ wabaId?: string; phoneNumberId?: string }>({});
   const [pin, setPin] = useState('');
-  const [step, setStep] = useState<'init' | 'signup' | 'error'>('init');
+  const [step, setStep] = useState<'loading' | 'ready' | 'signup' | 'error' | 'retry'>('loading');
   const [error, setError] = useState('');
-  // loaded as the launcher opens, so the click opens Meta's window directly
-  // (a popup opened after a wait is blocked)
-  const sdk = useRef<Promise<any> | undefined>(undefined);
+  const [attempt, setAttempt] = useState(0);
+  const login = useRef(0);
+  const waiting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const sdkError = t('whatsapp_sdk_failed', "Meta's signup window could not be opened. Allow facebook.com in this browser and try again.");
 
+  // FB.login must run directly from a click, not after an asynchronous SDK load.
   useEffect(() => {
-    if (launch) sdk.current = loadSdk(launch);
-    sdk.current?.catch(() => undefined);
-  }, [launch]);
+    if (!launch) return;
+    let disposed = false;
+    setStep('loading');
+    loadSdk(launch).then(() => {
+      if (!disposed) setStep('ready');
+    }).catch(() => {
+      if (!disposed) setStep('retry');
+    });
+    return () => {
+      disposed = true;
+      login.current++;
+      clearTimeout(waiting.current);
+    };
+  }, [launch, attempt]);
 
   useEffect(() => {
     const listen = (event: MessageEvent) => {
@@ -88,22 +117,37 @@ export const WhatsappProvider: FC<Web3ProviderInterface> = ({ onComplete, nonce 
     return () => window.removeEventListener('message', listen);
   }, []);
 
-  const start = async () => {
-    if (!launch) return;
+  const start = () => {
+    if (!launch || step === 'signup' || step === 'loading') return;
+    if (step === 'retry') {
+      setAttempt((value) => value + 1);
+      return;
+    }
     if (pin && !/^\d{6}$/.test(pin)) {
       setError(t('whatsapp_pin_invalid', 'The PIN has 6 digits.'));
       setStep('error');
       return;
     }
+    const request = ++login.current;
+    const failed = (message: string) => {
+      if (request !== login.current) return;
+      login.current++;
+      clearTimeout(waiting.current);
+      setError(message);
+      setStep('error');
+    };
     setStep('signup');
+    waiting.current = setTimeout(() => failed(sdkError), 120000);
     // Meta's session info can arrive just after the login callback: wait a
     // moment for it, the backend refuses an ambiguous signup without it
     const finish = (code: string, waited = 0) => {
+      if (request !== login.current) return;
+      clearTimeout(waiting.current);
       if (!session.current.phoneNumberId && waited < 2000) {
-        setTimeout(() => finish(code, waited + 200), 200);
+        waiting.current = setTimeout(() => finish(code, waited + 200), 200);
         return;
       }
-      onComplete(
+      const handedOff = onComplete(
         btoa(
           JSON.stringify({
             code,
@@ -114,16 +158,19 @@ export const WhatsappProvider: FC<Web3ProviderInterface> = ({ onComplete, nonce 
         ),
         launch.state
       );
+      if (handedOff === false) {
+        failed(t('error_occurred', 'An error occurred. Please try again.'));
+      } else {
+        login.current++;
+      }
     };
     try {
-      const FB = window.FB || (await (sdk.current || loadSdk(launch)));
       session.current = {};
-      FB.login(
+      window.FB.login(
         (response: any) => {
           const code = response?.authResponse?.code;
           if (!code) {
-            setError(t('whatsapp_signup_cancelled', 'The WhatsApp signup was not finished.'));
-            setStep('error');
+            failed(t('whatsapp_signup_cancelled', 'The WhatsApp signup was not finished.'));
             return;
           }
           finish(code);
@@ -136,8 +183,7 @@ export const WhatsappProvider: FC<Web3ProviderInterface> = ({ onComplete, nonce 
         }
       );
     } catch (err) {
-      setError(t('whatsapp_sdk_failed', "Meta's signup window could not be opened. Allow facebook.com in this browser and try again."));
-      setStep('error');
+      failed(sdkError);
     }
   };
 
@@ -151,7 +197,11 @@ export const WhatsappProvider: FC<Web3ProviderInterface> = ({ onComplete, nonce 
 
   return (
     <div className="flex flex-col gap-[16px] pt-[16px]">
-      {step === 'error' && <div className="text-red-500 text-center">{error}</div>}
+      {(step === 'error' || step === 'retry') && (
+        <div role="alert" className="text-red-500 text-center">
+          {step === 'retry' ? sdkError : error}
+        </div>
+      )}
       <div className="text-[14px]">
         {t(
           'whatsapp_signup_intro',
@@ -166,6 +216,7 @@ export const WhatsappProvider: FC<Web3ProviderInterface> = ({ onComplete, nonce 
         inputMode="numeric"
         autoComplete="off"
         maxLength={6}
+        disabled={step === 'signup'}
         disableForm={true}
         onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
       />
@@ -175,8 +226,12 @@ export const WhatsappProvider: FC<Web3ProviderInterface> = ({ onComplete, nonce 
           'Only for a number that is new to the WhatsApp Cloud API: it is registered with this PIN, which PostDelegate does not keep. Leave it empty for a number that already sends, or register it in WhatsApp Manager.'
         )}
       </div>
-      <Button className="w-full" disabled={step === 'signup'} onClick={start}>
-        {step === 'signup'
+      <Button className="w-full min-h-[44px] !h-auto py-2" disabled={step === 'signup' || step === 'loading'} onClick={start}>
+        {step === 'loading'
+          ? t('loading', 'Loading')
+          : step === 'retry'
+          ? t('try_again', 'Try again')
+          : step === 'signup'
           ? t('whatsapp_signup_open', 'Finish the signup in the Meta window…')
           : t('whatsapp_signup_start', 'Continue with Meta')}
       </Button>

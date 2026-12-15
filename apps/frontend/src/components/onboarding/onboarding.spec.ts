@@ -2,6 +2,7 @@ import '../../../../../test/dom';
 import React, { act } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { SWRConfig } from 'swr';
+import { FeatureFlagsProvider } from '../features/feature.flags.client';
 import { Onboarding } from './onboarding';
 import { OnboardingModal } from './onboarding.modal';
 import { OnboardingCardV2 } from '../features/onboarding/onboarding.card.v2';
@@ -195,4 +196,26 @@ it('repairs the connection first if the only channel needs a new token', async (
   fireEvent.click(await screen.findByText('Reconnect'));
   expect(mockReconnect).toHaveBeenCalledTimes(1);
   expect(mockCreate).not.toHaveBeenCalled();
+});
+
+it('routes an inbox-only admin to Messages or another channel, never to an empty editor', async () => {
+  mockChannels.push({ ...ready, messagingOnly: true });
+  render(React.createElement(FeatureFlagsProvider, {
+    flags: { messages: true },
+    children: React.createElement(SWRConfig, { value: config() },
+      React.createElement(OnboardingModal, {
+        onClose: mockClose, onWritePost: mockCreate, onFinishSetup: mockResume,
+      })
+    ),
+  }));
+  expect(screen.queryByText('Create your first post')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Messages' }).getAttribute('href')).toBe('/messages');
+  expect(await screen.findByText('Provider list')).toBeTruthy();
+});
+
+it('does not offer a first post for a ready inbox even with a stale checklist', async () => {
+  mockChannels.push({ ...ready, messagingOnly: true });
+  calendar(true);
+  expect(await screen.findByText('Add Channel')).toBeTruthy();
+  expect(screen.queryByText('Create Post')).toBeNull();
 });

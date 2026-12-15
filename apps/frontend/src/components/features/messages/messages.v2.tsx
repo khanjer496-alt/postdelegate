@@ -171,7 +171,10 @@ export const MessagesV2: FC = () => {
   const toaster = useToaster();
   const [picked, setPicked] = useState<string>();
   const [conversation, setConversation] = useState<string>();
-  const [message, setMessage] = useState('');
+  // Drafts live only in this mounted inbox. A delayed reply for one thread
+  // must never erase what the user wrote in another one.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const inFlight = useRef(false);
   const [sending, setSending] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
@@ -180,6 +183,16 @@ export const MessagesV2: FC = () => {
   // the first channel until another one is picked
   const channel = picked || channels?.[0]?.id;
   const current = channels?.find((item) => item.id === channel);
+  const draftKey = JSON.stringify([channel, conversation]);
+  const message = drafts[draftKey] || '';
+  const setMessage = (value: string) => {
+    setDrafts((previous) => {
+      const next = { ...previous };
+      if (value) next[draftKey] = value;
+      else delete next[draftKey];
+      return next;
+    });
+  };
   const {
     data: list,
     error: listError,
@@ -204,7 +217,8 @@ export const MessagesV2: FC = () => {
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
-    if (!channel || !conversation || !message.trim() || tooLong) return;
+    if (inFlight.current || !channel || !conversation || !thread?.canReply || !message.trim() || tooLong) return;
+    inFlight.current = true;
     setSending(true);
     try {
       const response = await fetch(
@@ -213,11 +227,7 @@ export const MessagesV2: FC = () => {
       );
       // no answer from the platform: it may have gone out, the thread is
       // read again before anything else
-      if (response.status === 504) {
-        await mutate();
-        toaster.show(t('messages_unconfirmed', UNCONFIRMED), 'warning');
-        return;
-      }
+      if (response.status >= 500) throw new Error('Unconfirmed send');
       if (!response.ok) {
         const reason = await response
           .json()
@@ -229,16 +239,21 @@ export const MessagesV2: FC = () => {
           reason || t('messages_send_failed', 'The message was not sent. Try again.'),
           'warning'
         );
-        await mutate();
+        await mutate().catch(() => undefined);
         return;
       }
+      const receipt = await response.json();
+      if (typeof receipt?.id !== 'string' || !receipt.id.trim()) {
+        throw new Error('Unconfirmed send');
+      }
       setMessage('');
-      await mutate();
+      await Promise.allSettled([mutate(), reloadList()]);
     } catch (err) {
       // the request itself failed: whether it arrived is unknown
-      await mutate().catch(() => undefined);
+      await Promise.allSettled([mutate(), reloadList()]);
       toaster.show(t('messages_unconfirmed', UNCONFIRMED), 'warning');
     } finally {
+      inFlight.current = false;
       setSending(false);
     }
   };
@@ -255,7 +270,7 @@ export const MessagesV2: FC = () => {
       )}
       actions={
         !!channels?.length && (
-          <div className="flex items-center gap-[8px]">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-[8px]">
           {current?.templates && (
             <button
               type="button"
@@ -270,12 +285,11 @@ export const MessagesV2: FC = () => {
           )}
           <select
             aria-label={t('messages_channel', 'Channel')}
-            className={clsx(inputV2, '!w-auto')}
+            className={clsx(inputV2, '!w-auto min-w-0 max-w-full')}
             value={channel || ''}
             onChange={(e) => {
               setPicked(e.target.value);
               setConversation(undefined);
-              setMessage('');
               setShowTemplates(false);
             }}
           >
@@ -319,7 +333,7 @@ export const MessagesV2: FC = () => {
         <EmptyV2 title={t('messages_no_channels', 'No channel with messages yet')}>
           {t(
             'messages_no_channels_hint',
-            'Connect an Instagram professional account with Instagram Login, or a Facebook Page, to read and answer its messages here.'
+            'Connect a channel that supports messages to read and answer them here.'
           )}
         </EmptyV2>
       ) : list?.access === 'blocked' ? (
@@ -332,12 +346,14 @@ export const MessagesV2: FC = () => {
         </EmptyV2>
       ) : showTemplates && current?.templates && channel ? (
         <TemplatesPanel
+          key={channel}
           channel={channel}
           notice={current.templateNotice}
           onSent={async (sentTo) => {
-            setShowTemplates(false);
-            await reloadList();
+            setPicked(channel);
             setConversation(sentTo);
+            setShowTemplates(false);
+            await reloadList().catch(() => undefined);
           }}
         />
       ) : list?.access === 'missing' ? (
@@ -376,8 +392,9 @@ export const MessagesV2: FC = () => {
                     type="button"
                     aria-pressed={item.id === conversation}
                     onClick={() => {
+                      if (conversation === item.id) return;
+                      setPicked(channel);
                       setConversation(item.id);
-                      setMessage('');
                     }}
                     className={clsx(
                       'flex flex-col gap-[2px] p-[8px] rounded-[10px] border text-start',
@@ -450,10 +467,11 @@ export const MessagesV2: FC = () => {
                   )}
                   {!thread.canReply && current?.templates && channel && (
                     <TemplateSender
+                      key={JSON.stringify([channel, conversation, thread.participant.id])}
                       channel={channel}
                       to={thread.participant.id}
                       notice={current.templateNotice}
-                      onSent={() => mutate()}
+                      onSent={() => Promise.allSettled([mutate(), reloadList()])}
                     />
                   )}
                   {thread.unknown && (

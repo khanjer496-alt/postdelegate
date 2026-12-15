@@ -2,6 +2,8 @@ import '../../../../../test/dom';
 import React, { act } from 'react';
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
+import { AddEditModal } from '../new-launch/add.edit.modal';
+import { newDayjs } from '../layout/set.timezone';
 import { useLaunchStore } from '../new-launch/store';
 import type { Integrations } from './calendar.context';
 import { useCreatePost } from './new.post';
@@ -154,4 +156,36 @@ it('does nothing when the set picker is dismissed', async () => {
 it('REVIEW – never opens an empty publishing composer for an inbox-only workspace', async () => {
   const dialog = await openComposer([channel('messages', { messagingOnly: true })]);
   expect(dialog.id).not.toBe('add-edit-modal');
+});
+
+it('excludes inbox-only destinations before automatic first-post selection', async () => {
+  const inbox = channel('messages', { messagingOnly: true });
+  const dialog = await openComposer([inbox, ready]);
+  expect(dialog.children.props.allIntegrations).toEqual([ready]);
+  expect(dialog.children.props.selectedChannels).toEqual(['ready']);
+  expect(mockFetch.mock.calls).toEqual([['/posts/find-slot/ready']]);
+});
+
+it('keeps the ordinary new post action out of an inbox-only composer', async () => {
+  await openComposer([channel('messages', { messagingOnly: true })], false);
+  expect(mockFetch).not.toHaveBeenCalled();
+  expect(screen.getByRole('link', { name: 'Channels' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Messages' })).toBeNull();
+});
+
+it('lets an inbox-only workspace exit a directly opened standalone composer', () => {
+  const inbox = channel('messages', { messagingOnly: true });
+  const customClose = jest.fn();
+  render(React.createElement(AddEditModal, {
+    date: newDayjs(),
+    integrations: [inbox],
+    allIntegrations: [inbox],
+    mutate: jest.fn(),
+    reopenModal: jest.fn(),
+    customClose,
+  }));
+  expect(screen.getByRole('link', { name: 'Channels' }).getAttribute('href')).toBe('/channels');
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(customClose).toHaveBeenCalledTimes(1);
+  expect(mockFetch).not.toHaveBeenCalled();
 });

@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import dayjs from 'dayjs';
+import { isPostingChannel } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import { Integrations } from '@gitroom/frontend/components/launches/calendar.context';
 import { createRef, RefObject } from 'react';
 import { PostComment } from '@gitroom/frontend/components/new-launch/providers/post-comment.enum';
@@ -554,7 +555,7 @@ export const useLaunchStore = create<StoreState>()((set) => ({
   // a channel only the Messages inbox uses is never offered to post to
   setAllIntegrations: (integrations: Integrations[]) =>
     set((state) => ({
-      integrations: integrations.filter((p) => !p.messagingOnly),
+      integrations: integrations.filter(isPostingChannel),
     })),
   setTab: (tab: 0 | 1) =>
     set((state) => ({

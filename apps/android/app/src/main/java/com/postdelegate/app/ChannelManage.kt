@@ -66,7 +66,7 @@ internal fun channelActions(channel: ConnectedChannel): List<ChannelAction> = bu
     add(ChannelAction.Rename)
     if (channel.name != channel.originalName) add(ChannelAction.ResetName)
     add(ChannelAction.Customer)
-    add(ChannelAction.TimeSlots)
+    if (!channel.messagingOnly) add(ChannelAction.TimeSlots)
     if (channel.state == "off") add(ChannelAction.Enable) else add(ChannelAction.Disable)
     add(ChannelAction.Delete)
 }

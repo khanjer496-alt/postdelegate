@@ -3,6 +3,7 @@
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import React, { FC, useCallback, useMemo, useRef, useState } from 'react';
 import useSWRMutation from 'swr/mutation';
+import { useCanOpenMessages } from '@gitroom/frontend/components/features/feature.flags.client';
 import { Icon } from '@gitroom/frontend/components/new-layout/v2/icons.v2';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Input } from '@gitroom/react/form/input';
@@ -37,6 +38,7 @@ export interface AvailableProviderList {
     isExternal?: boolean;
     isWeb3?: boolean;
     isChromeExtension?: boolean;
+    messagingOnly?: boolean;
     extensionCookies?: Array<{
       name: string;
       domain: string;
@@ -66,7 +68,7 @@ export const isAvailableProviderList = (value: unknown): value is AvailableProvi
     Array.isArray(value.social) &&
     value.social.every((item) =>
       named(item) &&
-      [item.isExternal, item.isWeb3, item.isChromeExtension].every(
+      [item.isExternal, item.isWeb3, item.isChromeExtension, item.messagingOnly].every(
         (flag) => flag === undefined || typeof flag === 'boolean'
       ) &&
       (item.toolTip === undefined || typeof item.toolTip === 'string') &&
@@ -165,7 +167,7 @@ export const useWeb3Launcher = () => {
                 );
                 if (!target) {
                   toaster.show('Could not prepare a secure connection. Enable session storage in this tab and try again.', 'warning');
-                  return;
+                  return false as const;
                 }
                 window.location.href = target;
               }}
@@ -633,6 +635,7 @@ export const AddProviderComponent: FC<AvailableProviderList & {
   isMobile?: boolean;
 }> = (props) => {
   const { social, invite, onboarding, isMobile } = props;
+  const canOpenMessages = useCanOpenMessages();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const providers = useMemo(() => {
@@ -647,6 +650,7 @@ export const AddProviderComponent: FC<AvailableProviderList & {
       ? words.slice(0, -1).join('')
       : '';
     return social.filter((item) => {
+      if (item.messagingOnly && (!canOpenMessages || invite || isMobile)) return false;
       if (invite && (item.isExternal || item.isWeb3 || item.isChromeExtension || item.customFields)) {
         return false;
       }
@@ -657,7 +661,7 @@ export const AddProviderComponent: FC<AvailableProviderList & {
       if (personal && name === personal) return true;
       return words.every((word) => name.includes(word) || id.includes(word));
     });
-  }, [social, invite, query]);
+  }, [social, invite, query, canOpenMessages, isMobile]);
   const { isGeneral, extensionId } = useVariables();
   const toaster = useToaster();
   const router = useRouter();
@@ -1036,6 +1040,11 @@ export const AddProviderComponent: FC<AvailableProviderList & {
               )}
             >
               {item.name}
+              {item.messagingOnly && (
+                <span className="block text-[12px] text-textItemBlur">
+                  {t('messages', 'Messages')}
+                </span>
+              )}
               {!!item.toolTip && !isMobile && (
                 <svg
                   width="15"

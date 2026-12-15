@@ -206,6 +206,7 @@ export class IntegrationManager {
             identifier: p.identifier,
             toolTip: p.toolTip,
             analyticsAvailable: p.analyticsAvailable,
+            ...(p.messagingOnly ? { messagingOnly: true } : {}),
             editor: p.editor,
             isExternal: !!p.externalUrl,
             isOwnApp: !!p.ownAppCredentials,
@@ -311,6 +312,12 @@ export class IntegrationManager {
           ) || []
         ).filter((f: any) => !f.disabled) || [],
     };
+  }
+
+  // Includes hidden providers: existing connections can outlive a rollout.
+  getMessagingOnlyIntegrations() {
+    return socialIntegrationList.filter((provider) => provider.messagingOnly)
+      .map((provider) => provider.identifier);
   }
 
   getAllowedSocialsIntegrations() {

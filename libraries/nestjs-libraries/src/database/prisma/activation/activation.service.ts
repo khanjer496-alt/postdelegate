@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import dayjs from 'dayjs';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { ActivationRepository } from '@gitroom/nestjs-libraries/database/prisma/activation/activation.repository';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { curatedPostError } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.curated.error';
@@ -91,7 +92,17 @@ export const channelAttentionReason = (
 
 @Injectable()
 export class ActivationService {
-  constructor(private _activationRepository: ActivationRepository) {}
+  constructor(
+    private _activationRepository: ActivationRepository,
+    private _integrationManager: IntegrationManager
+  ) {}
+
+  private hasPostingChannel(organizationId: string) {
+    return this._activationRepository.hasChannel(
+      organizationId,
+      this._integrationManager.getMessagingOnlyIntegrations()
+    );
+  }
 
   // Completion comes from the workspace's own data, nothing is tracked
   async getChecklist(
@@ -118,7 +129,7 @@ export class ActivationService {
 
     const [channel, post, scheduled, published, failed, teammate] =
       await Promise.all([
-        this._activationRepository.hasChannel(organizationId),
+        this.hasPostingChannel(organizationId),
         this._activationRepository.hasPost(organizationId),
         this._activationRepository.hasScheduledPost(organizationId),
         this._activationRepository.hasPublishedPost(organizationId),
@@ -156,7 +167,7 @@ export class ActivationService {
       };
     }
     const [channel, ai, scheduled, approver, teammate] = await Promise.all([
-      this._activationRepository.hasChannel(organizationId),
+      this.hasPostingChannel(organizationId),
       this._activationRepository.hasAiConnection(organizationId),
       this._activationRepository.hasScheduledPost(organizationId),
       this._activationRepository.hasApprover(organizationId),

@@ -1,6 +1,6 @@
 'use client';
 
-import { FC, FormEvent, useCallback, useState } from 'react';
+import { FC, FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -79,6 +79,12 @@ export const TemplateSender: FC<{
   const [picked, setPicked] = useState('');
   const [number, setNumber] = useState('');
   const [sending, setSending] = useState(false);
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const approved = (templates || []).filter(sendable);
   const template = approved.find((item) => `${item.name}|${item.language}` === picked);
 
@@ -90,13 +96,15 @@ export const TemplateSender: FC<{
       ),
       'warning'
     );
+    if (!mounted.current) return;
     setPicked('');
     if (to) onSent(to);
   };
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
-    if (!template) return;
+    if (inFlight.current || !template || !(to || number.trim())) return;
+    inFlight.current = true;
     setSending(true);
     try {
       const response = await fetch(`/messages/${encodeURIComponent(channel)}/templates/send`, {
@@ -108,7 +116,7 @@ export const TemplateSender: FC<{
         }),
       });
       // it may have gone out: never offered as a plain retry
-      if (response.status === 504) {
+      if (response.status >= 500) {
         unconfirmed();
         return;
       }
@@ -120,7 +128,13 @@ export const TemplateSender: FC<{
         );
         return;
       }
-      const sent = (await response.json()) as { conversationId: string };
+      const sent = await response.json();
+      if (typeof sent?.id !== 'string' || !sent.id.trim() ||
+          typeof sent?.conversationId !== 'string' || !sent.conversationId.trim()) {
+        unconfirmed();
+        return;
+      }
+      if (!mounted.current) return;
       toaster.show(t('messages_template_sent', 'Template sent'), 'success');
       setPicked('');
       setNumber('');
@@ -128,7 +142,8 @@ export const TemplateSender: FC<{
     } catch (err) {
       unconfirmed();
     } finally {
-      setSending(false);
+      inFlight.current = false;
+      if (mounted.current) setSending(false);
     }
   };
 
@@ -160,11 +175,16 @@ export const TemplateSender: FC<{
             inputMode="tel"
             aria-label={t('messages_template_to', 'Phone number with country code')}
             placeholder={t('messages_template_to', 'Phone number with country code')}
-            onChange={(e) => setNumber(e.target.value)}
+            disabled={sending}
+            onChange={(e) => {
+              setPicked('');
+              setNumber(e.target.value);
+            }}
           />
         )}
         <select
-          className={clsx(inputV2, '!w-auto min-w-[200px]')}
+          className={clsx(inputV2, '!w-auto min-w-0 max-w-full')}
+          disabled={sending}
           value={picked}
           required
           aria-label={t('messages_template_pick', 'Approved template')}
@@ -177,6 +197,13 @@ export const TemplateSender: FC<{
             </option>
           ))}
         </select>
+        {(to || number.trim()) && (
+          <span className="basis-full text-[13px] font-semibold [overflow-wrap:anywhere]">
+            {t('top_title_send_a_message_to', 'Send a message to {{name}}', {
+              name: to || number.trim(), interpolation: { escapeValue: false },
+            })}
+          </span>
+        )}
         <button
           type="submit"
           className={buttonV2.primary}

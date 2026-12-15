@@ -9,7 +9,7 @@ import useSWR from 'swr';
 import { useRouter } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
-import { channelState } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
+import { channelState, isPostingChannel } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import { useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
 import { useAddProvider } from '@gitroom/frontend/components/launches/add.provider.component';
 import { useCreatePost } from '@gitroom/frontend/components/launches/new.post';
@@ -48,7 +48,8 @@ export const OnboardingCardV2: FC<{
   const { data, mutate } = useOnboarding();
   // A disconnected channel is still listed for scheduled posts. A first
   // post needs a destination that can publish without another sign-in.
-  const ready = integrations.some(
+  const posting = integrations.filter(isPostingChannel);
+  const ready = posting.some(
     (channel) => channelState(channel) === 'ready'
   );
   const progress = onboardingProgress(
@@ -88,10 +89,10 @@ export const OnboardingCardV2: FC<{
   }
 
   const admin = !!user && user.role !== 'USER';
-  const unfinished = integrations.find(
+  const unfinished = posting.find(
     (channel) => channelState(channel) === 'incomplete'
   );
-  const disconnected = integrations.find(
+  const disconnected = posting.find(
     (channel) => channelState(channel) === 'reconnect'
   );
   const next =

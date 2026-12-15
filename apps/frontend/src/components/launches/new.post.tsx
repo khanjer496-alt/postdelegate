@@ -16,7 +16,9 @@ import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import {
   isChannelConnected,
   isChannelReady,
+  isPostingChannel,
 } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
+import { useCanOpenMessages } from '@gitroom/frontend/components/features/feature.flags.client';
 import { Button } from '@gitroom/react/form/button';
 
 // Opens the composer on the next free slot. The Create Post button and the
@@ -36,13 +38,15 @@ export const useCreatePost = (
   const { integrations, sets, reloadCalendarView } = source || calendar;
   const t = useT();
 
+  const canOpenMessages = useCanOpenMessages();
   const loadingSlot = useRef(false);
   const createAPost = useCallback(async () => {
     if (loadingSlot.current) return;
 
     // A reconnecting channel still accepts drafts in the normal composer.
     // The first-post action should only suggest a ready destination.
-    const connected = integrations.filter(
+    const posting = integrations.filter(isPostingChannel);
+    const connected = posting.filter(
       (channel) => channel.id && isChannelConnected(channel)
     );
     const ready = connected.filter(isChannelReady);
@@ -64,6 +68,11 @@ export const useCreatePost = (
             >
               {t('channels', 'Channels')}
             </Link>
+            {canOpenMessages && integrations.some((channel) => channel.messagingOnly) && (
+              <Link href="/messages" onClick={close} className="min-h-[44px] text-center underline">
+                {t('messages', 'Messages')}
+              </Link>
+            )}
           </div>
         ),
       });
@@ -138,14 +147,14 @@ export const useCreatePost = (
         },
         children: (
           <AddEditModal
-            allIntegrations={integrations.map((p) => ({
+            allIntegrations={posting.map((p) => ({
               ...p,
             }))}
             {...(set?.content ? { set: JSON.parse(set.content) } : {})}
             selectedChannels={selected ? [selected.id] : undefined}
             reopenModal={createAPost}
             mutate={reloadCalendarView}
-            integrations={integrations}
+            integrations={posting}
             date={slot}
           />
         ),
@@ -176,7 +185,7 @@ export const useCreatePost = (
     } finally {
       loadingSlot.current = false;
     }
-  }, [integrations, sets, reloadCalendarView, firstPost, fetch, openModal, closeAll, t]);
+  }, [integrations, sets, reloadCalendarView, firstPost, fetch, openModal, closeAll, t, canOpenMessages]);
 
   return createAPost;
 };

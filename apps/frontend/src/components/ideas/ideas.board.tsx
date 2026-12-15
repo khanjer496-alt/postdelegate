@@ -11,6 +11,7 @@ import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
+import { isPostingChannel } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import { IdeaForm } from '@gitroom/frontend/components/ideas/idea.modal';
 import { IdeaMediaThumb } from '@gitroom/frontend/components/ideas/idea.media.thumb';
@@ -48,7 +49,8 @@ export const useIdeaActions = () => {
   const toaster = useToaster();
   const t = useT();
   const { mutate } = useIdeas();
-  const { data: integrations } = useIntegrationList();
+  const { data: channels } = useIntegrationList();
+  const integrations = useMemo(() => channels?.filter(isPostingChannel), [channels]);
 
   const update = useCallback(
     async (idea: Idea, body: Partial<{ status: IdeaStatus }>) => {
