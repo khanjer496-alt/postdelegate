@@ -1,3 +1,4 @@
+import { DeletePublishedPostDto } from '@gitroom/nestjs-libraries/dtos/posts/change.post.status.dto';
 import { MeasurementService } from '@gitroom/nestjs-libraries/database/prisma/measurement/measurement.service';
 import { McpDispatchUnconfirmed } from './mcp.dispatch.status';
 import { getContext } from '../../../chat/async.storage';
@@ -1294,7 +1295,8 @@ export class PostsService {
     orgId: string,
     group: string,
     byUser = false,
-    onPlatform = false
+    onPlatform = false,
+    expected?: DeletePublishedPostDto
   ) {
     const agent = !!getContext()?.agentPrincipal;
     if (agent) {
@@ -1304,17 +1306,21 @@ export class PostsService {
     }
     // what the network did, when it is not a plain delete (moved to a Trash)
     let done: string | undefined;
+    let reviewed: Pick<Post, 'id' | 'integrationId' | 'updatedAt' | 'releaseId' | 'state'>[] | undefined;
     if (onPlatform) {
       // never quietly turns into a delete here only
       if (!byUser || agent || !engagementEnabled()) {
         throw new NotFoundException();
       }
-      done = await this.deletePublishedOnPlatform(orgId, group);
+      const result = await this.deletePublishedOnPlatform(orgId, group, expected);
+      done = result.message;
+      reviewed = result.versions;
     }
     const post = await this._postRepository.deletePost(
       orgId,
       group,
-      byUser && !agent ? await this.failedMcpRootsWithoutWorkflow(orgId, group) : []
+      byUser && !agent ? await this.failedMcpRootsWithoutWorkflow(orgId, group) : [],
+      ...(reviewed ? [reviewed] as const : [])
     );
 
     if (post?.id) {
@@ -1359,8 +1365,9 @@ export class PostsService {
   // than "deleted" (e.g. moved it to its Trash).
   private async deletePublishedOnPlatform(
     orgId: string,
-    group: string
-  ): Promise<string | undefined> {
+    group: string,
+    expected?: DeletePublishedPostDto
+  ) {
     // the network delete can't be undone: it never runs while the delete
     // here would still be refused (a tracked agent publication that is
     // active or uncertain)
@@ -1370,6 +1377,21 @@ export class PostsService {
       );
     }
     const groupPosts = await this._postRepository.getPostsByGroup(orgId, group);
+    // One checkbox names one channel. Never use it for a replacement
+    // publication or for an extra root in a legacy multi-channel group.
+    const roots = groupPosts.filter((post) => !post.parentPostId);
+    const root = roots[0];
+    if (
+      !expected || roots.length !== 1 || root.id !== expected.postId ||
+      !root.releaseId || root.releaseId !== expected.releaseId ||
+      root.updatedAt?.getTime() !== Date.parse(expected.expectedUpdatedAt) ||
+      groupPosts.some((post) => post.integrationId !== root.integrationId)
+    ) {
+      throw new ConflictException('This post changed. Refresh the calendar and confirm the current post.');
+    }
+    const versions = [root, ...groupPosts.filter((post) => post !== root)].map(({ id, integrationId, updatedAt, releaseId, state }) =>
+      ({ id, integrationId, updatedAt, releaseId, state })
+    );
     // thread rows form a chain (each answers the previous one)
     const parent = new Map(groupPosts.map((post) => [post.id, post.parentPostId]));
     const depth = (id: string) => {
@@ -1381,6 +1403,7 @@ export class PostsService {
     };
     const published = (post: (typeof groupPosts)[number]) => ({
       releaseId: post.releaseId!,
+      publishedMediaCount: post.publishedMediaCount,
       releaseURL: post.releaseURL,
       image: post.image,
       settings: post.settings,
@@ -1574,7 +1597,7 @@ export class PostsService {
 
     // each channel speaks for itself: "Deleted on X." unless it said more
     const done = [...deleted.values()];
-    return done.some((d) => d.said)
+    const message = done.some((d) => d.said)
       ? done
           .map(
             (d) =>
@@ -1583,6 +1606,7 @@ export class PostsService {
           )
           .join(' ')
       : undefined;
+    return { message, versions };
   }
 
   // Deleting it only drops the post here, it never claims the uncertain

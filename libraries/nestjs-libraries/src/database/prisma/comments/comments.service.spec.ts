@@ -509,6 +509,11 @@ describe('CommentsService mentions and public search (PD_FF_ENGAGEMENT)', () => 
     expect((provider as any).replyToPost).toHaveBeenCalledWith('ig-1', 'token', 'th-1', 'Thanks!');
   });
 
+  it.each([undefined, {}, { id: '' }])('does not confirm a reply without a receipt', async receipt => {
+    const { service } = engagement({ replyToPost: jest.fn().mockResolvedValue(receipt) });
+    await expect(service.replyToPost('org-1','int-1','th-1','Hi')).rejects.toMatchObject({status:504});
+  });
+
   it('refuses a reply longer than the network allows', async () => {
     const { service, provider } = engagement();
     await expect(

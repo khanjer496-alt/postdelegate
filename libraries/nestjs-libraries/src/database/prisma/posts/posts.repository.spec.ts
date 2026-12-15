@@ -652,6 +652,33 @@ describe('PostsRepository state writes', () => {
     ]);
   });
 
+  it('does not delete a replacement version after a network call', async () => {
+    const { repo, tx, post } = makeStateRepo(0);
+    Object.assign(post, { findMany: jest.fn().mockResolvedValue([]) });
+    const reviewed = { id: 'p-1', integrationId: 'int-1', updatedAt: new Date(), releaseId: 'live-id', state: 'PUBLISHED' as const };
+    await expect(repo.deletePost('org-1', 'g', [], [reviewed])).rejects.toMatchObject({ status: 409 });
+    expect(tx.post.updateMany.mock.calls[0][0].where).toEqual({
+      organizationId: 'org-1', group: 'g', deletedAt: null, OR: [reviewed],
+    });
+  });
+
+  it('rolls back if a new reply was added to a group under deletion', async () => {
+    const { repo, tx, post } = makeStateRepo();
+    Object.assign(post, { findMany: jest.fn().mockResolvedValue([]) });
+    Object.assign(tx.post, { count: jest.fn().mockResolvedValue(1) });
+    const reviewed = { id: 'p-1', integrationId: 'int-1', updatedAt: new Date(), releaseId: 'live-id', state: 'PUBLISHED' as const };
+    await expect(repo.deletePost('org-1', 'g', [], [reviewed])).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('stores the published media count and keeps it during later local edits', async () => {
+    const { repo, tx } = makeStateRepo();
+    tx.post.findUnique.mockResolvedValueOnce({ integrationId: 'int-1', image: '[{},{}]' });
+    await repo.updatePost('p-1', 'x-1', 'https://x.com/1');
+    await repo.updateImages('p-1', '[]');
+    expect(tx.post.updateMany.mock.calls[0][0].data.publishedMediaCount).toBe(2);
+    expect(tx.post.updateMany.mock.calls[1][0].data).not.toHaveProperty('publishedMediaCount');
+  });
+
   it('updatePost clears the error of an earlier attempt', async () => {
     const { repo, tx } = makeStateRepo();
 
@@ -659,6 +686,7 @@ describe('PostsRepository state writes', () => {
 
     expect(tx.post.updateMany.mock.calls[0][0].data).toEqual({
       state: 'PUBLISHED',
+      publishedMediaCount: null,
       releaseURL: 'https://x.com/1',
       releaseId: 'x-1',
       error: null,

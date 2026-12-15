@@ -4,6 +4,7 @@ import { FC, FormEvent, useCallback, useState } from 'react';
 import useSWR from 'swr';
 import clsx from 'clsx';
 import Link from 'next/link';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -125,10 +126,15 @@ const PostRow: FC<{
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const user = useUser();
+  const canReply = channel.reply && (user?.role === 'ADMIN' || user?.role === 'SUPERADMIN');
+  const [uncertain, setUncertain] = useState(false);
+  const warning = t('engagement_unknown_reply', 'Check the conversation before sending again. Your reply may have gone through.');
   const [sent, setSent] = useState<string | null>(null);
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy || !canReply || uncertain || !message.trim()) return;
     setBusy(true);
     try {
       const response = await fetch(
@@ -136,6 +142,10 @@ const PostRow: FC<{
         { method: 'POST', body: JSON.stringify({ message }) }
       );
       const json = await response.json().catch(() => ({}));
+      if (response.status >= 500 || (response.ok && (typeof json?.id !== 'string' || !json.id.trim()))) {
+        setUncertain(true);
+        return;
+      }
       if (!response.ok) {
         toaster.show(
           (Array.isArray(json.message) ? json.message[0] : json.message) ||
@@ -148,6 +158,8 @@ const PostRow: FC<{
       setMessage('');
       setOpen(false);
       toaster.show(t('engagement_reply_sent', 'Reply posted'), 'success');
+    } catch {
+      setUncertain(true);
     } finally {
       setBusy(false);
     }
@@ -181,11 +193,12 @@ const PostRow: FC<{
               {t('engagement_open', 'Open')}
             </a>
           )}
-          {channel.reply && (
+          {canReply && (
             <button
               type="button"
               className={buttonV2.ghost}
               aria-expanded={open}
+              disabled={busy}
               onClick={() => setOpen(!open)}
             >
               {t('comments_reply', 'Reply')}
@@ -193,31 +206,45 @@ const PostRow: FC<{
           )}
         </div>
       </div>
-      {open && (
-        <form onSubmit={send} className="flex gap-[8px]">
-          <input
-            className={inputV2}
-            value={message}
-            maxLength={channel.replyMaxLength}
-            required
-            autoFocus
-            aria-label={t('comments_reply_label', 'Reply to @{{username}}', {
-              username: post.username,
-            })}
-            placeholder={t(
-              'engagement_reply_placeholder',
-              'Reply as {{channel}}',
-              { channel: channel.name }
-            )}
-            onChange={(e) => setMessage(e.target.value)}
-          />
-          <button
-            type="submit"
-            className={buttonV2.primary}
-            disabled={busy || !message.trim()}
-          >
-            {t('comments_send', 'Send')}
-          </button>
+      {open && canReply && (
+        <form onSubmit={send} className="flex flex-col gap-[8px]">
+          <span className="text-[13px] font-semibold">
+            {t('engagement_reply_placeholder', 'Reply as {{channel}}', { channel: channel.name })}
+          </span>
+          <div className="flex min-w-0 gap-[8px]">
+            <input
+              className={clsx(inputV2, 'min-w-0 flex-1')}
+              value={message}
+              disabled={busy}
+              maxLength={channel.replyMaxLength}
+              required
+              autoFocus
+              aria-label={t('comments_reply_label', 'Reply to @{{username}}', {
+                username: post.username,
+              })}
+              placeholder={t(
+                'engagement_reply_placeholder',
+                'Reply as {{channel}}',
+                { channel: channel.name }
+              )}
+              onChange={(e) => setMessage(e.target.value)}
+            />
+            <button
+              type="submit"
+              className={buttonV2.primary}
+              disabled={busy || uncertain || !message.trim()}
+            >
+              {t('comments_send', 'Send')}
+            </button>
+          </div>
+          {uncertain && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-[13px]">
+              {warning}
+              <button type="button" className={buttonV2.ghost} onClick={() => setUncertain(false)}>
+                {t('engagement_reply_checked', 'I checked the conversation')}
+              </button>
+            </div>
+          )}
         </form>
       )}
     </div>
@@ -230,7 +257,7 @@ const PostList: FC<{
 }> = ({ posts, channel }) => (
   <div className="flex flex-col gap-[14px]">
     {posts.map((post) => (
-      <PostRow key={post.id} post={post} channel={channel} />
+      <PostRow key={JSON.stringify([channel.id, post.id])} post={post} channel={channel} />
     ))}
   </div>
 );
@@ -308,7 +335,7 @@ export const MentionsSection: FC = () => {
       })}
       subtitle={t(
         'engagement_mentions_hint',
-        'Public posts where another account tagged this channel. Reply to join the conversation.'
+        'Public posts where another account tagged this channel.'
       )}
       actions={
         <div className="flex gap-[8px]">
@@ -357,7 +384,8 @@ export const SearchSection: FC = () => {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'top' | 'recent'>('top');
   const [mode, setMode] = useState<'keyword' | 'topic'>('keyword');
-  const [path, setPath] = useState<string | null>(null);
+  const [search, setSearch] = useState<{ channel: string; path: string } | null>(null);
+  const path = search && search.channel === channel?.id ? search.path : null;
   const results = useSearchResults(path);
 
   if (!channels) {
@@ -383,7 +411,7 @@ export const SearchSection: FC = () => {
     if (next === path) {
       results.mutate();
     } else {
-      setPath(next);
+      setSearch({ channel: channel.id, path: next });
     }
   };
 
@@ -398,7 +426,7 @@ export const SearchSection: FC = () => {
             value={channel.id}
             onChange={(id) => {
               setPicked(id);
-              setPath(null);
+              setSearch(null);
             }}
           />
         }

@@ -23,8 +23,8 @@ const isGone = (error: any) =>
 // is sent once, without this.fetch's retries, so a call a quota refused is
 // not sent again, and Meta's permission and rate limit errors become
 // messages for the customer. The publishing paths never use it.
-// goneUrl (a delete): a 100/33 counts as deleted only when reading the
-// object at goneUrl fails the same way.
+// A delete needs a positive receipt. Two "missing or invisible" errors
+// cannot distinguish a removed post from a channel that lost access.
 export const metaGraphCall = async (
   provider: { identifier: string; network: string },
   url: string,
@@ -36,6 +36,14 @@ export const metaGraphCall = async (
   const response = await metaRequest(url, init);
   const body = await response.json().catch(() => ({}));
   if (response.ok && !body?.error) {
+    if (init.method === 'DELETE') {
+      const target = decodeURIComponent(new URL(url).pathname.split('/').pop() || '');
+      const confirmed = body === true || body?.success === true;
+      if (!confirmed || (body?.deleted_id != null && String(body.deleted_id) !== target)) {
+        throw new BadBody(provider.identifier, '{}', '{}',
+          `${provider.network} could not confirm the post was deleted. Check the network before trying again.`);
+      }
+    }
     return body;
   }
 
@@ -43,16 +51,13 @@ export const metaGraphCall = async (
   if (goneUrl && isGone(body?.error)) {
     const read = await metaRequest(goneUrl).catch(() => undefined);
     const readBody = await read?.json().catch(() => ({}));
-    if (read && !read.ok && isGone(readBody?.error)) {
-      return { success: true };
-    }
     throw new BadBody(
       provider.identifier,
       JSON.stringify(readBody || {}),
       '{}',
       read?.ok && readBody?.id
         ? `${provider.network} did not delete the post, it is still there. Try again later, or delete it only in PostDelegate.`
-        : `${provider.network} could not confirm the post was deleted. Try again in a moment.`
+        : `${provider.network} could not confirm the post was deleted. Check the network before trying again.`
     );
   }
   // 10 and 200-299 are Graph's permission errors: the token was granted

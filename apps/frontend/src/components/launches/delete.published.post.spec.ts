@@ -18,6 +18,8 @@ jest.mock('@gitroom/frontend/components/layout/new-modal', () => ({
 import {
   DeletePublishedPost,
   deletePostPath,
+  publicationReceipt,
+  deleteConfirmed,
   offersDeleteOnPlatform,
   useConfirmDeletePublished,
 } from './delete.published.post';
@@ -50,6 +52,19 @@ describe('offersDeleteOnPlatform', () => {
 });
 
 describe('deletePostPath', () => {
+  it('checks the confirmed post, including empty or malformed responses', () => {
+    expect(deleteConfirmed({ id: 'root' }, 'root')).toBe(true);
+    for (const answer of [null, {}, { id: 'other' }, { error: true }, '<html>']) {
+      expect(deleteConfirmed(answer, 'root')).toBe(false);
+    }
+  });
+  it('freezes the exact publication and version without attaching local content', () => {
+    const post = { id: 'one', releaseId: 'published-1', updatedAt: new Date(0), content: 'private' };
+    const receipt = publicationReceipt(post);
+    post.releaseId = 'new';
+    expect(JSON.parse(receipt)).toEqual({ postId:'one', releaseId:'published-1', expectedUpdatedAt:new Date(0).toISOString() });
+  });
+
   it('deletes only here unless the network delete was ticked', () => {
     expect(deletePostPath('g1', false)).toBe('/posts/g1');
     expect(deletePostPath('g1', true)).toBe('/posts/g1/on-platform');

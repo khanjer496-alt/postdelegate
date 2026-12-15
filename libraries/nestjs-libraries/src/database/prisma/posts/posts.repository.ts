@@ -80,6 +80,17 @@ export class WeeklyDraftSlotTakenException extends ConflictException {
   }
 }
 
+// Metadata edits can replace the local media array after publication.
+// Keep the original count for providers whose receipt covers only one item.
+const mediaCountAtPublication = (image?: string | null): number | null => {
+  try {
+    const media = JSON.parse(image ?? 'null');
+    return Array.isArray(media) ? media.length : null;
+  } catch {
+    return null;
+  }
+};
+
 @Injectable()
 export class PostsRepository {
   constructor(
@@ -101,9 +112,10 @@ export class PostsRepository {
     audit?: { message: string; body: string }
   ) {
     return this._transaction.model.$transaction(async (tx) => {
+      const publishing = data.state === 'PUBLISHED' && !!data.releaseId;
       const post = await tx.post.findUnique({
         where: { id },
-        select: { integrationId: true },
+        select: { integrationId: true, ...(publishing ? { image: true } : {}) },
       });
       if (!post) throw new BadRequestException('Post is no longer available.');
 
@@ -124,7 +136,9 @@ export class PostsRepository {
           deletedAt: null,
           integration: { deletedAt: null },
         },
-        data,
+        data: publishing
+          ? { ...data, publishedMediaCount: mediaCountAtPublication(post.image) }
+          : data,
       });
       if (!changed.count) {
         throw new BadRequestException('Post is no longer available.');
@@ -336,7 +350,8 @@ export class PostsRepository {
       if (!locked.count) throw new BadRequestException('The attempt fence changed.');
       if (outcome === 'CONFIRMED') {
         if (!attempt.providerPayloadHash || !receipt?.[0]?.postId || receipt[0].id !== attempt.segmentPostId) throw new BadRequestException('Receipt identity mismatch.');
-        await tx.post.update({ where: { id: attempt.segmentPostId, organizationId: orgId, deletedAt: null }, data: { state: 'PUBLISHED', releaseId: String(receipt[0].postId), releaseURL: String(receipt[0].releaseURL || ''), error: null } });
+        const segment = await tx.post.findUnique({ where: { id: attempt.segmentPostId }, select: { image: true } });
+        await tx.post.update({ where: { id: attempt.segmentPostId, organizationId: orgId, deletedAt: null }, data: { state: 'PUBLISHED', releaseId: String(receipt[0].postId), releaseURL: String(receipt[0].releaseURL || ''), publishedMediaCount: mediaCountAtPublication(segment?.image), error: null } });
       }
       return tx.mcpPublishAttempt.updateMany({ where: { id, organizationId: orgId, status: { in: ['STARTED', 'UNKNOWN'] } }, data: { status: outcome, ...(receipt ? { receipt } : {}) } });
     }, { isolationLevel: 'Serializable' });
@@ -439,7 +454,8 @@ export class PostsRepository {
       if (!row) throw new BadRequestException('OUTCOME_UNKNOWN: attempt ownership lost.');
       const fence = await tx.mcpPublishFence.updateMany({ where: { postId: row.rootPostId, organizationId: orgId, revisionHash: row.revisionHash, generation: row.generation, state: 'ACTIVE' }, data: { updatedAt: new Date() } });
       if (!fence.count || !row.providerPayloadHash || !receipt?.[0]?.postId || receipt[0].id !== row.segmentPostId) throw new BadRequestException('OUTCOME_UNKNOWN: receipt/fence mismatch.');
-      await tx.post.update({ where: { id: row.segmentPostId, organizationId: orgId, deletedAt: null }, data: { state: 'PUBLISHED', releaseId: String(receipt[0].postId), releaseURL: String(receipt[0].releaseURL || ''), error: null } });
+      const segment = await tx.post.findUnique({ where: { id: row.segmentPostId }, select: { image: true } });
+      await tx.post.update({ where: { id: row.segmentPostId, organizationId: orgId, deletedAt: null }, data: { state: 'PUBLISHED', releaseId: String(receipt[0].postId), releaseURL: String(receipt[0].releaseURL || ''), publishedMediaCount: mediaCountAtPublication(segment?.image), error: null } });
       await tx.mcpPublishAttempt.update({ where: { id }, data: { status: 'CONFIRMED', receipt, followUpWarning: receipt[0].warning || null } });
     }, { isolationLevel: 'Serializable' });
   }
@@ -745,6 +761,7 @@ export class PostsRepository {
           publishDate: true,
           releaseURL: true,
           releaseId: true,
+          updatedAt: true,
           state: true,
           intervalInDays: true,
           group: true,
@@ -803,9 +820,14 @@ export class PostsRepository {
   // failedRootIds: tracked roots a person may delete although an attempt is
   // uncertain, because their thread failed and no workflow runs for them (see
   // PostsService.deletePost). A row of the thread must still be in ERROR here.
-  async deletePost(orgId: string, group: string, failedRootIds: string[] = []) {
+  async deletePost(
+    orgId: string,
+    group: string,
+    failedRootIds: string[] = [],
+    reviewed?: Pick<Post, 'id' | 'integrationId' | 'updatedAt' | 'releaseId' | 'state'>[]
+  ) {
     const tracked = await this._post.model.post.findMany({ where: { organizationId: orgId, group, parentPostId: null, mcpWorkflowVersion: 114, deletedAt: null }, select: { id: true, integrationId: true } });
-    if (tracked.length) return this._transaction.model.$transaction(async tx => {
+    if (tracked.length || reviewed) return this._transaction.model.$transaction(async tx => {
       for (const root of [...tracked].sort((a, b) => a.id.localeCompare(b.id))) {
         const fence = await tx.mcpPublishFence.updateMany({ where: { postId: root.id, organizationId: orgId }, data: { updatedAt: new Date() } });
         const uncertain = await tx.mcpPublishAttempt.count({ where: { rootPostId: root.id, status: { in: ['STARTED', 'UNKNOWN', 'PENDING'] } } });
@@ -813,8 +835,19 @@ export class PostsRepository {
         if (!fence.count || (uncertain && !failedByPerson)) throw new BadRequestException('This publication is active or uncertain. Reconcile it before deleting; deletion cannot prove it was cancelled.');
         await tx.mcpPublishFence.update({ where: { postId: root.id }, data: { state: 'CANCELLED', dispatchState: 'CANCELLED' } });
       }
-      await tx.post.updateMany({ where: { organizationId: orgId, group, deletedAt: null }, data: { deletedAt: new Date() } });
-      return { id: tracked[0].id };
+      // The remote calls are outside the transaction. Roll back the entire
+      // local delete, including any fence changes, if a row changed meanwhile.
+      const scope = { organizationId: orgId, group, deletedAt: null };
+      const changed = await tx.post.updateMany({
+        where: reviewed ? { ...scope, OR: reviewed } : scope,
+        data: { deletedAt: new Date() },
+      });
+      if (reviewed && (changed.count !== reviewed.length || await tx.post.count({ where: scope }))) {
+        throw new ConflictException(
+          'This post changed during deletion. Check the network and refresh the calendar. The current local version was kept.'
+        );
+      }
+      return { id: tracked[0]?.id ?? reviewed![0].id };
     }, { isolationLevel: 'Serializable' });
     await this._post.model.post.updateMany({
       where: {

@@ -23,6 +23,13 @@ describe('parity feature flags', () => {
     expect(flags.analytics_v2).toBe(false);
     expect(flags.free_plan).toBe(false);
   });
+  it.each(['1', 'true', 'opt-in'])('does not show server-gated tools with unsupported mode %s', mode => {
+    const flags = resolveFeatureFlags({
+      PD_FF_ENGAGEMENT: mode, PD_FF_ADS: mode, PD_FF_MESSAGES: mode, PD_FF_COMMENTS: mode,
+    }, 'engagement,ads,messages,comments');
+    expect(flags).toMatchObject({ engagement: false, ads: false, messages: false, comments: false });
+  });
+
   it('reads the comments flag from PD_FF_COMMENTS', () => {
     expect(resolveFeatureFlags({}).comments).toBe(false);
     expect(resolveFeatureFlags({ PD_FF_COMMENTS: 'on' }).comments).toBe(true);

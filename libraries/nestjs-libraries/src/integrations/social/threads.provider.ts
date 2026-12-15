@@ -1046,6 +1046,9 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       'PostDelegate to reply to posts',
       'Threads is limiting replies from this account right now. Try again later.'
     );
+    if (typeof containerId !== 'string' || !containerId.trim()) {
+      throw new Error('Could not confirm creation of the reply container.');
+    }
     await this.checkLoaded(
       containerId,
       accessToken,
@@ -1060,6 +1063,9 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       'PostDelegate to reply to posts',
       'Threads is limiting replies from this account right now. Try again later.'
     );
+    if (typeof threadId !== 'string' || !threadId.trim()) {
+      throw new Error('Could not confirm the reply. Check Threads before trying again.');
+    }
     // the reply is out: its link is a nice-to-have
     const permalink = await this.engagementCall(
       `https://graph.threads.net/v1.0/${threadId}?fields=id,permalink&access_token=${encodeURIComponent(

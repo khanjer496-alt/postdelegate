@@ -54,7 +54,14 @@ export const resolveFeatureFlags = (
   const optedIn = parseFeatureCookie(cookie);
   const flags: FeatureFlags = {};
   for (const key of Object.keys(FEATURE_FLAGS) as FeatureKey[]) {
-    const mode = normalizeFeatureMode(env[FEATURE_FLAGS[key]]);
+    // Server-gated controllers accept only the documented on/optin
+    // values. An alias must not expose a tab whose API will return 404.
+    const raw = env[FEATURE_FLAGS[key]]?.trim().toLowerCase();
+    if (['comments', 'engagement', 'ads', 'messages'].includes(key) && raw !== 'on' && raw !== 'optin') {
+      flags[key] = false;
+      continue;
+    }
+    const mode = normalizeFeatureMode(raw);
     flags[key] = mode === 'on' || (mode === 'optin' && optedIn.has(key));
   }
   return flags;

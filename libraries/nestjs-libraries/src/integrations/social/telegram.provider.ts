@@ -487,11 +487,10 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
     ) {
       return 'Telegram only lets the bot delete messages from the last 48 hours, and part of this post is older.';
     }
-    let media = 0;
-    try {
-      media = JSON.parse(published.image || '[]').length;
-    } catch {}
-    return media > 1
+    if (published.publishedMediaCount == null) {
+      return 'The original number of Telegram attachments is unknown. Check the chat before removing this post.';
+    }
+    return published.publishedMediaCount > 1
       ? 'Telegram sent this post as an album of several messages, and PostDelegate only knows the first one, so it cannot delete it there.'
       : undefined;
   };

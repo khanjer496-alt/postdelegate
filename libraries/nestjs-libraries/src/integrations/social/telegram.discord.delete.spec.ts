@@ -39,11 +39,11 @@ describe('Telegram deletes a published message', () => {
   it('refuses a thread up front when any message is over 47 hours old, so it is never half deleted', () => {
     const provider = new TelegramProvider();
     const hours = (h: number) => new Date(Date.now() - h * 3600 * 1000);
-    const reply = { releaseId: '43', publishDate: hours(2) };
-    const root = { releaseId: '42', publishDate: hours(49) };
+    const reply = { releaseId: '43', publishedMediaCount: 0, publishDate: hours(2) };
+    const root = { releaseId: '42', publishedMediaCount: 0, publishDate: hours(49) };
     expect(provider.deletePublishedRefusal(reply)).toBeUndefined();
     expect(provider.deletePublishedRefusal(root)).toMatch(/48 hours/);
-    expect(provider.deletePublishedRefusal({ releaseId: '42', publishDate: hours(46) })).toBeUndefined();
+    expect(provider.deletePublishedRefusal({ releaseId: '42', publishedMediaCount: 0, publishDate: hours(46) })).toBeUndefined();
   });
 
   it('tells the dialog about the 48 hour limit', () => {
@@ -52,9 +52,11 @@ describe('Telegram deletes a published message', () => {
 
   it('refuses an album up front, it only knows the first message', () => {
     const provider = new TelegramProvider();
-    expect(provider.deletePublishedRefusal({ releaseId: '42', image: '[{"path":"a"},{"path":"b"}]' })).toMatch(/album/);
-    expect(provider.deletePublishedRefusal({ releaseId: '42', image: '[{"path":"a"}]' })).toBeUndefined();
-    expect(provider.deletePublishedRefusal({ releaseId: '42', image: null })).toBeUndefined();
+    expect(provider.deletePublishedRefusal({ releaseId: '42', publishedMediaCount: 2, image: '[{"path":"a"},{"path":"b"}]' })).toMatch(/album/);
+    expect(provider.deletePublishedRefusal({ releaseId: '42', publishedMediaCount: 1, image: '[{"path":"a"}]' })).toBeUndefined();
+    expect(provider.deletePublishedRefusal({ releaseId: '42', publishedMediaCount: 0, image: null })).toBeUndefined();
+    expect(provider.deletePublishedRefusal({ releaseId: '42', publishedMediaCount: 2, image: '[]' })).toMatch(/album/);
+    expect(provider.deletePublishedRefusal({ releaseId: '42', image: null })).toMatch(/unknown/);
   });
 
   it.each([

@@ -249,7 +249,22 @@ describe('ThreadsProvider replies and deletes', () => {
     );
   });
 
-  it('counts a post as deleted only when a read confirms it is gone', async () => {
+  it.each([{}, { success: true, deleted_id: 'other' }])('refuses an invalid delete receipt %j', async (body) => {
+    const { instance } = answers(() => ({ body }));
+    await expect(instance.deletePublishedPost('user-1', 'token', 'th-9')).rejects.toThrow('could not confirm');
+  });
+
+  it('does not count a missing publish id as a sent reply', async () => {
+    const { instance, calls } = answers((url) => ({
+      body: url.endsWith('/threads') ? { id: 'container-1' }
+        : url.includes('fields=status') ? { status: 'FINISHED' } : {},
+    }));
+    await expect(instance.replyToPost('user-1', 'token', 'th-1', 'Reply')).rejects.toThrow('confirm');
+    expect(calls.filter(c => c.url.includes('threads_publish'))).toHaveLength(1);
+    expect(calls.some(c => c.url.includes('/undefined'))).toBe(false);
+  });
+
+  it('keeps the local receipt when both delete and read say missing or inaccessible', async () => {
     const { instance, calls } = answers(() => ({
       status: 400,
       body: {
@@ -262,7 +277,7 @@ describe('ThreadsProvider replies and deletes', () => {
     }));
     await expect(
       instance.deletePublishedPost('user-1', 'token', 'th-9')
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow('could not confirm the post was deleted');
     expect(calls.map((call) => [call.method, call.url])).toEqual([
       ['DELETE', 'https://graph.threads.net/v1.0/th-9?access_token=token'],
       ['GET', 'https://graph.threads.net/v1.0/th-9?fields=id&access_token=token'],

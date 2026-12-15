@@ -16,7 +16,7 @@ import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/po
 import { engagementEnabled } from '@gitroom/nestjs-libraries/database/prisma/comments/comments.service';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization, User } from '@prisma/client';
-import { ChangePostDateDto } from '@gitroom/nestjs-libraries/dtos/posts/change.post.status.dto';
+import { ChangePostDateDto, DeletePublishedPostDto } from '@gitroom/nestjs-libraries/dtos/posts/change.post.status.dto';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { GetPostsListDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.list.dto';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
@@ -355,12 +355,13 @@ export class PostsController {
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   deletePostOnPlatform(
     @GetOrgFromRequest() org: Organization,
-    @Param('group') group: string
+    @Param('group') group: string,
+    @Body() expected: DeletePublishedPostDto
   ) {
     if (!engagementEnabled()) {
       throw new NotFoundException();
     }
-    return this._postsService.deletePost(org.id, group, true, true);
+    return this._postsService.deletePost(org.id, group, true, true, expected);
   }
 
   @Put('/:id/date')
