@@ -168,6 +168,11 @@ export interface IAuthenticator {
     integration: Integration,
     boosts: BoostRef[]
   ): Promise<Record<string, BoostInsights>>; // Delivery status and results of boosts, by campaign id. Throws when the platform call fails
+  // Check the amount, account, ad set and end time before resuming a paused campaign.
+  checkBoostBudget?(
+    integration: Integration,
+    boost: BoostRef & { adSetId: string; maxTotal: number; endTime: Date }
+  ): Promise<void>;
   setAdStatus?(
     integration: Integration,
     boost: BoostRef,
@@ -198,6 +203,41 @@ export interface IAuthenticator {
     integration: Integration,
     published: PublishedPost
   ): Promise<string | void>; // Deletes one of the channel's published posts on the platform (postId is the stored releaseId), when the user asked for it while deleting the post here (PD_FF_ENGAGEMENT). Resolves only when the post is gone, with what happened there when it says more than "deleted" (e.g. moved to a Trash); throws MissingPermission / PlatformLimit
+  listConversations?(
+    id: string,
+    accessToken: string,
+    limit: number
+  ): Promise<MessageConversation[]>; // Latest direct-message threads of the channel for the Messages inbox (PD_FF_MESSAGES), newest first. Throws MessagingFailed when the platform call fails
+  conversationMessages?(
+    id: string,
+    accessToken: string,
+    conversationId: string
+  ): Promise<ConversationThread>; // The other person and the latest messages of one thread, oldest first. Throws MessagingFailed
+  sendConversationMessage?(
+    id: string,
+    accessToken: string,
+    recipientId: string,
+    message: string
+  ): Promise<{ id: string }>; // Sends a text message as the channel. Not idempotent and never retried. Throws MessagingFailed
+  messagingPermissionGranted?(
+    id: string,
+    accessToken: string
+  ): Promise<boolean | undefined>; // Whether the token holds the messaging permission, undefined when the platform can't tell. Never throws
+  messageTemplates?(
+    id: string,
+    accessToken: string
+  ): Promise<MessageTemplate[]>; // The channel's message templates with their review status (PD_FF_MESSAGES). Throws MessagingFailed
+  createMessageTemplate?(
+    id: string,
+    accessToken: string,
+    template: NewMessageTemplate
+  ): Promise<MessageTemplate>; // Submits a text-only template for the platform's review. Throws MessagingFailed
+  sendMessageTemplate?(
+    id: string,
+    accessToken: string,
+    recipientId: string,
+    template: { name: string; language: string }
+  ): Promise<{ id: string; conversationId?: string }>; // Sends an approved template (conversationId: the platform's id of the person, when it differs from recipientId) to one person, also outside the reply window. Not idempotent and never retried. Throws MessagingFailed
   changeNickname?(
     id: string,
     accessToken: string,
@@ -353,6 +393,7 @@ export interface PostComment {
 // A published row of the post being deleted on its network (PD_FF_ENGAGEMENT)
 export interface PublishedPost {
   releaseId: string;
+  publishedMediaCount?: number | null; // count at publication, before any local metadata edits
   releaseURL?: string | null;
   image?: string | null; // the stored media JSON
   settings?: string | null; // the stored settings JSON
@@ -376,6 +417,87 @@ export interface PlatformSearch {
   recent: boolean;
   // the query is a topic (tag) instead of a keyword
   topic: boolean;
+}
+
+// The person on the other side of a direct-message thread (PD_FF_MESSAGES)
+export interface MessageParticipant {
+  id: string; // the id the platform sends replies to
+  name: string;
+  username?: string;
+}
+
+// A direct-message thread of the channel in the Messages inbox
+export interface MessageConversation {
+  id: string;
+  participant: MessageParticipant;
+  snippet: string; // the newest message, empty when it had no text
+  updatedAt: string; // ISO 8601
+}
+
+// One message of a thread. `own` is a message the channel itself sent.
+// `text` is empty for an attachment, a sticker or a shared post.
+export interface ConversationMessage {
+  id: string;
+  text: string;
+  createdAt: string; // ISO 8601
+  own: boolean;
+  // own messages of stored inboxes: sent, delivered, read or failed, and why
+  status?: string;
+  error?: string;
+}
+
+// A message template of the channel (WhatsApp), with the platform's review
+// status: APPROVED, PENDING, REJECTED, PAUSED, DISABLED…
+export interface MessageTemplate {
+  id: string;
+  name: string;
+  language: string;
+  category: string;
+  status: string;
+  body: string;
+  // how many {{n}} variables the body has; only templates without any can be
+  // sent from the inbox
+  variables: number;
+  rejectedReason?: string;
+}
+
+export interface NewMessageTemplate {
+  name: string;
+  language: string;
+  category: 'UTILITY' | 'MARKETING';
+  body: string;
+}
+
+// What a messaging webhook delivered (messagesByWebhook providers): a message
+// someone sent to the channel, or the delivery status of one the channel sent.
+// channelId is the channel's internalId. `error` is a provider-authored
+// sentence, never the platform's response.
+export type MessagingWebhookEvent =
+  | {
+      type: 'message';
+      channelId: string;
+      // the platform account the channel belongs to (its rootInternalId)
+      accountId?: string;
+      conversationId: string;
+      participantName: string;
+      message: { id: string; text: string; createdAt: string };
+    }
+  | {
+      type: 'status';
+      channelId: string;
+      accountId?: string;
+      messageId: string;
+      status: string;
+      error?: string;
+      // the other person and when the status happened, so a status that
+      // arrives before the sent message was stored can still be kept
+      conversationId?: string;
+      sentAt?: string;
+    };
+
+export interface ConversationThread {
+  participant: MessageParticipant;
+  messages: ConversationMessage[]; // oldest first
 }
 
 export interface AnalyticsData {
@@ -455,6 +577,9 @@ export type GenerateAuthUrlResponse = {
 };
 
 export type AuthTokenDetails = {
+  // In-process setup that can change the external account. Run only after
+  // ownership and plan checks. Keep any one-time inputs out of stored data.
+  beforeConnect?: () => Promise<string | undefined>;
   scopeWarnings?: string[];
   id: string;
   name: string;
@@ -471,6 +596,9 @@ export type AuthTokenDetails = {
     value: any;
     regex?: string;
   }[];
+  // the platform account the channel belongs to (stored as rootInternalId),
+  // when it is not the channel's own id
+  rootInternalId?: string;
 };
 
 export interface ISocialMediaIntegration {
@@ -581,6 +709,11 @@ export interface SocialProvider
   revokeAuthorization?(
     credentials: ProviderAuthorizationCredentials
   ): Promise<ProviderAuthorizationRevocation>;
+  // Idempotently restore an account-wide subscription using a live
+  // channel's credentials after connect or a concurrent revocation.
+  ensureGrantSubscription?(
+    credentials: ProviderAuthorizationCredentials
+  ): Promise<boolean>;
   // Providers with the same group (one Google project) share an account's
   // grant: revoking it for one channel ends it for every channel of that
   // account (same rootInternalId) in the group. The deleted channel's tokens
@@ -706,6 +839,38 @@ export interface SocialProvider
   deleteRepliesWithPost?: boolean; // the network deletes the thread replies/comments under a post with it, so deletePublishedPost gets only the root
   deletePublishedRefusal?: (published: PublishedPost) => string | undefined; // why this published row can't be deleted there (checked for every row before anything is deleted, then a 409)
   searchLimitHint?: string; // The platform's search quota, shown next to the search box
+  messagesAvailable?: boolean; // true only when the permission the Messages inbox needs is requested (PD_FF_MESSAGES)
+  messageReplyWindowHours?: number; // replies are only allowed this long after the other person's last message, none when not set
+  messageMaxBytes?: number; // the longest text message the platform takes, in UTF-8 bytes
+  messageMaxChars?: number; // the longest text message the platform takes, in characters
+  // shown when the platform refuses messages for a permission the account
+  // itself controls (e.g. Instagram's "Allow access to messages")
+  messagingAccessHint?: string;
+  // A channel used only by the Messages inbox: never offered to the composer,
+  // and every post to it is refused
+  messagingOnly?: boolean;
+  // Inbound messages arrive by webhook and are stored (DirectMessage); the
+  // inbox reads them from the database instead of listConversations /
+  // conversationMessages. The webhook is verified and parsed by the provider
+  messagesByWebhook?: boolean;
+  // the platform routes its webhook by account, so the account can be live
+  // in one workspace only: connecting it in a second one is refused
+  exclusiveChannel?: boolean;
+  messagesWebhookChallenge?(
+    query: Record<string, string | undefined>
+  ): string | undefined; // the challenge to echo when the platform verifies the webhook URL, undefined to refuse
+  messagesWebhookValid?(
+    rawBody: Buffer | undefined,
+    headers: Record<string, string | string[] | undefined>
+  ): boolean; // whether a webhook delivery is signed by the platform
+  parseMessagesWebhook?(body: any): MessagingWebhookEvent[];
+  // shown with the channel in the Messages inbox, e.g. who bills its messages
+  messagingNotice?: { text: string; url?: string; urlLabel?: string };
+  // shown before a template is sent, e.g. that the platform charges for it
+  templateNotice?: string;
+  // false hides the provider from everyone and stops its webhook: its
+  // feature flag is off
+  featureEnabled?(): boolean;
   externalUrl?: (
     url: string
   ) => Promise<{ client_id: string; client_secret: string }>;

@@ -17,6 +17,7 @@ export const FEATURE_FLAGS = {
   ads: 'PD_FF_ADS',
   // mentions, public search and deleting a published post on the network
   engagement: 'PD_FF_ENGAGEMENT',
+  messages: 'PD_FF_MESSAGES',
 } as const;
 
 export type FeatureKey = keyof typeof FEATURE_FLAGS;
@@ -53,7 +54,14 @@ export const resolveFeatureFlags = (
   const optedIn = parseFeatureCookie(cookie);
   const flags: FeatureFlags = {};
   for (const key of Object.keys(FEATURE_FLAGS) as FeatureKey[]) {
-    const mode = normalizeFeatureMode(env[FEATURE_FLAGS[key]]);
+    // Server-gated controllers accept only the documented on/optin
+    // values. An alias must not expose a tab whose API will return 404.
+    const raw = env[FEATURE_FLAGS[key]]?.trim().toLowerCase();
+    if (['comments', 'engagement', 'ads', 'messages'].includes(key) && raw !== 'on' && raw !== 'optin') {
+      flags[key] = false;
+      continue;
+    }
+    const mode = normalizeFeatureMode(raw);
     flags[key] = mode === 'on' || (mode === 'optin' && optedIn.has(key));
   }
   return flags;

@@ -12,6 +12,9 @@ jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
 }));
 
 import { NotFoundException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { AdStatusDto, BoostPostDto } from '@gitroom/nestjs-libraries/dtos/ads/boost.post.dto';
 import { CHECK_POLICIES_KEY } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import {
   AuthorizationActions,
@@ -87,5 +90,32 @@ describe('AdsController flag', () => {
     expect(service.boost).toHaveBeenCalledWith('org-1', 'u1', 'int-1', { postId: 'p1' });
     controller.selectAccount(org, user, 'int-1', { adAccountId: 'act_1' } as any);
     expect(service.selectAccount).toHaveBeenCalledWith('org-1', 'u1', 'int-1', { adAccountId: 'act_1' });
+  });
+});
+
+describe('Ads spending confirmation DTOs', () => {
+  const approval = {
+    active: true, confirmed: true, adAccountId: 'act_1', adsIntegrationId: 'link',
+    maxTotal: 700, currency: 'USD', version: '2026-12-15T00:00:00.000Z',
+  };
+
+  it('keeps pause available without a review, but refuses an incomplete resume', () => {
+    expect(validateSync(plainToInstance(AdStatusDto, { active: false }))).toEqual([]);
+    expect(validateSync(plainToInstance(AdStatusDto, approval))).toEqual([]);
+    expect(validateSync(plainToInstance(AdStatusDto, { active: true }))).toHaveLength(6);
+    expect(validateSync(plainToInstance(AdStatusDto, { ...approval, confirmed: 'true' }))).toHaveLength(1);
+  });
+
+  it('requires a positive confirmation, release, post version and link for new spend', () => {
+    const body = {
+      ...approval, idempotencyKey: 'review-key-123456', postId: 'post', releaseId: 'source',
+      postVersion: approval.version, linkVersion: 'a'.repeat(64), objective: 'engagement',
+      countries: ['US'], days: 7, dailyBudget: 100, totalBudget: 700, specialAdCategories: [],
+    };
+    expect(validateSync(plainToInstance(BoostPostDto, body))).toEqual([]);
+    for (const key of ['confirmed', 'releaseId', 'postVersion', 'linkVersion', 'adAccountId', 'adsIntegrationId']) {
+      expect(validateSync(plainToInstance(BoostPostDto, { ...body, [key]: undefined })))
+        .toContainEqual(expect.objectContaining({ property: key }));
+    }
   });
 });

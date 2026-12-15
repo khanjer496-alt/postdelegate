@@ -75,6 +75,9 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useFeature } from '@gitroom/frontend/components/features/feature.flags.client';
 import {
   deletePostPath,
+  publicationReceipt,
+  deleteConfirmed,
+  UNKNOWN_DELETE,
   offersDeleteOnPlatform,
   useConfirmDeletePublished,
 } from '@gitroom/frontend/components/launches/delete.published.post';
@@ -364,6 +367,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     }
     busy.current = true;
     setLoading(true);
+    let onPlatform = false;
     try {
       const channelIntegration = integrations.find(
         (p) => p.id === channel.integration
@@ -450,7 +454,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
       // only the channel in view, deleted alone, can go on its network too
       // (PD_FF_ENGAGEMENT); the checkbox is in the confirmation, unticked
-      let onPlatform = false;
+      const receipt = publicationReceipt(channel.posts[0]);
       if (
         deleteThere &&
         groups.length === 1 &&
@@ -467,6 +471,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         groups.map((group) =>
           fetch(deletePostPath(group, onPlatform), {
             method: 'DELETE',
+            ...(onPlatform ? { body: receipt } : {}),
           })
         )
       );
@@ -475,7 +480,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
       const failed = responses.find((response) => !response.ok);
       if (failed) {
-        const { message } = await failed.json().catch(() => ({}));
+        if (onPlatform && failed.status >= 500) {
+          toaster.show(t('delete_uncertain', UNKNOWN_DELETE), 'warning');
+          return;
+        }
+        const { message } = (await failed.json().catch(() => null)) || {};
         toaster.show(
           firstErrorMessage(message) ||
             t('post_delete_failed', 'Could not delete the post'),
@@ -486,7 +495,12 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
       // the network can say what it did, e.g. moved it to its Trash
       if (onPlatform) {
-        const { message } = await responses[0].json().catch(() => ({}));
+        const result = await responses[0].json().catch(() => null);
+        if (!deleteConfirmed(result, channelPostId)) {
+          toaster.show(t('delete_uncertain', UNKNOWN_DELETE), 'warning');
+          return;
+        }
+        const { message } = result;
         if (typeof message === 'string' && message) {
           toaster.show(message, 'success');
         }
@@ -494,9 +508,10 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       modal.closeAll();
     } catch (e) {
       // a dialog already told the user why it stopped
+      if (onPlatform) mutate();
       if (!(e instanceof HandledResponseError)) {
         toaster.show(
-          t('post_delete_failed', 'Could not delete the post'),
+          onPlatform ? t('delete_uncertain', UNKNOWN_DELETE) : t('post_delete_failed', 'Could not delete the post'),
           'warning'
         );
       }

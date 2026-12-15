@@ -66,11 +66,11 @@ describe('FacebookProvider deletes a published Page post', () => {
     expect(instance.fetch).not.toHaveBeenCalled();
   });
 
-  it('counts 100/33 as deleted only when a read fails the same way', async () => {
+  it('keeps the local receipt when both delete and read say missing or inaccessible', async () => {
     const confirmed = answers(() => ({ status: 400, body: gone }));
     await expect(
       confirmed.instance.deletePublishedPost('page-1', 'token', '123_456')
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow('could not confirm the post was deleted');
     expect(confirmed.calls.map((call) => [call.method, call.url])).toEqual([
       ['DELETE', `${graph}/123_456?access_token=token`],
       ['GET', `${graph}/123_456?fields=id&access_token=token`],

@@ -1,4 +1,4 @@
-import { IsBoolean, IsDateString, IsIn, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsString, IsBoolean, IsDateString, IsIn, IsOptional } from 'class-validator';
 
 export class ChangePostStatusDto {
   @IsIn(['draft', 'schedule'])
@@ -27,4 +27,18 @@ export class ChangePostDateDto {
   @IsOptional()
   @IsDateString({ strict: true })
   expectedUpdatedAt?: string;
+}
+
+// The calendar/editor must identify the publication the admin confirmed.
+export class DeletePublishedPostDto {
+  @IsString()
+  @IsNotEmpty()
+  postId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  releaseId: string;
+
+  @IsDateString({ strict: true })
+  expectedUpdatedAt: string;
 }

@@ -23,6 +23,7 @@ import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/in
 import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
+import { PublishingChannelCatalog } from './integrations/integration.state';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 import { MediaRepository } from '@gitroom/nestjs-libraries/database/prisma/media/media.repository';
@@ -92,6 +93,8 @@ import { SmartLinksRepository } from '@gitroom/nestjs-libraries/database/prisma/
 import { SmartLinksService } from '@gitroom/nestjs-libraries/database/prisma/smartlinks/smartlinks.service';
 import { CommentsRepository } from '@gitroom/nestjs-libraries/database/prisma/comments/comments.repository';
 import { CommentsService } from '@gitroom/nestjs-libraries/database/prisma/comments/comments.service';
+import { MessagesService } from '@gitroom/nestjs-libraries/database/prisma/messages/messages.service';
+import { MessagesRepository } from '@gitroom/nestjs-libraries/database/prisma/messages/messages.repository';
 import { AdsRepository } from '@gitroom/nestjs-libraries/database/prisma/ads/ads.repository';
 import { AdsService } from '@gitroom/nestjs-libraries/database/prisma/ads/ads.service';
 import { PostsEvergreenRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.evergreen.repository';
@@ -158,6 +161,7 @@ import { ApprovalsService } from '@gitroom/nestjs-libraries/database/prisma/appr
     AgenciesService,
     AgenciesRepository,
     IntegrationManager,
+    { provide: PublishingChannelCatalog, useExisting: IntegrationManager },
     RefreshIntegrationService,
     IntegrationAuthorizationLifecycleService,
     ExtractContentService,
@@ -217,6 +221,8 @@ import { ApprovalsService } from '@gitroom/nestjs-libraries/database/prisma/appr
     SmartLinksService,
     CommentsRepository,
     CommentsService,
+    MessagesRepository,
+    MessagesService,
     AdsRepository,
     AdsService,
     PostsEvergreenRepository,

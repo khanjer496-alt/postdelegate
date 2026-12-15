@@ -299,6 +299,114 @@ const groupManager = (providers: Record<string, any>) => ({
       .map(([identifier, p]) => ({ identifier, ...p })),
 });
 
+describe('Shared inbox subscription on reconnect', () => {
+  const old = {
+    id: 'old', organizationId: 'org-1', providerIdentifier: 'inbox', token: 'old-token',
+    internalId: 'number-1', rootInternalId: 'business',
+  };
+  const current = {
+    ...old, id: 'new', organizationId: 'org-2', token: 'current-token',
+    internalId: 'number-2', messagingGeneration: 'generation-2',
+  };
+
+  const setup = () => {
+    let live = false;
+    let subscribed = true;
+    let finishDelete!: () => void;
+    const deleting = new Promise<void>((resolve) => { finishDelete = resolve; });
+    const provider = {
+      identifier: 'inbox',
+      authorizationGrantGroup: 'inbox-grant',
+      revokeAuthorization: jest.fn(async () => {
+        await deleting;
+        subscribed = false;
+        return { status: 'revoked' };
+      }),
+      ensureGrantSubscription: jest.fn(async () => {
+        subscribed = true;
+        return true;
+      }),
+    };
+    const repository = {
+      getIntegrationForCleanup: jest.fn(async () => old),
+      deleteChannel: jest.fn(),
+      countLiveChannelsOnGrant: jest.fn(async () => live ? 1 : 0),
+      getLiveSubscriptionOwner: jest.fn(async () => live ? current : null),
+      refreshNeeded: jest.fn(),
+    };
+    const service = new IntegrationAuthorizationLifecycleService(
+      repository as any, groupManager({ inbox: provider }) as any, {} as any, ads as any
+    );
+    return {
+      service, repository, provider, finishDelete, subscribed: () => subscribed,
+      disconnect: () => { live = false; },
+      connect: () => {
+        live = true;
+        return service.ensureLiveGrantSubscription(provider as any, 'business');
+      },
+    };
+  };
+
+  it('repairs a deferred DELETE after another workspace connected, with the new grant only', async () => {
+    const { service, repository, provider, connect, finishDelete, subscribed } = setup();
+    await service.requestDeletion('org-1', 'old');
+    await settle();
+    expect(provider.revokeAuthorization).toHaveBeenCalledTimes(1);
+    await connect();
+    expect(subscribed()).toBe(true);
+    finishDelete();
+    await settle();
+    expect(repository.getLiveSubscriptionOwner).toHaveBeenLastCalledWith('business', 'inbox', ['old'], undefined);
+    expect(provider.ensureGrantSubscription).toHaveBeenCalledTimes(2);
+    expect(provider.ensureGrantSubscription).toHaveBeenLastCalledWith(expect.objectContaining({
+      accessToken: 'current-token', rootInternalId: 'business', internalId: 'number-2',
+    }));
+    expect(subscribed()).toBe(true);
+  });
+
+  it('restores signup when the old DELETE finished before the replacement was persisted', async () => {
+    const { service, provider, connect, finishDelete, subscribed } = setup();
+    await service.requestDeletion('org-1', 'old');
+    finishDelete();
+    await settle();
+    expect(subscribed()).toBe(false);
+    expect(provider.ensureGrantSubscription).not.toHaveBeenCalled();
+    await connect();
+    expect(subscribed()).toBe(true);
+    expect(provider.revokeAuthorization).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes an orphan if the final owner leaves during a subscription repair', async () => {
+    const { provider, connect, finishDelete, disconnect, subscribed } = setup();
+    provider.ensureGrantSubscription.mockImplementationOnce(async () => {
+      disconnect();
+      return true;
+    });
+    finishDelete();
+    await connect();
+    expect(provider.revokeAuthorization).toHaveBeenCalledTimes(1);
+    expect(provider.ensureGrantSubscription).toHaveBeenCalledTimes(1);
+    expect(subscribed()).toBe(false);
+  });
+
+  it('never marks a healthy sibling when a pending setup cannot subscribe', async () => {
+    const { service, provider, repository, connect } = setup();
+    await connect();
+    provider.ensureGrantSubscription.mockResolvedValueOnce(false);
+    await expect(service.ensureLiveGrantSubscription(provider as any, 'business', [], 'pending'))
+      .rejects.toMatchObject({ status: 503 });
+    expect(repository.getLiveSubscriptionOwner).toHaveBeenLastCalledWith('business', 'inbox', [], 'pending');
+    expect(repository.refreshNeeded).not.toHaveBeenCalled();
+  });
+
+  it('flags only the failed generation for reconnect when confirmation is missing', async () => {
+    const { provider, repository, connect } = setup();
+    provider.ensureGrantSubscription.mockResolvedValueOnce(false);
+    await expect(connect()).rejects.toMatchObject({ status: 503 });
+    expect(repository.refreshNeeded).toHaveBeenCalledWith('org-2', 'new', 'current-token', 'generation-2');
+  });
+});
+
 describe('IntegrationAuthorizationLifecycleService revoke on delete, shared grant', () => {
   const row = {
     id: 'int-1',

@@ -6,6 +6,10 @@ import {
   trialOnboardingEmail,
 } from '@gitroom/nestjs-libraries/database/prisma/trial-onboarding/trial.onboarding.service';
 
+jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
+  IntegrationManager: class {},
+}));
+const manager = { getMessagingOnlyIntegrations: () => ['inbox'] };
 const HOUR = 60 * 60 * 1000;
 const now = new Date(TRIAL_ONBOARDING_FROM.getTime() + 30 * 24 * HOUR);
 
@@ -93,7 +97,7 @@ describe('TrialOnboardingService.sendDueEmails', () => {
       hasProvider: jest.fn().mockReturnValue(true),
       sendEmail: jest.fn(),
     };
-    const service = new TrialOnboardingService(repo as any, email as any);
+    const service = new TrialOnboardingService(repo as any, email as any, manager as any);
     return { service, repo, email };
   };
 
@@ -287,7 +291,7 @@ describe('TrialOnboardingService.sendActivationEmails', () => {
       hasProvider: jest.fn().mockReturnValue(true),
       sendEmail: jest.fn(),
     };
-    const service = new TrialOnboardingService(repo as any, email as any);
+    const service = new TrialOnboardingService(repo as any, email as any, manager as any);
     return { service, repo, email };
   };
 
@@ -308,6 +312,7 @@ describe('TrialOnboardingService.sendActivationEmails', () => {
     expect(from.getTime()).toBe(now.getTime() - 48 * HOUR);
 
     const [postSteps, postFrom, postTo] = repo.getFirstChannels.mock.calls[0];
+    expect(repo.getFirstChannels.mock.calls[0][5]).toEqual(['inbox']);
     expect(postSteps).toEqual(['activation_post']);
     expect(postTo.getTime()).toBe(now.getTime() - 24 * HOUR);
     expect(postFrom.getTime()).toBe(now.getTime() - 48 * HOUR);
@@ -332,6 +337,7 @@ describe('TrialOnboardingService.sendActivationEmails', () => {
     expect(addTo).toBe('bottom');
     expect(replyTo).toBe(ACTIVATION_REPLY_TO);
     expect(ACTIVATION_REPLY_TO).toBe('support@postdelegate.com');
+    expect(repo.countChannels).toHaveBeenCalledWith('a', ['inbox']);
     expect(repo.claimSend).toHaveBeenCalledWith('a', 'activation_channel');
     expect(repo.claimSend).toHaveBeenCalledTimes(1);
   });

@@ -97,12 +97,14 @@ export class TrialOnboardingRepository {
     from: Date,
     to: Date,
     cursor: string | undefined,
-    take: number
+    take: number,
+    messagingOnly: string[]
   ) {
     return this._integration.model.integration.groupBy({
       by: ['organizationId'],
       where: {
         ...CHANNEL_CONNECTED,
+        providerIdentifier: { notIn: messagingOnly },
         // a workspace with a channel since `to` still has its first before it
         createdAt: {
           lt: to,
@@ -243,11 +245,12 @@ export class TrialOnboardingRepository {
   }
 
   // channels that can publish: not removed, switched off or half connected
-  countChannels(orgId: string) {
+  countChannels(orgId: string, messagingOnly: string[]) {
     return this._integration.model.integration.count({
       where: {
         organizationId: orgId,
         ...CHANNEL_CONNECTED,
+        providerIdentifier: { notIn: messagingOnly },
       },
     });
   }

@@ -1046,6 +1046,9 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       'PostDelegate to reply to posts',
       'Threads is limiting replies from this account right now. Try again later.'
     );
+    if (typeof containerId !== 'string' || !containerId.trim()) {
+      throw new Error('Could not confirm creation of the reply container.');
+    }
     await this.checkLoaded(
       containerId,
       accessToken,
@@ -1060,6 +1063,9 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       'PostDelegate to reply to posts',
       'Threads is limiting replies from this account right now. Try again later.'
     );
+    if (typeof threadId !== 'string' || !threadId.trim()) {
+      throw new Error('Could not confirm the reply. Check Threads before trying again.');
+    }
     // the reply is out: its link is a nice-to-have
     const permalink = await this.engagementCall(
       `https://graph.threads.net/v1.0/${threadId}?fields=id,permalink&access_token=${encodeURIComponent(
@@ -1075,8 +1081,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
   }
 
   // threads_delete: deletes one of the channel's own posts (100 a day per
-  // account). A post confirmed gone counts as deleted, so a delete the
-  // daily limit stopped halfway can be tried again.
+  // account). An inaccessible post is not evidence of a successful delete.
   async deletePublishedPost(id: string, accessToken: string, postId: string) {
     const post = `https://graph.threads.net/v1.0/${encodeURIComponent(
       postId
@@ -1086,7 +1091,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       `${post}?${token}`,
       { method: 'DELETE' },
       'PostDelegate to delete posts',
-      'Threads allows 100 deletes a day per account and this account reached it. Try again tomorrow, or delete it only in PostDelegate.',
+      'This account reached the Threads limit of 100 deletes a day. Check the thread on Threads before removing any remaining posts.',
       `${post}?fields=id&${token}`
     );
   }

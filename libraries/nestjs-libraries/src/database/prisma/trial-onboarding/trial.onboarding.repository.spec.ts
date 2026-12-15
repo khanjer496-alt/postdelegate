@@ -3,7 +3,7 @@ import { TrialOnboardingRepository } from '@gitroom/nestjs-libraries/database/pr
 describe('TrialOnboardingRepository activation filters', () => {
   const makeRepo = () => {
     const organization = { findMany: jest.fn().mockResolvedValue([]) };
-    const integration = { groupBy: jest.fn().mockResolvedValue([]) };
+    const integration = { groupBy: jest.fn().mockResolvedValue([]), count: jest.fn() };
     const userOrganization = { findMany: jest.fn().mockResolvedValue([]) };
     const repo = new TrialOnboardingRepository(
       {} as any,
@@ -56,7 +56,12 @@ describe('TrialOnboardingRepository activation filters', () => {
 
   it('lists the workspaces whose first connected channel is in the window', async () => {
     const { repo, integration } = makeRepo();
-    await repo.getFirstChannels(['activation_post'], from, to, undefined, 50);
+    await repo.getFirstChannels(['activation_post'], from, to, undefined, 50, ['inbox']);
+    await repo.countChannels('org', ['inbox']);
+    expect(integration.count.mock.calls[0][0].where).toMatchObject({
+      organizationId: 'org',
+      providerIdentifier: { notIn: ['inbox'] },
+    });
 
     const args = integration.groupBy.mock.calls[0][0];
     expect(args.by).toEqual(['organizationId']);
@@ -65,6 +70,7 @@ describe('TrialOnboardingRepository activation filters', () => {
       deletedAt: null,
       disabled: false,
       inBetweenSteps: false,
+      providerIdentifier: { notIn: ['inbox'] },
     });
     expect(args.where.createdAt).toEqual({ lt: to });
     expect(args.where.organizationId).toBeUndefined();

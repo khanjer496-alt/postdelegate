@@ -754,7 +754,8 @@ pg(
         factory(db) as any,
         factory(db) as any,
         transaction as any,
-        deniedTransport as any
+        deniedTransport as any,
+        factory(db) as any
       );
       const integrations = new IntegrationService(
         integrationRepo,

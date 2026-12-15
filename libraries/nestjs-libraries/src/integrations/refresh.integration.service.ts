@@ -6,10 +6,16 @@ import {
   AuthTokenDetails,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { providerCause } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  providerCause,
+  RefreshTransient,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { isChannelReady } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import { TemporalService } from 'nestjs-temporal-core';
 import { timer } from '@gitroom/helpers/utils/timer';
+
+// a token check that could not reach the platform is tried again a day later
+const TRANSIENT_RETRY_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class RefreshIntegrationService {
@@ -105,6 +111,21 @@ export class RefreshIntegrationService {
       });
 
     if ((!refresh || !refresh.accessToken) && soft) {
+      return false;
+    }
+
+    // the platform could not be asked: the token may well be fine, so the
+    // channel is not flagged and nobody is notified. Its next check is a day
+    // away, so a refresh workflow sleeps until then instead of ending
+    if (refreshError instanceof RefreshTransient) {
+      await this._integrationService
+        .postponeRefresh(
+          integration.organizationId,
+          integration.id,
+          integration.token,
+          new Date(Date.now() + TRANSIENT_RETRY_MS)
+        )
+        .catch(() => undefined);
       return false;
     }
 

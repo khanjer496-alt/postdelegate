@@ -13,6 +13,8 @@ import { useAddProvider } from '@gitroom/frontend/components/launches/add.provid
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { isPostingChannel } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
+import { useCanOpenMessages } from '@gitroom/frontend/components/features/feature.flags.client';
 import { useChannelsV2 } from './use.channels.v2';
 import { ChannelAvatarV2, Pill, ghostButton } from './ui.v2';
 import { TimeTable } from '@gitroom/frontend/components/launches/time.table';
@@ -66,6 +68,7 @@ const slotTimes = (integration: any) =>
 export const ChannelsComponentV2: FC = () => {
   const t = useT();
   const androidTwa = useAndroidTwa();
+  const canOpenMessages = useCanOpenMessages();
   const user = useUser();
   const modal = useModals();
   const fetch = useFetch();
@@ -99,10 +102,10 @@ export const ChannelsComponentV2: FC = () => {
         classNames: { modal: 'w-[100%] max-w-[1400px] text-textColor' },
         children: (
           <AddEditModal
-            allIntegrations={integrations.map((p) => ({ ...p }))}
+            allIntegrations={integrations.filter(isPostingChannel).map((p) => ({ ...p }))}
             reopenModal={() => ({})}
             mutate={() => mutate()}
-            integrations={integrations}
+            integrations={integrations.filter(isPostingChannel)}
             selectedChannels={[integration.id]}
             date={date ? fromUtc(date) : newDayjs().add(1, 'hour')}
           />
@@ -241,7 +244,8 @@ export const ChannelsComponentV2: FC = () => {
               <div className="grid grid-cols-3 tablet:grid-cols-2 mobile:!grid-cols-1 gap-[12px]">
                 {group.values.map((integration: any) => {
                   const needsReconnect = attention(integration);
-                  const slots = slotTimes(integration);
+                  const posting = isPostingChannel(integration);
+                  const slots = posting ? slotTimes(integration) : [];
                   return (
                     <div
                       key={integration.id}
@@ -293,12 +297,14 @@ export const ChannelsComponentV2: FC = () => {
                           </Pill>
                         )}
                       </div>
-                      <div className="flex items-center gap-[6px] text-[12px] text-textItemBlur border-t border-pdLine pt-[10px]">
-                        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-                        {slots.length ? slots.join(' · ') : t('no_slots', 'No slots')}
-                      </div>
+                      {posting && (
+                        <div className="flex items-center gap-[6px] text-[12px] text-textItemBlur border-t border-pdLine pt-[10px]">
+                          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                          {slots.length ? slots.join(' · ') : t('no_slots', 'No slots')}
+                        </div>
+                      )}
                       <div className="flex gap-[8px]">
-                        {needsReconnect ? (
+                        {!posting && !canOpenMessages ? null : needsReconnect ? (
                           <button
                             type="button"
                             onClick={refreshChannel(integration)}
@@ -309,6 +315,10 @@ export const ChannelsComponentV2: FC = () => {
                               {t('reconnect', 'Reconnect')}
                             </span>
                           </button>
+                        ) : !posting ? (
+                          <Link href="/messages" className={clsx(ghostButton, 'flex-1 justify-center')}>
+                            {t('messages', 'Messages')}
+                          </Link>
                         ) : (
                           <button
                             type="button"
@@ -320,14 +330,16 @@ export const ChannelsComponentV2: FC = () => {
                             {t('create_post', 'Create post')}
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={editSlots(integration)}
-                          className={clsx(ghostButton, 'flex-1 justify-center')}
-                        >
-                          <Icon name="clock" size={14} />
-                          {t('pd_time_slots', 'Time slots')}
-                        </button>
+                        {posting && (
+                          <button
+                            type="button"
+                            onClick={editSlots(integration)}
+                            className={clsx(ghostButton, 'flex-1 justify-center')}
+                          >
+                            <Icon name="clock" size={14} />
+                            {t('pd_time_slots', 'Time slots')}
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

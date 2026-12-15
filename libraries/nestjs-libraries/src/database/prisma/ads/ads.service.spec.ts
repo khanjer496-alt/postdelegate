@@ -2,6 +2,7 @@ jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
 jest.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
 
 import {
+  adLinkVersion,
   adsEnabled,
   adsInUse,
   AdsService,
@@ -11,6 +12,7 @@ import {
   AdsAccessError,
   BoostPartialError,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import { AdsRepository } from './ads.repository';
 import { formatMinor, toMinorUnits } from '@gitroom/helpers/utils/ad.budget';
 
 const now = new Date('2026-12-14T10:00:00.000Z').getTime();
@@ -21,7 +23,37 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+const linked = (integrationId = 'int-1') => ({
+  id: 'link-1',
+  updatedAt: new Date(now),
+  integrationId,
+  adsIntegrationId: 'int-1',
+  adAccountId: 'act_42',
+  name: 'Shop',
+  currency: 'USD',
+  owner: 'Shop LLC',
+  beneficiary: 'Shop LLC',
+  payor: 'Shop LLC',
+});
+
+const resume = (over = {}) => ({
+  active: true,
+  confirmed: true,
+  adAccountId: 'act_42',
+  adsIntegrationId: 'int-1',
+  currency: 'USD',
+  maxTotal: 7000,
+  version: new Date(now).toISOString(),
+  ...over,
+});
+
 const body = (over: any = {}) => ({
+  confirmed: true,
+  adAccountId: 'act_42',
+  adsIntegrationId: 'int-1',
+  releaseId: '1001_555',
+  postVersion: new Date(now).toISOString(),
+  linkVersion: adLinkVersion(linked(), channel() as any, channel() as any),
   idempotencyKey: '0b6f5a0e-3c1d-4a8e-9a77-1f1d2c3b4a5e',
   postId: 'post-1',
   objective: 'engagement',
@@ -36,6 +68,8 @@ const body = (over: any = {}) => ({
 
 const row = (over: any = {}) => ({
   id: 'boost-1',
+  updatedAt: new Date(now),
+  adSetId: 's1',
   integrationId: 'int-1',
   adsIntegrationId: 'int-1',
   postId: 'post-1',
@@ -92,6 +126,7 @@ const setup = ({ adsAvailable = true, account = {} as any, instagram = true } = 
     ]),
     stopBoost: jest.fn().mockResolvedValue('deleted'),
     checkBoostOwner: jest.fn().mockResolvedValue(undefined),
+    checkBoostBudget: jest.fn().mockResolvedValue(undefined),
     boostPost: jest.fn().mockResolvedValue({
       campaignId: 'c1',
       adSetId: 's1',
@@ -117,19 +152,10 @@ const setup = ({ adsAvailable = true, account = {} as any, instagram = true } = 
   const channels: Record<string, any> = { 'int-1': page, 'ig-1': ig };
   const repository = {
     links: jest.fn().mockResolvedValue([]),
-    link: jest.fn().mockImplementation(async (org: string, integrationId: string) => ({
-      integrationId,
-      adsIntegrationId: 'int-1',
-      adAccountId: 'act_42',
-      name: 'Shop',
-      currency: 'USD',
-      owner: 'Shop LLC',
-      beneficiary: 'Shop LLC',
-      payor: 'Shop LLC',
-    })),
+    link: jest.fn().mockImplementation(async (org: string, integrationId: string) => linked(integrationId)),
     saveLink: jest.fn().mockImplementation(async (org: string, id: string, data: any) => ({ integrationId: id, ...data })),
     publishedPosts: jest.fn().mockResolvedValue([]),
-    publishedPost: jest.fn().mockResolvedValue({ id: 'post-1', releaseId: '1001_555', content: 'Hi', settings: '{}' }),
+    publishedPost: jest.fn().mockResolvedValue({ id: 'post-1', updatedAt: new Date(now), releaseId: '1001_555', content: 'Hi', settings: '{}' }),
     boosts: jest.fn().mockResolvedValue([]),
     getBoost: jest.fn().mockResolvedValue(null),
     boostByKey: jest.fn().mockResolvedValue(null),
@@ -141,6 +167,7 @@ const setup = ({ adsAvailable = true, account = {} as any, instagram = true } = 
     requestStop: jest.fn().mockResolvedValue({ count: 0 }),
     stopRequested: jest.fn().mockResolvedValue(false),
     setPaused: jest.fn().mockResolvedValue({ id: 'boost-1' }),
+    recordResume: jest.fn().mockResolvedValue({ count: 1 }),
     saveCampaign: jest.fn().mockResolvedValue({ id: 'boost-1' }),
     claimBoost: jest.fn().mockImplementation(async (org: string, data: any) => row({ ...data, id: 'boost-1' })),
     finishBoost: jest.fn().mockImplementation(async (id: string, data: any) =>
@@ -220,8 +247,9 @@ describe('AdsService (PD_FF_ADS)', () => {
 
   it('saves only an active ad account of the chosen ads connection, with who links it', async () => {
     const { service, repository } = setup();
+    const [{ accountVersion }] = await service.accounts('org-1', 'ig-1');
     const pick = (over: any = {}) =>
-      ({ adsIntegrationId: 'int-1', adAccountId: 'act_42', ownerConsent: true, ...over }) as any;
+      ({ accountVersion, adsIntegrationId: 'int-1', adAccountId: 'act_42', ownerConsent: true, ...over }) as any;
     await expect(service.selectAccount('org-1', 'u1', 'ig-1', pick({ adAccountId: 'act_99' }))).rejects.toThrow('not found');
     await expect(service.selectAccount('org-1', 'u1', 'ig-1', pick({ adsIntegrationId: 'other' }))).rejects.toThrow('not found');
     await service.selectAccount('org-1', 'u1', 'ig-1', pick());
@@ -468,25 +496,25 @@ describe('AdsService (PD_FF_ADS)', () => {
   it('records a pause and a resume, and never resumes a boost a removal stopped', async () => {
     const { service, repository } = setup();
     repository.getBoost.mockResolvedValue(row({ status: 'created', campaignId: 'c1', adId: 'a1' }));
-    await service.setStatus('org-1', 'boost-1', false);
+    await service.setStatus('org-1', 'boost-1', { active: false });
     expect(repository.setPaused).toHaveBeenLastCalledWith('boost-1', new Date(now));
-    await service.setStatus('org-1', 'boost-1', true);
-    expect(repository.setPaused).toHaveBeenLastCalledWith('boost-1', null);
+    await service.setStatus('org-1', 'boost-1', resume());
+    expect(repository.recordResume).toHaveBeenCalledWith('org-1', 'boost-1', new Date(now));
     repository.getBoost.mockResolvedValue(
       row({ status: 'created', campaignId: 'c1', adId: 'a1', stopRequestedAt: new Date(now) })
     );
-    await expect(service.setStatus('org-1', 'boost-1', true)).rejects.toThrow('can not be resumed');
+    await expect(service.setStatus('org-1', 'boost-1', resume())).rejects.toThrow('can not be resumed');
   });
 
   it('refuses a pause while the boost request may still turn it on', async () => {
     const { service, provider, repository } = setup();
     repository.getBoost.mockResolvedValue(row({ status: 'ready', campaignId: 'c1', adId: 'a1' }));
-    await expect(service.setStatus('org-1', 'boost-1', false)).rejects.toMatchObject({ status: 409 });
+    await expect(service.setStatus('org-1', 'boost-1', { active: false })).rejects.toMatchObject({ status: 409 });
     expect(provider.setAdStatus).not.toHaveBeenCalled();
     repository.getBoost.mockResolvedValue(
       row({ status: 'ready', campaignId: 'c1', adId: 'a1', createdAt: new Date(now - 3 * 60000) })
     );
-    await service.setStatus('org-1', 'boost-1', false);
+    await service.setStatus('org-1', 'boost-1', { active: false });
     expect(provider.setAdStatus).toHaveBeenCalledWith(expect.anything(), expect.anything(), false);
   });
 
@@ -526,15 +554,19 @@ describe('AdsService (PD_FF_ADS)', () => {
   });
 
   it('boosts an Instagram post through the Facebook connection the account was picked from', async () => {
-    const { service, provider, repository } = setup();
-    repository.publishedPost.mockResolvedValue({ id: 'post-1', releaseId: '18000', content: '', settings: '{}' });
-    await service.boost('org-1', 'user-1', 'ig-1', body() as any);
+    const { service, provider, repository, ig, page } = setup();
+    const review = {
+      releaseId: '18000',
+      linkVersion: adLinkVersion(linked('ig-1'), ig as any, page as any),
+    };
+    repository.publishedPost.mockResolvedValue({ id: 'post-1', updatedAt: new Date(now), releaseId: '18000', content: '', settings: '{}' });
+    await service.boost('org-1', 'user-1', 'ig-1', body(review) as any);
     expect(provider.boostPost).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'int-1' }),
       expect.objectContaining({ network: 'instagram', ownerId: '3003', postId: '18000' })
     );
     await expect(
-      service.boost('org-1', 'user-1', 'ig-1', body({ objective: 'traffic', idempotencyKey: 'a'.repeat(20) }) as any)
+      service.boost('org-1', 'user-1', 'ig-1', body({ ...review, objective: 'traffic', idempotencyKey: 'a'.repeat(20) }) as any)
     ).rejects.toThrow('not available');
   });
 
@@ -669,7 +701,7 @@ describe('AdsService (PD_FF_ADS)', () => {
     await service.boosts('org-1', 'int-1');
     expect(provider.adsInsights).toHaveBeenCalled();
     repository.getBoost.mockResolvedValue(row({ status: 'created', campaignId: 'c1', adId: 'a1' }));
-    await service.setStatus('org-1', 'boost-1', false);
+    await service.setStatus('org-1', 'boost-1', { active: false });
     expect(provider.setAdStatus).toHaveBeenCalled();
   });
 
@@ -685,7 +717,7 @@ describe('AdsService (PD_FF_ADS)', () => {
   it('pauses and resumes only a created boost that has not ended', async () => {
     const { service, provider, repository } = setup();
     repository.getBoost.mockResolvedValue(row({ status: 'created', campaignId: 'c1', adId: 'a1' }));
-    expect(await service.setStatus('org-1', 'boost-1', false)).toEqual({ active: false });
+    expect(await service.setStatus('org-1', 'boost-1', { active: false })).toEqual({ active: false });
     expect(provider.setAdStatus).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'int-1' }),
       { adAccountId: 'act_42', campaignId: 'c1', adId: 'a1' },
@@ -694,9 +726,9 @@ describe('AdsService (PD_FF_ADS)', () => {
     repository.getBoost.mockResolvedValue(
       row({ status: 'created', campaignId: 'c1', adId: 'a1', endTime: new Date(now - 1) })
     );
-    await expect(service.setStatus('org-1', 'boost-1', true)).rejects.toThrow('ended');
+    await expect(service.setStatus('org-1', 'boost-1', resume())).rejects.toThrow('ended');
     repository.getBoost.mockResolvedValue(row({ status: 'failed' }));
-    await expect(service.setStatus('org-1', 'boost-1', false)).rejects.toThrow('not found');
+    await expect(service.setStatus('org-1', 'boost-1', { active: false })).rejects.toThrow('not found');
   });
 });
 
@@ -840,13 +872,13 @@ describe('AdsService before a channel, organization or account is removed', () =
   it('pauses an uncertain boost by its campaign, but never resumes it', async () => {
     const { service, provider, repository } = setup();
     repository.getBoost.mockResolvedValue(row({ status: 'uncertain', campaignId: 'c9', adId: null }));
-    await service.setStatus('org-1', 'boost-1', false);
+    await service.setStatus('org-1', 'boost-1', { active: false });
     expect(provider.setAdStatus).toHaveBeenCalledWith(
       expect.anything(),
       { adAccountId: 'act_42', campaignId: 'c9', adId: '' },
       false
     );
-    await expect(service.setStatus('org-1', 'boost-1', true)).rejects.toThrow('can not be resumed');
+    await expect(service.setStatus('org-1', 'boost-1', resume())).rejects.toThrow('can not be resumed');
   });
 });
 
@@ -861,5 +893,217 @@ describe('ad budget units', () => {
     expect(toMinorUnits('1,000.00', 'USD')).toBeNaN();
     expect(formatMinor(7000, 'USD')).toBe('$70.00');
     expect(formatMinor(1500, 'JPY')).toBe('¥1,500');
+  });
+});
+
+describe('REVIEW – boost confirmation and lifecycle', () => {
+  it('does not spend on a different same-currency account after review', async () => {
+    const { service, provider, repository } = setup();
+    const original = await repository.link('org-1', 'int-1');
+    expect(original.adAccountId).toBe('act_42');
+    const confirmed = body();
+    repository.link.mockResolvedValue({ ...original, adAccountId: 'act_77' });
+    const [account] = await provider.adAccounts();
+    provider.adAccounts.mockResolvedValue([{ ...account, id: 'act_77' }]);
+    await service.boost('org-1', 'user-1', 'int-1', confirmed as any).catch(() => undefined);
+    expect(provider.boostPost.mock.calls.map((args) => args[1].adAccountId)).not.toContain('act_77');
+    expect(repository.claimBoost).not.toHaveBeenCalled();
+  });
+
+  it('keeps a removed connection paused when a slow resume completes afterward', async () => {
+    const original = process.env.PD_FF_ADS;
+    process.env.PD_FF_ADS = 'on';
+    try {
+      const { service, provider, repository } = setup();
+      const activeRow = row({ status: 'created', campaignId: 'c1', adId: 'a1', pausedAt: new Date(now - 1000) });
+      repository.getBoost.mockResolvedValue(activeRow);
+      repository.boostsToPause.mockResolvedValue([activeRow]);
+      let acknowledge!: () => void;
+      const waiting = new Promise<void>((resolve) => { acknowledge = resolve; });
+      let entered!: () => void;
+      const started = new Promise<void>((resolve) => { entered = resolve; });
+      const states: boolean[] = [];
+      provider.setAdStatus.mockImplementation(async (_integration, _ref, active) => {
+        if (active) { entered(); await waiting; }
+        states.push(active);
+      });
+      const resuming = service.setStatus('org-1', 'boost-1', resume()).catch(() => undefined);
+      await started;
+      repository.stopRequested.mockResolvedValue(true);
+      const removal = await service.pauseLiveBoosts('org-1', ['int-1']);
+      expect(removal.paused).toBe(1);
+      acknowledge();
+      await resuming;
+      expect(states).toEqual([false, true, false]);
+      expect(repository.recordResume).not.toHaveBeenCalled();
+    } finally {
+      if (original === undefined) delete process.env.PD_FF_ADS;
+      else process.env.PD_FF_ADS = original;
+    }
+  });
+
+  it('refuses an ambiguous thousands separator', () => {
+    expect(toMinorUnits('1,000', 'USD')).toBeNaN();
+  });
+});
+
+
+describe('reviewed account and original spending authority', () => {
+  const live = (over = {}) =>
+    row({ status: 'created', adId: 'a1', campaignId: 'c1', ...over });
+
+  it('requires fresh account details and explicit owner consent to save a link', async () => {
+    const { service, provider, repository } = setup();
+    const [account] = await service.accounts('org-1', 'int-1');
+    const pick = {
+      adsIntegrationId: account.adsIntegrationId,
+      adAccountId: account.id,
+      accountVersion: account.accountVersion,
+      ownerConsent: true,
+    };
+    await expect(service.selectAccount('org-1', 'user-1', 'int-1', { ...pick, ownerConsent: false }))
+      .rejects.toThrow('permission');
+    provider.adAccounts.mockResolvedValue([{ ...account, owner: 'Another owner' }]);
+    await expect(service.selectAccount('org-1', 'user-1', 'int-1', pick))
+      .rejects.toThrow('account changed');
+    expect(repository.saveLink).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { payor: 'Another payer' }, { beneficiary: 'Another beneficiary' },
+    { owner: 'Other owner' }, { updatedAt: new Date(now + 1) },
+  ])('rejects a stale link before claiming the post: %j', async (change) => {
+    const { service, repository, provider } = setup();
+    repository.links.mockResolvedValue([linked()]);
+    const [view] = await service.channels('org-1');
+    expect(view.adAccount!.linkVersion).toBe(body().linkVersion);
+    repository.link.mockResolvedValue({ ...linked(), ...change });
+    await expect(service.boost('org-1', 'u1', 'int-1', body())).rejects.toThrow('changed');
+    expect(repository.claimBoost).not.toHaveBeenCalled();
+    expect(provider.boostPost).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { confirmed: false }, { postVersion: new Date(now + 1000).toISOString() },
+    { adAccountId: 'act_77' }, { adsIntegrationId: 'other' }, { releaseId: '1001_999' },
+  ])('refuses mismatched confirmations: %j', async (fields) => {
+    const { service, repository } = setup();
+    await expect(service.boost('org-1', 'u1', 'int-1', body(fields))).rejects.toThrow();
+    expect(repository.claimBoost).not.toHaveBeenCalled();
+  });
+
+  it('stops a campaign if the reviewed post changed during creation', async () => {
+    const { service, provider, repository } = setup();
+    repository.publishedPost.mockResolvedValueOnce({
+      id: 'post-1', releaseId: '1001_555', updatedAt: new Date(now),
+    }).mockResolvedValue({ id: 'post-1', releaseId: '1001_666', updatedAt: new Date(now) });
+    await expect(service.boost('org-1', 'u1', 'int-1', body())).rejects.toThrow('changed');
+    expect(provider.setAdStatus).not.toHaveBeenCalled();
+    expect(provider.stopBoost).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops a campaign when the connection changes during activation', async () => {
+    const { service, provider, page } = setup();
+    provider.setAdStatus.mockImplementation(async () => { page.internalId = '2002'; });
+    await expect(service.boost('org-1', 'u1', 'int-1', body())).rejects.toThrow('changed');
+    expect(provider.stopBoost).toHaveBeenCalledTimes(1);
+  });
+
+  it('conflicts on a retry that reuses the key for a different budget', async () => {
+    const { service, provider, repository } = setup();
+    repository.boostByKey.mockResolvedValue(live());
+    await expect(service.boost('org-1', 'u1', 'int-1', body({ days: 8, totalBudget: 8000 })))
+      .rejects.toThrow('changed');
+    expect(provider.boostPost).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { confirmed: false }, { version: new Date(now - 100).toISOString() },
+    { adAccountId: 'act_77' }, { adsIntegrationId: 'other' }, { maxTotal: 100 }, { currency: 'EUR' },
+  ])('rejects resume without the original account and budget: %j', async (fields) => {
+    const { service, repository, provider } = setup();
+    repository.getBoost.mockResolvedValue(live());
+    await expect(service.setStatus('org-1', 'boost-1', resume(fields))).rejects.toThrow('original');
+    expect(provider.setAdStatus).not.toHaveBeenCalled();
+  });
+
+  it('never resumes on a disabled channel and still allows pause', async () => {
+    const { service, repository, provider, ig } = setup();
+    repository.getBoost.mockResolvedValue(live({ integrationId: ig.id }));
+    ig.disabled = true;
+    await expect(service.setStatus('org-1', 'boost-1', resume())).rejects.toThrow('turned off');
+    await service.setStatus('org-1', 'boost-1', { active: false });
+    expect(provider.setAdStatus.mock.calls.map((args) => args[2])).toEqual([false]);
+  });
+
+  it('validates the actual budget on the original account even after relinking', async () => {
+    const { service, repository, provider } = setup();
+    repository.link.mockResolvedValue({ ...linked(), adAccountId: 'act_other' });
+    repository.getBoost.mockResolvedValue(live());
+    provider.checkBoostBudget.mockRejectedValue(new Error('Budget changed'));
+    await expect(service.setStatus('org-1', 'boost-1', resume())).rejects.toThrow('Budget changed');
+    expect(provider.checkBoostBudget).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      adAccountId: 'act_42', maxTotal: 7000, adSetId: 's1', campaignId: 'c1',
+    }));
+    expect(provider.setAdStatus).not.toHaveBeenCalled();
+  });
+
+  it('never sends ACTIVE when a pause completed during budget verification', async () => {
+    const { service, repository, provider } = setup();
+    const reviewed = live({ pausedAt: new Date(now - 1000) });
+    repository.getBoost.mockResolvedValue(reviewed);
+    provider.checkBoostBudget.mockImplementation(async () => {
+      repository.getBoost.mockResolvedValue({
+        ...reviewed, pausedAt: new Date(now), updatedAt: new Date(now + 1),
+      });
+    });
+    await expect(service.setStatus('org-1', 'boost-1', resume())).rejects.toThrow('changed');
+    expect(provider.checkBoostBudget).toHaveBeenCalledTimes(1);
+    expect(provider.setAdStatus).not.toHaveBeenCalled();
+    expect(repository.recordResume).not.toHaveBeenCalled();
+  });
+
+  it('alerts the owner when a racing resume cannot be paused again', async () => {
+    const { service, repository, provider, ownerAlerts } = setup();
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    repository.getBoost.mockResolvedValue(live());
+    repository.recordResume.mockResolvedValue({ count: 0 });
+    provider.setAdStatus.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('down'));
+    await expect(service.setStatus('org-1', 'boost-1', resume())).rejects.toThrow('Check the campaign');
+    expect(provider.setAdStatus.mock.calls.map((args) => args[2])).toEqual([true, false]);
+    expect(ownerAlerts.boostNotPaused).toHaveBeenCalledWith(expect.objectContaining({
+      campaignId: 'c1', adAccountId: 'act_42', maxTotal: 7000,
+    }));
+  });
+
+  it('keeps actionable boosts visible outside the latest 50 including the original account', async () => {
+    const recent = Array.from({ length: 50 }, (_, i) => row({ id: 'failed-' + i, status: 'failed' }));
+    const earlier = [live(), row({ id: 'uncertain', status: 'uncertain', campaignId: 'c2' })];
+    const findMany = jest.fn().mockResolvedValueOnce(recent).mockResolvedValueOnce(earlier);
+    const repo = new AdsRepository({} as any, { model: { adBoost: { findMany } } } as any, {} as any, {} as any);
+    const rows = await repo.boosts('org-1', 'int-1', 50);
+    expect(rows).toHaveLength(52);
+    expect(findMany.mock.calls[1][0].take).toBeUndefined();
+    expect(findMany.mock.calls[1][0].where).toMatchObject({ organizationId: 'org-1', integrationId: 'int-1' });
+    expect(boostView(rows[50])).toMatchObject({
+      adAccountId: 'act_42', adsIntegrationId: 'int-1', maxTotal: 7000, canPause: true,
+    });
+  });
+
+  it('batches insights for large active lists without dropping controls', async () => {
+    const { service, repository, provider } = setup();
+    repository.boosts.mockResolvedValue(Array.from({ length: 51 }, (_, i) =>
+      live({ id: 'boost-' + i, campaignId: 'campaign-' + i, adId: 'ad-' + i })
+    ));
+    const view = await service.boosts('org-1', 'int-1');
+    expect(view.boosts.filter((item) => item.canPause)).toHaveLength(51);
+    expect(provider.adsInsights.mock.calls.map((args) => args[1].length)).toEqual([50, 1]);
+  });
+
+  it.each([
+    ['0.009', 'USD'], ['1.000', 'EUR'], ['1,1', 'JPY'], ['2.00', 'KRW'],
+    ['1e3', 'USD'], ['999999999999999999999', 'USD'],
+  ])('refuses ambiguous or unsupported precision %s %s', (amount, currency) => {
+    expect(toMinorUnits(amount, currency)).toBeNaN();
   });
 });

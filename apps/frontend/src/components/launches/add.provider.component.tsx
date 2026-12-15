@@ -3,6 +3,7 @@
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import React, { FC, useCallback, useMemo, useRef, useState } from 'react';
 import useSWRMutation from 'swr/mutation';
+import { useCanOpenMessages } from '@gitroom/frontend/components/features/feature.flags.client';
 import { Icon } from '@gitroom/frontend/components/new-layout/v2/icons.v2';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Input } from '@gitroom/react/form/input';
@@ -37,6 +38,7 @@ export interface AvailableProviderList {
     isExternal?: boolean;
     isWeb3?: boolean;
     isChromeExtension?: boolean;
+    messagingOnly?: boolean;
     extensionCookies?: Array<{
       name: string;
       domain: string;
@@ -66,7 +68,7 @@ export const isAvailableProviderList = (value: unknown): value is AvailableProvi
     Array.isArray(value.social) &&
     value.social.every((item) =>
       named(item) &&
-      [item.isExternal, item.isWeb3, item.isChromeExtension].every(
+      [item.isExternal, item.isWeb3, item.isChromeExtension, item.messagingOnly].every(
         (flag) => flag === undefined || typeof flag === 'boolean'
       ) &&
       (item.toolTip === undefined || typeof item.toolTip === 'string') &&
@@ -129,6 +131,57 @@ export const useAddProvider = (update?: () => void, invite?: boolean) => {
     }
   }, [trigger, openModal, t, toaster, invite, update]);
 };
+// The in-app connect launcher of a provider that has one (web3List), opened
+// with the connect state the backend returned (`nonce`), for a new channel or
+// a reconnect (`?refresh=`). false: the provider has no launcher.
+export const useWeb3Launcher = () => {
+  const modal = useModals();
+  const toaster = useToaster();
+  return useCallback(
+    (
+      identifier: string,
+      nonce: string,
+      options: { onboarding?: boolean; isMobile?: boolean } = {}
+    ) => {
+      const launcher = web3List.find((item) => item.identifier === identifier);
+      if (!launcher) return false;
+      const { component: Web3Providers } = launcher;
+      modal.openModal({
+        title: `Add ${capitalize(identifier)}`,
+        withCloseButton: true,
+        ...(options.isMobile ? { removeLayout: true, fullScreen: true } : {}),
+        classNames: {
+          modal: 'bg-transparent text-textColor',
+        },
+        children: (
+          <div
+            {...(options.isMobile ? { className: 'h-full bg-black p-[20px]' } : {})}
+          >
+            <Web3Providers
+              onComplete={(code, newState) => {
+                const target = handoffConnectCode(
+                  identifier,
+                  newState,
+                  code,
+                  !!options.onboarding
+                );
+                if (!target) {
+                  toaster.show('Could not prepare a secure connection. Enable session storage in this tab and try again.', 'warning');
+                  return false as const;
+                }
+                window.location.href = target;
+              }}
+              nonce={nonce}
+            />
+          </div>
+        ),
+      });
+      return true;
+    },
+    [modal, toaster]
+  );
+};
+
 export const AddProviderButton: FC<{
   update?: () => void;
 }> = (props) => {
@@ -582,6 +635,7 @@ export const AddProviderComponent: FC<AvailableProviderList & {
   isMobile?: boolean;
 }> = (props) => {
   const { social, invite, onboarding, isMobile } = props;
+  const canOpenMessages = useCanOpenMessages();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const providers = useMemo(() => {
@@ -596,6 +650,7 @@ export const AddProviderComponent: FC<AvailableProviderList & {
       ? words.slice(0, -1).join('')
       : '';
     return social.filter((item) => {
+      if (item.messagingOnly && (!canOpenMessages || invite || isMobile)) return false;
       if (invite && (item.isExternal || item.isWeb3 || item.isChromeExtension || item.customFields)) {
         return false;
       }
@@ -606,12 +661,13 @@ export const AddProviderComponent: FC<AvailableProviderList & {
       if (personal && name === personal) return true;
       return words.every((word) => name.includes(word) || id.includes(word));
     });
-  }, [social, invite, query]);
+  }, [social, invite, query, canOpenMessages, isMobile]);
   const { isGeneral, extensionId } = useVariables();
   const toaster = useToaster();
   const router = useRouter();
   const fetch = useFetch();
   const modal = useModals();
+  const openWeb3Launcher = useWeb3Launcher();
   const getSocialLink = useCallback(
     (
         invite: boolean,
@@ -631,9 +687,6 @@ export const AddProviderComponent: FC<AvailableProviderList & {
       async () => {
         const onboardingParam = onboarding ? 'onboarding=true' : '';
         const openWeb3 = async () => {
-          const { component: Web3Providers } = web3List.find(
-            (item) => item.identifier === identifier
-          )!;
           const response = await fetch(
             `/integrations/social/${identifier}${
               onboarding ? '?onboarding=true' : ''
@@ -655,31 +708,7 @@ export const AddProviderComponent: FC<AvailableProviderList & {
             );
             return;
           }
-          modal.openModal({
-            title: `Add ${capitalize(identifier)}`,
-            withCloseButton: true,
-            ...(isMobile ? { removeLayout: true, fullScreen: true } : {}),
-            classNames: {
-              modal: 'bg-transparent text-textColor',
-            },
-            children: (
-              <div
-                {...(isMobile ? { className: 'h-full bg-black p-[20px]' } : {})}
-              >
-                <Web3Providers
-                  onComplete={(code, newState) => {
-                    const target = handoffConnectCode(identifier, newState, code, !!onboarding);
-                    if (!target) {
-                      toaster.show('Could not prepare a secure connection. Enable session storage in this tab and try again.', 'warning');
-                      return;
-                    }
-                    window.location.href = target;
-                  }}
-                  nonce={url}
-                />
-              </div>
-            ),
-          });
+          openWeb3Launcher(identifier, url, { onboarding: !!onboarding, isMobile });
           return;
         };
         const gotoIntegration = async (externalUrl?: string) => {
@@ -916,7 +945,7 @@ export const AddProviderComponent: FC<AvailableProviderList & {
         }
         await gotoIntegration();
       },
-    [onboarding]
+    [onboarding, openWeb3Launcher]
   );
 
   const t = useT();
@@ -1011,6 +1040,11 @@ export const AddProviderComponent: FC<AvailableProviderList & {
               )}
             >
               {item.name}
+              {item.messagingOnly && (
+                <span className="block text-[12px] text-textItemBlur">
+                  {t('messages', 'Messages')}
+                </span>
+              )}
               {!!item.toolTip && !isMobile && (
                 <svg
                   width="15"

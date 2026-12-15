@@ -67,13 +67,51 @@ export class IntegrationAuthorizationLifecycleService {
       (await this._repository.countLiveChannelsOnGrant(row.rootInternalId, providers, removedIds)) > 0;
   }
 
+  // A grant-wide unsubscribe can finish after another workspace connected.
+  // Both the new connection and the old removal reconcile after committing,
+  // so the last platform call sees the current owners in either ordering.
+  async ensureLiveGrantSubscription(
+    provider: SocialProvider, account: string, removedIds: string[] = [], generation?: string
+  ) {
+    if (!provider.ensureGrantSubscription || !provider.authorizationGrantGroup) return false;
+    const owner = await this._repository.getLiveSubscriptionOwner(account, provider.identifier, removedIds, generation);
+    if (!owner) return false;
+    const confirmed = await provider.ensureGrantSubscription(this.credentials(owner)).catch(() => false);
+    // The last owner can disappear during this call. Even a lost
+    // response might have left an orphaned subscription in that case.
+    if (provider.revokeAuthorization && !(await this.grantStillInUse(provider, owner, removedIds))) {
+      await this.revokeBestEffort(provider, owner, removedIds);
+      return false;
+    }
+    if (!confirmed) {
+      // A failed repair must not mark a newer reconnect as broken.
+      if (!generation) {
+        await this._repository.refreshNeeded(
+          owner.organizationId, owner.id, owner.token, owner.messagingGeneration || undefined
+        );
+      }
+      throw new HttpException(
+        'Incoming messages could not be switched on. Please reconnect the channel.',
+        HttpStatus.SERVICE_UNAVAILABLE
+      );
+    }
+    return true;
+  }
+
   // Providers outside the managed lifecycle that can revoke their grant: best
   // effort, never blocks the removal and logs a failure without credentials.
   private async revokeBestEffort(provider: SocialProvider, row: CleanupRow, removedIds: string[]) {
     try {
       if (await this.grantStillInUse(provider, row, removedIds)) return;
-      const result = await provider.revokeAuthorization!(this.credentials(row));
-      if (result.status !== 'revoked') console.error(`Integration ${row.id}: ${row.providerIdentifier} did not confirm the revocation`);
+      try {
+        const result = await provider.revokeAuthorization!(this.credentials(row));
+        if (result.status !== 'revoked') console.error(`Integration ${row.id}: ${row.providerIdentifier} did not confirm the revocation`);
+      } finally {
+        // Even a lost response can mean the unsubscribe was applied.
+        if (provider.ensureGrantSubscription && row.rootInternalId) {
+          await this.ensureLiveGrantSubscription(provider, row.rootInternalId, removedIds);
+        }
+      }
     } catch {
       console.error(`Integration ${row.id}: ${row.providerIdentifier} revocation failed`);
     }

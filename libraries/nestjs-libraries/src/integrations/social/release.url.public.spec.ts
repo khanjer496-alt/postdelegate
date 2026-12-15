@@ -38,6 +38,7 @@ import { ListmonkProvider } from '@gitroom/nestjs-libraries/integrations/social/
 import { MastodonProvider } from '@gitroom/nestjs-libraries/integrations/social/mastodon.provider';
 import { WordpressProvider } from '@gitroom/nestjs-libraries/integrations/social/wordpress.provider';
 import { LemmyProvider } from '@gitroom/nestjs-libraries/integrations/social/lemmy.provider';
+import { WhatsappProvider } from '@gitroom/nestjs-libraries/integrations/social/whatsapp.provider';
 import { SkoolProvider } from '@gitroom/nestjs-libraries/integrations/social/skool.provider';
 import { LinkedinProvider } from '@gitroom/nestjs-libraries/integrations/social/linkedin.provider';
 import { LinkedinPageProvider } from '@gitroom/nestjs-libraries/integrations/social/linkedin.page.provider';
@@ -289,6 +290,7 @@ const privateProviders: [string, SocialProvider, string][] = [
   ['kick', new KickProvider(), 'the channel, never the message'],
   ['twitch', new TwitchProvider(), 'the channel, never the message'],
   ['whop', new WhopProvider(), 'a membership-gated experience'],
+  ['whatsapp', new WhatsappProvider(), 'nothing is ever posted: a private messaging channel'],
   ['youtube', new YoutubeProvider(), 'platform data under an authorizationPolicy, and the video may be private or unlisted'],
 ];
 

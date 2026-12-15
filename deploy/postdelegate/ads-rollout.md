@@ -7,44 +7,43 @@ PostDelegate never charges for ads and never handles that money. It also lists
 each boost's status, spend, impressions, reach and clicks, with Pause and
 Resume.
 
-Everything is behind `PD_FF_ADS`, off by default. With the flag off every
-`/ads` route answers 404, the menu item is hidden, the channel delete dialog
-does not list boosts, and nothing new runs when a channel or account is
-deleted.
-
-Two new tables, `AdAccountLink` and `AdBoost`. No existing column changes.
-
----
+The Ads page and ad API are disabled by default. Workspace erasure still
+references the ad tables. Apply the additive schema before running the new
+application even when all feature switches are off.
 
 ## 1. Back up
 
-Take the usual database backup before the deploy (`backup-postiz`). Nothing
-here is destructive.
+Record the current production and staging image digests and source revisions.
+Keep the production backup from `backup-postiz`, verify its checksums, and
+back up staging separately. Preserve the installed policy and settings.
 
-## 2. Read the schema diff before `db push` runs it
+## 2. Preview the schema
 
-The container entrypoint runs `prisma db push` on every start, without
-`--accept-data-loss`. Read what it will run first:
+Compare each environment with the reviewed release using the pinned Prisma
+CLI in the release environment. Keep database connection strings in its
+environment and out of the shell transcript.
 
-```bash
-npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel libraries/nestjs-libraries/src/database/prisma/schema.prisma --script
+```sh
+schema=libraries/nestjs-libraries/src/database/prisma/schema.prisma
+pnpm exec prisma migrate diff --from-schema-datasource "$schema" --to-schema-datamodel "$schema" --script
 ```
 
-Expect only `CREATE TABLE "AdAccountLink"`, `CREATE TABLE "AdBoost"`, their
-indexes (`AdAccountLink_integrationId_key`, `AdAccountLink_organizationId_idx`,
-`AdBoost_openSlot_key`, `AdBoost_organizationId_idempotencyKey_key`,
-`AdBoost_organizationId_integrationId_idx`, `AdBoost_integrationId_postId_idx`)
-and four `ADD CONSTRAINT ... FOREIGN KEY` lines to `Organization` and
-`Integration`. New, empty tables: no rewrite, no lock on existing rows.
+For an upgrade from the December 12 release, expect new DirectMessage,
+AdAccountLink and AdBoost tables with their indexes and foreign keys.
+Existing tables gain only nullable Integration.messagingConnectedAt,
+Integration.messagingGeneration and Post.publishedMediaCount fields.
+If an environment already has part of this schema, review that smaller
+diff separately. Stop on unexpected changes or possible data loss.
+Never force a destructive schema update.
 
-Anything else in the output (a `DROP`, an `ALTER ... TYPE`, any `ALTER TABLE`
-that is not one of those four foreign keys) means the branch is not what was
-reviewed: stop.
+## 3. Stage with switches off
 
-## 3. Deploy with the flag off
-
-Release as usual: staging first, then production, with `PD_FF_ADS` unset.
-The release changes nothing a customer can see.
+Keep `PD_FF_ADS`, `PD_FF_ENGAGEMENT`, `PD_FF_MESSAGES` and
+`PD_FF_WHATSAPP` unset. Confirm the old app can restart with the additive
+schema as described under rollback. Release staging first. Verify its schema
+matches, the private routes are unavailable, and an authenticated workspace
+can still use the calendar, media and analytics. Promote the exact tested
+image. Recheck the orchestrator and Temporal worker after the swap.
 
 ## 4. Settings (`/etc/postiz/runtime.env`)
 
@@ -103,51 +102,36 @@ from the Ads page; a boost whose channel is already deleted stays stopped.
 - A customer whose channel is gone and who discards a boost with a campaign
   gets the campaign name and id to pause in Meta Ads Manager themselves.
 
-```sql
--- boosts that may still spend (pausedAt: PostDelegate paused them last,
--- the platform may say otherwise)
-SELECT id, "organizationId", "adAccountId", "campaignId", status, "maxTotal", currency, "endTime", "pausedAt", "stopRequestedAt"
-  FROM "AdBoost"
-  WHERE "campaignId" IS NOT NULL AND "endTime" > now()
-    AND status IN ('creating', 'ready', 'created', 'uncertain');
+Use the scoped Prisma client in a restricted operator session to review
+campaigns that may still spend. Verify status in the original ad account.
+Do not send campaign data or credentials to public logs.
 
--- marked by a removal but not paused: the next removal retries them
-SELECT id, "organizationId", "adAccountId", "campaignId", "endTime", "stopRequestedAt"
-  FROM "AdBoost"
-  WHERE "stopRequestedAt" IS NOT NULL AND "pausedAt" IS NULL
-    AND "campaignId" IS NOT NULL AND "endTime" > now()
-    AND status IN ('creating', 'ready', 'created', 'uncertain');
+```ts
+const campaigns = await prisma.adBoost.findMany({
+  where: {
+    organizationId,
+    campaignId: { not: null },
+    endTime: { gt: new Date() },
+    status: { in: ['creating', 'ready', 'created', 'uncertain'] },
+  },
+  select: {
+    campaignId: true, adAccountId: true, status: true, maxTotal: true,
+    currency: true, endTime: true, pausedAt: true, stopRequestedAt: true,
+  },
+});
+const needsFollowup = campaigns.filter(row => row.stopRequestedAt && !row.pausedAt);
 ```
 
-## 6. Rolling back
+## 6. Rollback without removing data
 
-Turning ads off is the first step and needs no deploy: unset `PD_FF_ADS` and
-restart. Running boosts keep running on Meta until their end date, at most
-their confirmed total; the customer can still pause them in Meta Ads Manager.
-With the flag unset, deleting a channel, an organization or an account no
-longer pauses their boosts first: pause or export them (§5 query) before
-turning the flag off.
+Check outstanding campaigns and pause them before switching off ad access.
+Turning off the flag or rolling back the app does not stop spending on Meta.
+Check every unconfirmed pause in Ads Manager.
 
-To deploy the previous image, the two tables must go first: the previous
-release does not know them, so its `prisma db push` wants to drop them,
-refuses without `--accept-data-loss`, and the container does not start.
-
-1. Export the boosts that may still spend (the query in §5) to a file kept
-   with the backup, and pause each in Meta while the tokens still work. With
-   the flag still on, the fastest way is the Pause button on the Ads page of
-   each organization; otherwise the customer pauses them in Meta Ads Manager.
-2. Export both tables:
-
-   ```bash
-   postiz-compose exec -T postgres pg_dump -U postiz -d postiz -t '"AdBoost"' -t '"AdAccountLink"' < /dev/null > ads-tables-$(date +%F).sql
-   ```
-
-3. Drop them, then deploy the previous image:
-
-   ```sql
-   DROP TABLE "AdBoost";
-   DROP TABLE "AdAccountLink";
-   ```
-
-Nothing else references them. Rolling forward again recreates them empty;
-the export from step 2 can be restored if the boosts must be listed again.
+The previous app runs Prisma synchronization at startup. Before an upgrade,
+prepare a separate rollback image from the last healthy binary with the
+**new additive schema** at the same schema path. Verify the schema checksum,
+keep its original compiled client and test that it starts with the upgraded
+schema in staging. Preserve all tables, inbox records and receipts on rollback.
+Keep the original release and its source archive available. Recheck the
+worker, health endpoints, database diff and privacy document after recovery.

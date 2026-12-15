@@ -2,6 +2,10 @@
 
 import React, { FC, useState } from 'react';
 import useSWR from 'swr';
+import Link from 'next/link';
+import { useModals } from '@gitroom/frontend/components/layout/new-modal';
+import { isPostingChannel } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
+import { useCanOpenMessages } from '@gitroom/frontend/components/features/feature.flags.client';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -82,7 +86,12 @@ export const OnboardingModal: FC<OnboardingModalProps> = ({
   const [agents, setAgents] = useState(false);
   const [adding, setAdding] = useState(false);
   const { data: channels } = useIntegrationList();
-  const destinations: Integrations[] = channels || [];
+  const canOpenMessages = useCanOpenMessages();
+  const { closeById } = useModals();
+  const destinations: Integrations[] = (channels || []).filter(isPostingChannel);
+  const inbox = canOpenMessages && (channels || []).some(
+    (channel: Integrations) => channel.messagingOnly && channel.state === 'ready'
+  );
   // Only the server's ready state means this destination can publish now.
   const ready = destinations.filter((channel) => channel.state === 'ready');
   const pending = destinations.find(
@@ -193,6 +202,16 @@ export const OnboardingModal: FC<OnboardingModalProps> = ({
                   {t('checklist_create_post', 'Create your first post')}
                 </button>
               </>
+            )}
+            {inbox && (
+              <Link
+                href="/messages"
+                replace
+                onClick={() => closeById('welcome')}
+                className="flex min-h-[44px] items-center justify-center rounded-[10px] bg-btnSimple px-4 text-[14px] font-semibold hover:bg-boxHover"
+              >
+                {t('messages', 'Messages')}
+              </Link>
             )}
             {pending && (
               <button

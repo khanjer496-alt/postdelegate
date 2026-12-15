@@ -36,6 +36,25 @@ export const offersDeleteOnPlatform = ({
 export const deletePostPath = (group: string, onPlatform: boolean) =>
   `/posts/${group}${onPlatform ? '/on-platform' : ''}`;
 
+// Capture this before waiting for the confirmation. Never replace it with
+// a fresh calendar row while the person is deciding.
+export const publicationReceipt = (post: {
+  id: string;
+  releaseId?: string | null;
+  updatedAt?: string | Date;
+}) => JSON.stringify({
+  postId: post.id,
+  releaseId: post.releaseId,
+  expectedUpdatedAt: post.updatedAt,
+});
+
+export const deleteConfirmed = (receipt: unknown, postId: string) =>
+  !!postId && !!receipt && typeof receipt === 'object' &&
+  'id' in receipt && receipt.id === postId;
+
+export const UNKNOWN_DELETE =
+  'Could not confirm removal. Check the network and refresh the calendar before trying again.';
+
 // opens the confirmation below, the calendar card and the editor share it
 export const useConfirmDeletePublished = () => {
   const modal = useModals();

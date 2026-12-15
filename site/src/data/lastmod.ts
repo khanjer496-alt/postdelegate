@@ -1,6 +1,7 @@
 // Use dates of substantive edits. Omit unknown dates rather than guessing
 // that an English edit also updated every translation or every template.
 const LASTMOD: Record<string, string> = {
+  '/docs/privacy': '2026-12-15',
   '/docs/mcp': '2026-12-12',
   '/docs/mcp/clients': '2026-12-12',
   '/login': '2026-12-02',

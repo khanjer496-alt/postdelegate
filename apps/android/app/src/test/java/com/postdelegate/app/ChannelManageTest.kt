@@ -102,6 +102,20 @@ class ChannelManageTest {
     }
 
     @Test
+    fun inboxChannelsStayManageableButAreNotPostingDestinations() {
+        val response = JSONObject().put("integrations", JSONArray()
+            .put(JSONObject().put("id", "inbox").put("identifier", "example").put("state", "ready").put("messagingOnly", true))
+            .put(JSONObject().put("id", "publish").put("identifier", "another").put("state", "ready")))
+        val channels = parseConnectedChannels(response)
+        assertEquals(listOf("inbox", "publish"), channels.map(ConnectedChannel::id))
+        assertEquals(listOf("publish"), channels.filter(ConnectedChannel::usableInDraft).map(ConnectedChannel::id))
+        assertFalse(channels.first().ready)
+        assertFalse(channels.first().copy(state = "reconnect").usableInDraft)
+        assertTrue(ChannelAction.Disable in channelActions(channels.first()))
+        assertFalse(ChannelAction.TimeSlots in channelActions(channels.first()))
+    }
+
+    @Test
     fun theListCarriesWhatManagingAChannelNeeds() {
         val response = JSONObject().put(
             "integrations",

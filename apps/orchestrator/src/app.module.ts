@@ -17,6 +17,7 @@ import { TrialOnboardingActivity } from '@gitroom/orchestrator/activities/trial.
 import { OwnerDigestActivity } from '@gitroom/orchestrator/activities/owner.digest.activity';
 import { StudioActivity } from '@gitroom/orchestrator/activities/studio.activity';
 import { CommentsActivity } from '@gitroom/orchestrator/activities/comments.activity';
+import { MessagesActivity } from '@gitroom/orchestrator/activities/messages.activity';
 import { StudioModule } from '@gitroom/nestjs-libraries/studio/studio.module';
 
 const activities = [
@@ -34,6 +35,7 @@ const activities = [
   OwnerDigestActivity,
   StudioActivity,
   CommentsActivity,
+  MessagesActivity,
 ];
 @Module({
   imports: [

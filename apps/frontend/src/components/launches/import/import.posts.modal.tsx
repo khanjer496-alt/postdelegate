@@ -159,7 +159,11 @@ const UploadStep: FC<{
   const id = useId();
   const [dragging, setDragging] = useState(false);
   const channels = useMemo(
-    () => integrations.filter((p) => !p.disabled).map((p) => p.name),
+    () =>
+      integrations
+        // a channel only the Messages inbox uses takes no posts
+        .filter((p) => !p.disabled && !p.messagingOnly)
+        .map((p) => p.name),
     [integrations]
   );
 

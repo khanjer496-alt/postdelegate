@@ -242,6 +242,11 @@ const organizationSteps = (org: string): Step[] => [
     where: { organizationId: org },
   },
   {
+    table: 'DirectMessage',
+    model: 'directMessage',
+    where: { organizationId: org },
+  },
+  {
     table: 'AdAccountLink',
     model: 'adAccountLink',
     where: { organizationId: org },

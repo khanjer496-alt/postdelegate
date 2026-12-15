@@ -360,14 +360,24 @@ export class CommentsService {
       );
     }
     try {
-      return await provider.replyToPost(
+      const receipt = await provider.replyToPost(
         integration.internalId,
         integration.token,
         postId,
         text
       );
+      if (typeof receipt?.id !== 'string' || !receipt.id.trim()) {
+        throw new Error('Missing reply receipt');
+      }
+      return receipt;
     } catch (err) {
-      return engagementFailure(err);
+      if (err instanceof MissingPermission || err instanceof PlatformLimit || err instanceof RefreshToken) {
+        return engagementFailure(err);
+      }
+      throw new HttpException(
+        'Could not confirm the reply. Check the conversation before sending again.',
+        HttpStatus.GATEWAY_TIMEOUT
+      );
     }
   }
 

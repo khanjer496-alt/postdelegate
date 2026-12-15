@@ -136,7 +136,7 @@ describe('engagement routes with PD_FF_ENGAGEMENT off', () => {
   it('answers 404 on /posts/:group/on-platform and never deletes the post here', () => {
     const posts = { deletePost: jest.fn() };
     const controller = new PostsController(posts as any, {} as any, {} as any, {} as any);
-    expect(() => controller.deletePostOnPlatform(org, 'group')).toThrow(NotFoundException);
+    expect(() => controller.deletePostOnPlatform(org, 'group', undefined as any)).toThrow(NotFoundException);
     expect(posts.deletePost).not.toHaveBeenCalled();
   });
 });

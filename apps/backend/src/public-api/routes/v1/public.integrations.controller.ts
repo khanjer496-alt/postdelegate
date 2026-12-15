@@ -383,6 +383,14 @@ export class PublicIntegrationsController {
     Sentry.metrics.count('public_api-request', 1);
     return (await this._integrationService.getIntegrationsList(org.id))
       .filter((integration) => !group || integration.customer?.id === group)
+      // a channel only the Messages inbox uses (messagingOnly) takes no
+      // posts, it is not listed
+      .filter(
+        (integration) =>
+          !this._integrationManager.getSocialIntegration(
+            integration.providerIdentifier
+          )?.messagingOnly
+      )
       .map((integration) => ({
         id: integration.id,
         name: integration.customName || integration.name,

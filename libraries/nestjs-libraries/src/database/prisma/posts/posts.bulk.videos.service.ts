@@ -285,7 +285,14 @@ export class PostsBulkVideosService {
   async channels(orgId: string) {
     const integrations = (
       await this._integrationService.getIntegrationsList(orgId)
-    ).filter(isChannelConnected);
+    ).filter(
+      (integration) =>
+        isChannelConnected(integration) &&
+        // a channel only the Messages inbox uses takes no posts
+        !this._integrationManager.getSocialIntegration(
+          integration.providerIdentifier
+        )?.messagingOnly
+    );
     const schemas = getValidationSchemas() as Record<string, any>;
 
     return Promise.all(

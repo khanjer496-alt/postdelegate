@@ -226,6 +226,8 @@ export class IntegrationsController {
               findIntegration.authorizationPolicy?.deletionNotice,
             // shown in the composer while this channel is picked
             composerNotice: findIntegration.composerNotice?.(),
+            // only the Messages inbox uses it: the composer leaves it out
+            messagingOnly: !!findIntegration.messagingOnly,
             inBetweenSteps: p.inBetweenSteps,
             refreshNeeded: p.refreshNeeded,
             // what those two flags and `disabled` mean together, decided in

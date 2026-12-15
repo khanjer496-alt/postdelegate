@@ -308,6 +308,8 @@ export class NoAuthIntegrationsController {
       username,
       additionalSettings,
       scopeWarnings,
+      rootInternalId,
+      beforeConnect,
       // eslint-disable-next-line no-async-promise-executor
     } = await new Promise<AuthTokenDetails>(async (res) => {
       try {
@@ -346,6 +348,7 @@ export class NoAuthIntegrationsController {
             // the channel breaks again as soon as the access token expires
             return res({
               ...newAuth,
+              beforeConnect: auth.beforeConnect,
               scopeWarnings: auth.scopeWarnings,
               refreshToken: auth.refreshToken,
               expiresIn: auth.expiresIn,
@@ -454,6 +457,22 @@ export class NoAuthIntegrationsController {
       integration
     );
 
+    // a channel live in one workspace only: whether this workspace had it
+    // already decides, after the write, if a racing connect is undone
+    const exclusiveExisted = integrationProvider.exclusiveChannel
+      ? !!(await this._integrationService.getIntegrationByInternalId(
+          org.id,
+          String(id)
+        ))
+      : false;
+    if (integrationProvider.exclusiveChannel) {
+      await this._integrationService.checkExclusiveChannel(
+        org.id,
+        integration,
+        String(id)
+      );
+    }
+
     await this.checkChannelLimit(org, refresh || String(id));
 
     if (refresh && String(id) !== String(refresh)) {
@@ -478,6 +497,16 @@ export class NoAuthIntegrationsController {
         integration,
         { id: String(id), username }
       );
+    }
+
+    // The provider may need a one-time setup step. No platform change
+    // until all account, ownership, migration and plan checks have passed.
+    if (beforeConnect) {
+      const setupError = await beforeConnect().catch(() => 'Channel setup failed. Please connect again.');
+      if (setupError) {
+        await this._measurementService.channelConnectFailed(org.id, integration, 'provider_error', body.state);
+        throw new NotEnoughScopes(setupError);
+      }
     }
 
     const createUpdate =
@@ -508,8 +537,19 @@ export class NoAuthIntegrationsController {
           ? writeCustomInstanceDetails(
               Buffer.from(body.code, 'base64').toString()
             )
-          : undefined
+          : undefined,
+        rootInternalId
       );
+
+    if (integrationProvider.exclusiveChannel) {
+      await this._integrationService.keepExclusiveChannel(
+        org.id,
+        integration,
+        String(id),
+        createUpdate.id,
+        exclusiveExisted
+      );
+    }
 
     this._refreshIntegrationService
       .startRefreshWorkflow(org.id, createUpdate.id, integrationProvider)

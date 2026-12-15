@@ -41,6 +41,7 @@ import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import { ExistingDataContextProvider } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import { useDrag, useDrop } from 'react-dnd';
 import { Integration, Post, State, Tags } from '@prisma/client';
+import { isPostingChannel, isChannelConnected } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import { useAddProvider } from '@gitroom/frontend/components/launches/add.provider.component';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -61,6 +62,9 @@ import { ApprovalMark } from '@gitroom/frontend/components/approvals/approval.st
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import {
   deletePostPath,
+  publicationReceipt,
+  deleteConfirmed,
+  UNKNOWN_DELETE,
   offersDeleteOnPlatform,
   useConfirmDeletePublished,
 } from '@gitroom/frontend/components/launches/delete.published.post';
@@ -251,12 +255,12 @@ export const usePostActions = (onMutate?: () => void) => {
                     ),
                   }
                 : {})}
-              allIntegrations={integrations.map((p) => ({ ...p }))}
+              allIntegrations={integrations.filter(isPostingChannel).map((p) => ({ ...p }))}
               reopenModal={editPost(post)}
               mutate={mutate}
               integrations={
                 isDuplicate
-                  ? integrations
+                  ? integrations.filter(isPostingChannel)
                   : integrations
                       .slice(0)
                       .filter((f) => f.id === data.integration)
@@ -299,6 +303,7 @@ export const usePostActions = (onMutate?: () => void) => {
   const deletePost = useCallback(
     (post: any) => async () => {
       const channel = integrations.find((i) => i.id === post.integration?.id);
+      const receipt = publicationReceipt(post);
       let onPlatform = false;
       if (
         channel &&
@@ -330,28 +335,39 @@ export const usePostActions = (onMutate?: () => void) => {
         return;
       }
 
-      const response = await fetch(deletePostPath(post.group, onPlatform), {
-        method: 'DELETE',
-      });
-      mutate();
-
-      if (!response.ok) {
-        const { message } = await response.json().catch(() => ({}));
+      try {
+        const response = await fetch(deletePostPath(post.group, onPlatform), {
+          method: 'DELETE',
+          ...(onPlatform ? { body: receipt } : {}),
+        });
+        const result = await response.json().catch(() => null);
+        if (onPlatform && (response.status >= 500 || (response.ok && !deleteConfirmed(result, post.id)))) {
+          toaster.show(t('delete_uncertain', UNKNOWN_DELETE), 'warning');
+          return;
+        }
+        if (!response.ok) {
+          toaster.show(
+            (typeof result?.message === 'string' && result.message) ||
+              t('post_delete_failed', 'Could not delete the post'),
+            'warning'
+          );
+          return;
+        }
         toaster.show(
-          (typeof message === 'string' && message) ||
-            t('post_delete_failed', 'Could not delete the post'),
-          'warning'
+          (onPlatform && typeof result?.message === 'string' && result.message) ||
+            t('post_deleted_successfully', 'Post deleted successfully'),
+          'success'
         );
-        return;
+      } catch (error) {
+        if (!(error instanceof HandledResponseError)) {
+          toaster.show(
+            onPlatform ? t('delete_uncertain', UNKNOWN_DELETE) : t('post_delete_failed', 'Could not delete the post'),
+            'warning'
+          );
+        }
+      } finally {
+        mutate();
       }
-
-      // the network can say what it did, e.g. moved it to its Trash
-      const { message } = await response.json().catch(() => ({}));
-      toaster.show(
-        (onPlatform && typeof message === 'string' && message) ||
-          t('post_deleted_successfully', 'Post deleted successfully'),
-        'success'
-      );
     },
     [toaster, t, fetch, mutate, integrations, confirmDeletePublished, engagementOn, user]
   );
@@ -1054,6 +1070,7 @@ export const CalendarColumn: FC<{
     }),
   }), [posts, isBeforeNow, getDate, display, reloadCalendarView, changeDate, modal, fetch, toaster, t]);
 
+  const postingChannels = useMemo(() => integrations.filter(isPostingChannel), [integrations]);
   const addModal = useCallback(async () => {
     const set: any = !sets.length
       ? undefined
@@ -1096,10 +1113,10 @@ export const CalendarColumn: FC<{
       },
       children: (
         <AddEditModal
-          allIntegrations={integrations.map((p) => ({
+          allIntegrations={postingChannels.map((p) => ({
             ...p,
           }))}
-          integrations={integrations.slice(0).map((p) => ({
+          integrations={postingChannels.map((p) => ({
             ...p,
           }))}
           mutate={reloadCalendarView}
@@ -1126,7 +1143,7 @@ export const CalendarColumn: FC<{
       ),
       size: '80%',
     });
-  }, [integrations, getDate, sets, signature]);
+  }, [postingChannels, getDate, sets, signature]);
 
   const addProvider = useAddProvider();
   return (
@@ -1245,7 +1262,7 @@ export const CalendarColumn: FC<{
         {!isBeforeNow && (
           <div
             className="pb-[2.5px] px-[5px] flex-1 flex"
-            onClick={integrations.length ? addModal : addProvider}
+            onClick={postingChannels.some(isChannelConnected) ? addModal : addProvider}
           >
             <div
               className={clsx(

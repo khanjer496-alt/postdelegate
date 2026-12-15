@@ -43,6 +43,7 @@ import {
   CHANNEL_ANALYTICS_HOURLY_LIMIT,
 } from '@gitroom/nestjs-libraries/chat/tools/analytics.tools';
 import { requiredMcpScope } from '@gitroom/nestjs-libraries/chat/mcp.scopes';
+import { IntegrationListTool } from '@gitroom/nestjs-libraries/chat/tools/integration.list.tool';
 
 // the request context the MCP server fills (checkAuth copies the auth in)
 const contextFor = (orgId = 'org-1') => {
@@ -578,5 +579,25 @@ describe('closed tracked MCP resume tool result', () => {
     const result = await call(new PostResumeTool(posts as any), { postId: 'root' });
     expect(result).toEqual({ output: blocked });
     expect(posts.resumeMcp).toHaveBeenCalledWith('org-1', 'root');
+  });
+});
+
+describe('integrationList', () => {
+  it('leaves out a channel only the Messages inbox uses', async () => {
+    const tool = new IntegrationListTool(
+      {
+        getIntegrationsList: jest.fn().mockResolvedValue([
+          { id: 'int-1', name: 'QA X', providerIdentifier: 'x' },
+          { id: 'int-2', name: 'QA inbox', providerIdentifier: 'messages-only' },
+        ]),
+      } as any,
+      {
+        getSocialIntegration: (identifier: string) => ({
+          messagingOnly: identifier === 'messages-only',
+        }),
+      } as any
+    );
+    const result: any = await call(tool, {});
+    expect(result.output.map((p: any) => p.id)).toEqual(['int-1']);
   });
 });

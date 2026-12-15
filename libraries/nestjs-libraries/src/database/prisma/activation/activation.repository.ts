@@ -41,9 +41,13 @@ export class ActivationRepository {
     return !!settings?.approverIds?.length || !!link;
   }
 
-  async hasChannel(organizationId: string) {
+  async hasChannel(organizationId: string, messagingOnly: string[]) {
     return !!(await this._integration.model.integration.findFirst({
-      where: { organizationId, ...CHANNEL_CONNECTED },
+      where: {
+        organizationId,
+        ...CHANNEL_CONNECTED,
+        providerIdentifier: { notIn: messagingOnly },
+      },
       select: { id: true },
     }));
   }
