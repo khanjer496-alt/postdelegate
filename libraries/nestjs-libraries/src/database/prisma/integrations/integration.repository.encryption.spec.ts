@@ -540,6 +540,51 @@ describe('IntegrationRepository channel lifecycle on (re)connect', () => {
     expect(rows[0]).toMatchObject({ internalId: 'p', deletedAt: null });
   });
 
+  const connectInbox = (repo: IntegrationRepository, account = 'business') =>
+    repo.createOrUpdateIntegration(
+      undefined, false, 'org-1', 'N', undefined, 'social', 'number', 'inbox',
+      'credential', '', undefined, undefined, false, undefined, undefined,
+      undefined, false, account, true
+    );
+
+  it('renews the ownership marker on a live reconnect without losing history or re-enabling a channel', async () => {
+    const { repo, rows, tx } = makeStore([]);
+    const first = await connectInbox(repo);
+    expect(first.messagingGeneration).toBeTruthy();
+    expect(first.messagingConnectedAt).toBeInstanceOf(Date);
+    expect(TokenEncryption.isEncrypted(rows[0].token)).toBe(true);
+    rows[0].disabled = true;
+    const current = await connectInbox(repo);
+    expect(current.id).toBe(first.id);
+    expect(current.messagingGeneration).not.toEqual(first.messagingGeneration);
+    expect(rows[0].disabled).toBe(true);
+    expect(tx.directMessage.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('requires disconnection for a different account and creates a clean inbox on transfer', async () => {
+    const { repo, rows, tx } = makeStore([]);
+    const first = await connectInbox(repo);
+    await expect(connectInbox(repo, 'different')).rejects.toThrow(/Remove this channel/);
+    expect(tx.directMessage.deleteMany).not.toHaveBeenCalled();
+    await repo.deleteChannel('org-1', first.id, true);
+    const current = await connectInbox(repo, 'different');
+    expect(current.id).not.toEqual(first.id);
+    expect(current.messagingGeneration).not.toEqual(first.messagingGeneration);
+    expect(rows[0]).toMatchObject({ messagingGeneration: null, token: '' });
+    expect(rows[0].internalId).not.toBe('number');
+    expect(tx.directMessage.deleteMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', integrationId: first.id },
+    });
+  });
+
+  it('rechecks exclusive ownership at write time, including disabled channels', async () => {
+    const { repo, rows } = makeStore([
+      row({ internalId: 'number', providerIdentifier: 'inbox', organizationId: 'org-2', disabled: true }),
+    ]);
+    await expect(connectInbox(repo)).rejects.toThrow(/another workspace/);
+    expect(rows).toHaveLength(1);
+  });
+
   it('a reconnected deleted channel comes back on, also from a revoked tombstone', async () => {
     const { repo, rows } = makeStore([
       row({

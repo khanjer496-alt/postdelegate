@@ -239,7 +239,8 @@ export class IntegrationService {
     customInstanceDetails?: string,
     rootInternalId?: string
   ) {
-    const policy = this._integrationManager.getSocialIntegration(provider)?.authorizationPolicy;
+    const channelProvider = this._integrationManager.getSocialIntegration(provider);
+    const policy = channelProvider?.authorizationPolicy;
     let uploadedPicture = picture;
     if (picture && !policy?.useRemoteAvatar && !isOwnedIntegrationPicture(picture) && picture.indexOf('imagedelivery.net') === -1) {
       uploadedPicture = await this.storage.uploadSimple(picture).catch(() => undefined);
@@ -263,7 +264,8 @@ export class IntegrationService {
       timezone,
       customInstanceDetails,
       !!policy,
-      rootInternalId
+      rootInternalId,
+      !!channelProvider?.messagesByWebhook
     );
     if (integration?.id)
       await this._measurementService.channelConnected(org, integration.id);

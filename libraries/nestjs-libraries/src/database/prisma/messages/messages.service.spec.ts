@@ -64,6 +64,7 @@ const setup = (thread: any = { participant, messages: [message()] }, over: any =
   const repository = {
     conversations: jest.fn().mockResolvedValue([]),
     thread: jest.fn().mockResolvedValue([]),
+    latestInbound: jest.fn().mockResolvedValue({ sentAt: new Date('2026-12-14T10:00:00Z') }),
     saveMessages: jest.fn().mockResolvedValue({ count: 1 }),
     saveSent: jest.fn().mockResolvedValue({}),
     updateStatus: jest.fn().mockResolvedValue({ count: 1 }),
@@ -409,6 +410,15 @@ const template = (over: any = {}) => ({
   variables: 0,
   ...over,
 });
+const inboxOwner = {
+  id: 'int-1',
+  organizationId: 'org-1',
+  providerIdentifier: 'whatsapp',
+  internalId: 'phone-1',
+  rootInternalId: 'waba-1',
+  messagingGeneration: 'grant-1',
+  messagingConnectedAt: new Date(now - 4 * 3600000),
+};
 const webhookSetup = () => {
   const ctx = setup(undefined, {
     listConversations: undefined,
@@ -426,8 +436,7 @@ const webhookSetup = () => {
     messagingNotice: { text: 'Meta bills messages', url: 'https://business.facebook.com/latest/billing_hub/' },
     templateNotice: 'Meta charges templates',
   });
-  ctx.integration.providerIdentifier = 'whatsapp';
-  ctx.integration.internalId = 'phone-1';
+  Object.assign(ctx.integration, inboxOwner);
   return ctx;
 };
 
@@ -574,6 +583,7 @@ describe('MessagesService stored inbox', () => {
   it('treats a stored conversation with no message from them as closed, not unknown', async () => {
     const { service, provider, repository } = webhookSetup();
     // only a template the channel sent: the person never wrote
+    repository.latestInbound.mockResolvedValue(null);
     repository.thread.mockResolvedValue([stored({ own: true, text: 'Your order shipped' })]);
     const thread = await service.messages('org-1', 'int-1', '15550001111');
     expect(thread.canReply).toBe(false);
@@ -584,6 +594,7 @@ describe('MessagesService stored inbox', () => {
 
   it('refuses a free-form reply outside the window', async () => {
     const { service, provider, repository } = webhookSetup();
+    repository.latestInbound.mockResolvedValue({ sentAt: new Date('2026-12-13T11:00:00Z') });
     repository.thread.mockResolvedValue([
       stored({ sentAt: new Date('2026-12-13T11:00:00.000Z') }),
     ]);
@@ -738,14 +749,11 @@ describe('MessagesService webhook', () => {
     expect(await status(service.webhook('nope', raw, {}))).toBe(404);
   });
 
-  it('stores a message for every workspace with that number, and applies statuses', async () => {
+  it('stores messages and applies statuses only for the unique current owner', async () => {
     const { service, provider, repository, integrationService } = webhookSetup();
     integrationService.getMessagingChannelsByInternalId.mockImplementation(async (_: string, id: string) =>
       id === 'phone-1'
-        ? [
-            { id: 'int-1', organizationId: 'org-1' },
-            { id: 'int-2', organizationId: 'org-2' },
-          ]
+        ? [inboxOwner]
         : []
     );
     provider.parseMessagesWebhook.mockReturnValue([
@@ -775,7 +783,7 @@ describe('MessagesService webhook', () => {
         conversationId: '15550001111',
         sentAt: '2026-12-14T10:02:00.000Z',
       },
-      { type: 'status', channelId: 'phone-unknown', accountId: 'waba-1', messageId: 'wamid.x', status: 'read' },
+      { type: 'status', channelId: 'phone-unknown', accountId: 'waba-1', messageId: 'wamid.x', status: 'read', sentAt: '2026-12-14T10:02:00Z' },
     ]);
     expect(await service.webhook('whatsapp', raw, {})).toEqual({ received: 4 });
     // one lookup per number and account, matched on both
@@ -784,31 +792,56 @@ describe('MessagesService webhook', () => {
     // every message of the delivery in one write
     expect(repository.saveMessages).toHaveBeenCalledTimes(1);
     expect(repository.saveMessages).toHaveBeenCalledWith([
-      expect.objectContaining({ organizationId: 'org-1', integrationId: 'int-1', own: false, platformMessageId: 'wamid.in-1' }),
-      expect.objectContaining({ organizationId: 'org-2', integrationId: 'int-2', own: false, platformMessageId: 'wamid.in-1' }),
-      expect.objectContaining({ integrationId: 'int-1', platformMessageId: 'wamid.in-2' }),
-      expect.objectContaining({ integrationId: 'int-2', platformMessageId: 'wamid.in-2' }),
+      expect.objectContaining({ owner: inboxOwner, organizationId: 'org-1', integrationId: 'int-1', own: false, platformMessageId: 'wamid.in-1' }),
+      expect.objectContaining({ owner: inboxOwner, integrationId: 'int-1', platformMessageId: 'wamid.in-2' }),
     ]);
     expect(repository.updateStatus).toHaveBeenCalledTimes(1);
     expect(repository.updateStatus).toHaveBeenCalledWith(
-      [
-        { id: 'int-1', organizationId: 'org-1' },
-        { id: 'int-2', organizationId: 'org-2' },
-      ],
-      'wamid.out-1',
-      'failed',
-      'Billing',
-      { conversationId: '15550001111', sentAt: new Date('2026-12-14T10:02:00.000Z') }
+      inboxOwner, 'wamid.out-1', 'failed', new Date('2026-12-14T10:02:00.000Z'), 'Billing'
     );
+  });
+
+  it.each([
+    ['multiple owners', [inboxOwner, { ...inboxOwner, id: 'other', organizationId: 'other' }]],
+    ['legacy row', [{ ...inboxOwner, messagingGeneration: null }]],
+    ['unknown start', [{ ...inboxOwner, messagingConnectedAt: null }]],
+    ['another account', [{ ...inboxOwner, rootInternalId: 'waba-2' }]],
+    ['reconnect in the event second', [{ ...inboxOwner, messagingConnectedAt: new Date(now - 3600000) }]],
+  ] as const)('suppresses inbound and status events with %s', async (_, matches) => {
+    const { service, provider, repository, integrationService } = webhookSetup();
+    integrationService.getMessagingChannelsByInternalId.mockResolvedValue(matches);
+    const common = { channelId: 'phone-1', accountId: 'waba-1' };
+    const sentAt = new Date(now - 3600000 + 500).toISOString();
+    provider.parseMessagesWebhook.mockReturnValue([
+      { ...common, type: 'message', message: { id: 'wamid.old', createdAt: sentAt } },
+      { ...common, type: 'status', messageId: 'wamid.old', sentAt, status: 'read' },
+    ]);
+    await service.webhook('whatsapp', raw, {});
+    expect(repository.saveMessages).not.toHaveBeenCalled();
+    expect(repository.updateStatus).not.toHaveBeenCalled();
+  });
+
+  it('does not retain receipts or messages missing account or trustworthy event time', async () => {
+    const { service, provider, repository, integrationService } = webhookSetup();
+    integrationService.getMessagingChannelsByInternalId.mockResolvedValue([inboxOwner]);
+    provider.parseMessagesWebhook.mockReturnValue([
+      { type: 'message', channelId: 'phone-1', message: { id: 'wamid.x', createdAt: new Date(now).toISOString() } },
+      { type: 'status', channelId: 'phone-1', accountId: 'waba-1', messageId: 'wamid.y', status: 'read' },
+      { type: 'status', channelId: 'phone-1', accountId: 'waba-1', messageId: 'wamid.z', status: 'failed', sentAt: new Date(now + 3600000).toISOString() },
+    ]);
+    await service.webhook('whatsapp', raw, {});
+    expect(repository.saveMessages).not.toHaveBeenCalled();
+    expect(repository.updateStatus).not.toHaveBeenCalled();
   });
 
   it('answers 503 when the delivery cannot be stored, so Meta retries it', async () => {
     const { service, provider, repository, integrationService } = webhookSetup();
-    integrationService.getMessagingChannelsByInternalId.mockResolvedValue([{ id: 'int-1', organizationId: 'org-1' }]);
+    integrationService.getMessagingChannelsByInternalId.mockResolvedValue([inboxOwner]);
     provider.parseMessagesWebhook.mockReturnValue([
       {
         type: 'message',
         channelId: 'phone-1',
+        accountId: 'waba-1',
         conversationId: '1',
         participantName: '',
         message: { id: 'w', text: '', createdAt: '2026-12-14T10:00:00.000Z' },
@@ -825,8 +858,9 @@ it('REVIEW – a delayed inbound message must not follow a number into a differe
   process.env = { ...oldEnv, PD_FF_MESSAGES: 'on' };
   try {
     const { service, provider, repository, integrationService } = webhookSetup();
-    const original = { id: 'one', organizationId: 'first', createdAt: new Date(now - 4*3600000) };
-    const replacement = { id: 'two', organizationId: 'second', createdAt: new Date(now - 3600000) };
+    const original = { ...inboxOwner, id: 'one', organizationId: 'first', createdAt: new Date(now - 4*3600000) };
+    const replacement = { ...inboxOwner, id: 'two', organizationId: 'second', createdAt: new Date(now - 3600000),
+      messagingGeneration: 'grant-2', messagingConnectedAt: new Date(now - 3600000) };
     const raw = Buffer.from(JSON.stringify({ object: 'whatsapp_business_account' }));
     provider.parseMessagesWebhook.mockReturnValue([{
       type: 'message', channelId: 'phone-1', accountId: 'waba-1',
@@ -847,6 +881,33 @@ it('REVIEW – 50 recent outgoing replies must not hide an inbound message insid
     stored({ own: true, platformMessageId: 'out'+i, sentAt: new Date(now-60000*(i+1)) })
   ).concat([stored({own:false, sentAt:new Date(now-3600000)})]);
   repository.thread.mockImplementation(async (_org, _channel, _id, limit) => history.slice(0,limit));
+  repository.latestInbound.mockResolvedValue({ sentAt: history[50].sentAt });
   const thread = await service.messages('org-1','int-1','15550001111');
   expect(thread.canReply).toBe(true);
+  expect(thread.messages).toHaveLength(50);
+  expect(thread.closesAt).toBe(new Date(now + 23 * 3600000).toISOString());
+  await service.send('org-1', 'int-1', '15550001111', 'Hi');
+  expect(repository.latestInbound).toHaveBeenCalledTimes(2);
+  expect(repository.latestInbound).toHaveBeenCalledWith('org-1', 'int-1', '15550001111');
+});
+
+it('rechecks a connection changed during template lookup before sending', async () => {
+  const { integration, integrationService, provider, service } = webhookSetup();
+  integrationService.getIntegrationById.mockResolvedValueOnce(integration)
+    .mockResolvedValueOnce({ ...integration, messagingGeneration: 'new grant' });
+  expect(await status(service.sendTemplate('org-1', 'int-1', {
+    name: 'order_ready', language: 'en_US', to: '15550001111',
+  }))).toBe(409);
+  expect(provider.sendMessageTemplate).not.toHaveBeenCalled();
+});
+
+it('never stores or reports an empty send receipt as confirmed', async () => {
+  const { provider, service, repository } = webhookSetup();
+  provider.sendConversationMessage.mockResolvedValue({ id: ' ' });
+  provider.sendMessageTemplate.mockResolvedValue({});
+  expect(await status(service.send('org-1', 'int-1', '15550001111', 'Hello'))).toBe(504);
+  expect(await status(service.sendTemplate('org-1', 'int-1', {
+    name: 'order_ready', language: 'en_US', to: '15550001111',
+  }))).toBe(504);
+  expect(repository.saveSent).not.toHaveBeenCalled();
 });

@@ -24,7 +24,10 @@ import {
 describe('PublicMessagesWebhookController over HTTP', () => {
   const original = process.env;
   const integrationService = {
-    getMessagingChannelsByInternalId: jest.fn().mockResolvedValue([{ id: 'int-1', organizationId: 'org-1' }]),
+    getMessagingChannelsByInternalId: jest.fn().mockResolvedValue([{
+      id: 'int-1', organizationId: 'org-1', providerIdentifier: 'whatsapp', internalId: '901',
+      rootInternalId: '111', messagingGeneration: 'grant-1', messagingConnectedAt: new Date(Date.now() - 3600000),
+    }]),
   };
   const repository = {
     saveMessages: jest.fn().mockResolvedValue({ count: 1 }),
@@ -38,7 +41,9 @@ describe('PublicMessagesWebhookController over HTTP', () => {
       ...original,
       PD_FF_MESSAGES: 'on',
       PD_FF_WHATSAPP: 'on',
-      FACEBOOK_APP_SECRET: 'secret-1',
+      WHATSAPP_APP_ID: 'test-app',
+      WHATSAPP_APP_SECRET: 'secret-1',
+      WHATSAPP_CONFIG_ID: 'test-config',
       WHATSAPP_WEBHOOK_VERIFY_TOKEN: 'verify-1',
     };
     const whatsapp = new WhatsappProvider();
@@ -68,7 +73,7 @@ describe('PublicMessagesWebhookController over HTTP', () => {
   const raw = `{ "object": "whatsapp_business_account",  "entry": [ { "id": "111", "changes": [ { "field": "messages", "value": {
     "metadata": { "phone_number_id": "901" },
     "contacts": [ { "wa_id": "15550001111", "profile": { "name": "Customer" } } ],
-    "messages": [ { "id": "wamid.in", "from": "15550001111", "timestamp": "1765706400", "type": "text", "text": { "body": "Caf\\u00e9?" } } ]
+    "messages": [ { "id": "wamid.in", "from": "15550001111", "timestamp": "${Math.floor(Date.now() / 1000) - 60}", "type": "text", "text": { "body": "Caf\\u00e9?" } } ]
   } } ] } ] }`;
   const sign = (body: string, secret = 'secret-1') =>
     `sha256=${createHmac('sha256', secret).update(Buffer.from(body)).digest('hex')}`;

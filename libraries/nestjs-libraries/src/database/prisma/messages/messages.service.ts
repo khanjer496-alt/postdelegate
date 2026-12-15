@@ -23,7 +23,7 @@ import {
   NewMessageTemplate,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { MessagesRepository } from '@gitroom/nestjs-libraries/database/prisma/messages/messages.repository';
+import { MessageOwner, MessagesRepository } from '@gitroom/nestjs-libraries/database/prisma/messages/messages.repository';
 
 export const messagesEnabled = () =>
   ['on', 'optin'].includes((process.env.PD_FF_MESSAGES || '').trim().toLowerCase());
@@ -81,7 +81,7 @@ const UNCONFIRMED =
 // `complete`: the messages are the whole conversation (a stored inbox), so
 // none of theirs means the window never opened.
 export const replyWindow = (
-  messages: ConversationMessage[],
+  messages: Pick<ConversationMessage, 'own' | 'createdAt'>[],
   windowHours?: number,
   now = Date.now(),
   complete = false
@@ -453,6 +453,24 @@ export class MessagesService {
     }
   }
 
+  // The displayed page is bounded. The reply window must include a
+  // customer's latest message even after fifty outgoing messages.
+  private async window(channel: Channel, id: string, thread: ConversationThread) {
+    const { integration, provider } = channel;
+    if (!provider.messagesByWebhook) {
+      return replyWindow(thread.messages, provider.messageReplyWindowHours);
+    }
+    const last = await this._messagesRepository.latestInbound(
+      integration.organizationId, integration.id, id
+    );
+    return replyWindow(
+      last ? [{ own: false, createdAt: last.sentAt.toISOString() }] : [],
+      provider.messageReplyWindowHours,
+      Date.now(),
+      true
+    );
+  }
+
   async messages(orgId: string, integrationId: string, conversationId: string) {
     const id = this.conversationId(conversationId);
     let channel: Channel | undefined;
@@ -463,16 +481,28 @@ export class MessagesService {
       const thread = await this.thread(integration, provider, id);
       return {
         ...thread,
-        ...replyWindow(
-          thread.messages,
-          provider.messageReplyWindowHours,
-          Date.now(),
-          !!provider.messagesByWebhook
-        ),
+        ...(await this.window(channel, id, thread)),
         windowHours: provider.messageReplyWindowHours || null,
       };
     } catch (err) {
       return this.failure(err, channel);
+    }
+  }
+
+  // Template and history reads may have taken place before the owner
+  // disconnected. Recheck immediately before a non-idempotent send.
+  private async checkSender(integration: Integration, provider: SocialProvider) {
+    if (!provider.messagesByWebhook) return;
+    const current = await this._integrationService.getIntegrationById(
+      integration.organizationId, integration.id
+    );
+    if (!current || !isChannelReady(current) || !integration.messagingGeneration ||
+        !integration.messagingConnectedAt || !integration.rootInternalId ||
+        current.messagingGeneration !== integration.messagingGeneration ||
+        current.rootInternalId !== integration.rootInternalId ||
+        current.internalId !== integration.internalId ||
+        current.providerIdentifier !== integration.providerIdentifier) {
+      throw new MessagingFailed('reconnect');
     }
   }
 
@@ -487,7 +517,11 @@ export class MessagesService {
   ) {
     if (!provider.messagesByWebhook || !message.id) return;
     try {
+      const { id, organizationId, providerIdentifier, internalId, rootInternalId,
+        messagingConnectedAt, messagingGeneration } = integration;
       await this._messagesRepository.saveSent({
+        owner: { id, organizationId, providerIdentifier, internalId, rootInternalId,
+          messagingConnectedAt, messagingGeneration },
         organizationId: integration.organizationId,
         integrationId: integration.id,
         conversationId,
@@ -529,22 +563,19 @@ export class MessagesService {
       if (!thread.participant.id) {
         throw new MessagingFailed('unavailable');
       }
-      if (
-        !replyWindow(
-          thread.messages,
-          provider.messageReplyWindowHours,
-          Date.now(),
-          !!provider.messagesByWebhook
-        ).canReply
-      ) {
+      if (!(await this.window(channel, id, thread)).canReply) {
         throw new MessagingFailed('window');
       }
+      await this.checkSender(integration, provider);
       const sent = await provider.sendConversationMessage!(
         integration.internalId,
         integration.token,
         thread.participant.id,
         text
       );
+      if (typeof sent?.id !== 'string' || !sent.id.trim()) {
+        throw new MessagingFailed('unconfirmed');
+      }
       const result: ConversationMessage = {
         id: sent.id,
         text,
@@ -651,12 +682,16 @@ export class MessagesService {
           'Templates with variables cannot be sent from the inbox yet'
         );
       }
+      await this.checkSender(integration, provider);
       const sent = await provider.sendMessageTemplate!(
         integration.internalId,
         integration.token,
         to,
         { name: template.name, language: template.language }
       );
+      if (typeof sent?.id !== 'string' || !sent.id.trim()) {
+        throw new MessagingFailed('unconfirmed');
+      }
       const result: ConversationMessage = {
         id: sent.id,
         text: template.body,
@@ -701,12 +736,8 @@ export class MessagesService {
     return challenge;
   }
 
-  // A webhook delivery: checked against the platform's signature, then every
-  // message stored for each workspace that connected that platform account
-  // (also a channel that is turned off or waits for a reconnect, so nothing
-  // is lost meanwhile) and every delivery status applied. A storage failure
-  // answers 503, so the platform delivers it again (a message is stored once
-  // however many times).
+  // Resolve one unambiguous owner and reject messages outside the
+  // connection's lifetime. A storage failure answers 503 for a safe retry.
   async webhook(
     identifier: string,
     rawBody: Buffer | undefined,
@@ -727,54 +758,53 @@ export class MessagesService {
     }
     const events = provider.parseMessagesWebhook(body);
     try {
-      const channels = new Map<string, { id: string; organizationId: string }[]>();
-      const found = async (channelId: string, accountId?: string) => {
-        const key = `${accountId || ''}|${channelId}`;
-        if (!channels.has(key)) {
-          channels.set(
-            key,
-            await this._integrationService.getMessagingChannelsByInternalId(
-              identifier,
-              channelId,
-              accountId
-            )
+      const owners = new Map<string, MessageOwner | null>();
+      const ownerAt = async (channelId: string, accountId: string | undefined, sentAt: Date) => {
+        const time = sentAt.getTime();
+        if (!channelId || !accountId || !Number.isFinite(time) || time > Date.now() ||
+            time < Date.now() - STORED_MESSAGES_RETENTION_DAYS * 86400000) return;
+        const key = JSON.stringify([accountId, channelId]);
+        if (!owners.has(key)) {
+          const matches = await this._integrationService.getMessagingChannelsByInternalId(
+            identifier, channelId, accountId
           );
+          owners.set(key, matches.length === 1 ? matches[0] : null);
         }
-        return channels.get(key)!;
+        const owner = owners.get(key);
+        if (!owner?.messagingGeneration || !owner.messagingConnectedAt ||
+            owner.providerIdentifier !== identifier || owner.internalId !== channelId ||
+            owner.rootInternalId !== accountId) return;
+        // Webhook timestamps have only second precision. A delivery in the
+        // boundary second may belong to either owner, so drop that second.
+        if (Math.floor(time / 1000) <= Math.floor(owner.messagingConnectedAt.getTime() / 1000)) return;
+        return owner;
       };
-      // every message of the delivery in one write
       const rows = [];
       for (const event of events) {
         if (event.type !== 'message') continue;
-        for (const channel of await found(event.channelId, event.accountId)) {
-          rows.push({
-            organizationId: channel.organizationId,
-            integrationId: channel.id,
-            conversationId: event.conversationId,
-            participantName: event.participantName,
-            platformMessageId: event.message.id,
-            own: false,
-            text: event.message.text,
-            sentAt: new Date(event.message.createdAt),
-          });
-        }
+        const sentAt = new Date(event.message.createdAt);
+        const owner = await ownerAt(event.channelId, event.accountId, sentAt);
+        if (!owner) continue;
+        rows.push({
+          owner,
+          organizationId: owner.organizationId,
+          integrationId: owner.id,
+          conversationId: event.conversationId,
+          participantName: event.participantName,
+          platformMessageId: event.message.id,
+          own: false,
+          text: event.message.text,
+          sentAt,
+        });
       }
       if (rows.length) await this._messagesRepository.saveMessages(rows);
       for (const event of events) {
-        if (event.type !== 'status') continue;
-        const list = await found(event.channelId, event.accountId);
-        if (!list.length) continue;
+        if (event.type !== 'status' || !event.sentAt) continue;
+        const sentAt = new Date(event.sentAt);
+        const owner = await ownerAt(event.channelId, event.accountId, sentAt);
+        if (!owner) continue;
         await this._messagesRepository.updateStatus(
-          list,
-          event.messageId,
-          event.status,
-          event.error,
-          event.conversationId
-            ? {
-                conversationId: event.conversationId,
-                sentAt: new Date(event.sentAt || Date.now()),
-              }
-            : undefined
+          owner, event.messageId, event.status, sentAt, event.error
         );
       }
     } catch (err) {

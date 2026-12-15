@@ -87,10 +87,22 @@ export const whatsappFailure = (code?: number, subcode?: number): MessagingFaile
   return new MessagingFailed('unavailable');
 };
 
-// a webhook timestamp (seconds) as a date, or now when it can't be read
+// A webhook timestamp is evidence of which connection received the
+// event. Missing or invalid timestamps cannot be replaced by arrival time.
 const webhookTime = (timestamp: unknown) => {
-  const time = new Date(Number(timestamp) * 1000);
-  return (isNaN(time.getTime()) || !Number(timestamp) ? new Date() : time).toISOString();
+  if (typeof timestamp !== 'string' && typeof timestamp !== 'number') return;
+  if (!/^[1-9]\d{0,10}$/.test(String(timestamp))) return;
+  const time = Number(timestamp) * 1000;
+  return time <= Date.now() ? new Date(time).toISOString() : undefined;
+};
+
+const sentMessageId = (result: any): string => {
+  const id = result?.messages?.[0]?.id;
+  if (!Array.isArray(result?.messages) || result.messages.length !== 1 ||
+      typeof id !== 'string' || !/^wamid\.[^\s]+$/.test(id)) {
+    throw new MessagingFailed('unconfirmed');
+  }
+  return id;
 };
 
 const NUMERIC_ID = /^\d{1,32}$/;
@@ -155,7 +167,7 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
   // shown on the tile before connecting: the account stays the customer's,
   // and so do Meta's charges
   toolTip =
-    'Answer WhatsApp messages in the Messages inbox. Meta bills WhatsApp messages to your own Meta business account (Billing Hub).';
+    'Answer WhatsApp messages in the Messages inbox. Meta may charge your business account for messages.';
   autoPostUnsupported = true;
   messagingOnly = true;
   messagesByWebhook = true;
@@ -173,15 +185,19 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
   messageReplyWindowHours = 24;
   messageMaxChars = 4096;
   messagingNotice = {
-    text: 'Meta bills WhatsApp messages to your own Meta business account. Each number gets 1,000 free service messages a month; after that, and for every template, Meta needs a payment method.',
+    text: 'Meta may charge your business account for WhatsApp messages. Review your billing settings before sending.',
     url: BILLING_HUB,
     urlLabel: 'Open Meta Billing Hub',
   };
   templateNotice =
-    'Meta charges every template message to your Meta business account (Billing Hub).';
+    'Meta may charge your business account for template messages. Check Meta Billing Hub before sending.';
 
   featureEnabled() {
-    return whatsappEnabled();
+    return whatsappEnabled() &&
+      ['on', 'optin'].includes((process.env.PD_FF_MESSAGES || '').trim().toLowerCase()) &&
+      !!appId().trim() && !!appSecret().trim() &&
+      !!process.env.WHATSAPP_CONFIG_ID?.trim() &&
+      !!process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim();
   }
   override get messagesAvailable() {
     return true;
@@ -292,6 +308,8 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
   // registered yet. Anything ambiguous is refused rather than guessed. The
   // account stays the customer's own, billed to their own payment method.
   async authenticate(params: { code: string; codeVerifier: string; refresh?: string }) {
+    // A reconnect may have started before a flag or credential changed.
+    if (!this.featureEnabled()) return 'WhatsApp setup is unavailable. Try connecting again later.';
     const signup = readSignup(params.code);
     if (!signup) {
       return 'WhatsApp did not finish the signup. Try connecting again.';
@@ -347,54 +365,36 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
       return 'This number uses the WhatsApp On-Premises API. Move it to the Cloud API in WhatsApp Manager, then connect again.';
     }
 
-    const warnings: string[] = [
-      `${this.messagingNotice.text} ${BILLING_HUB}`,
-    ];
-    await fetch(graph(`${wabaId}/subscribed_apps`), {
+    // A partial setup must never create a ready inbox. Validate the PIN
+    // before subscribing, and never unsubscribe the shared business account
+    // if a single number could not be registered.
+    const register = number.platform_type === 'NOT_APPLICABLE';
+    if (!register && (number.platform_type !== 'CLOUD_API' ||
+        (number.status && number.status !== 'CONNECTED'))) {
+      return 'This number is not connected to the WhatsApp Cloud API. Finish setup in WhatsApp Manager and connect again.';
+    }
+    if (register && !signup.pin) {
+      return 'This number is not registered yet. Connect again and enter its 6-digit PIN, or register it in WhatsApp Manager.';
+    }
+    const subscribed = await this.request(graph(`${wabaId}/subscribed_apps`), token, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((response) => response.json())
-      .then((body) => {
-        if (!body?.success) throw new Error('subscribe');
-      })
-      .catch(() => {
-        warnings.push(
-          'Incoming WhatsApp messages could not be switched on. Add the channel again to try again.'
-        );
-      });
-
-    // A number added in the signup (NOT_APPLICABLE) still has to be
-    // registered, with the two-step verification PIN the customer chose; a
-    // Cloud API number is registered already and is never registered again
-    if (number.platform_type === 'NOT_APPLICABLE') {
-      if (!signup.pin) {
-        warnings.push(
-          'This number is not registered for the WhatsApp Cloud API yet, so it cannot send. Add the channel again and enter a 6-digit PIN, or register it in WhatsApp Manager.'
-        );
-      } else {
-        await fetch(graph(`${number.id}/register`), {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ messaging_product: 'whatsapp', pin: signup.pin }),
-        })
-          .then((response) => response.json())
-          .then((body) => {
-            if (!body?.success) throw new Error('register');
-          })
-          .catch(() => {
-            warnings.push(
-              'The phone number could not be registered for the WhatsApp Cloud API. If it already has a two-step verification PIN, add the channel again with that PIN, or register it in WhatsApp Manager.'
-            );
-          });
+    }).catch(() => undefined);
+    if (subscribed?.success !== true) {
+      return 'Incoming WhatsApp messages could not be switched on. Connect the channel again to try again.';
+    }
+    if (register) {
+      const registration = await this.request(graph(`${number.id}/register`), token, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messaging_product: 'whatsapp', pin: signup.pin }),
+      }).catch(() => undefined);
+      if (registration?.success !== true) {
+        return 'The phone number could not be registered for the WhatsApp Cloud API. Check its PIN in WhatsApp Manager and connect again.';
       }
     }
 
     return {
-      scopeWarnings: warnings,
+      scopeWarnings: [`${this.messagingNotice.text} ${BILLING_HUB}`],
       id: String(number.id),
       name: number.verified_name || number.display_phone_number || 'WhatsApp',
       accessToken: `${token}___${wabaId}`,
@@ -477,7 +477,7 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
         text: { body: message, preview_url: false },
       }),
     });
-    return { id: (sent?.messages?.[0]?.id as string) || '' };
+    return { id: sentMessageId(sent) };
   }
 
   private toTemplate(template: any): MessageTemplate {
@@ -566,7 +566,7 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
       }),
     });
     return {
-      id: (sent?.messages?.[0]?.id as string) || '',
+      id: sentMessageId(sent),
       // the WhatsApp id of the person, which can differ from the number typed
       ...(sent?.contacts?.[0]?.wa_id ? { conversationId: sent.contacts[0].wa_id as string } : {}),
     };
@@ -613,10 +613,12 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
         if (!channelId) continue;
         // the WhatsApp Business Account the number belongs to
         const accountId = entry?.id ? String(entry.id) : undefined;
+        if (!accountId) continue;
         const contacts: any[] = value.contacts || [];
         for (const message of value.messages || []) {
-          const person = message.from || message.from_user_id;
-          if (!message?.id || !person) continue;
+          const person = message?.from || message?.from_user_id;
+          const createdAt = webhookTime(message?.timestamp);
+          if (!message?.id || !person || !createdAt) continue;
           const contact = contacts.find(
             (item) => item.wa_id === person || item.user_id === person
           );
@@ -629,12 +631,13 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
             message: {
               id: message.id,
               text: inboundText(message),
-              createdAt: webhookTime(message.timestamp),
+              createdAt,
             },
           });
         }
         for (const status of value.statuses || []) {
-          if (!status?.id || !status?.status) continue;
+          const sentAt = webhookTime(status?.timestamp);
+          if (!status?.id || !status?.status || !sentAt) continue;
           const code = status.errors?.[0]?.code;
           events.push({
             type: 'status',
@@ -643,7 +646,7 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
             messageId: status.id,
             status: status.status,
             ...(status.recipient_id ? { conversationId: String(status.recipient_id) } : {}),
-            sentAt: webhookTime(status.timestamp),
+            sentAt,
             ...(status.status === 'failed'
               ? {
                   error:

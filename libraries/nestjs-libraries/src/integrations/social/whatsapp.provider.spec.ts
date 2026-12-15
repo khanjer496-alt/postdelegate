@@ -25,6 +25,8 @@ const original = process.env;
 beforeEach(() => {
   process.env = {
     ...original,
+    PD_FF_MESSAGES: 'on',
+    PD_FF_WHATSAPP: 'on',
     FACEBOOK_APP_ID: 'app-1',
     FACEBOOK_APP_SECRET: 'secret-1',
     WHATSAPP_CONFIG_ID: 'config-1',
@@ -45,6 +47,11 @@ describe('WhatsappProvider', () => {
     expect(provider().featureEnabled()).toBe(false);
     process.env.PD_FF_WHATSAPP = 'on';
     expect(provider().featureEnabled()).toBe(true);
+    delete process.env.PD_FF_MESSAGES;
+    expect(provider().featureEnabled()).toBe(false);
+    process.env.PD_FF_MESSAGES = 'on';
+    delete process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
+    expect(provider().featureEnabled()).toBe(false);
     expect(provider().messagingOnly).toBe(true);
     expect(await provider().checkValidity()).toEqual(expect.any(String));
     await expect(provider().post()).rejects.toThrow();
@@ -77,6 +84,13 @@ describe('WhatsappProvider', () => {
       if (account) return { body: { data: numbers[account] } };
       return { body: { success: true } };
     });
+
+  it('rejects a pending reconnect before contacting Meta when setup was turned off', async () => {
+    const calls = meta(['111'], { '111': [{ id: '901', platform_type: 'CLOUD_API' }] });
+    delete process.env.WHATSAPP_CONFIG_ID;
+    expect(await provider().authenticate({ code: signup(), codeVerifier: '' })).toContain('unavailable');
+    expect(calls).toHaveLength(0);
+  });
 
   it('onboards the account and number the signup finished with, among several', async () => {
     const calls = meta(['111', '222'], {
@@ -139,12 +153,40 @@ describe('WhatsappProvider', () => {
     numbers = [{ id: '901', platform_type: 'NOT_APPLICABLE' }];
     const noPin: any = await provider().authenticate({ code: signup(), codeVerifier: '' });
     expect(calls.some((call) => call.url.includes('/register'))).toBe(false);
-    expect(noPin.scopeWarnings.join(' ')).toContain('6-digit PIN');
+    expect(noPin).toContain('6-digit PIN');
+    expect(noPin).not.toHaveProperty('accessToken');
     expect(calls.find((call) => call.url.includes('/phone_numbers'))!.url).toContain('limit=100');
     numbers = [{ id: '901', platform_type: 'ON_PREMISE' }];
     expect(await provider().authenticate({ code: signup({ pin: '123456' }), codeVerifier: '' })).toContain('On-Premises');
     expect(calls.some((call) => call.url.includes('/register'))).toBe(false);
   });
+
+  it.each(['subscribed_apps', 'register'])('refuses partial signup when %s fails', async (operation) => {
+    const calls = graph((url) => {
+      if (url.includes('/oauth/access_token')) return { body: { access_token: 'example' } };
+      if (url.includes('/debug_token'))
+        return { body: { data: { is_valid: true, granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: ['111'] }] } } };
+      if (url.includes('/phone_numbers')) return { body: { data: [{ id: '901', platform_type: 'NOT_APPLICABLE' }] } };
+      return { body: { success: !url.endsWith('/' + operation) } };
+    });
+    const result = await provider().authenticate({ code: signup({ pin: '123456' }), codeVerifier: '' });
+    expect(typeof result).toBe('string');
+    expect(result).not.toHaveProperty('accessToken');
+    if (operation === 'subscribed_apps') expect(calls.some((call) => call.url.includes('/register'))).toBe(false);
+  });
+
+  it.each([null, '', ' ', 123, 'wrong', 'wamid.', 'wamid.bad id'])(
+    'does not confirm a malformed WhatsApp receipt %#',
+    async (id) => {
+      const calls = graph(() => ({ body: { messages: [{ id }] } }));
+      await expect(provider().sendConversationMessage('phone', 'token___111', '15550001111', 'Hi'))
+        .rejects.toMatchObject({ reason: 'unconfirmed' });
+      await expect(provider().sendMessageTemplate('phone', 'token___111', '15550001111', {
+        name: 'order_ready', language: 'en_US',
+      })).rejects.toMatchObject({ reason: 'unconfirmed' });
+      expect(calls).toHaveLength(2);
+    }
+  );
 
   it('asks for a reconnect only when Meta says the token is no longer valid', async () => {
     graph(() => ({ body: { data: { is_valid: true } } }));
@@ -331,15 +373,6 @@ describe('WhatsappProvider', () => {
         message: { id: 'wamid.img', text: '', createdAt: new Date(1765706401000).toISOString() },
       },
       {
-        type: 'message',
-        channelId: 'phone-1',
-        accountId: 'waba-1',
-        conversationId: '15550001111',
-        participantName: 'Customer',
-        // a timestamp that is no date: the time it arrived
-        message: { id: 'wamid.bad', text: 'x', createdAt: expect.any(String) },
-      },
-      {
         type: 'status',
         channelId: 'phone-1',
         accountId: 'waba-1',
@@ -349,9 +382,8 @@ describe('WhatsappProvider', () => {
         sentAt: new Date(1765706402000).toISOString(),
         error: expect.stringContaining('Billing Hub'),
       },
-      { type: 'status', channelId: 'phone-1', accountId: 'waba-1', messageId: 'wamid.out2', status: 'read', sentAt: expect.any(String) },
     ]);
-    expect(isNaN(new Date((events[2] as any).message.createdAt).getTime())).toBe(false);
+    expect(events).toHaveLength(3); // malformed message and receipt timestamps are not inferred
     expect(provider().parseMessagesWebhook({ object: 'page' })).toEqual([]);
   });
 });

@@ -22,7 +22,9 @@ const makeRepo = () => {
     {} as any,
     { model: { customer } } as any,
     {} as any,
-    {} as any,
+    { model: { $transaction: (run: any) => run({
+      integration, directMessage, post: { updateMany: jest.fn() },
+    }) } } as any,
     {} as any,
     { model: { directMessage } } as any
   );
@@ -261,7 +263,7 @@ describe('IntegrationRepository.deleteChannel', () => {
     // without moving deletedAt
     await repo.deleteChannel('org-A', 'int-1', true);
     const last = integration.updateMany.mock.calls[2][0];
-    expect(last.where).toEqual({ id: 'int-1', organizationId: 'org-A' });
+    expect(last.where).toEqual({ id: 'int-1', organizationId: 'org-A', deletedAt: { not: null } });
     expect(last.data).toEqual({
       token: '',
       refreshToken: null,
@@ -393,7 +395,11 @@ describe('IntegrationRepository messaging channels', () => {
     // turned off or waiting for a reconnect still receives
     expect((integration as any).findMany.mock.calls[0][0]).toEqual({
       where: { deletedAt: null, providerIdentifier: 'whatsapp', internalId: '901', rootInternalId: '111' },
-      select: { id: true, organizationId: true },
+      take: 2,
+      select: {
+        id: true, organizationId: true, providerIdentifier: true, internalId: true,
+        rootInternalId: true, messagingGeneration: true, messagingConnectedAt: true,
+      },
     });
   });
 

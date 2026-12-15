@@ -565,6 +565,10 @@ model Integration {
   orderItems            OrderItems[]
   commentReplyRules     CommentReplyRule[]
   directMessages        DirectMessage[]
+  // A webhook connection is renewed even when a reconnect reuses the row.
+  // Late events and in-flight writes must belong to this generation.
+  messagingConnectedAt  DateTime?
+  messagingGeneration   String?
   adAccountLink         AdAccountLink?
   adBoosts              AdBoost[]
   plugs                 Plugs[]
@@ -698,6 +702,8 @@ model Post {
   description                String?
   parentPostId               String?
   releaseId                  String?
+  // Media count at publication, independent of later calendar edits.
+  publishedMediaCount        Int?
   releaseURL                 String?
   settings                   String?
   image                      String?
