@@ -1091,7 +1091,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       `${post}?${token}`,
       { method: 'DELETE' },
       'PostDelegate to delete posts',
-      'Threads reached its daily removal limit. Check the thread on Threads before removing any remaining posts.',
+      'This account reached the Threads limit of 100 deletes a day. Check the thread on Threads before removing any remaining posts.',
       `${post}?fields=id&${token}`
     );
   }

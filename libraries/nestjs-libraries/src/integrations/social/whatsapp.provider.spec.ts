@@ -115,7 +115,7 @@ describe('WhatsappProvider', () => {
     expect(auth.scopeWarnings.join(' ')).toContain('https://business.facebook.com/latest/billing_hub/');
     // FB.login's code is exchanged without a redirect URI
     expect(calls[0].url).not.toContain('redirect_uri');
-    expect(calls.some((call) => call.url.includes('/222/subscribed_apps') && call.init.method === 'POST')).toBe(true);
+    expect(calls.some((call) => call.url.includes('/222/subscribed_apps') && call.init.method === 'POST')).toBe(false);
     const register = calls.find((call) => call.url.includes('/902/register'));
     expect(JSON.parse(register!.init.body)).toEqual({ messaging_product: 'whatsapp', pin: '123456' });
   });
@@ -169,18 +169,25 @@ describe('WhatsappProvider', () => {
     expect(calls.some((call) => call.url.includes('/register'))).toBe(false);
   });
 
-  it.each(['subscribed_apps', 'register'])('refuses partial signup when %s fails', async (operation) => {
+  it('refuses failed registration without subscribing the business account', async () => {
     const calls = graph((url) => {
       if (url.includes('/oauth/access_token')) return { body: { access_token: 'example' } };
       if (url.includes('/debug_token'))
         return { body: { data: { is_valid: true, granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: ['111'] }] } } };
       if (url.includes('/phone_numbers')) return { body: { data: [{ id: '901', platform_type: 'NOT_APPLICABLE' }] } };
-      return { body: { success: !url.endsWith('/' + operation) } };
+      return { body: { success: !url.endsWith('/register') } };
     });
     const result = await provider().authenticate({ code: signup({ pin: '123456' }), codeVerifier: '' });
     expect(typeof result).toBe('string');
     expect(result).not.toHaveProperty('accessToken');
-    if (operation === 'subscribed_apps') expect(calls.some((call) => call.url.includes('/register'))).toBe(false);
+    expect(calls.some((call) => call.url.includes('/register'))).toBe(true);
+    expect(calls.some((call) => call.url.includes('/subscribed_apps'))).toBe(false);
+  });
+
+  it('does not confirm an unsuccessful subscription after a committed connection', async () => {
+    graph(() => ({ body: { success: false } }));
+    const credentials = { accessToken: 'current___111', internalId: '902', rootInternalId: '111' };
+    expect(await provider().ensureGrantSubscription(credentials)).toBe(false);
   });
 
   it.each([null, '', ' ', 123, 'wrong', 'wamid.', 'wamid.bad id'])(

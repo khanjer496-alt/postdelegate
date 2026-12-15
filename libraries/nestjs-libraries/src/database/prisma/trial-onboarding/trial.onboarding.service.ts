@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { escape } from 'lodash';
-import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { PublishingChannelCatalog } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import { TrialOnboardingRepository } from '@gitroom/nestjs-libraries/database/prisma/trial-onboarding/trial.onboarding.repository';
 import {
   EmailService,
@@ -216,7 +216,7 @@ export class TrialOnboardingService {
   constructor(
     private _trialOnboardingRepository: TrialOnboardingRepository,
     private _emailService: EmailService,
-    private _integrationManager: IntegrationManager
+    private _integrationManager: PublishingChannelCatalog
   ) {}
 
   // Only destinations that can take posts belong in publishing guidance.

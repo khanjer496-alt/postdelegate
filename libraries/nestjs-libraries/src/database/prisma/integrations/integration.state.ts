@@ -1,5 +1,11 @@
 import type { Prisma } from '@prisma/client';
 
+// Avoid loading every social SDK in consumers such as auth, billing and
+// activation that only need to know which channels cannot publish.
+export abstract class PublishingChannelCatalog {
+  abstract getMessagingOnlyIntegrations(): string[];
+}
+
 // A channel's state is spread over five columns - deletedAt, disabled,
 // inBetweenSteps, refreshNeeded and the tombstone the three of them form - and
 // every caller used to spell out its own combination. They did not agree: the

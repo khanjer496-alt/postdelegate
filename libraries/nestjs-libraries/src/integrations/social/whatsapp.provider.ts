@@ -365,9 +365,9 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
       return 'This number uses the WhatsApp On-Premises API. Move it to the Cloud API in WhatsApp Manager, then connect again.';
     }
 
-    // A partial setup must never create a ready inbox. Validate the PIN
-    // before subscribing, and never unsubscribe the shared business account
-    // if a single number could not be registered.
+    // Subscribe only through ensureGrantSubscription once the workspace
+    // actually owns the number. Registration, plan or channel checks may
+    // still reject this request before the local transaction commits.
     const register = number.platform_type === 'NOT_APPLICABLE';
     // The phone_numbers request includes status. A Cloud API number
     // without a confirmed connected state cannot be used as a ready inbox.
@@ -376,9 +376,6 @@ export class WhatsappProvider extends SocialAbstract implements SocialProvider {
     }
     if (register && !signup.pin) {
       return 'This number is not registered yet. Connect again and enter its 6-digit PIN, or register it in WhatsApp Manager.';
-    }
-    if (!(await this.subscribe(wabaId, token))) {
-      return 'Incoming WhatsApp messages could not be switched on. Connect the channel again to try again.';
     }
     if (register) {
       const registration = await this.request(graph(`${number.id}/register`), token, {

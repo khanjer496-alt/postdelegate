@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { PublishingChannelCatalog } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import {
   MEASUREMENT_EXPORT_CAP,
   MeasurementRepository,
@@ -79,7 +79,7 @@ export class MeasurementService {
   constructor(
     private repository: MeasurementRepository,
     private alerts: OwnerAlertsService,
-    private integrationManager: IntegrationManager
+    private integrationManager: PublishingChannelCatalog
   ) {}
   // Deployment-owned staging quarantine; never inferred from consent or identity.
   private diagnosticOnly() {
