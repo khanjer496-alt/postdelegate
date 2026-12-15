@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import {
   MEASUREMENT_EXPORT_CAP,
   MeasurementRepository,
@@ -77,7 +78,8 @@ export class MeasurementService {
   private logger = new Logger(MeasurementService.name);
   constructor(
     private repository: MeasurementRepository,
-    private alerts: OwnerAlertsService
+    private alerts: OwnerAlertsService,
+    private integrationManager: IntegrationManager
   ) {}
   // Deployment-owned staging quarantine; never inferred from consent or identity.
   private diagnosticOnly() {
@@ -258,14 +260,18 @@ export class MeasurementService {
       }
     });
   }
+  // The first channel milestone and its schedule must describe publishing.
+  // Connecting an inbox still counts toward the plan elsewhere.
+  private publishingChannel(channel: Awaited<ReturnType<MeasurementRepository['channel']>>) {
+    return channel &&
+      isChannelConnected(channel) &&
+      isPubliclyAvailableProvider(channel.providerIdentifier) &&
+      !this.integrationManager.getMessagingOnlyIntegrations().includes(channel.providerIdentifier);
+  }
   async channelConnected(org: string, id: string) {
     await this.safe(async () => {
       const channel = await this.repository.channel(org, id);
-      if (
-        channel &&
-        isChannelConnected(channel) &&
-        isPubliclyAvailableProvider(channel.providerIdentifier)
-      )
+      if (channel && this.publishingChannel(channel))
         await this.record(org, 'channel_connected', 'first', {
           provider: channel.providerIdentifier,
         });
@@ -333,12 +339,7 @@ export class MeasurementService {
       )
         return;
       const channel = await this.repository.channel(org, post.integrationId);
-      if (
-        !channel ||
-        !isChannelConnected(channel) ||
-        !isPubliclyAvailableProvider(channel.providerIdentifier)
-      )
-        return;
+      if (!this.publishingChannel(channel)) return;
       // Identity points to accepted post, with human evidence supplied only by authenticated UI/approval paths.
       await this.record(org, 'qualifying_schedule', 'first', {
         reference: id,

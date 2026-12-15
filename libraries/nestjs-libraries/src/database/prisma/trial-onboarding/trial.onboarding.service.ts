@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { escape } from 'lodash';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { TrialOnboardingRepository } from '@gitroom/nestjs-libraries/database/prisma/trial-onboarding/trial.onboarding.repository';
 import {
   EmailService,
@@ -214,15 +215,24 @@ export class TrialOnboardingService {
   private readonly _logger = new Logger(TrialOnboardingService.name);
   constructor(
     private _trialOnboardingRepository: TrialOnboardingRepository,
-    private _emailService: EmailService
+    private _emailService: EmailService,
+    private _integrationManager: IntegrationManager
   ) {}
+
+  // Only destinations that can take posts belong in publishing guidance.
+  private countPostingChannels(orgId: string) {
+    return this._trialOnboardingRepository.countChannels(
+      orgId,
+      this._integrationManager.getMessagingOnlyIntegrations()
+    );
+  }
 
   // what the email of the step says for the workspace now
   private async pickEmail(
     step: TrialOnboardingStep,
     orgId: string
   ): Promise<TrialOnboardingEmail> {
-    const channels = await this._trialOnboardingRepository.countChannels(orgId);
+    const channels = await this.countPostingChannels(orgId);
     const settings = await this._trialOnboardingRepository.getAgentApproval(
       orgId
     );
@@ -424,7 +434,7 @@ export class TrialOnboardingService {
           break;
         }
         try {
-          if (await this._trialOnboardingRepository.countChannels(org.id)) {
+          if (await this.countPostingChannels(org.id)) {
             continue;
           }
           if (
@@ -455,7 +465,8 @@ export class TrialOnboardingService {
         from,
         to,
         cursor,
-        PAGE
+        PAGE,
+        this._integrationManager.getMessagingOnlyIntegrations()
       );
       if (!page.length) {
         break;
