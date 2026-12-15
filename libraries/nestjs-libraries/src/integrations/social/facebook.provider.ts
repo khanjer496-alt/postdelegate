@@ -1597,7 +1597,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         }),
       }
     );
-    return { id: (sent?.message_id as string) || '' };
+    if (typeof sent?.message_id !== 'string' || !sent.message_id.trim()) {
+      throw new MessagingFailed('unconfirmed');
+    }
+    return { id: sent.message_id as string };
   }
 
   async accountStats(id: string, accessToken: string): Promise<AccountStats> {
@@ -1936,7 +1939,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   // A create call of a boost: only with a full call's time left before the
   // deadline, so a boost is refused before an object is created rather than
   // left half way when the time runs out
-  private adsCreate(
+  private async adsCreate(
     integration: Integration,
     path: string,
     params: Record<string, unknown>,
@@ -1945,7 +1948,11 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     if (deadline - Date.now() < ADS_REQUEST_TIMEOUT_MS) {
       throw new Error('Facebook took too long to answer, try again');
     }
-    return this.adsRequest(integration, path, params, 'POST', deadline);
+    const result = await this.adsRequest(integration, path, params, 'POST', deadline);
+    if (typeof result?.id !== 'string' || !result.id.trim() || result.success === false) {
+      throw new Error('Facebook did not confirm creation of the ad.');
+    }
+    return { id: result.id as string };
   }
 
   // every page of a Graph list, up to 5 pages of 100, stopping at the deadline
@@ -2327,12 +2334,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   async stopBoost(integration: Integration, boost: BoostRef) {
     for (const status of ['DELETED', 'PAUSED'] as const) {
       try {
-        await this.adsRequest(
-          integration,
-          `/${boost.campaignId}`,
-          { status },
-          'POST'
-        );
+        await this.changeCampaignStatus(integration, boost, status);
         return status === 'DELETED' ? ('deleted' as const) : ('paused' as const);
       } catch (err) {
         // try the next way to stop it
@@ -2403,18 +2405,56 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     return result;
   }
 
+  // A campaign edited in Ads Manager could now spend a different amount,
+  // run longer or contain additional ad sets. Only resume a verified match.
+  async checkBoostBudget(
+    integration: Integration,
+    boost: BoostRef & { adSetId: string; maxTotal: number; endTime: Date }
+  ) {
+    const campaign = await this.adsRequest(integration, `/${boost.campaignId}`, {
+      fields: 'id,account_id,adsets.limit(2){id,lifetime_budget,end_time}',
+    });
+    const sets = campaign?.adsets;
+    const adSet = sets?.data?.[0];
+    if (
+      campaign?.id !== boost.campaignId ||
+      `act_${campaign.account_id}` !== boost.adAccountId ||
+      !Array.isArray(sets?.data) || sets.data.length !== 1 || sets.paging?.next ||
+      adSet?.id !== boost.adSetId ||
+      Number(adSet.lifetime_budget) !== boost.maxTotal ||
+      !(Date.parse(adSet.end_time) <= boost.endTime.getTime()) ||
+      !(Date.parse(adSet.end_time) > Date.now())
+    ) {
+      throw new Error('Could not verify the original ad account, budget and end date. Review this campaign in Meta Ads Manager.');
+    }
+  }
+
   async setAdStatus(
     integration: Integration,
     boost: BoostRef,
     active: boolean,
     deadline?: number
   ) {
-    await this.adsRequest(
+    await this.changeCampaignStatus(
+      integration, boost, active ? 'ACTIVE' : 'PAUSED', deadline
+    );
+  }
+
+  private async changeCampaignStatus(
+    integration: Integration,
+    boost: BoostRef,
+    status: 'ACTIVE' | 'PAUSED' | 'DELETED',
+    deadline?: number
+  ) {
+    const result = await this.adsRequest(
       integration,
       `/${boost.campaignId}`,
-      { status: active ? 'ACTIVE' : 'PAUSED' },
+      { status },
       'POST',
       deadline
     );
+    if (result?.success !== true) {
+      throw new Error('Facebook did not confirm the campaign status. Check Meta Ads Manager.');
+    }
   }
 }

@@ -428,3 +428,10 @@ it('REVIEW – a 2xx DM response without a message ID is unconfirmed', async () 
   graph(() => ({body: {}}));
   await expect(new FacebookProvider().sendConversationMessage('page-1','page-token','psid-1','Hello')).rejects.toMatchObject({ reason: 'unconfirmed' });
 });
+
+it.each(['', '  ', 123])('rejects an unconfirmed Instagram reply receipt %j', async (message_id) => {
+  graph(() => ({ body: { message_id } }));
+  await expect(
+    new InstagramStandaloneProvider().sendConversationMessage('ig-1', 'token', 'person', 'Hello')
+  ).rejects.toMatchObject({ reason: 'unconfirmed' });
+});

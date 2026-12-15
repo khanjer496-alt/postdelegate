@@ -168,6 +168,11 @@ export interface IAuthenticator {
     integration: Integration,
     boosts: BoostRef[]
   ): Promise<Record<string, BoostInsights>>; // Delivery status and results of boosts, by campaign id. Throws when the platform call fails
+  // Check the amount, account, ad set and end time before resuming a paused campaign.
+  checkBoostBudget?(
+    integration: Integration,
+    boost: BoostRef & { adSetId: string; maxTotal: number; endTime: Date }
+  ): Promise<void>;
   setAdStatus?(
     integration: Integration,
     boost: BoostRef,
@@ -388,6 +393,7 @@ export interface PostComment {
 // A published row of the post being deleted on its network (PD_FF_ENGAGEMENT)
 export interface PublishedPost {
   releaseId: string;
+  publishedMediaCount?: number | null; // count at publication, before any local metadata edits
   releaseURL?: string | null;
   image?: string | null; // the stored media JSON
   settings?: string | null; // the stored settings JSON

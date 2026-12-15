@@ -235,7 +235,11 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
 
   it('deletes the campaign when its id can not be saved', async () => {
     let id = 0;
-    const { calls } = graph((call) => (isPages(call) ? pages(call) : { json: { id: `obj-${++id}` } }));
+    const { calls } = graph((call) =>
+      isPages(call) ? pages(call) : call.body?.status === 'DELETED'
+        ? { json: { success: true } }
+        : { json: { id: `obj-${++id}` } }
+    );
     await expect(
       provider.boostPost(integration, {
         ...boost,
@@ -345,7 +349,7 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
     await expect(provider.stopBoost(integration, ref)).resolves.toBe('deleted');
     jest.restoreAllMocks();
     graph((call) =>
-      call.body.status === 'DELETED' ? { status: 500, json: { error: { code: 1, message: 'x' } } } : { json: {} }
+      call.body.status === 'DELETED' ? { status: 500, json: { error: { code: 1, message: 'x' } } } : { json: { success: true } }
     );
     await expect(provider.stopBoost(integration, ref)).resolves.toBe('paused');
     jest.restoreAllMocks();
@@ -402,6 +406,7 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
           json: { error: { code: 100, message: 'Invalid', error_user_msg: 'This post can not be promoted' } },
         };
       }
+      if (call.url.endsWith('/camp-1')) return { json: { success: true } };
       return { json: { id: call.url.includes('/campaigns') ? 'camp-1' : 'set-1' } };
     });
     await expect(provider.boostPost(integration, boost)).rejects.toThrow(
@@ -425,6 +430,7 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
         if (call.url.endsWith('/camp-1') && statuses.includes(call.body?.status)) {
           return { status: 500, json: { error: { code: 2, message: 'Down' } } };
         }
+        if (call.url.endsWith('/camp-1')) return { json: { success: true } };
         return { json: { id: call.url.includes('/campaigns') ? 'camp-1' : 'obj' } };
       });
 
@@ -561,6 +567,55 @@ describe('FacebookProvider ads (PD_FF_ADS)', () => {
         clicks: 0,
       },
     });
+  });
+
+  it.each([{}, { success: false }, { success: 'true' }])(
+    'rejects an unconfirmed campaign update %j',
+    async (json) => {
+      graph(() => ({ json }));
+      const ref = { campaignId: 'camp-1', adId: 'id', adAccountId: 'act_42' };
+      await expect(provider.setAdStatus(integration, ref, true)).rejects.toThrow('did not confirm');
+      await expect(provider.setAdStatus(integration, ref, false)).rejects.toThrow('did not confirm');
+    }
+  );
+
+  it.each(['campaigns', 'adsets', 'adcreatives', 'ads'])(
+    'never accepts a missing %s id or continues creating after it',
+    async (path) => {
+      const { calls } = graph((call) => {
+        if (isPages(call)) return pages(call);
+        if (call.url.endsWith('/' + path)) return { json: { id: ' ' } };
+        if (call.url.endsWith('/camp-1')) return { json: { success: true } };
+        return { json: { id: 'camp-1' } };
+      });
+      await expect(provider.boostPost(integration, boost)).rejects.toThrow('did not confirm creation');
+      const failed = calls.findIndex((call) => call.url.endsWith('/' + path));
+      expect(calls.slice(failed + 1).map(({ body }) => body.status)).toEqual(
+        path === 'campaigns' ? [] : ['DELETED']
+      );
+    }
+  );
+
+  it('checks the live account, sole ad set, budget and end date before resume', async () => {
+    const endTime = new Date(Date.now() + 86400000);
+    const ref = { campaignId: 'c1', adSetId: 's1', adId: 'a1', adAccountId: 'act_42', maxTotal: 7000, endTime };
+    const set = { id: 's1', lifetime_budget: '7000', end_time: endTime.toISOString() };
+    const valid = { id: 'c1', account_id: '42', adsets: { data: [set] } };
+    const { spy } = graph(() => ({ json: valid }));
+    await expect(provider.checkBoostBudget(integration, ref)).resolves.toBeUndefined();
+    spy.mockRestore();
+    for (const changed of [
+      { account_id: '43' },
+      { adsets: { data: [set, set] } },
+      { adsets: { data: [{ ...set, id: 's2' }] } },
+      { adsets: { data: [{ ...set, lifetime_budget: '7001' }] } },
+      { adsets: { data: [{ ...set, end_time: new Date(endTime.getTime() + 86400000).toISOString() }] } },
+      { adsets: null },
+    ]) {
+      const check = graph(() => ({ json: { ...valid, ...changed } }));
+      await expect(provider.checkBoostBudget(integration, ref)).rejects.toThrow('original');
+      check.spy.mockRestore();
+    }
   });
 
   it('pauses and resumes the campaign', async () => {
