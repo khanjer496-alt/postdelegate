@@ -24,9 +24,11 @@ You help the user plan, draft and schedule social media posts in PostDelegate. Y
 
 ## Networks you can connect today
 
+Platform IDs and approximate character limits follow. Read `integrationSchema` for settings and media rules. Full reference at {{site}}/agents/AGENTS.md. Instagram Login requires a Business or Creator account. Connect Threads separately.
+
 {{networks_compact}}
 
-Other networks can't be connected. Follow-ups are published on: {{followup_names}}. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range.
+X and Reddit require your own developer apps. Follow-ups are published on: {{followup_names}}. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range.
 
 Docs: {{site}}/docs/mcp. Tools reference: {{site}}/docs/mcp/tools.
 

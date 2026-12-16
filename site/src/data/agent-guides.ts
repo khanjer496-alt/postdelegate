@@ -92,6 +92,16 @@ export const AGENTS: Agent[] = [
 // Three asks per live network. The first two suit any assistant; the third reads a file in the
 // project, so only coding agents get it. Every setting named here is one the network supports.
 export const NETWORK_ASKS: Record<string, [string, string, string]> = {
+  instagram: [
+    'Use the espresso photo I selected to draft a post for our Instagram Business account. Mention Saturday’s tasting and show me a preview before scheduling.',
+    'Compare the two Reels in my calendar for next week. Suggest a different opening line for each caption and leave the drafts unchanged.',
+    'Read the product notes in launch.md and draft a Reel with the launch video from our media library. Ask me to pick the video if several match.',
+  ],
+  threads: [
+    'Draft a short Threads post asking readers what they would like to see at our next event. Save it for review.',
+    'Turn this announcement into two connected posts on Threads. Check the length of each and show me the preview.',
+    'Pick one change from CHANGELOG.md, explain it in plain language and save a text-only Threads draft for Friday.',
+  ],
   youtube: [
     'Draft a YouTube post for the video I uploaded to my media library today: title “How we cut our build time in half”, unlisted, not made for kids. Do not schedule it yet.',
     'What is scheduled on my YouTube channel this month, and are any of the videos missing a thumbnail?',

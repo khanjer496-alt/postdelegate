@@ -98,7 +98,7 @@ A render only creates media, never a post. Fair use: one render at a time per wo
 
 {{networks}}
 
-Follow-up entries are published on: {{followup_names}}. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range. Other networks cannot be connected.
+Follow-up entries are published on: {{followup_names}}. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range. X and Reddit require your own developer apps.
 
 ## Errors and limits
 

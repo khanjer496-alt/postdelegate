@@ -150,6 +150,8 @@ export const OG_CARDS = {
 
   // The most visited network pages from src/pages/[scheduler].astro, each with its h1 from
   // schedulers.ts. The other network pages keep the brand card.
+  '/instagram-scheduler': { kicker: 'Scheduler', title: 'Schedule Instagram posts and Reels.' },
+  '/threads-scheduler': { kicker: 'Scheduler', title: 'Schedule posts on Threads.' },
   '/facebook-scheduler': { kicker: 'Scheduler', title: 'Schedule Facebook Page posts from one calendar.' },
   '/tiktok-scheduler': { kicker: 'Scheduler', title: 'Schedule TikTok videos from one calendar.' },
   '/youtube-scheduler': { kicker: 'Scheduler', title: 'Schedule YouTube videos from one calendar.' },

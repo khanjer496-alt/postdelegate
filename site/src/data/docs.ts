@@ -26,6 +26,8 @@ export const DOC_SECTIONS: DocSection[] = [
     { title: 'Channels overview', href: '/docs/channels', description: 'What you can connect today and how connections work.' },
     { title: 'LinkedIn personal profiles', href: '/docs/channels/linkedin', description: 'Connect your personal profile; company Pages are waiting on approval.' },
     { title: 'YouTube', href: '/docs/channels/youtube', description: 'Connect a YouTube channel with Google sign-in.' },
+    { title: 'Instagram', href: '/docs/channels/instagram', description: 'Use Instagram Login to connect a Business or Creator account and schedule posts and Reels.' },
+    { title: 'Threads', href: '/docs/channels/threads', description: 'Connect a Threads profile and schedule text, images and video.' },
     { title: 'Facebook Pages', href: '/docs/channels/facebook', description: 'Connect the Facebook Pages you manage and schedule posts, photos, videos and stories.' },
     { title: 'TikTok', href: '/docs/channels/tiktok', description: 'Connect a TikTok account; posts go to the inbox or stay private until TikTok finishes its posting audit.' },
     { title: 'Bluesky', href: '/docs/channels/bluesky', description: 'Connect with an app password.' },
