@@ -90,7 +90,8 @@ const andJoin = (items: string[]) => items.length <= 1 ? (items[0] ?? '') : `${i
 export const liveConnectList = andJoin(AVAILABLE_NETWORKS.map(connectName));
 export const waitingConnectList = andJoin(WAITING_NETWORKS.map((network) => network.name));
 // Both assistant indexes use the same account types and provider identifiers.
-export const channelConnectionSummary = `${liveConnectList}. ${waitingConnectList} are waiting on platform approval. Instagram Business and Creator accounts connect through Instagram Login (instagram-standalone). Connect a Threads profile separately (threads). Each account has its own channel ID. LinkedIn supports personal profiles and Facebook supports Pages only. X requires your own developer app and bills you for API use.`;
+const ownAppIdentifiers = andJoin(OWN_APP_NETWORKS.map((network) => `${network.platform} (${network.identifier})`));
+export const channelConnectionSummary = `PostDelegate includes ${LIVE_NETWORK_COUNT} networks. These are ${liveConnectList}. Instagram Business and Creator accounts connect through Instagram Login (instagram-standalone). Connect a Threads profile separately (threads). Each account has its own channel ID. LinkedIn supports personal profiles and Facebook supports Pages only. ${ownAppIdentifiers} each require your own developer app and are separate from the ${LIVE_NETWORK_COUNT} included networks. Reddit is for personal, non-commercial use. X bills you for API use. ${waitingConnectList} are waiting on platform approval.`;
 export const liveIdentifierMarkdown = andJoin(AVAILABLE_NETWORKS.map((network) => {
   const id = network.identifier ?? network.key;
   const tick = '`' + id + '`';

@@ -1,12 +1,24 @@
 import type { APIRoute } from 'astro';
 import { SITE } from '../data/site';
-import { NETWORKS, networkStatus, channelConnectionSummary } from '../data/networks';
+import {
+  AVAILABLE_NETWORKS, NETWORKS, OWN_APP_NETWORKS, WAITING_NETWORKS,
+  channelConnectionSummary, connectName, networkStatus,
+} from '../data/networks';
 import { PLANS, planFeatures } from '../data/plans';
 import { DOC_SECTIONS } from '../data/docs';
 export const GET: APIRoute = () => {
   const plans = PLANS.map((plan) => `- ${plan.name}: $${plan.monthly}/month or $${plan.yearly}/year; ${planFeatures(plan).join(', ')}.`).join('\n');
-  const STATUS = { live: 'available to connect today', 'own-app': 'connectable only through your own developer app; setup guide', waiting: 'waiting on approval; cannot be connected today', unavailable: 'not available on PostDelegate' } as const;
-  const networks = NETWORKS.map((network) => { const status = networkStatus(network); return `- ${network.name}: ${STATUS[status]}${status === 'own-app' ? ` ${SITE.url}/docs/channels/${network.key}` : ''}.`; }).join('\n');
+  // X also appears in NETWORKS for the free tools. Only the own-app
+  // catalog has the hosted provider identifiers for both X and Reddit.
+  const networks = [
+    ...AVAILABLE_NETWORKS.map((network) =>
+      `- Included · ${connectName(network)} (${network.identifier ?? network.key})`),
+    ...OWN_APP_NETWORKS.map((network) =>
+      `- ${network.platform} (${network.identifier}) requires your own developer app. Setup guide ${SITE.url}/docs/channels/${network.key}`),
+    ...WAITING_NETWORKS.map((network) => `- Waitlist · ${network.name}`),
+    ...NETWORKS.filter((network) => networkStatus(network) === 'unavailable')
+      .map((network) => `- ${network.name} is unavailable on PostDelegate.`),
+  ].join('\n');
   const body = `# PostDelegate: product facts
 
 PostDelegate is an agentic AI scheduler for social media. It supports both connected AI agents and manual scheduling.
@@ -46,7 +58,7 @@ Markdown version of each docs page (drop the .md for the HTML page):
 ${DOC_SECTIONS.flatMap((section) => section.items).map((item) => `${SITE.url}${item.href}.md : ${item.title}. ${item.description}`).join('\n')}
 
 ## Channel directory
-Every network in the PostDelegate channel directory and whether it can be connected today:
+Use the provider identifiers below to match channels returned by GET /integrations. Use the connected channel ID when creating a post.
 ${networks}
 
 ## Browser tools
