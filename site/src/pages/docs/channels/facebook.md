@@ -44,5 +44,5 @@ If the Page you want is not in the list, it was not shared with PostDelegate dur
 
 - If you remove PostDelegate's access to a Page in Facebook, or lose your role on the Page, the channel shows a reconnect prompt and its scheduled posts will not publish. Choose **Reconnect channel** and sign in with Facebook again, sharing the Page. See [Reconnecting a channel](/docs/channels#reconnecting-a-channel).
 - Facebook may take a few minutes to process a video before it appears on the Page.
-- Instagram and Threads are separate connections and are still waiting on approval. See [Waiting on approval](/docs/channels/coming-soon).
+- Connect [Instagram professional accounts](/docs/channels/instagram) through Instagram Login. [Threads](/docs/channels/threads) also has its own connection.
 - To remove everything PostDelegate holds, see [Privacy and data deletion](/docs/privacy).

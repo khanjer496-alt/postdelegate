@@ -21,13 +21,13 @@ export interface Network {
   platform?: string;
 }
 export const NETWORKS: Network[] = [
-  { key: 'instagram', name: 'Instagram', color: '#c4256e', abbr: 'Ig', limit: 2200, unit: 'codepoints', scheduler: 'instagram-scheduler' },
+  { key: 'instagram', name: 'Instagram', color: '#c4256e', abbr: 'Ig', limit: 2200, unit: 'codepoints', scheduler: 'instagram-scheduler', identifier: 'instagram-standalone', available: true, blurb: 'Photos, carousels and Reels for Business and Creator accounts, connected with Instagram Login.' },
   { key: 'facebook', name: 'Facebook', color: '#1877f2', abbr: 'Fb', limit: 63206, unit: 'codepoints', scheduler: 'facebook-scheduler', available: true, blurb: 'Posts to the Facebook Pages you manage: text, photos, videos and stories.' },
   { key: 'linkedin', name: 'LinkedIn (personal)', color: '#0a66c2', abbr: 'in', limit: 3000, unit: 'codepoints', scheduler: 'linkedin-scheduler', available: true, pendingName: 'LinkedIn Company Pages', pendingIdentifier: 'linkedin-page', blurb: 'Posts to your personal profile. Company Pages are waiting on approval.' },
   { key: 'tiktok', name: 'TikTok', color: '#25f4ee', abbr: 'Tk', limit: 2200, unit: 'utf16', scheduler: 'tiktok-scheduler', available: true, blurb: 'Videos you can send to the TikTok inbox, or publish privately until TikTok finishes its posting audit.' },
   { key: 'youtube', name: 'YouTube', color: '#ff0000', abbr: 'Yt', limit: 5000, unit: 'utf8_bytes', scheduler: 'youtube-scheduler', available: true, blurb: 'Video uploads with a title, visibility, thumbnail and tags.' },
   { key: 'x', name: 'X', color: '#e7e7ea', abbr: 'X', limit: 280, unit: 'weighted', note: 'Premium accounts get 25,000.' },
-  { key: 'threads', name: 'Threads', color: '#9aa0b4', abbr: 'Th', limit: 500, unit: 'codepoints_emoji_bytes', scheduler: 'threads-scheduler' },
+  { key: 'threads', name: 'Threads', color: '#9aa0b4', abbr: 'Th', limit: 500, unit: 'codepoints_emoji_bytes', scheduler: 'threads-scheduler', available: true, blurb: 'Text, photos, videos and follow-up posts on your Threads profile.' },
   { key: 'bluesky', name: 'Bluesky', color: '#0085ff', abbr: 'Bs', limit: 300, unit: 'graphemes', scheduler: 'bluesky-scheduler', available: true, blurb: 'Posts and threads, connected with an app password.' },
   { key: 'pinterest', name: 'Pinterest', color: '#e60023', abbr: 'Pi', limit: 500, unit: 'codepoints', scheduler: 'pinterest-scheduler' },
   { key: 'mastodon', name: 'Mastodon', color: '#6364ff', abbr: 'Ma', limit: 500, unit: 'codepoints', urlCost: 23, noMentionDomain: true, scheduler: 'mastodon-scheduler', available: true, blurb: 'Posts and threads on mastodon.social, with images or a video.' },
@@ -64,7 +64,7 @@ export const OWN_APP_NETWORKS: Network[] = [
 ];
 const OWN_APP_KEYS = OWN_APP_NETWORKS.map((network) => network.key);
 // Live networks with the ones people ask about most first, for logo stacks.
-const FEATURED_KEYS = ['youtube', 'facebook', 'tiktok', 'bluesky', 'discord', 'telegram', 'wordpress', 'slack'];
+const FEATURED_KEYS = ['instagram', 'threads', 'facebook', 'youtube', 'linkedin', 'tiktok', 'bluesky', 'discord', 'telegram', 'wordpress', 'slack'];
 export const FEATURED_LIVE_NETWORKS = [
   ...FEATURED_KEYS.map((key) => AVAILABLE_NETWORKS.find((network) => network.key === key)).filter((network): network is Network => Boolean(network)),
   ...AVAILABLE_NETWORKS.filter((network) => !FEATURED_KEYS.includes(network.key)),
@@ -72,7 +72,7 @@ export const FEATURED_LIVE_NETWORKS = [
 // The networks listed on /docs/channels/coming-soon as waiting on approval, in that order.
 // pendingName distinguishes a pending destination from a live account type in the same family.
 // X is not one of them: it connects only through your own X developer app (OWN_APP_NETWORKS).
-export const WAITING_KEYS = ['instagram', 'threads', 'linkedin', 'pinterest'];
+export const WAITING_KEYS = ['linkedin', 'pinterest'];
 export const WAITING_NETWORKS = WAITING_KEYS
   .map((key) => NETWORKS.find((network) => network.key === key))
   .filter((network): network is Network => Boolean(network))
@@ -89,6 +89,8 @@ export const LIVE_NETWORK_COUNT = AVAILABLE_NETWORKS.length;
 const andJoin = (items: string[]) => items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 export const liveConnectList = andJoin(AVAILABLE_NETWORKS.map(connectName));
 export const waitingConnectList = andJoin(WAITING_NETWORKS.map((network) => network.name));
+// Both assistant indexes use the same account types and provider identifiers.
+export const channelConnectionSummary = `${liveConnectList}. ${waitingConnectList} are waiting on platform approval. Instagram Business and Creator accounts connect through Instagram Login (instagram-standalone). Connect a Threads profile separately (threads). Each account has its own channel ID. LinkedIn supports personal profiles and Facebook supports Pages only. X requires your own developer app and bills you for API use.`;
 export const liveIdentifierMarkdown = andJoin(AVAILABLE_NETWORKS.map((network) => {
   const id = network.identifier ?? network.key;
   const tick = '`' + id + '`';
@@ -96,7 +98,7 @@ export const liveIdentifierMarkdown = andJoin(AVAILABLE_NETWORKS.map((network) =
 }));
 // Keep the analytics guide, comparison tables, FAQ schema and assistant files
 // aligned. Connecting a network for publishing does not grant insights access.
-export const analyticsCoverage = 'PostDelegate reads YouTube analytics live and Google Business Profile metrics by location. With the required permissions, it can also show Facebook Page insights and stats for public TikTok videos.';
+export const analyticsCoverage = 'PostDelegate reads YouTube analytics live and Google Business Profile metrics by location. With the required permissions, it can also show insights for Instagram professional accounts, Threads profiles, Facebook Pages and public TikTok videos.';
 const NETWORK_COPY: Record<string, string> = {
   '{{ANALYTICS_COVERAGE}}': analyticsCoverage,
   '{{LIVE_NETWORK_COUNT}}': String(LIVE_NETWORK_COUNT),

@@ -19,6 +19,8 @@ Two kinds of numbers appear on this page:
 
 - **YouTube** shows [daily views](#views) and video statistics on demand. Watch duration is shown in minutes and seconds. Each day's view count weights its average duration and percentage watched for the selected period. PostDelegate does not save YouTube analytics in daily history.
 - **Google Business Profile** reports website clicks, phone calls, direction requests and map views for each location. It does not report individual posts. Neither of these Google channels feeds trends, top posts or insights.
+- **[Instagram professional accounts](/docs/channels/instagram)** can report reach, views, likes, comments, shares and saves. Instagram may return totals for some metrics and daily values for others.
+- **[Threads](/docs/channels/threads)** can report views, likes, replies, reposts and quotes for the connected profile and individual posts.
 - **Facebook Pages** can show media views when the Page allows access to insights.
 - **TikTok** channel cards show a dated account snapshot and lifetime totals for up to 20 recent public videos. Changing the date range leaves those totals unchanged. Use [Views](#views) to see daily gains once enough history is available. Videos marked **Only me** are excluded.
 

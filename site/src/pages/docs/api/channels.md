@@ -8,6 +8,8 @@ All paths are relative to `https://app.postdelegate.com/api/public/v1`.
 
 Each channel has an `identifier` that names its network. For the networks you can connect today the identifiers are {{LIVE_IDENTIFIERS}}.
 
+[Instagram professional accounts](/docs/channels/instagram) use `instagram-standalone` through Instagram Login. [Threads](/docs/channels/threads) uses `threads`. Connect each profile separately and use its own channel ID when creating a post.
+
 ### `GET /integrations`
 
 Lists the channels in your workspace.

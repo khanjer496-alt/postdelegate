@@ -1,14 +1,12 @@
 import type { APIRoute } from 'astro';
 import { SITE } from '../data/site';
-import { NETWORKS, networkStatus, AVAILABLE_NETWORKS, connectName, WAITING_NETWORKS } from '../data/networks';
+import { NETWORKS, networkStatus, channelConnectionSummary } from '../data/networks';
 import { PLANS, planFeatures } from '../data/plans';
 import { DOC_SECTIONS } from '../data/docs';
 export const GET: APIRoute = () => {
   const plans = PLANS.map((plan) => `- ${plan.name}: $${plan.monthly}/month or $${plan.yearly}/year; ${planFeatures(plan).join(', ')}.`).join('\n');
   const STATUS = { live: 'available to connect today', 'own-app': 'connectable only through your own developer app; setup guide', waiting: 'waiting on approval; cannot be connected today', unavailable: 'not available on PostDelegate' } as const;
   const networks = NETWORKS.map((network) => { const status = networkStatus(network); return `- ${network.name}: ${STATUS[status]}${status === 'own-app' ? ` ${SITE.url}/docs/channels/${network.key}` : ''}.`; }).join('\n');
-  const live = AVAILABLE_NETWORKS.map(connectName).join(', ');
-  const waiting = WAITING_NETWORKS.map((network) => network.name).join(', ');
   const body = `# PostDelegate: product facts
 
 PostDelegate is an agentic AI scheduler for social media. It supports both connected AI agents and manual scheduling.
@@ -41,7 +39,7 @@ PostDelegate has a REST API (base https://app.postdelegate.com/api/public/v1, wo
 Custom connector guides depend on the assistant account and team settings. Follow ${SITE.url}/grok-bot for Remote HTTPS, ${SITE.url}/muse for a Meta Muse setup prompt or ${SITE.url}/openbot for Marketplace Apps. Test with a channel list. Never paste credentials into chat.
 
 ## Channels available to connect today
-${live}. Waiting on platform approval: ${waiting}. LinkedIn personal profiles are available; company Pages are not. Facebook Pages are available; personal Facebook profiles and groups are not. X works only through your own X developer app, and X bills you for API use.
+${channelConnectionSummary}
 
 ## Documentation
 Markdown version of each docs page (drop the .md for the HTML page):

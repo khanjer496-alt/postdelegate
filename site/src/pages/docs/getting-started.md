@@ -8,7 +8,7 @@ PostDelegate is a hosted social media scheduler. You write a post once, pick the
 
 <div class="callout">
 
-You can connect {{LIVE_NETWORK_COUNT}} networks today, including Facebook Pages and TikTok. Until TikTok finishes its Direct Post audit, posts go to the TikTok inbox or publish as private. {{WAITING_NETWORK_LIST}} are waiting on platform approval. X works only through your own X developer app, and X bills you for API use. See [Channels overview](/docs/channels) for the current list.
+You can connect {{LIVE_NETWORK_COUNT}} networks today, including [Instagram professional accounts](/docs/channels/instagram), [Threads](/docs/channels/threads), Facebook Pages and TikTok. Until TikTok finishes its Direct Post audit, posts go to the TikTok inbox or publish as private. {{WAITING_NETWORK_LIST}} are waiting on platform approval. X works only through your own X developer app, and X bills you for API use. See [Channels overview](/docs/channels) for the current list.
 
 </div>
 
