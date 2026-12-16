@@ -5,10 +5,9 @@ import AppShot from '../../components/AppShot.astro';
 import Faq from '../../components/Faq.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { analyticsCoverage, AVAILABLE_NETWORKS, connectName } from '../../data/networks';
+import { analyticsCoverage, AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
 import { tool, tieredMonthly, formatDate } from '../../data/tools';
 const [starter, team, pro] = PLANS;
-const available = AVAILABLE_NETWORKS.map(connectName).join(', ');
 // Buffer prices come from src/data/tools/buffer.json (monthly billing, re-checked every 90 days).
 const buffer = tool('buffer');
 const [essentialsRate, teamRate] = [buffer.perChannel!.tiers.essentials[0][1], buffer.perChannel!.tiers.team[0][1]];
@@ -19,7 +18,7 @@ const rows = [
   { feature: 'Free plan or trial', us: `A ${TRIAL_DAYS}-day free trial on every plan, no credit card needed, then paid plans`, them: 'Free plan for up to 3 channels and 10 scheduled posts per channel; 14-day trial of paid plans' },
   { feature: '10 channels with a team', us: `${team.name}, $${team.monthly} a month`, them: `Team, $${cost('team', 10)} a month at $${teamRate} per channel` },
   { feature: 'Team and approvals', us: 'Team members on Team, Pro and Ultimate; post statuses, client approval links that need no account, and an AI review inbox', them: 'Unlimited users and approval workflows on Team; Free and Essentials are for one user' },
-  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} connect today. Instagram, LinkedIn company Pages, Threads and Pinterest await approval. X needs your own developer app.`, them: buffer.networks!.value },
+  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. Connect professional Instagram accounts through Instagram Login and add Threads separately. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app. X bills for API use.`, them: buffer.networks!.value },
   { feature: 'AI approach', us: 'Bring your own: AI writing, the Agent and AI images run on your workspace’s own OpenAI API key. PostDelegate never charges for AI', them: 'AI Assistant included on every plan' },
   { feature: 'API and MCP', us: 'Public REST API, webhooks and an MCP server on every plan', them: 'API and MCP on all plans, including Free. Both share request limits.' },
   { feature: 'Analytics', us: analyticsCoverage, them: 'Buffer Insights shows 30 days of history on Free and two years on Essentials and Team.' },
@@ -27,7 +26,7 @@ const rows = [
 const faq = [
   { q: 'Is PostDelegate cheaper than Buffer?', a: `It depends on your channel count and whether you need teammates. Five channels on Buffer Essentials cost $${cost('essentials', 5)} a month, compared with $${starter.monthly} on PostDelegate ${starter.name}. Ten channels with teammates cost $${cost('team', 10)} on Buffer Team and $${team.monthly} on PostDelegate ${team.name}. For one person managing up to three channels, Buffer Free or Essentials costs less. These are monthly prices in USD.` },
   { q: 'Can I schedule regular YouTube videos with Buffer?', a: 'Buffer supports YouTube Shorts only. PostDelegate accepts MP4 uploads and lets you set a later public release time on YouTube. A custom thumbnail requires a phone-verified YouTube channel.' },
-  { q: 'Can PostDelegate post to Instagram, Facebook or LinkedIn company Pages like Buffer?', a: `Facebook Pages, yes: they are available to connect today. Instagram, LinkedIn company Pages, Threads and Pinterest are waiting on platform approval, and X works only through your own X developer app (X bills you for API use). Today you can connect ${available}.` },
+  { q: 'Can PostDelegate post to Instagram, Facebook or LinkedIn company Pages like Buffer?', a: `PostDelegate publishes to Facebook Pages, professional Instagram accounts through Instagram Login, Threads and LinkedIn personal profiles. ${waitingConnectList} are on the waitlist.` },
   { q: 'Can I use PostDelegate for free like Buffer?', a: `For ${TRIAL_DAYS} days. Eligible new PostDelegate users can try any plan without a credit card. After the trial, a paid plan is required. Add a card before the trial ends to keep your plan.` },
   { q: 'How does AI differ between PostDelegate and Buffer?', a: 'Buffer includes its AI Assistant on every plan. PostDelegate runs AI writing, the Agent and AI images on your workspace’s own OpenAI API key, so you pay OpenAI directly and PostDelegate never charges for AI.' },
   { q: 'Can Claude or ChatGPT schedule posts in both tools?', a: 'Yes. Both offer MCP scheduling. In new PostDelegate workspaces, posts sent for publishing by an AI assistant wait for human approval by default. An admin can change that setting.' },
@@ -63,12 +62,12 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
 
   <h2>Channels</h2>
   <p>Buffer <a href="https://support.buffer.com/en-us/articles/using-youtube-shorts-with-buffer-Jl8iR6jIck">schedules YouTube Shorts only</a>. For a longer video, PostDelegate can <a href="/docs/channels/youtube#publish-later-on-youtube">upload the MP4 privately and let YouTube release it later</a>. A phone-verified channel can add a custom thumbnail, which YouTube may ignore for Shorts.</p>
-  <p>Check <a href="https://support.buffer.com/en-us/articles/supported-channels-LM3P7Y4zsp">Buffer’s supported accounts</a> before switching. It supports Substack Notes, Instagram and LinkedIn Pages. PostDelegate supports LinkedIn personal profiles and Facebook Pages. Instagram, LinkedIn company Pages, Threads and Pinterest are waiting on approval. To publish to X through PostDelegate, you need your own developer app and pay X for API use.</p>
+  <p>Check <a href="https://support.buffer.com/en-us/articles/supported-channels-LM3P7Y4zsp">Buffer’s supported accounts</a> before switching. It supports Substack Notes, Instagram and LinkedIn Pages. PostDelegate supports <a href="/docs/channels/instagram">professional Instagram accounts</a> through Instagram Login, <a href="/docs/channels/threads">Threads</a>, Facebook Pages and LinkedIn personal profiles. <a href="/docs/channels/coming-soon">LinkedIn Company Pages and Pinterest</a> are on the waitlist. <a href="/docs/channels/x">X</a> and <a href="/docs/channels/reddit">Reddit</a> each require your own developer app. X bills you for API use. Reddit is for personal, non-commercial use.</p>
   <p>PostDelegate also publishes to WordPress, Medium, DEV.to and Hashnode, to Slack, Discord and Telegram, and to email through Listmonk. Check the <a href="/platforms">channel directory</a> for current availability. For a public TikTok post through PostDelegate, use the <a href="/docs/channels/tiktok">inbox handoff</a> and finish in TikTok. Direct posts remain private pending TikTok’s audit.</p>
 
   <h2>Where Buffer is the better pick today</h2>
   <ul>
-    <li>You need Instagram, LinkedIn company Pages, Threads or Pinterest, or you want to use X without setting up a developer app.</li>
+    <li>You need LinkedIn Company Pages or Pinterest, or want to use X without setting up a developer app.</li>
     <li>You manage one to three channels and want to keep using a free plan.</li>
     <li>You want AI included in the plan without adding an API key of your own.</li>
   </ul>

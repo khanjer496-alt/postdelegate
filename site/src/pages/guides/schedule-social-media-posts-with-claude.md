@@ -107,7 +107,9 @@ An assistant connected over MCP can do what the tools allow, and that includes s
 
 ## What Claude cannot do
 
-Claude can only work with channels that are connected in PostDelegate. Instagram, LinkedIn company Pages and other networks are waiting on each network's approval, so Claude cannot publish to them. It can still help you write the text. X works once you connect it through [your own X developer app](/docs/channels/x); X bills that developer account for API use.
+Claude can schedule posts only for accounts you connect in PostDelegate. Connect an [Instagram professional account](/docs/channels/instagram) through Instagram Login and add [Threads](/docs/channels/threads) separately. If a channel is missing from the list, connect it in PostDelegate first.
+
+[LinkedIn Company Pages and Pinterest](/docs/channels/coming-soon) are on the waitlist. [X](/docs/channels/x) and [Reddit](/docs/channels/reddit) each require your own developer app. X bills you for API use. Reddit is for personal, non-commercial use.
 
 ## Troubleshooting
 

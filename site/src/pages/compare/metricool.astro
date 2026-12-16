@@ -4,7 +4,7 @@ import CompareTable from '../../components/CompareTable.astro';
 import Faq from '../../components/Faq.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { analyticsCoverage, AVAILABLE_NETWORKS } from '../../data/networks';
+import { analyticsCoverage, AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
 import { tool, formatDate } from '../../data/tools';
 import AppShot from '../../components/AppShot.astro';
 const [starter, team, pro, ultimate] = PLANS;
@@ -43,7 +43,7 @@ const rows = [
   },
   {
     "feature": "Networks",
-    "us": `${AVAILABLE_NETWORKS.length} connect today, including blogs, developer communities and chat platforms; Instagram, LinkedIn company Pages, Threads, and Pinterest are waiting on approval; X through your own X developer app (X bills you for API use)`,
+    "us": `${AVAILABLE_NETWORKS.length} networks included. Connect professional Instagram accounts through Instagram Login and add Threads separately. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app. X bills for API use.`,
     "them": "Facebook, Instagram, Threads, X as an add-on, Bluesky, Pinterest, TikTok, YouTube, Twitch, LinkedIn on paid plans, and Google Business Profile"
   },
   {
@@ -116,7 +116,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
     <li>You report on Facebook, Google or TikTok ads alongside organic posts.</li>
     <li>Your accounts group neatly into brands, where the per-brand price works out lower.</li>
     <li>You want a free plan that includes MCP scheduling.</li>
-    <li>You need to publish to Instagram, LinkedIn company Pages, Threads or Pinterest. These connections are <a href="/platforms">pending on PostDelegate</a>.</li>
+    <li>You need LinkedIn Company Pages or Pinterest. Both are on the <a href="/docs/channels/coming-soon">PostDelegate waitlist</a>.</li>
   </ul>
 
   <h2>Where PostDelegate fits</h2>

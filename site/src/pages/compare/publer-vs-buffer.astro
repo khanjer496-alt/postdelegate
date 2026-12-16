@@ -1,7 +1,6 @@
 ---
 import CompareTool from '../../components/CompareTool.astro';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
 const [starter, team] = PLANS;
 const faq = [
   { q: 'Is Publer cheaper than Buffer?', a: 'For solo use, usually yes. On monthly billing, 10 accounts cost $36 on Publer Professional and $60 on Buffer Essentials, and 30 cost $108 against $135. With a team the gap closes: 30 accounts and three extra people come to $198 on Publer Business and $195 on Buffer Team.' },
@@ -25,13 +24,13 @@ const links = [
 ];
 ---
 <CompareTool
-  a="publer" b="buffer" published="2026-11-02" updated="2026-12-12"
+  a="publer" b="buffer" published="2026-11-02" updated="2026-12-16"
   title="Publer vs Buffer (2026): Price, Free Plan, Features"
   description="Publer vs Buffer: free plans and the X catch, per-account vs per-channel pricing, bulk CSV, RSS, approvals, API and MCP. Worked monthly costs, sources linked."
   h1="Publer vs Buffer: which scheduler suits you?"
   shortAnswer="Pick Buffer if you want the API and MCP on every plan, Free included, a comment inbox, or a team plan with unlimited users. Pick Publer for larger CSV batches and RSS automation. At 10 accounts on monthly billing, Publer Professional costs $36 and Buffer Essentials $60."
   costIntro="Both charge by the account, so the question is the rate. Publer Professional works out at about $4 an account with every tenth free; Buffer Essentials is $6 a channel for the first ten, then cheaper. Solo, Publer stays ahead at every size below."
-  fitIntro={`PostDelegate prices like neither: flat plans by channel count, from $${starter.monthly} for ${starter.channels} channels, with team members from the $${team.monthly} plan and the API and MCP on every plan. The catch today is reach. It connects YouTube, Bluesky, Telegram, WordPress and ${AVAILABLE_NETWORKS.length - 4} more networks, but Instagram, Threads, LinkedIn company Pages and Pinterest are still waiting on approval and X works only through your own X developer app, so it is not yet a swap for either tool. Every plan starts with a ${TRIAL_DAYS}-day trial and no card.`}
+  fitIntro={`PostDelegate charges a flat price by channel count, from $${starter.monthly} for ${starter.channels} channels. Team members are included from the $${team.monthly} plan, with API and MCP access on every plan. The ${TRIAL_DAYS}-day trial needs no card. Count a professional Instagram account and a Threads profile as two channels when choosing a plan. Instagram connects through Instagram Login.`}
   faq={faq} links={links}
 >
   <h3>With a team and approvals</h3>

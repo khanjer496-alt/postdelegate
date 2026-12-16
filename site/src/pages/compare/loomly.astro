@@ -4,7 +4,7 @@ import CompareTable from '../../components/CompareTable.astro';
 import Faq from '../../components/Faq.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
+import { AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
 import { tool, formatDate } from '../../data/tools';
 import AppShot from '../../components/AppShot.astro';
 const [starter, team, pro, ultimate] = PLANS;
@@ -43,7 +43,7 @@ const rows = [
   },
   {
     "feature": "Networks",
-    "us": `${AVAILABLE_NETWORKS.length} connect today, including YouTube, Bluesky, Mastodon, blogs and community chats; Instagram, LinkedIn company Pages, Threads, and Pinterest are waiting on approval; X through your own X developer app (X bills you for API use)`,
+    "us": `${AVAILABLE_NETWORKS.length} networks included. Connect professional Instagram accounts through Instagram Login and add Threads separately. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app. X bills for API use.`,
     "them": "Instagram, LinkedIn, Facebook, TikTok, YouTube, Threads, Google Business Profile, Pinterest and Snapchat. Neither its pricing nor its integrations page lists X or Bluesky"
   },
   {
@@ -103,8 +103,8 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   
   <h2>Networks</h2>
   <p>This is where the two genuinely diverge rather than merely cost different amounts. Loomly lists Instagram, LinkedIn, Facebook, TikTok, YouTube, Threads, Google Business Profile, Pinterest and Snapchat. It does not list X, and it does not list Bluesky.</p>
-  <p>PostDelegate publishes to {AVAILABLE_NETWORKS.length} networks today, and the overlap is smaller than the totals suggest: LinkedIn personal profiles, Facebook Pages, YouTube and Google Business Profile are on both lists, while Bluesky, Mastodon, Telegram, Discord, Slack, Tumblr, Twitch, Kick, Dribbble, DEV.to, Medium, WordPress, Hashnode, Lemmy, Nostr and Listmonk are on ours and not theirs. In the other direction, Instagram, LinkedIn company Pages, Threads and Pinterest are on theirs and not yet on ours — those are waiting on platform approval here — and X is not on Loomly’s list, while PostDelegate reaches it only through your own X developer app, which X bills for API use.</p>
-  <p>So the honest summary is that these two tools serve different publishing surfaces. If your programme is Instagram and TikTok, Loomly can do it today and PostDelegate cannot. If it is developer communities, blogs, chat platforms and the open social web, the reverse is true.</p>
+  <p>Both tools cover <a href="/docs/channels/instagram">professional Instagram accounts</a>, <a href="/docs/channels/threads">Threads</a>, LinkedIn personal profiles, Facebook Pages, TikTok, YouTube and Google Business Profile. PostDelegate uses Instagram Login and includes {AVAILABLE_NETWORKS.length} networks in all. {waitingConnectList} are on the waitlist. <a href="/docs/channels/x">X</a> and <a href="/docs/channels/reddit">Reddit</a> each require your own developer app. X bills you for API use. Reddit is for personal, non-commercial use.</p>
+  <p>If you also publish to Bluesky, WordPress or DEV.to, or share updates on Telegram, Discord or Slack, PostDelegate can schedule those alongside your Instagram and Threads posts.</p>
   
   <h2>Approvals, AI and automation</h2>
   <p>Loomly includes approval workflows and roles from its cheapest plan, with unlimited calendars on both, which is a genuinely good deal for an agency running many clients with a small account count each. PostDelegate puts team members on Team and above, and adds client approval links that need no account on the client's side, plus a separate review inbox for drafts an AI assistant wrote.</p>
@@ -112,7 +112,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
 
   <h2>Where Loomly is the better pick</h2>
   <ul>
-    <li>You publish to Instagram, LinkedIn company Pages, Threads or Pinterest today, or to Snapchat, which PostDelegate does not support at all.</li>
+    <li>You publish to LinkedIn Company Pages, Pinterest or Snapchat.</li>
     <li>You run many client calendars with a handful of accounts each: unlimited calendars from the cheapest plan suits that shape.</li>
     <li>You want approval workflows on the entry plan and unlimited users on the plan above it.</li>
     <li>You would rather the AI allowance were part of the plan than run on your own key.</li>

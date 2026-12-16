@@ -4,14 +4,14 @@ import CompareTable from '../../components/CompareTable.astro';
 import AppShot from '../../components/AppShot.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
+import { AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
 const rows = [
   { feature: 'Monthly plans', us: PLANS.map((p) => `${p.name} $${p.monthly}`).join(', '), them: 'Standard $29, Team $39, Pro $49, Ultimate $99' },
   { feature: 'Yearly billing', us: `${PLANS.map((p) => `${p.name} $${p.yearly}`).join(', ')} a year, about 20% off`, them: 'About 20% off for annual billing' },
   { feature: 'Free trial', us: `${TRIAL_DAYS} days on every plan, no credit card needed`, them: '7-day trial on every plan' },
   { feature: 'Channels per plan', us: PLANS.map((p) => p.channels).join(' / '), them: '5 / 10 / 30 / 100' },
   { feature: 'Team members', us: 'Team, Pro and Ultimate', them: 'Team, Pro and Ultimate' },
-  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} connect today; Instagram, LinkedIn company Pages and others are waiting on platform approval; X through your own X developer app (X bills you for API use)`, them: '30+ networks listed on its website' },
+  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. Connect professional Instagram accounts through Instagram Login and add Threads separately. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app. X bills for API use.`, them: '30+ networks listed on its website' },
   { feature: 'AI approach', us: 'Bring your own: AI writing, the Agent and AI images run on your workspace’s own OpenAI API key, or your own assistant through MCP. PostDelegate never charges for AI', them: 'AI copilot on every plan, with monthly AI image, video and clipping allowances that vary by plan' },
   { feature: 'REST API and MCP', us: 'Public REST API, MCP server and webhooks on every plan', them: 'MCP server, CLI, API and webhooks on every plan' },
   { feature: 'Support', us: `Email support at ${SITE.email}`, them: 'Contact page and a Discord community' },
@@ -32,7 +32,7 @@ const rows = [
   <h2>AI</h2>
   <p>Postiz includes an AI copilot with monthly AI image, video and clipping allowances on its plans. PostDelegate takes a bring-your-own approach: an admin adds the workspace’s own OpenAI API key in Settings → AI, you pay OpenAI directly, and PostDelegate never charges for AI. You can also connect Claude, ChatGPT or a coding agent through MCP. AI video is not available in PostDelegate.</p>
   <h2>Channels</h2>
-  <p>{AVAILABLE_NETWORKS.length} networks connect to PostDelegate today, including YouTube, Bluesky, WordPress and Slack. Instagram, LinkedIn company Pages and others are waiting on each network’s approval, and X works only through your own X developer app (X bills you for API use). The <a href="/platforms">channel directory</a> shows what can be connected right now.</p>
+  <p>PostDelegate includes <a href="/platforms">{AVAILABLE_NETWORKS.length} networks</a>. You can connect <a href="/docs/channels/instagram">professional Instagram accounts</a> through Instagram Login and schedule posts for <a href="/docs/channels/threads">Threads</a>, YouTube, Bluesky, WordPress and Slack. {waitingConnectList} are on the waitlist. <a href="/docs/channels/x">X</a> and <a href="/docs/channels/reddit">Reddit</a> each require your own developer app. X bills you for API use. Reddit is for personal, non-commercial use.</p>
   <h2>What to check before choosing</h2>
   <ul><li>Whether the exact accounts you manage can connect and publish today.</li><li>How you want to pay for AI: an allowance in the plan, or your own key.</li><li>The plan price for the number of channels and people you need.</li><li>The support, subscription and data-handling terms of each service.</li></ul>
   <p>PostDelegate is open source (AGPL-3.0). See <a href="/licenses">/licenses</a>. For Postiz against other tools, see <a href="/compare/postiz-vs-buffer">Postiz vs Buffer</a>, <a href="/compare/postiz-vs-mixpost">Postiz vs Mixpost</a>, <a href="/compare/postiz-vs-post-bridge">Postiz vs Post Bridge</a>, <a href="/compare/postiz-vs-blotato">Postiz vs Blotato</a>, <a href="/compare/postiz-vs-zernio">Postiz vs Zernio</a> and <a href="/alternatives/postiz">Postiz alternatives</a>.</p>

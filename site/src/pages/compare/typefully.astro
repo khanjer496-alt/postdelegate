@@ -4,7 +4,7 @@ import CompareTable from '../../components/CompareTable.astro';
 import Faq from '../../components/Faq.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
+import { AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
 import { tool, formatDate } from '../../data/tools';
 import AppShot from '../../components/AppShot.astro';
 const [starter, team, pro] = PLANS;
@@ -38,7 +38,7 @@ const rows = [
   },
   {
     "feature": "Networks",
-    "us": `${AVAILABLE_NETWORKS.length} connect today, including YouTube, Bluesky, Mastodon, blogs and community chats; Instagram, LinkedIn company Pages and others are waiting on approval; X through your own X developer app (X bills you for API use)`,
+    "us": `${AVAILABLE_NETWORKS.length} networks included. Connect professional Instagram accounts through Instagram Login and add Threads separately. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app. X bills for API use.`,
     "them": "X, Bluesky, LinkedIn, Threads, Mastodon and Substack — six, chosen for writers"
   },
   {
@@ -76,7 +76,7 @@ const faq = [
   },
   {
     "q": "Which should I use for everything else?",
-    "a": "PostDelegate, if your publishing reaches past the six networks Typefully covers — YouTube, Google Business Profile, Telegram, Discord, Slack, Tumblr, Twitch, Kick, Dribbble, DEV.to, Medium, WordPress, Hashnode, Lemmy, Nostr or a Listmonk newsletter. The two overlap on Bluesky, Mastodon and LinkedIn personal profiles; Threads is still waiting on approval here."
+    "a": "PostDelegate, if your publishing reaches past the six networks Typefully covers — YouTube, Google Business Profile, Telegram, Discord, Slack, Tumblr, Twitch, Kick, Dribbble, DEV.to, Medium, WordPress, Hashnode, Lemmy, Nostr or a Listmonk newsletter. Both cover Threads, Bluesky, Mastodon and LinkedIn personal profiles."
   }
 ];
 const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
@@ -99,7 +99,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   <h2>These tools are not competing for the same job</h2>
   <p>Most comparisons on this site are between two schedulers with overlapping network lists, where the question is price and workflow. This one is different, and it is more useful to say so than to force a table into shape.</p>
   <p>Typefully is a writing environment. Its six networks — X, Bluesky, LinkedIn, Threads, Mastodon and Substack — are the ones writers use, and the product is organised around drafting, threading and scheduling text, with X analytics to see how it landed. PostDelegate is a scheduler across {AVAILABLE_NETWORKS.length} networks today, including video, blogs, developer communities and chat platforms, with approvals and a media library.</p>
-  <p>The overlap is Bluesky, Mastodon and LinkedIn personal profiles. LinkedIn company Pages and Threads are still waiting on approval here. If your publishing is threads on X, Typefully is built for that; PostDelegate can post X threads only through your own X developer app, which X bills for API use. If your publishing is a YouTube video, a DEV.to post, a Discord announcement and a newsletter, Typefully does not reach those.</p>
+  <p>Both tools publish to <a href="/docs/channels/threads">Threads</a>, Bluesky, Mastodon and LinkedIn personal profiles. If you write threads on X, Typefully includes a dedicated editor. PostDelegate requires your own X developer app, and X bills you for API use. PostDelegate can also schedule a YouTube video, a DEV.to article, a Discord announcement and a newsletter.</p>
   
   <h2>Pricing, and the thing to watch</h2>
   <p>Typefully does not sell monthly billing. Creator is $99 a year and marked annual billing only; Business is $18 a social set a month, billed yearly; and there is no monthly toggle on the page. That matters for a comparison, because the honest answer to "what does it cost a month" is that you cannot buy it a month at a time.</p>
