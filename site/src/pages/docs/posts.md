@@ -24,6 +24,8 @@ Each network also has its own length limit, and the composer counts as you type.
 | Network | Limit |
 | --- | --- |
 | Bluesky | 300 characters |
+| [Threads](/docs/channels/threads) | 500 characters per entry |
+| [Instagram](/docs/channels/instagram) | 2,200 characters per caption |
 | YouTube | 5,000 characters |
 | Hashnode | 10,000 characters |
 | Lemmy | 10,000 characters |
@@ -45,7 +47,7 @@ Dates and times follow the timezone in **Settings > Global Settings**. The REST 
 
 ## Threads and comments
 
-Some networks support a series of posts. Add more entries to the same post with **Add post in a thread**. How they appear depends on the network. On Bluesky they become a thread of replies. You can delay a follow-up comment so it appears after the first post.
+Some networks support a series of posts. Add more entries to the same post with **Add post in a thread**. How they appear depends on the network. On Threads and Bluesky they become a thread of replies. You can delay a follow-up comment so it appears after the first post.
 
 ## Repeating posts
 

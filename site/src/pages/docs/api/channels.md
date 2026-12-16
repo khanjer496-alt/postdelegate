@@ -6,11 +6,15 @@ description: "PostDelegate API reference for channels: list channels and custome
 
 All paths are relative to `https://app.postdelegate.com/api/public/v1`.
 
-Each channel has an `identifier` that names its network. For the networks you can connect today the identifiers are {{LIVE_IDENTIFIERS}}.
+Each channel has an `identifier` that names its provider. The {{LIVE_NETWORK_COUNT}} networks included with PostDelegate use {{LIVE_IDENTIFIERS}}.
+
+Two more providers require your own developer app. [X](/docs/channels/x) uses `x-own-key` and bills your developer account for API use. [Reddit](/docs/channels/reddit) uses `reddit-own-key` for personal, non-commercial posting.
+
+[Instagram professional accounts](/docs/channels/instagram) use `instagram-standalone` through Instagram Login. [Threads](/docs/channels/threads) uses `threads`. Connect each profile separately and use its own channel ID when creating a post.
 
 ### `GET /integrations`
 
-Lists the channels in your workspace.
+Lists the publishing channels connected to your workspace. The [OpenAPI schema](/openapi.json) also covers provider variants outside the hosted service. Use the `identifier` and `id` returned for your connection.
 
 | Parameter | Notes |
 | --- | --- |

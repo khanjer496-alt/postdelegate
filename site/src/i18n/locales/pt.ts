@@ -7,7 +7,7 @@ const dict: Dict = {
   numberLocale: 'pt-BR',
   launch: {
     available: (count: number) => `${count} redes disponíveis hoje`,
-    examples: "Páginas do Facebook · Perfis pessoais do LinkedIn · TikTok pela caixa de entrada ou em modo privado",
+    examples: "Instagram para empresas e criadores · Threads · Páginas do Facebook",
     pending: 'Em breve · aguardando aprovação',
     modes: "Agendador de redes sociais para criadores e equipes",
     trial: (days: number, price: number) => `Depois de ${days} dias, escolha um plano para continuar publicando, a partir de US$ ${price}/mês. Não é preciso cartão para começar. Se você não escolher um plano, o espaço fica pausado e suas publicações são mantidas.`,
@@ -109,6 +109,8 @@ const dict: Dict = {
     status: 'Ver status das plataformas',
   },
   networkBlurbs: {
+    instagram: "Fotos, carrosséis e Reels para contas comerciais ou de criadores.",
+    threads: "Textos, fotos, vídeos e sequências de respostas aos seus posts.",
     youtube: 'Envio de vídeos com título, visibilidade, miniatura e tags.',
     bluesky: 'Posts e threads, conectados com uma senha de app.',
     telegram: 'Textos, fotos, vídeos e arquivos para um canal ou grupo.',
@@ -188,8 +190,7 @@ const dict: Dict = {
       a: 'Para você pagar pela IA as tarifas do próprio provedor, sem sobretaxa nossa e sem limite mensal de créditos. Um administrador adiciona a chave de API da OpenAI do espaço de trabalho em Configurações → IA, e a OpenAI cobra você diretamente. Sem chave, os recursos de IA ficam desligados. Você também pode conectar pelo <a href="/docs/mcp">MCP</a> o assistente que já assina, como o Claude ou o ChatGPT.',
     },
     {
-      q: 'Quando Instagram e páginas empresariais do LinkedIn estarão disponíveis?',
-      a: 'Cada rede analisa um app antes de permitir que um serviço publique por seus usuários. Instagram, Threads, páginas empresariais do LinkedIn e Pinterest aguardam a aprovação das plataformas. As páginas do Facebook já podem ser conectadas. O X só funciona com o seu próprio app de desenvolvedor do X, e o X cobra de você o uso da API. Não divulgamos datas, porque os prazos dependem de cada rede. Acompanhe o <a href="/roadmap">roadmap</a> e o <a href="/platforms">status das plataformas</a>.',
+      q: "Posso agendar posts no Instagram e no Threads?", a: "Conecte uma conta comercial ou de criador pelo login do Instagram. Conecte seu perfil do Threads separadamente. As páginas de empresas do LinkedIn e o Pinterest ainda aguardam aprovação. Veja o <a href=\"/roadmap\">roteiro de lançamentos</a> e o <a href=\"/platforms\">status das plataformas</a>.",
     },
     {
       q: 'Existe limite de posts?',
@@ -222,7 +223,7 @@ const dict: Dict = {
     appFeatures: ['Calendário visual de conteúdo', 'Editor de posts com configurações por canal', 'Content Studio: vídeos verticais 1080×1920 com frase de gancho ou legendas palavra por palavra', 'Agendamento de vídeos em massa nos seus horários de publicação', 'Importação de posts em massa por CSV', 'Análise diária de visualizações ganhas para canais do YouTube', 'Publicação posterior no YouTube e rótulo de conteúdo gerado por IA', 'Biblioteca de mídia', 'Espaços de trabalho e membros da equipe', 'Servidor MCP e API REST em todos os planos', 'Traga sua própria IA: Claude ou ChatGPT pelo MCP, ou sua própria chave da OpenAI', 'Arquivos de agente para Claude, ChatGPT, Cursor e agentes de código'],
     h1: "Automatize suas redes sociais com ",
     h1Mark: "sua IA favorita",
-    lead: (count: number) => `O PostDelegate é um agendador de redes sociais com agentes de IA. Seus agentes planejam, escrevem e agendam posts em ${count} redes. Você revisa tudo em um calendário visual.`,
+    lead: (count: number) => `Planeje Reels do Instagram, posts no Threads e outros conteúdos para ${count} redes com seu assistente de IA. Revise cada rascunho em um só calendário antes de publicar.`,
     startTrial: (days: number) => `Teste ${days} dias por US$ 0`,
     trialNote: (price: number) => `Sem cartão. Depois, a partir de $${price}/mês.`,
     mcpLink: 'Veja como o MCP funciona',
@@ -260,7 +261,7 @@ const dict: Dict = {
     faq: (p: { count: number; live: string; days: number; price: number }) => [
       { q: 'O que é o PostDelegate?', a: "O PostDelegate é um agendador de redes sociais com agentes de IA. Conecte Claude ou ChatGPT para planejar campanhas e adaptar cada post. Você pode revisar o calendário, pedir aprovação aos clientes ou escrever por conta própria." },
       { q: 'Preciso de cartão de crédito para o teste?', a: `Não. Você pode testar qualquer plano por ${p.days} dias sem cartão ou pagar agora para pular o teste. Adicione um antes do fim do teste para manter seu plano. Se não adicionar, seu espaço de trabalho fica pausado e seus posts são mantidos.` },
-      { q: 'Quais redes posso conectar?', a: `${p.count} hoje: ${p.live}. Instagram, Threads, páginas empresariais do LinkedIn e Pinterest aguardam aprovação. O X só funciona com o seu próprio app de desenvolvedor do X, e o X cobra de você o uso da API. Veja o <a href="/platforms">status das plataformas</a>.` },
+      { q: 'Quais redes posso conectar?', a: `${p.count} hoje: ${p.live}. Conecte uma conta comercial ou de criador pelo login do Instagram. Conecte seu perfil do Threads separadamente. As páginas de empresas do LinkedIn e o Pinterest ainda aguardam aprovação. O X só funciona com o seu próprio app de desenvolvedor do X, e o X cobra de você o uso da API. Veja o <a href="/platforms">status das plataformas</a>.` },
       { q: 'Quanto custa a IA?', a: 'Nada da nossa parte. Conecte pelo MCP o assistente que você já assina, ou adicione sua própria chave da OpenAI e pague direto à OpenAI. Não há créditos de IA nem sobretaxa.' },
       { q: 'Posso cancelar quando quiser?', a: 'Sim. Um administrador do espaço de trabalho cancela na página de Cobrança, e o plano continua até o fim do período que você já pagou. Veja <a href="/docs/billing">planos e cobrança</a>.' },
     ],
@@ -296,7 +297,7 @@ const dict: Dict = {
     trialQ: 'Como funciona o teste gratuito?',
     trialA: (days: number) => `Você pode testar qualquer plano por ${days} dias sem cartão ou pagar agora para pular o teste. Adicione um cartão a qualquer momento antes do fim do teste para manter seu plano; o primeiro pagamento é cobrado quando o teste termina. Se ele terminar sem cartão, seu espaço de trabalho fica pausado até você escolher um plano. Seus posts são mantidos, e seus canais e membros da equipe voltam a funcionar quando você assina um plano que os inclua. Cada endereço de e-mail tem direito a um teste gratuito.`,
     channelsQ: 'Quais canais posso conectar?',
-    channelsA: (count: number) => `${count} redes podem ser conectadas hoje, incluindo YouTube, páginas do Facebook, Bluesky, Slack, TikTok e perfis pessoais do LinkedIn. Instagram, Threads, páginas empresariais do LinkedIn e Pinterest aguardam a aprovação das plataformas, e o X só funciona com o seu próprio app de desenvolvedor do X (o X cobra de você o uso da API). Veja a <a href="/platforms">cobertura de plataformas</a>.`,
+    channelsA: (count: number) => `${count} redes podem ser conectadas hoje, incluindo YouTube, páginas do Facebook, Bluesky, Slack, TikTok e perfis pessoais do LinkedIn. Conecte uma conta comercial ou de criador pelo login do Instagram. Conecte seu perfil do Threads separadamente. As páginas de empresas do LinkedIn e o Pinterest ainda aguardam aprovação. O X só funciona com o seu próprio app de desenvolvedor do X (o X cobra de você o uso da API). Veja a <a href="/platforms">cobertura de plataformas</a>.`,
     extraQ: (channels: number) => `E se eu precisar de mais de ${channels} canais?`,
     extraA: (p: { plan: string; channels: number; monthly: number; yearly: string; extra: number; max: string }) => `O ${p.plan} inclui ${p.channels} canais; depois, cada canal extra custa $${p.monthly} por mês, ou $${p.yearly} por ano no plano anual, até ${p.extra} canais extras (${p.max} no total). Um administrador do espaço de trabalho os adiciona em <strong>Canais extras</strong>, na página de Cobrança, depois que o plano estiver pago. As mudanças são proporcionais, e não é possível ficar abaixo do número de canais já conectados.`,
     changeQ: 'Posso mudar ou cancelar meu plano?',
@@ -326,7 +327,7 @@ const dict: Dict = {
   },
   platformsPage: {
     title: (count: number) => `Redes sociais compatíveis: ${count} disponíveis hoje | PostDelegate`,
-    description: (count: number) => `As ${count} redes que você pode conectar ao PostDelegate hoje, do YouTube e Bluesky ao WordPress e Slack, e as que aguardam a aprovação das plataformas.`,
+    description: (count: number) => `Conheça as ${count} redes que você pode conectar ao PostDelegate, como contas profissionais do Instagram, Threads, páginas do Facebook e YouTube.`,
     eyebrow: 'Cobertura de plataformas',
     h1: (count: number) => `Redes sociais compatíveis: ${count} disponíveis hoje.`,
     lead: "Conecte uma rede disponível em Adicionar canal. As redes que chegam em breve aguardam a aprovação das plataformas. Reddit e X se conectam com um app que você mesmo cria.",
@@ -481,7 +482,7 @@ const dict: Dict = {
     seeComparison: 'Ver a comparação →',
     buffer: (low: number, high: number) => `O Buffer cobra de $${low} a $${high} por canal por mês nos primeiros dez canais e tem uma versão gratuita para três canais. Ele sai mais barato para um a três canais; os planos fixos do PostDelegate custam menos a partir de cinco canais.`,
     hootsuite: 'O Hootsuite é uma suíte completa, com caixa de entrada e social listening, a partir de $99 por usuário por mês. O PostDelegate cobre agendamento e aprovações por um preço fixo, sem a caixa de entrada.',
-    later: 'O Later é feito para Instagram, TikTok e planejamento visual, com créditos de IA e limites de posts por plano. O PostDelegate atende hoje YouTube, Bluesky, blogs e newsletters.',
+    later: 'O Later é feito para Instagram, TikTok e planejamento visual, com créditos de IA e limites de posts por plano. Com o PostDelegate, você planeja Reels do Instagram, posts no Threads e vídeos do YouTube em um único calendário.',
     sprout: 'O Sprout Social é uma plataforma ampla a partir de $79 por usuário por mês, com a API no plano Advanced. O PostDelegate inclui a API e o MCP em todos os planos.',
     publer: 'O Publer cobra por conta e por membro e tem uma versão gratuita. Ele sai mais barato para uma ou duas contas; o PostDelegate mantém um preço fixo conforme você cresce.',
     postBridge: 'Perguntas sobre canais, fluxo de trabalho e automação para fazer ao escolher entre duas ferramentas de publicação mais leves.',
@@ -491,14 +492,14 @@ const dict: Dict = {
     seeAlternatives: 'Ver as alternativas →',
     postizVsBuffer: 'Postiz vs Buffer',
     postizVsBufferText: 'Custos mensais calculados para 3, 10 e 30 contas, com cada preço ligado à sua fonte.',
-    body: (p: { starter: number; starterChannels: number; team: number; teamChannels: number; pro: number; proChannels: number; ultimate: number; ultimateChannels: number; liveCount: number; live: string; days: number }) => `<p>O PostDelegate é construído sobre o projeto de código aberto Postiz (AGPL-3.0). Veja <a href="/licenses">/licenses</a>.</p><p>Os dados da concorrência em cada página foram tirados dos próprios sites em outubro de 2026. Os planos mudam, então confira o site de cada serviço antes de decidir.</p><h2>Como escolher um agendador</h2><p>A maioria dos agendadores consegue colocar um post em um calendário. As diferenças que importam aparecem em quatro pontos. Primeiro, se as contas exatas que você gerencia podem se conectar e publicar hoje. Segundo, como o preço é montado: por canal, por conta, por pessoa ou por plano, e quanto dá o total com os seus números reais. Terceiro, como a IA é paga: uma franquia ou créditos no plano, ou sua própria chave. Quarto, como os rascunhos são revisados, pela sua equipe, pelos seus clientes e por qualquer assistente de IA que escreva por você.</p><h2>Para quem o PostDelegate é indicado</h2><ul><li><strong>Equipes que trabalham com assistentes de IA.</strong> O <a href="/mcp">servidor MCP</a> permite que Claude, ChatGPT, Cursor, Claude Code e outros clientes MCP criem rascunhos e agendem posts em todos os planos. Os rascunhos podem aguardar na caixa de revisão de IA até uma pessoa aprová-los. Uma <a href="/api">API REST</a> pública e webhooks também estão incluídos.</li><li><strong>Agências que precisam da aprovação do cliente.</strong> Os posts têm status, e os clientes aprovam posts por um link, sem criar conta. Em Clientes, os canais de cada cliente ficam agrupados.</li><li><strong>Quem está de olho no orçamento.</strong> Os planos têm preço fixo: $${p.starter} por mês para ${p.starterChannels} canais, $${p.team} para ${p.teamChannels} com membros da equipe, $${p.pro} para ${p.proChannels} e $${p.ultimate} para ${p.ultimateChannels}. Não há cobrança por pessoa, e a IA usa sua própria chave de API da OpenAI, então o PostDelegate nunca cobra por IA.</li><li><strong>Quem publica além dos grandes feeds.</strong> ${p.liveCount} redes podem ser conectadas hoje: ${p.live}.</li></ul><h2>Quem deve procurar outra opção por enquanto</h2><p>Instagram, páginas empresariais do LinkedIn, Threads e Pinterest aguardam a aprovação de cada plataforma e ainda não podem ser conectados, e o X só funciona com o seu próprio app de desenvolvedor do X (o X cobra de você o uso da API). Se uma delas é o seu canal principal, Buffer, Hootsuite, Later, Sprout Social ou Publer vão atender você melhor hoje. O mesmo vale se você precisa de uma caixa de entrada compartilhada para responder comentários e mensagens, ou de social listening, que o PostDelegate não oferece.</p><h2>Teste com o seu próprio conteúdo</h2><p>Todo plano do PostDelegate começa com um teste gratuito de ${p.days} dias, sem cartão de crédito. Conecte uma conta que você gerencia, prepare um post representativo, envie para aprovação e agende. Depois compare com o teste de qualquer serviço acima.</p>`,
+    body: (p: { starter: number; starterChannels: number; team: number; teamChannels: number; pro: number; proChannels: number; ultimate: number; ultimateChannels: number; liveCount: number; live: string; days: number }) => `<p>O PostDelegate é construído sobre o projeto de código aberto Postiz (AGPL-3.0). Veja <a href="/licenses">/licenses</a>.</p><p>Os dados da concorrência em cada página foram tirados dos próprios sites em outubro de 2026. Os planos mudam, então confira o site de cada serviço antes de decidir.</p><h2>Como escolher um agendador</h2><p>A maioria dos agendadores consegue colocar um post em um calendário. As diferenças que importam aparecem em quatro pontos. Primeiro, se as contas exatas que você gerencia podem se conectar e publicar hoje. Segundo, como o preço é montado: por canal, por conta, por pessoa ou por plano, e quanto dá o total com os seus números reais. Terceiro, como a IA é paga: uma franquia ou créditos no plano, ou sua própria chave. Quarto, como os rascunhos são revisados, pela sua equipe, pelos seus clientes e por qualquer assistente de IA que escreva por você.</p><h2>Para quem o PostDelegate é indicado</h2><ul><li><strong>Equipes que trabalham com assistentes de IA.</strong> O <a href="/mcp">servidor MCP</a> permite que Claude, ChatGPT, Cursor, Claude Code e outros clientes MCP criem rascunhos e agendem posts em todos os planos. Os rascunhos podem aguardar na caixa de revisão de IA até uma pessoa aprová-los. Uma <a href="/api">API REST</a> pública e webhooks também estão incluídos.</li><li><strong>Agências que precisam da aprovação do cliente.</strong> Os posts têm status, e os clientes aprovam posts por um link, sem criar conta. Em Clientes, os canais de cada cliente ficam agrupados.</li><li><strong>Quem está de olho no orçamento.</strong> Os planos têm preço fixo: $${p.starter} por mês para ${p.starterChannels} canais, $${p.team} para ${p.teamChannels} com membros da equipe, $${p.pro} para ${p.proChannels} e $${p.ultimate} para ${p.ultimateChannels}. Não há cobrança por pessoa, e a IA usa sua própria chave de API da OpenAI, então o PostDelegate nunca cobra por IA.</li><li><strong>Quem publica além dos grandes feeds.</strong> ${p.liveCount} redes podem ser conectadas hoje: ${p.live}.</li></ul><h2>Quem deve procurar outra opção por enquanto</h2><p>As páginas de empresas do LinkedIn e o Pinterest ainda aguardam aprovação. O X só funciona com o seu próprio app de desenvolvedor do X (o X cobra de você o uso da API). Se uma delas é o seu canal principal, Buffer, Hootsuite, Later, Sprout Social ou Publer vão atender você melhor hoje. O mesmo vale se você precisa de uma caixa de entrada compartilhada para responder comentários e mensagens, ou de social listening, que o PostDelegate não oferece.</p><h2>Teste com o seu próprio conteúdo</h2><p>Todo plano do PostDelegate começa com um teste gratuito de ${p.days} dias, sem cartão de crédito. Conecte uma conta que você gerencia, prepare um post representativo, envie para aprovação e agende. Depois compare com o teste de qualquer serviço acima.</p>`,
     questionsTitle: 'Perguntas',
     faqBufferQ: 'Qual é uma alternativa mais barata ao Buffer?',
     faqBufferA: (p: { starter: number; starterChannels: number; team: number; teamChannels: number }) => `A partir de cinco canais, o PostDelegate costuma custar menos que o Buffer: $${p.starter} por mês para ${p.starterChannels} canais e $${p.team} para ${p.teamChannels} canais com membros da equipe, enquanto o Buffer cobra por canal. Confira se as redes de que você precisa já podem ser conectadas hoje.`,
     faqAiQ: 'Qual agendador de redes sociais funciona com o Claude ou o ChatGPT?',
     faqAiA: 'Vários, hoje em dia. O PostDelegate tem um servidor MCP em todos os planos, então Claude, ChatGPT, Cursor, Claude Code e outros clientes MCP podem criar rascunhos e agendar posts, e os rascunhos podem aguardar em uma caixa de revisão de IA até uma pessoa aprovar. Buffer, Hootsuite e Publer também oferecem conexões MCP, em planos diferentes.',
-    faqMetaQ: 'O PostDelegate publica no Instagram, Facebook, páginas empresariais do LinkedIn ou TikTok?',
-    faqMetaA: (live: string) => `As páginas do Facebook já podem ser conectadas. Instagram e páginas empresariais do LinkedIn, junto com Threads e Pinterest, aguardam a aprovação de cada plataforma, e o X só funciona com o seu próprio app de desenvolvedor do X (o X cobra de você o uso da API). O TikTok já pode ser conectado; até o TikTok concluir a auditoria de Direct Post, as publicações enviadas direto para o TikTok saem como privadas, e você também pode enviar o vídeo para a caixa de entrada do TikTok e terminar a publicação no app. Hoje você também pode conectar ${live}.`,
+    faqMetaQ: "Posso publicar no Instagram, Threads, Facebook, LinkedIn e TikTok?",
+    faqMetaA: (live: string) => `As páginas do Facebook já podem ser conectadas. Conecte uma conta comercial ou de criador pelo login do Instagram. Conecte seu perfil do Threads separadamente. As páginas de empresas do LinkedIn e o Pinterest ainda aguardam aprovação. O X só funciona com o seu próprio app de desenvolvedor do X (o X cobra de você o uso da API). O TikTok já pode ser conectado; até o TikTok concluir a auditoria de Direct Post, as publicações enviadas direto para o TikTok saem como privadas, e você também pode enviar o vídeo para a caixa de entrada do TikTok e terminar a publicação no app. Hoje você também pode conectar ${live}.`,
     independent: (operator: string) => `O PostDelegate é operado de forma independente pela ${operator} e não tem afiliação com nenhum dos serviços comparados aqui nem é endossado por eles. Os nomes pertencem aos seus donos.`,
   },
   aboutPage: {
@@ -507,7 +508,7 @@ const dict: Dict = {
     eyebrow: 'Sobre o PostDelegate',
     h1: 'Um lar mais claro para o seu conteúdo social.',
     lead: 'O PostDelegate (Post Delegate) é um agendador de redes sociais operado pela Nasida Apps LLC.',
-    body: (site: typeof SITE, liveCount: number) => `<h2>O que estamos construindo</h2><p>O PostDelegate (Post Delegate) é um agendador de redes sociais operado pela ${site.operator}. Ele reúne um calendário visual, um editor de posts e uma biblioteca de mídia para criadores, equipes e quem trabalha com várias marcas.</p><h2>Como funciona</h2><p>Escreva um post uma vez, adapte para cada canal e agende no calendário. As equipes compartilham um espaço de trabalho, com canais agrupados por marca ou cliente. Todo plano começa com um teste gratuito de 7 dias, sem cartão de crédito.</p><h2>Canais que você pode conectar</h2><p>Hoje você pode conectar ${liveCount} redes, incluindo Páginas do Facebook, perfis pessoais do LinkedIn, TikTok, YouTube, Bluesky, Mastodon, Perfil da empresa no Google, Telegram, Discord e Slack, além de blogs e comunidades como WordPress, Medium e DEV.to. Instagram, Threads, Páginas de empresa do LinkedIn e Pinterest ainda aguardam a aprovação das plataformas. A lista atual está na página de <a href="/platforms">plataformas</a>. Aparecer nessa lista não garante que todo tipo de conta ou recurso de publicação já esteja disponível.</p><h2>Traga sua própria IA</h2><p>O PostDelegate nunca cobra por IA. A escrita com IA, o Agente e as imagens com IA usam a chave de API da OpenAI do seu próprio espaço de trabalho, e uma API REST pública e um servidor MCP permitem que Claude, ChatGPT, agentes de código e seus próprios scripts trabalhem com o seu calendário. Veja a <a href="/docs">documentação</a> para configurar.</p><h2 id="security">Contas e seu conteúdo</h2><p>Conecte contas sociais pelo fluxo de login oferecido para cada canal. Não envie suas senhas ou tokens de acesso das redes sociais para o suporte nem os cole em uma conversa com IA.</p><p>Leia nossa <a href="${site.legal.privacy}">política de privacidade</a> e nossos <a href="${site.legal.terms}">termos</a> para conhecer as práticas de dados e as condições do serviço. Para pedidos sobre conta ou dados, <a href="/support#data-requests">fale com o suporte</a>.</p><h2>Quem está por trás do PostDelegate</h2><p>O PostDelegate (Post Delegate) é operado pela ${site.operator}, constituída em 9 de setembro de 2026 no Wyoming, EUA, em ${site.address}. Para dúvidas, sugestões ou propostas de parceria, envie um e-mail para <a href="mailto:${site.email}">${site.email}</a>.</p>`,
+    body: (site: typeof SITE, liveCount: number) => `<h2>O que estamos construindo</h2><p>O PostDelegate (Post Delegate) é um agendador de redes sociais operado pela ${site.operator}. Ele reúne um calendário visual, um editor de posts e uma biblioteca de mídia para criadores, equipes e quem trabalha com várias marcas.</p><h2>Como funciona</h2><p>Escreva um post uma vez, adapte para cada canal e agende no calendário. As equipes compartilham um espaço de trabalho, com canais agrupados por marca ou cliente. Todo plano começa com um teste gratuito de 7 dias, sem cartão de crédito.</p><h2>Canais que você pode conectar</h2><p>Hoje você pode conectar ${liveCount} redes, incluindo Páginas do Facebook, perfis pessoais do LinkedIn, TikTok, YouTube, Bluesky, Mastodon, Perfil da empresa no Google, Telegram, Discord e Slack, além de blogs e comunidades como WordPress, Medium e DEV.to. Conecte uma conta comercial ou de criador pelo login do Instagram. Conecte seu perfil do Threads separadamente. As páginas de empresas do LinkedIn e o Pinterest ainda aguardam aprovação. A lista atual está na página de <a href="/platforms">plataformas</a>. Aparecer nessa lista não garante que todo tipo de conta ou recurso de publicação já esteja disponível.</p><h2>Traga sua própria IA</h2><p>O PostDelegate nunca cobra por IA. A escrita com IA, o Agente e as imagens com IA usam a chave de API da OpenAI do seu próprio espaço de trabalho, e uma API REST pública e um servidor MCP permitem que Claude, ChatGPT, agentes de código e seus próprios scripts trabalhem com o seu calendário. Veja a <a href="/docs">documentação</a> para configurar.</p><h2 id="security">Contas e seu conteúdo</h2><p>Conecte contas sociais pelo fluxo de login oferecido para cada canal. Não envie suas senhas ou tokens de acesso das redes sociais para o suporte nem os cole em uma conversa com IA.</p><p>Leia nossa <a href="${site.legal.privacy}">política de privacidade</a> e nossos <a href="${site.legal.terms}">termos</a> para conhecer as práticas de dados e as condições do serviço. Para pedidos sobre conta ou dados, <a href="/support#data-requests">fale com o suporte</a>.</p><h2>Quem está por trás do PostDelegate</h2><p>O PostDelegate (Post Delegate) é operado pela ${site.operator}, constituída em 9 de setembro de 2026 no Wyoming, EUA, em ${site.address}. Para dúvidas, sugestões ou propostas de parceria, envie um e-mail para <a href="mailto:${site.email}">${site.email}</a>.</p>`,
   },
   supportPage: {
     title: 'Suporte — PostDelegate',
@@ -549,6 +550,44 @@ const dict: Dict = {
     aiA: (name: string) => `Sim, pelo MCP. Adicione o PostDelegate ao Claude ou ao ChatGPT como conector personalizado, e o assistente pode listar seus canais, ler as regras de ${name} e criar um rascunho ou um post agendado para você. Peça primeiro um rascunho e confira no calendário antes de qualquer agendamento. A IA é por sua conta, e o PostDelegate nunca cobra por ela. Veja a [configuração do Claude](/docs/mcp/claude) e a [configuração do ChatGPT](/docs/mcp/chatgpt).`,
   },
   schedulers: {
+    'instagram-scheduler': {
+      title: "Agendar posts e Reels no Instagram | PostDelegate",
+      action: "Agendar posts e Reels no Instagram",
+      description: "Agende fotos, carrosséis e Reels em uma conta profissional do Instagram. Entre pelo Instagram sem precisar de uma página do Facebook.",
+      h1: "Agendar posts e Reels no Instagram.",
+      intro: "Em Adicionar canal, escolha Instagram (Standalone) e entre com sua conta profissional. Prepare o conteúdo e selecione a data e o horário no calendário do PostDelegate.",
+      plan: [
+        "Publique uma foto com uma legenda de até 2.200 caracteres.",
+        "Organize várias fotos ou vídeos em um carrossel.",
+        "Para um Reel, envie um único vídeo com o áudio já incluído.",
+      ],
+      limits: [
+        "Use uma conta comercial ou de criador. Não é possível conectar perfis pessoais.",
+        "Todo post precisa de uma imagem ou um vídeo. Para publicar apenas texto, você pode usar o Threads.",
+      ],
+      localFaq: [
+        { q: "Preciso de uma página do Facebook?", a: "Não. Entre diretamente com sua conta profissional do Instagram e autorize o PostDelegate a publicar." },
+      ],
+    },
+    'threads-scheduler': {
+      title: "Agendar posts no Threads | PostDelegate",
+      action: "Agendar posts no Threads",
+      description: "Agende textos, fotos e vídeos no Threads. Divida um anúncio longo em várias respostas e confira a ordem de publicação no calendário.",
+      h1: "Agendar posts no Threads.",
+      intro: "Em Adicionar canal, selecione Threads e faça login. Confira o nome do perfil antes de escolher a data e o horário de publicação.",
+      plan: [
+        "Comece a conversa com uma pergunta em texto, sem imagem.",
+        "Anexe uma foto ou um vídeo ou reúna vários arquivos em um carrossel.",
+        "Acrescente detalhes em uma sequência de respostas ao seu primeiro post.",
+      ],
+      limits: [
+        "Cada post ou resposta aceita até 500 caracteres. Um emoji pode ocupar mais de um caractere.",
+        "Conecte o Threads separadamente, mesmo que já use o Instagram no PostDelegate.",
+      ],
+      localFaq: [
+        { q: "Posso agendar uma sequência inteira?", a: "Sim. Escreva o primeiro post, adicione cada parte como resposta e escolha o horário de início. O PostDelegate publica as respostas na ordem definida." },
+      ],
+    },
     'youtube-scheduler': {
       action: 'Agendar vídeos',
       description: `Agende envios de vídeos no YouTube com título, visibilidade pública, privada ou não listada, miniatura e tags. Teste grátis de ${TRIAL_DAYS} dias, sem cartão.`,

@@ -1,11 +1,9 @@
 import type { APIRoute } from 'astro';
 import { SITE } from '../data/site';
 import { DOC_SECTIONS } from '../data/docs';
-import { AVAILABLE_NETWORKS, connectName, WAITING_NETWORKS } from '../data/networks';
+import { channelConnectionSummary, liveConnectList } from '../data/networks';
 import { PLANS, TRIAL_DAYS } from '../data/plans';
 export const GET: APIRoute = () => {
-  const live = AVAILABLE_NETWORKS.map(connectName).join(', ');
-  const waiting = WAITING_NETWORKS.map((network) => network.name).join(', ');
   const body = `# PostDelegate
 
 > An agentic AI scheduler for social media with one visual calendar, operated independently by ${SITE.operator}.
@@ -22,7 +20,7 @@ export const GET: APIRoute = () => {
 - Documentation is at ${SITE.url}/docs. The REST API base is https://app.postdelegate.com/api/public/v1 (OpenAPI spec: ${SITE.url}/openapi.json) and the MCP server is https://app.postdelegate.com/api/mcp. PostDelegate has no official marketplace listing in Claude or ChatGPT; assistants are added as custom connectors.
 - AI writing, the Agent and AI images inside the app run on the workspace's own OpenAI API key, added by an admin in Settings → AI. The customer pays OpenAI directly; PostDelegate never charges for AI. AI video is not available. Customers can also bring their own AI assistant, such as ChatGPT or Claude, through MCP.
 - TikTok: posts sent through the public API, the CLI, MCP or an AI assistant, bulk upload or CSV import always go to the creator's TikTok inbox to finish in the TikTok app. Posting directly, with the choice of who can see the post, happens only in the PostDelegate composer.
-- Connectable channels today: ${live}. Waiting on approval: ${waiting}. LinkedIn personal profiles are available; company Pages are not. Facebook Pages are available; personal Facebook profiles and groups are not. X works only through your own X developer app, and X bills you for API use.
+- Connectable channels today: ${channelConnectionSummary}
 - Application source code (AGPL-3.0): ${SITE.source}. License details: ${SITE.url}/licenses.
 
 ## Try before signing up
@@ -33,13 +31,13 @@ export const GET: APIRoute = () => {
 - You plan a week of social posts together, adapt each version for its channel and schedule them on one calendar.
 - You need a client to review a post by link without creating an account.
 - You want an AI assistant (Claude, ChatGPT, Cursor, Claude Code, Codex) to draft and schedule posts through MCP, with drafts held for a person to approve.
-- You publish to networks that connect today: ${live}.
+- You publish to one or more of the supported networks, including ${liveConnectList}.
 - You want flat pricing by channel count (from $${PLANS[0].monthly}/month after a ${TRIAL_DAYS}-day free trial, no card) and the REST API, MCP and webhooks on every plan.
 - You want to bring your own AI: your own OpenAI key or assistant, with no AI markup or credit allowance.
 - You need client approval links that need no account, bulk video scheduling or CSV import.
 
 ## When not to use PostDelegate
-- Your main channel is Instagram, Threads or LinkedIn company Pages, which are waiting on platform approval and cannot be connected yet, or X, which works only through your own X developer app and is billed by X for API use. PostDelegate's shared X app is not offered.
+- You need to publish directly to a personal Instagram account, a LinkedIn company Page or Pinterest. To publish on X, you must supply your own developer app and pay X for API use.
 - You want AI credits included in the plan, or AI video generation. PostDelegate does neither.
 - You need a shared social inbox for replies and messages, or social listening.
 - You need it at no cost for good. There is a ${TRIAL_DAYS}-day trial with no card, then a paid plan.

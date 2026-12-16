@@ -11,7 +11,7 @@ const t = strings(lang);
 const h = t.header;
 const href = (path: string) => localeHref(lang, path);
 // Live networks only; networks pending approval sit behind one "more" line to /platforms.
-const channelLinks = menuNetworks(['youtube', 'bluesky', 'wordpress', 'medium', 'devto', 'slack', 'discord', 'telegram', 'twitch', 'tumblr'])
+const channelLinks = menuNetworks(['instagram', 'threads', 'youtube', 'bluesky', 'wordpress', 'medium', 'devto', 'slack', 'discord', 'telegram', 'twitch', 'tumblr'])
   .filter((network) => network.available)
   .map((network) => ({ label: network.name, href: href(`/${network.scheduler}`) }));
 const groups: { label: string; channels?: boolean; links: { label: string; href: string; description?: string; more?: boolean }[] }[] = [
