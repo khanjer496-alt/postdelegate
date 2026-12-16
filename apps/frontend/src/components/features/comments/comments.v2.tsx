@@ -1,8 +1,9 @@
 'use client';
 
-import { FC, FormEvent, useCallback, useState } from 'react';
+import { FC, FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 import clsx from 'clsx';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -104,18 +105,19 @@ const usePostComments = (channel?: string, post?: string) =>
 
 const CommentRow: FC<{
   comment: PostComment;
+  canManage: boolean;
   autoReply?: string;
   busy: string | null;
   onReply?: (comment: PostComment, message: string) => Promise<boolean>;
   onHide: (comment: PostComment) => void;
   onDelete: (comment: PostComment) => void;
-}> = ({ comment, autoReply, busy, onReply, onHide, onDelete }) => {
+}> = ({ comment, canManage, autoReply, busy, onReply, onHide, onDelete }) => {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
   const send = async (e: FormEvent) => {
     e.preventDefault();
-    if (onReply && (await onReply(comment, message))) {
+    if (canManage && onReply && (await onReply(comment, message))) {
       setMessage('');
       setOpen(false);
     }
@@ -152,33 +154,35 @@ const CommentRow: FC<{
             {comment.text}
           </p>
         </div>
-        <div className="flex gap-[6px] shrink-0">
-          {onReply && (
-            <button type="button" className={buttonV2.ghost} onClick={() => setOpen(!open)}>
-              {t('comments_reply', 'Reply')}
-            </button>
-          )}
-          {!comment.own && (
+        {canManage && (
+          <div className="flex gap-[6px] shrink-0">
+            {onReply && (
+              <button type="button" className={buttonV2.ghost} onClick={() => setOpen(!open)}>
+                {t('comments_reply', 'Reply')}
+              </button>
+            )}
+            {!comment.own && (
+              <button
+                type="button"
+                className={buttonV2.ghost}
+                disabled={busy === `hide-${comment.id}`}
+                onClick={() => onHide(comment)}
+              >
+                {comment.hidden ? t('comments_unhide', 'Unhide') : t('comments_hide', 'Hide')}
+              </button>
+            )}
             <button
               type="button"
               className={buttonV2.ghost}
-              disabled={busy === `hide-${comment.id}`}
-              onClick={() => onHide(comment)}
+              disabled={busy === `delete-${comment.id}`}
+              onClick={() => onDelete(comment)}
             >
-              {comment.hidden ? t('comments_unhide', 'Unhide') : t('comments_hide', 'Hide')}
+              {t('comments_delete', 'Delete')}
             </button>
-          )}
-          <button
-            type="button"
-            className={buttonV2.ghost}
-            disabled={busy === `delete-${comment.id}`}
-            onClick={() => onDelete(comment)}
-          >
-            {t('comments_delete', 'Delete')}
-          </button>
-        </div>
+          </div>
+        )}
       </div>
-      {open && (
+      {open && canManage && onReply && (
         <form onSubmit={send} className="flex gap-[8px]">
           <input
             className={inputV2}
@@ -207,6 +211,7 @@ const CommentRow: FC<{
             <CommentRow
               key={reply.id}
               comment={reply}
+              canManage={canManage}
               busy={busy}
               onHide={onHide}
               onDelete={onDelete}
@@ -221,10 +226,11 @@ const CommentRow: FC<{
 // the comments of the channel's posts and their keyword auto-replies
 // (PD_FF_COMMENTS)
 const PostCommentsSection: FC<{
+  canManage: boolean;
   channel?: string;
   post?: string;
   setPost: (post: string) => void;
-}> = ({ channel, post, setPost }) => {
+}> = ({ canManage, channel, post, setPost }) => {
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
@@ -237,8 +243,16 @@ const PostCommentsSection: FC<{
     useCommentPosts(channel);
   const { data, error, mutate } = usePostComments(channel, post);
 
+  // The role change unmounts this editor. Its shared delete dialog can still resolve.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   const call = useCallback(
     async (key: string, path: string, method: string, body?: unknown) => {
+      if (!canManage || !mounted.current) return false;
       setBusy(key);
       try {
         const response = await fetch(path, {
@@ -264,7 +278,7 @@ const PostCommentsSection: FC<{
         setBusy(null);
       }
     },
-    [mutate]
+    [canManage, fetch, mutate, t, toaster]
   );
 
   const reply = (comment: PostComment, message: string) =>
@@ -362,71 +376,81 @@ const PostCommentsSection: FC<{
             </EmptyV2>
           ) : (
             <div className="flex flex-col gap-[16px] min-w-0">
-              <CardV2
-                title={t('comments_rules', 'Keyword auto-replies')}
-                subtitle={t(
-                  'comments_rules_hint',
-                  'A new comment on this post that contains the keyword gets the reply, once, usually within a minute.'
-                )}
-              >
-                {!!data?.rules.length && (
-                  <div className="flex flex-col gap-[8px]">
-                    {data.rules.map((rule) => (
-                      <div key={rule.id} className="flex items-center gap-[8px] text-[12.5px]">
-                        <span className="flex-1 min-w-0">
-                          <span className="font-[700]">“{rule.keyword}”</span>
-                          <span className="text-pdInk3"> → </span>
-                          <span className="break-words">{rule.reply}</span>
-                        </span>
-                        <button
-                          type="button"
-                          className={buttonV2.ghost}
-                          aria-pressed={rule.active}
-                          disabled={busy === `rule-${rule.id}`}
-                          onClick={() =>
-                            call(`rule-${rule.id}`, `/comments/rules/${rule.id}`, 'PUT', {
-                              active: !rule.active,
-                            })
-                          }
-                        >
-                          {rule.active ? t('comments_rule_on', 'On') : t('comments_rule_off', 'Off')}
-                        </button>
-                        <button
-                          type="button"
-                          className={buttonV2.ghost}
-                          disabled={busy === `rule-${rule.id}`}
-                          onClick={() => call(`rule-${rule.id}`, `/comments/rules/${rule.id}`, 'DELETE')}
-                        >
-                          {t('comments_delete', 'Delete')}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <form onSubmit={addRule} className="grid grid-cols-[160px_minmax(0,1fr)_auto] mobile:grid-cols-1 gap-[8px]">
-                  <input
-                    className={inputV2}
-                    value={keyword}
-                    maxLength={100}
-                    required
-                    aria-label={t('comments_keyword', 'Keyword')}
-                    placeholder={t('comments_keyword', 'Keyword')}
-                    onChange={(e) => setKeyword(e.target.value)}
-                  />
-                  <input
-                    className={inputV2}
-                    value={ruleReply}
-                    maxLength={2200}
-                    required
-                    aria-label={t('comments_rule_reply', 'Reply')}
-                    placeholder={t('comments_rule_reply_placeholder', 'Reply to send')}
-                    onChange={(e) => setRuleReply(e.target.value)}
-                  />
-                  <button type="submit" className={buttonV2.primary} disabled={busy === 'rule'}>
-                    {t('comments_add_rule', 'Add auto-reply')}
-                  </button>
-                </form>
-              </CardV2>
+              {(canManage || !!data?.rules.length) && (
+                <CardV2
+                  title={t('comments_rules', 'Keyword auto-replies')}
+                  subtitle={t(
+                    'comments_rules_hint',
+                    'A new comment on this post that contains the keyword gets the reply, once, usually within a minute.'
+                  )}
+                >
+                  {!!data?.rules.length && (
+                    <div className="flex flex-col gap-[8px]">
+                      {data.rules.map((rule) => (
+                        <div key={rule.id} className="flex items-center gap-[8px] text-[12.5px]">
+                          <span className="flex-1 min-w-0">
+                            <span className="font-[700]">“{rule.keyword}”</span>
+                            <span className="text-pdInk3"> → </span>
+                            <span className="break-words">{rule.reply}</span>
+                          </span>
+                          {canManage ? (
+                            <>
+                              <button
+                                type="button"
+                                className={buttonV2.ghost}
+                                aria-pressed={rule.active}
+                                disabled={busy === `rule-${rule.id}`}
+                                onClick={() =>
+                                  call(`rule-${rule.id}`, `/comments/rules/${rule.id}`, 'PUT', {
+                                    active: !rule.active,
+                                  })
+                                }
+                              >
+                                {rule.active ? t('comments_rule_on', 'On') : t('comments_rule_off', 'Off')}
+                              </button>
+                              <button
+                                type="button"
+                                className={buttonV2.ghost}
+                                disabled={busy === `rule-${rule.id}`}
+                                onClick={() => call(`rule-${rule.id}`, `/comments/rules/${rule.id}`, 'DELETE')}
+                              >
+                                {t('comments_delete', 'Delete')}
+                              </button>
+                            </>
+                          ) : (
+                            <span>{rule.active ? t('comments_rule_on', 'On') : t('comments_rule_off', 'Off')}</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {canManage && (
+                    <form onSubmit={addRule} className="grid grid-cols-[160px_minmax(0,1fr)_auto] mobile:grid-cols-1 gap-[8px]">
+                      <input
+                        className={inputV2}
+                        value={keyword}
+                        maxLength={100}
+                        required
+                        aria-label={t('comments_keyword', 'Keyword')}
+                        placeholder={t('comments_keyword', 'Keyword')}
+                        onChange={(e) => setKeyword(e.target.value)}
+                      />
+                      <input
+                        className={inputV2}
+                        value={ruleReply}
+                        maxLength={2200}
+                        required
+                        aria-label={t('comments_rule_reply', 'Reply')}
+                        placeholder={t('comments_rule_reply_placeholder', 'Reply to send')}
+                        onChange={(e) => setRuleReply(e.target.value)}
+                      />
+                      <button type="submit" className={buttonV2.primary} disabled={busy === 'rule'}>
+                        {t('comments_add_rule', 'Add auto-reply')}
+                      </button>
+                    </form>
+                  )}
+                </CardV2>
+              )}
 
               <CardV2
                 title={t('comments_on_post', 'Comments')}
@@ -453,6 +477,7 @@ const PostCommentsSection: FC<{
                       <CommentRow
                         key={comment.id}
                         comment={comment}
+                        canManage={canManage}
                         autoReply={data.autoReplies[comment.id]}
                         busy={busy}
                         onReply={reply}
@@ -477,6 +502,8 @@ type CommentsTab = 'comments' | 'mentions' | 'search';
 // tab only while its flag is on
 export const CommentsV2: FC = () => {
   const t = useT();
+  const user = useUser();
+  const canManage = user?.role === 'ADMIN' || user?.role === 'SUPERADMIN';
   const commentsOn = useFeature('comments');
   const engagementOn = useFeature('engagement');
   const tabs: { key: CommentsTab; label: string }[] = [
@@ -504,15 +531,17 @@ export const CommentsV2: FC = () => {
     <PageV2
       title={t('comments_title', 'Comments')}
       subtitle={
-        engagementOn
-          ? t(
-              'comments_subtitle_engagement',
-              'Answer comments and mentions, and find public posts to reply to.'
-            )
-          : t(
-              'comments_subtitle',
-              'Read and answer comments on your posts, and reply automatically when a comment contains a keyword.'
-            )
+        canManage && (
+          engagementOn
+            ? t(
+                'comments_subtitle_engagement',
+                'Answer comments and mentions, and find public posts to reply to.'
+              )
+            : t(
+                'comments_subtitle',
+                'Read and answer comments on your posts, and reply automatically when a comment contains a keyword.'
+              )
+        )
       }
       actions={
         section === 'comments' &&
@@ -555,7 +584,13 @@ export const CommentsV2: FC = () => {
         className="flex flex-col gap-[16px] min-w-0"
       >
         {section === 'comments' && (
-          <PostCommentsSection channel={channel} post={post} setPost={setPost} />
+          <PostCommentsSection
+            key={canManage ? 'editor' : 'reader'}
+            canManage={canManage}
+            channel={channel}
+            post={post}
+            setPost={setPost}
+          />
         )}
         {section === 'mentions' && <MentionsSection />}
         {section === 'search' && <SearchSection />}
