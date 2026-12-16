@@ -34,6 +34,8 @@ Content is HTML: each line in `<p>`. Dates are UTC ISO 8601. REST `POST /posts` 
 
 {{networks}}
 
+{{own_apps}} require your own developer apps. Reddit is for personal, non-commercial use. X bills your developer account for API use. Check the connected channels before offering to post.
+
 Follow-ups are published on: {{followup_names}}. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range.
 
 ## Rules

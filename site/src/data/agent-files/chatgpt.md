@@ -28,7 +28,9 @@ Platform IDs and approximate character limits follow. Read `integrationSchema` f
 
 {{networks_compact}}
 
-X and Reddit require your own developer apps. Follow-ups are published on: {{followup_names}}. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range.
+{{own_apps}} require your own developer apps. Reddit is for personal, non-commercial use. X bills your developer account for API use. Check the connected channels before offering to post.
+
+Follow-ups are published on: {{followup_names}}. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range.
 
 Docs: {{site}}/docs/mcp. Tools reference: {{site}}/docs/mcp/tools.
 

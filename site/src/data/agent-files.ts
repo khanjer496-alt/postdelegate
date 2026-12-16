@@ -4,7 +4,7 @@
 // from the MCP tools in libraries/nestjs-libraries/src/chat/tools and the providers
 // and DTOs in libraries/nestjs-libraries/src; re-check them when that code changes.
 import { SITE } from './site';
-import { AVAILABLE_NETWORKS, analyticsCoverage, connectName } from './networks';
+import { AVAILABLE_NETWORKS, OWN_APP_NETWORKS, analyticsCoverage, connectName } from './networks';
 import { PLANS } from './plans';
 import skillTemplate from './agent-files/skill.md?raw';
 import agentsTemplate from './agent-files/agents.md?raw';
@@ -75,6 +75,7 @@ const values = {
   connect: render(connectPartial, base).trim(),
   safety: safetyPartial.trim(),
   networks: networksFull,
+  own_apps: OWN_APP_NETWORKS.map((network) => `${network.platform} (\`${network.identifier}\`)`).join(' and '),
   networks_compact: networksCompact,
   network_names: networkNames,
   followup_names: followUpNames,

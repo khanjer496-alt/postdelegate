@@ -104,7 +104,9 @@ Fair use: one render at a time per workspace with up to 3 waiting, 30 videos a d
 
 {{networks}}
 
-Only these networks can be connected today. No other network can be connected. Do not offer to post to them. Follow-ups (`postsAndComments[1..]`) are published on: {{followup_names}}. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range.
+{{own_apps}} require your own developer apps. Reddit is for personal, non-commercial use. X bills your developer account for API use. Check the connected channels before offering to post.
+
+Follow-ups (`postsAndComments[1..]`) are published on: {{followup_names}}. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range.
 
 ## Safety rules
 

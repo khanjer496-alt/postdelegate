@@ -98,7 +98,9 @@ A render only creates media, never a post. Fair use: one render at a time per wo
 
 {{networks}}
 
-Follow-up entries are published on: {{followup_names}}. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range. X and Reddit require your own developer apps.
+{{own_apps}} require your own developer apps. Reddit is for personal, non-commercial use. X bills your developer account for API use. Check the connected channels before offering to post.
+
+Follow-up entries are published on: {{followup_names}}. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range.
 
 ## Errors and limits
 
