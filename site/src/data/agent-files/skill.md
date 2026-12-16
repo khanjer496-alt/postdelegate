@@ -88,7 +88,7 @@ Fair use: one render at a time per workspace with up to 3 waiting, 30 videos a d
 ```
 
 - One `socialPost` entry per channel and date. Each entry has its own `date` (UTC ISO 8601) and `type` (`draft`, `schedule` or `now`).
-- `postsAndComments[0]` is the post. Later items are follow-ups (comments or thread replies), but only on networks that support them (listed below). Ask before you split text into a thread.
+- `postsAndComments[0]` is the post. Later items are follow-ups (comments or thread replies), but only on networks that support them (examples below). Ask before you split text into a thread.
 - `attachments` items are an uploaded media `path` string, or `{ "path", "alt"?, "thumbnail"?, "thumbnailTimestamp"? }`. `thumbnail` is the path of an uploaded JPEG or PNG used as a video cover, and `thumbnailTimestamp` is a frame in milliseconds.
 - `settings` is a list of `{ "key", "value" }` taken from the `integrationSchema` settings schema. Use `[]` for networks with no settings.
 - Drafts are only checked for empty content. `schedule` and `now` get the full checks: settings, media rules, length. So a draft can still need fixes before it is scheduled.
@@ -106,7 +106,7 @@ Fair use: one render at a time per workspace with up to 3 waiting, 30 videos a d
 
 {{own_apps}} require your own developer apps. Reddit is for personal, non-commercial use. X bills your developer account for API use. Check the connected channels before offering to post.
 
-Follow-ups (`postsAndComments[1..]`) are published on: {{followup_names}}. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range.
+Networks that support follow-ups include {{followup_names}}. Check the connected channel’s settings and permissions first. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range.
 
 ## Safety rules
 
