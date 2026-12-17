@@ -126,6 +126,18 @@ class ChannelConnectTest {
     }
 
     @Test
+    fun theOpenComposerShowsHowAConnectWent() {
+        // also a composer a share opened while the connect was in the browser
+        assertEquals(ConnectReturnTarget.Composer, connectReturnTarget(composerOpen = true, workspaceScreenOpen = false))
+        assertEquals(ConnectReturnTarget.Channels, connectReturnTarget(composerOpen = false, workspaceScreenOpen = false))
+        assertNull(connectReturnTarget(composerOpen = false, workspaceScreenOpen = true))
+
+        assertFalse(parseConnectReturn("postiz://integrations?attempt=$attempt&msgType=success", pending, now)!!.isError)
+        assertTrue(parseConnectReturn("postiz://integrations?attempt=$attempt&msgType=error", pending, now)!!.isError)
+        assertFalse(parseConnectReturn("postiz://integrations?msgType=error", pending, now)!!.isError)
+    }
+
+    @Test
     fun otherLinksAreNotConnectReturns() {
         assertNull(parseConnectReturn("postiz://auth/callback?code=1&state=2", pending, now))
         assertNull(parseConnectReturn("https://integrations?attempt=$attempt", pending, now))

@@ -196,6 +196,29 @@ class ExistingPostTest {
     }
 
     @Test
+    fun aPublishedStateTheServerNamesIsShownAsNamed() {
+        // GET /posts (minified, "pl") and the full shape: the label only comes on such posts
+        assertEquals("Sent to TikTok inbox", publishedLabel(JSONObject().put("s", "PUBLISHED").put("pl", "Sent to TikTok inbox")))
+        assertEquals("Sent to TikTok inbox", publishedLabel(JSONObject().put("state", "PUBLISHED").put("publishedLabel", "Sent to TikTok inbox")))
+        assertNull(publishedLabel(JSONObject().put("s", "PUBLISHED")))
+        assertNull(publishedLabel(JSONObject().put("s", "PUBLISHED").put("pl", JSONObject.NULL)))
+        assertNull(publishedLabel(JSONObject().put("s", "PUBLISHED").put("pl", " ")))
+
+        assertEquals("Sent to TikTok inbox", postStatusText("PUBLISHED", "", "Sent to TikTok inbox"))
+        assertEquals("Published", postStatusText("PUBLISHED", ""))
+        // a label never names another state
+        assertEquals("Scheduled", postStatusText("QUEUE", "", "Sent to TikTok inbox"))
+        assertEquals("In review", postStatusText("PUBLISHED", "IN_REVIEW", "Sent to TikTok inbox"))
+
+        val published = ExistingPost.parse(group(state = "PUBLISHED", publishDate = "2026-12-01T09:00:00.000Z"))
+        assertEquals(
+            "Sent to TikTok inbox. You can update its details here; it isn't sent again.",
+            postActions(published, now, publishedLabel = "Sent to TikTok inbox").note,
+        )
+        assertTrue(postActions(published, now).note!!.startsWith("This post was published."))
+    }
+
+    @Test
     fun actionsFollowWhatTheServerAllows() {
         val queued = postActions(ExistingPost.parse(group()), now)
         assertTrue(queued.edit && queued.reschedule && queued.postNow && queued.delete && queued.duplicate)
