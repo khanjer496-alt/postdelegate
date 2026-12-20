@@ -9,7 +9,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Provider } from '@prisma/client';
-import { Transform } from 'class-transformer';
+import { Exclude, Transform } from 'class-transformer';
 import { parseReferralCode } from '@gitroom/helpers/affiliate/affiliate.cookie';
 
 // Applies only when setting a password. Sign-in keeps accepting existing
@@ -49,6 +49,10 @@ export const NewPassword = () =>
   });
 
 export class ActivationContext {
+  // Set only by the controller, never from registration form fields.
+  @Exclude()
+  iosNative?: boolean;
+
   @IsOptional()
   @IsString()
   @MaxLength(100)

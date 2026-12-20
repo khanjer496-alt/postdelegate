@@ -316,7 +316,36 @@ A real disaster restore is the same procedure, but into the production stack's d
 
 ## Erasing a person's data on request
 
-The [privacy policy](legal-public/privacy.html) and [data deletion page](legal-public/data-deletion.html) promise two things. In-app account deletion removes data from active use at once (a soft delete). On a verified email request we then **permanently erase** the person's records, channel credentials and uploaded media within 30 days. The operator command `erase-account` does the second part. It ships in the release image (`Dockerfile.release` builds it with the backend and installs `/usr/local/bin/erase-account`); its source is `apps/backend/src/commands/erase-account.ts`, and the logic is in `libraries/nestjs-libraries/src/database/prisma/erasure/`.
+The [privacy policy](legal-public/privacy.html) and [data deletion page](legal-public/data-deletion.html) describe immediate account closure and permanent erasure within 30 days of a verified request. A signed-in iPhone confirmation is itself a verified request. Other clients can request permanent erasure by verified email. The operator command `erase-account` ships in the release image. Its source is `apps/backend/src/commands/erase-account.ts`, with the underlying operations in `libraries/nestjs-libraries/src/database/prisma/erasure/`.
+
+### iPhone requests
+
+Assign the daily queue check to the privacy operator before enabling this release. The work is manual. The deadline starts at the iPhone confirmation, including any time spent on provider or storage retries. No customer follow-up is required. Keep the application and operator command on the same private persistent `/config` volume with the same service UID. Verify `TOKEN_ENCRYPTION_KEY` and retained decryption keys, outbound transactional email, storage and provider lifecycle readiness on staging. Never copy production requests to staging.
+
+An owned channel subject to managed revocation (currently YouTube, including prior connections) blocks iPhone deletion before billing if its lifecycle is unavailable. The API returns `ERASURE_PROVIDER_NOT_READY`. Resolve the [authorization cleanup gates](authorization-lifecycle-operations.md) before offering this to affected accounts. A Google sign-in alone is independent of a YouTube channel.
+
+1. Each day compare the server's `iOS erasure requested` events with pending files. Run `ls -lat /config/erasure-requests` **inside the application container**. The directory is created on the first request. Keep its permissions at 0700 and files at 0600. A UUID filename is the request ID. Work oldest first, investigate unexplained files or missing events immediately and escalate any request still open at day 21.
+2. Run the dry run below. Verify one closed account, its request date, and only closed workspaces where the account is the sole owner and sole member. The command validates the encrypted request against the disabled user row and rechecks ownership under a database lock. It excludes unrelated accounts, waitlist entries and shared workspaces. Never use `--email`, a workspace override or a bypass flag for an iPhone request.
+
+   ```sh
+   erase-account --ios-request "$request_id" --dry-run
+   ```
+
+3. After checking the plan, run the following command once. Keep the audit record and review all receipts for the request, including any earlier partial runs. For a provider block, resolve the lifecycle issue and rerun after revocation. If an object failed or has a pending key, check surviving references and complete cleanup before confirming. Verify billing cancellation and record any legal retention follow-ups. A completed database operation alone does not prove storage cleanup.
+
+   ```sh
+   erase-account --ios-request "$request_id" --confirm "$request_id"
+   ```
+
+4. Use the completed JSON receipt's **filename** under `/config/erasure-receipts`. Only after verifying all cleanup, run this separate notification command. It sends a transactional confirmation to the original account address and removes the encrypted queue entry after the mail provider accepts it. A failed send retains the file for retry. Check mail delivery before retrying an interrupted send.
+
+   ```sh
+   erase-account --ios-request "$request_id" --confirm "$request_id" --notify-complete "$receipt_filename"
+   ```
+
+5. A crash before account closure can leave an unverified file. A crash after erasure can leave a pending completion notice. Match the exact request ID against the account marker, audit events and all receipts before acting. Stop on any mismatch. Remove an abandoned file only after verifying the request never committed, then record the cleanup. Never restore a deleted account for this process. Reconcile pending files and fulfilled requests against the audit record after any backup restoration.
+
+### Requests received by email
 
 ### 1. Verify the request first
 

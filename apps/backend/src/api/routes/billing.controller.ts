@@ -10,7 +10,10 @@ import {
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization, User } from '@prisma/client';
-import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
+import {
+  BillingSubscribeDto,
+  checkoutMetadataValue,
+} from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
 import { AdminApplyCouponDto } from '@gitroom/nestjs-libraries/dtos/billing/admin.apply.coupon.dto';
 import { ApiTags } from '@nestjs/swagger';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
@@ -32,6 +35,8 @@ import {
   ANDROID_TWA_MANAGE_PLAN_MESSAGE,
   isAndroidAppRequest,
 } from '@gitroom/helpers/utils/android.twa';
+
+import { isIOSAppRequest } from '@gitroom/helpers/utils/native.auth';
 
 // Whether this checkout gets the free trial. Deliberately one-way: a request
 // may decline the trial, but cannot grant one to an organisation that has
@@ -60,9 +65,11 @@ export class BillingController {
     return this._paymentService.getProviderForOrganization(org.id, 'web');
   }
 
-  // Play policy: the Android app cannot start Stripe checkout, portal,
-  // or subscription changes. The web app stays the place to manage a plan.
-  private assertNotAndroidApp(req: Request) {
+  // The native clients never start checkout or manage paid plans.
+  private assertWebBilling(req: Request) {
+    if (isIOSAppRequest(req)) {
+      throw new HttpException('This action is unavailable in the app.', 403);
+    }
     if (isAndroidAppRequest(req)) {
       throw new HttpException(ANDROID_TWA_MANAGE_PLAN_MESSAGE, 403);
     }
@@ -99,7 +106,7 @@ export class BillingController {
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async applyDiscount(@GetOrgFromRequest() org: Organization,
     @Req() req: Request) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     return {
       applied: !!(await (await this.provider(org)).applyDiscount(org)),
     };
@@ -109,7 +116,7 @@ export class BillingController {
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async finishTrial(@GetOrgFromRequest() org: Organization,
     @Req() req: Request) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     await this._paymentService.assertCanFinishTrial(org.id);
     const provider = await this.provider(org);
     try {
@@ -147,12 +154,12 @@ export class BillingController {
     @Body('skipTrial') skipTrial: unknown,
     @Req() req: Request
   ) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     if (await this.assertNoOtherSubscribedAccount(user)) {
       return { blocked: true };
     }
 
-    const uniqueId = req?.cookies?.track;
+    const uniqueId = checkoutMetadataValue(req?.cookies?.track);
     return (await this.provider(org)).embedded(
       uniqueId,
       org.id,
@@ -173,12 +180,12 @@ export class BillingController {
     @Body('skipTrial') skipTrial: unknown,
     @Req() req: Request
   ) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     if (await this.assertNoOtherSubscribedAccount(user)) {
       return { blocked: true };
     }
 
-    const uniqueId = req?.cookies?.track;
+    const uniqueId = checkoutMetadataValue(req?.cookies?.track);
     return (await this.provider(org)).subscribe(
       uniqueId,
       org.id,
@@ -186,6 +193,29 @@ export class BillingController {
       body,
       allowTrialFor(await this._usersService.canStartTrial(org), { skipTrial })
     );
+  }
+
+  @Post('/ios-trial')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  async startIosTrial(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
+    @Body('expectedWorkspaceId') expectedWorkspaceId: unknown,
+    @Req() req: Request
+  ) {
+    if (!isIOSAppRequest(req) || isAndroidAppRequest(req)) {
+      throw new HttpException('Unsupported client.', 403);
+    }
+    if (req.headers.showorg !== org.id || expectedWorkspaceId !== org.id) {
+      throw new HttpException({ code: 'WORKSPACE_CHANGED' }, 409);
+    }
+    if (await this.assertNoOtherSubscribedAccount(user)) {
+      return { blocked: true };
+    }
+    if (!(await this._usersService.canStartTrial(org))) {
+      return { trialUsed: true };
+    }
+    return (await this.provider(org)).startIosTrial(org.id, user.id);
   }
 
   @Post('/start-trial')
@@ -199,7 +229,7 @@ export class BillingController {
     @Body('skipTrial') skipTrial: unknown,
     @Req() req: Request
   ) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     if (await this.assertNoOtherSubscribedAccount(user)) {
       return { blocked: true };
     }
@@ -207,7 +237,7 @@ export class BillingController {
       return { trialUsed: true };
     }
 
-    const uniqueId = req?.cookies?.track;
+    const uniqueId = checkoutMetadataValue(req?.cookies?.track);
     return (await this.provider(org)).startTrial(
       uniqueId,
       org.id,
@@ -242,7 +272,7 @@ export class BillingController {
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async modifyPayment(@GetOrgFromRequest() org: Organization,
     @Req() req: Request) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     const { url } = await (await this.provider(org)).portalLink(org.id);
     return {
       portal: url,
@@ -253,7 +283,7 @@ export class BillingController {
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async addPaymentMethod(@GetOrgFromRequest() org: Organization,
     @Req() req: Request) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     const { url } = await (
       await this.provider(org)
     ).addPaymentMethodLink(org.id);
@@ -286,7 +316,7 @@ export class BillingController {
     @Body() body: BillingCancelDto,
     @Req() req: Request
   ) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     const result = await (
       await this.provider(org)
     ).setToCancel(org.id, body.intent);
@@ -316,7 +346,7 @@ export class BillingController {
     @Body() body: BillingSubscribeDto,
     @Req() req: Request
   ) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     return (await this.provider(org)).prorate(org.id, body);
   }
 
@@ -333,7 +363,7 @@ export class BillingController {
     @Body() body: BillingExtraChannelsDto,
     @Req() req: Request
   ) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     return (await this.provider(org)).setExtraChannels(
       org.id,
       body.extraChannels
@@ -371,7 +401,7 @@ export class BillingController {
     @GetOrgFromRequest() org: Organization,
     @Req() req: Request
   ) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     if (!user.isSuperAdmin) {
       throw new HttpException('Unauthorized', 400);
     }
@@ -398,7 +428,7 @@ export class BillingController {
     @Body() body: AdminApplyCouponDto,
     @Req() req: Request
   ) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     if (!user.isSuperAdmin) {
       throw new HttpException('Unauthorized', 400);
     }
@@ -412,7 +442,7 @@ export class BillingController {
     @GetOrgFromRequest() org: Organization,
     @Req() req: Request
   ) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     if (!user.isSuperAdmin) {
       throw new HttpException('Unauthorized', 400);
     }
@@ -427,7 +457,7 @@ export class BillingController {
     @GetOrgFromRequest() org: Organization,
     @Req() req: Request
   ) {
-    this.assertNotAndroidApp(req);
+    this.assertWebBilling(req);
     if (!user.isSuperAdmin) {
       throw new Error('Unauthorized');
     }

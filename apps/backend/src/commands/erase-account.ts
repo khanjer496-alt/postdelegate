@@ -3,6 +3,8 @@
 //   erase-account --email user@example.com --dry-run
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
+import { sendErasureCompletion } from './erase-account.notify';
 import { DatabaseModule } from '@gitroom/nestjs-libraries/database/prisma/database.module';
 import { getTemporalModule } from '@gitroom/nestjs-libraries/temporal/temporal.module';
 import { ErasureRepository } from '@gitroom/nestjs-libraries/database/prisma/erasure/erasure.repository';
@@ -127,7 +129,9 @@ export const formatReport = (report: ErasureReport) => {
   if (!real) {
     lines.push(
       '',
-      'To erase for real, repeat the target: erase-account --email <email> --confirm <email>'
+      report.iosRequestId
+        ? 'After checking the scope, run erase-account --ios-request <id> --confirm <id>'
+        : 'To erase for real, repeat the target: erase-account --email <email> --confirm <email>'
     );
   }
 
@@ -165,8 +169,17 @@ async function main() {
 
   let code = 0;
   try {
-    const report = await app.get(ErasureService).run(options);
-    console.log(formatReport(report));
+    if (options.notifyComplete) {
+      await sendErasureCompletion(
+        options.iosRequestId,
+        options.notifyComplete,
+        app.get(EmailService)
+      );
+      console.log('Completion notice accepted. Encrypted request removed.');
+    } else {
+      const report = await app.get(ErasureService).run(options);
+      console.log(formatReport(report));
+    }
   } catch (err: any) {
     if (err instanceof ErasureRefusal) {
       console.error(`REFUSED (${err.code}): ${err.message}`);

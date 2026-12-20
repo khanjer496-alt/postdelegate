@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { IosErasureRequest, iosTombstone } from './ios-request';
 import {
   PrismaRepository,
   PrismaService,
@@ -535,6 +536,29 @@ export class ErasureRepository {
     private _transaction: PrismaTransaction
   ) {}
 
+  async iosTarget(request: IosErasureRequest): Promise<ErasureUserRow> {
+    const user = await this._prisma.model.user.findUnique({
+      where: {
+        id: request.userId, email: iosTombstone(request), deletedAt: { not: null },
+        activated: false, isSuperAdmin: false,
+      },
+      select: {
+        id: true, email: true, providerName: true, isSuperAdmin: true,
+        deletedAt: true, createdAt: true, pictureId: true,
+      },
+    });
+    if (!user) throw new Error('No disabled account matches the committed iOS request.');
+    return user;
+  }
+
+  remainingIosOrganizations(request: IosErasureRequest) {
+    // Already erased organizations are absent on retry. An organization
+    // that still exists but has lost the original owner must block instead.
+    return this._prisma.model.organization.findMany({
+      where: { id: { in: request.ownedIds } }, select: { id: true },
+    });
+  }
+
   // Accounts removed from the app have their email replaced by
   // deleted_<md5 of the lowercase email>_<suffix>, so they are found by prefix
   findUsers(
@@ -791,9 +815,26 @@ export class ErasureRepository {
     );
   }
 
-  eraseOrganization(org: string) {
+  eraseOrganization(org: string, request?: IosErasureRequest) {
     return this._transaction.model.$transaction(
-      (tx) => this.runSteps(tx, organizationSteps(org), true),
+      async (tx) => {
+        if (request) {
+          // Hold the parent FK lock against new members, then lock existing
+          // memberships. A team change after the dry run must fail closed.
+          await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${org} FOR UPDATE`;
+          await tx.$queryRaw`SELECT id FROM "UserOrganization" WHERE "organizationId" = ${org} FOR UPDATE`;
+          const owner = await tx.userOrganization.findFirst({
+            where: {
+              organizationId: org, userId: request.userId, role: 'SUPERADMIN', disabled: false,
+              user: { email: iosTombstone(request), deletedAt: { not: null }, activated: false, isSuperAdmin: false },
+              organization: { deletedAt: { not: null }, users: { none: { userId: { not: request.userId } } } },
+            },
+            select: { id: true },
+          });
+          if (!request.ownedIds.includes(org) || !owner) throw new Error('iOS workspace ownership changed');
+        }
+        return this.runSteps(tx, organizationSteps(org), true);
+      },
       TRANSACTION
     );
   }
@@ -922,10 +963,21 @@ export class ErasureRepository {
   // Hard-deletes the person. With an affiliate commission ledger the user row
   // is kept as an anonymised tombstone because AffiliateProfile.userId is a
   // required foreign key of the ledger.
-  eraseUser(user: string): Promise<UserErasureOutcome> {
+  eraseUser(user: string, request?: IosErasureRequest): Promise<UserErasureOutcome> {
     return this._transaction.model.$transaction(async (tx) => {
+      if (request) {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user} FOR UPDATE`;
+        if (request.userId !== user || await tx.organization.count({ where: { id: { in: request.ownedIds } } })) {
+          throw new Error('Unfinished iOS workspace erasure');
+        }
+      }
       const row = await tx.user.findUnique({
-        where: { id: user },
+        where: {
+          id: user,
+          ...(request && {
+            email: iosTombstone(request), deletedAt: { not: null }, activated: false, isSuperAdmin: false,
+          }),
+        },
         select: {
           id: true,
           pictureId: true,
@@ -933,6 +985,7 @@ export class ErasureRepository {
         },
       });
       if (!row) {
+        if (request) throw new Error('The iOS account is no longer eligible for erasure');
         return {
           tables: {},
           objectSources: [],
@@ -941,7 +994,7 @@ export class ErasureRepository {
         };
       }
 
-      const mediaIds = [row.pictureId, row.agencies?.logoId].filter(
+      const mediaIds = [request?.pictureId || row.pictureId, row.agencies?.logoId].filter(
         Boolean
       ) as string[];
       const tables = await this.runSteps(tx, userSteps(user), true);

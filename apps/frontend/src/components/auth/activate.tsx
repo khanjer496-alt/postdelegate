@@ -8,7 +8,8 @@ import { Input } from '@gitroom/react/form/input';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
-import { readBillingChoice } from '@gitroom/frontend/app/(app)/auth/return.url.component';
+import { useAuthPlan } from '@gitroom/frontend/app/(app)/auth/return.url.component';
+import { AuthPlanSummary } from './plan.summary';
 
 type ResendInputs = {
   email: string;
@@ -20,6 +21,7 @@ const COOLDOWN_SECONDS = 60;
 
 export function Activate() {
   const t = useT();
+  const { choice, authLink } = useAuthPlan();
   const fetch = useFetch();
   const { language } = useVariables();
   const [loading, setLoading] = useState(false);
@@ -44,7 +46,7 @@ export function Activate() {
     try {
       const response = await fetch('/auth/resend-activation', {
         method: 'POST',
-        body: JSON.stringify({ ...data, language, billingReturn: readBillingChoice()?.path }),
+        body: JSON.stringify({ ...data, language, billingReturn: choice?.path }),
       });
       const result = await response.json();
       if (result.success) {
@@ -84,6 +86,7 @@ export function Activate() {
         )}
       </div>
 
+      <AuthPlanSummary choice={choice} />
       <div className="mt-8 border-t border-fifth pt-6">
         <h2 className="text-lg font-semibold mb-4">
           {t('didnt_receive_email', "Didn't receive the email?")}
@@ -117,7 +120,7 @@ export function Activate() {
                 'Great news! Your account is already activated.'
               )}
             </div>
-            <Link href="/auth/login">
+            <Link href={authLink('/auth/login')}>
               <Button className="rounded-[10px] !h-[52px] w-full">
                 {t('go_to_login', 'Go to Login')}
               </Button>
@@ -150,7 +153,7 @@ export function Activate() {
         {status !== 'already_activated' && (
           <p className="mt-4 text-sm text-textColor">
             {t('already_activated', 'Already activated?')}&nbsp;
-            <Link href="/auth/login" className="underline cursor-pointer">
+            <Link href={authLink('/auth/login')} className="underline cursor-pointer">
               {t('sign_in', 'Sign In')}
             </Link>
           </p>

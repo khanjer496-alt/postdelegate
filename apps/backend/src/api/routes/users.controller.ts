@@ -9,6 +9,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
+import { isIOSAppRequest } from '@gitroom/helpers/utils/native.auth';
 import { sign } from 'jsonwebtoken';
 import { Organization, User } from '@prisma/client';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
@@ -16,6 +17,7 @@ import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.reque
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import { Response, Request } from 'express';
 import { AuthService } from '@gitroom/backend/services/auth/auth.service';
+import { revokeAppleGrant } from '@gitroom/backend/services/auth/providers/apple.provider';
 import { AuthService as AuthChecker } from '@gitroom/helpers/auth/auth.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
@@ -101,7 +103,7 @@ export class UsersController {
   @Get('/self')
   async getSelf(
     @GetUserFromRequest() user: User,
-    @GetOrgFromRequest() organization: Organization,
+    @GetOrgFromRequest() organization: Organization & { subscription?: { trialEndsAt?: Date | null } | null },
     @Req() req: Request
   ) {
     if (!organization) {
@@ -140,6 +142,7 @@ export class UsersController {
         ? false
         : organization?.isTrailing,
       allowTrial: await this._userService.canStartTrial(organization),
+      trialEndsAt: organization.subscription?.trialEndsAt ?? null,
       streakSince: organization?.streakSince || null,
       publicApi:
         // @ts-ignore
@@ -349,8 +352,47 @@ export class UsersController {
   }
 
   @Get('/delete-account-info')
-  getDeleteAccountInfo(@GetUserFromRequest() user: User) {
+  getDeleteAccountInfo(
+    @GetUserFromRequest() user: User,
+    @GetOrgFromRequest() organization: Organization,
+    @Req() req: Request
+  ) {
+    if (isIOSAppRequest(req)) {
+      return this._userService.getIosDeleteAccountInfo(user.id, organization.id);
+    }
     return this._userService.getDeleteAccountInfo(user.id);
+  }
+
+  @Post('/ios-account')
+  async deleteIosAccount(
+    @GetUserFromRequest() user: User,
+    @GetOrgFromRequest() organization: Organization,
+    @Req() req: Request,
+    @Res({ passthrough: true }) response: Response,
+    @Body() body: { confirm?: unknown; expectedAccountId?: unknown; expectedWorkspaceId?: unknown }
+  ) {
+    // AuthMiddleware resolves the session and organization from the database.
+    // Client-supplied ids can only reject a stale confirmation, never select a target.
+    if (!isIOSAppRequest(req) || !req.headers.auth || req.cookies?.impersonate ||
+        req.headers.impersonate || user.isSuperAdmin) {
+      throw new HttpException('Account deletion is unavailable for this session.', 403);
+    }
+    if (body?.confirm !== 'DELETE') {
+      throw new HttpException('Confirm account deletion.', 400);
+    }
+    if (body.expectedAccountId !== user.id || body.expectedWorkspaceId !== organization.id ||
+        req.headers.showorg !== organization.id) {
+      throw new HttpException({ code: 'WORKSPACE_CHANGED' }, 409);
+    }
+    await this._userService.requestIosErasure(user, organization.id, async (id) => {
+      try {
+        await this._paymentService.cancelAllSubscriptions(id);
+      } catch {
+        throw new HttpException('Could not cancel your subscription. Please try again.', 400);
+      }
+    });
+    response.header('X-PostDelegate-Erasure', 'requested');
+    return this.finishAccountDeletion(user, response);
   }
 
   @Post('/delete-account')
@@ -390,7 +432,18 @@ export class UsersController {
     }
 
     await this._userService.deleteAccount(user.id);
+    return this.finishAccountDeletion(user, response);
+  }
 
+  private async finishAccountDeletion(user: User, response: Response) {
+    // Only revoke once deletion commits, never when shared ownership or a
+    // failed cancellation prevented the deletion.
+    if (user.providerName === 'APPLE') {
+      response.header(
+        'X-PostDelegate-Apple-Revocation',
+        await revokeAppleGrant(user.providerId)
+      );
+    }
     return this.logout(response);
   }
 

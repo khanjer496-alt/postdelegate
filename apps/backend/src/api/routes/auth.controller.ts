@@ -1,6 +1,12 @@
+import {
+  iosOAuthCallback,
+  isIOSAppRequest,
+  isIOSOAuthState,
+} from '@gitroom/helpers/utils/native.auth';
 import { randomUUID } from 'node:crypto';
 import { MeasurementService } from '@gitroom/nestjs-libraries/database/prisma/measurement/measurement.service';
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -124,6 +130,7 @@ export class AuthController {
     @ClientIp() ip: string,
     @UserAgent() userAgent: string
   ) {
+    body.iosNative = isIOSAppRequest(req);
     const identity = req?.headers?.['x-measurement-event'];
     await this._measurementService.signupAttempt(
       body.acquisition,
@@ -136,7 +143,7 @@ export class AuthController {
         req?.cookies?.org
       );
 
-      const allowAffiliateAttribution = !isAndroidAppRequest(req);
+      const allowAffiliateAttribution = !isAndroidAppRequest(req) && !isIOSAppRequest(req);
       const { jwt, addedOrg } = await this._authService.routeAuth(
         body.provider,
         body,
@@ -172,7 +179,7 @@ export class AuthController {
       this.applyInvite(response, addedOrg);
 
       Sentry.metrics.count('new_user', 1);
-      response.header('onboarding', 'true');
+      if (!body.iosNative) response.header('onboarding', 'true');
       response.status(200).json({
         register: true,
       });
@@ -196,7 +203,7 @@ export class AuthController {
         req?.cookies?.org
       );
 
-      const allowAffiliateAttribution = !isAndroidAppRequest(req);
+      const allowAffiliateAttribution = !isAndroidAppRequest(req) && !isIOSAppRequest(req);
       const { jwt, addedOrg } = await this._authService.routeAuth(
         body.provider,
         body,
@@ -274,14 +281,24 @@ export class AuthController {
   async oauthLink(
     @Param('provider') provider: string,
     @Query() query: any,
-    @Res({ passthrough: true }) response: Response
+    @Res({ passthrough: true }) response: Response,
+    @Req() req?: Request
   ) {
-    const state = `login-${makeSecureId(16)}`;
-    response.cookie('oauth_state', state, {
+    const ios = isIOSAppRequest(req);
+    if (ios && provider !== 'GOOGLE' && provider !== 'APPLE') {
+      throw new BadRequestException('Unsupported sign-in provider');
+    }
+    const nonce = makeSecureId(16);
+    const state = ios ? `login-ios-${provider.toLowerCase()}-${nonce}` : `login-${nonce}`;
+    response.cookie(ios ? 'ios_oauth_state' : 'oauth_state', state, {
       ...getAuthCookieOptions(),
       expires: new Date(Date.now() + 1000 * 60 * 10),
     });
 
+    if (ios) {
+      response.header('Cache-Control', 'no-store');
+      return this._authService.oauthLink(provider, { state });
+    }
     await this._measurementService.rememberHandoff(state, query?.acquisition);
     return this._authService.oauthLink(provider, { ...query, state });
   }
@@ -301,6 +318,11 @@ export class AuthController {
     );
     if ('failed' in activate) {
       return response.status(200).json({ can: false, reason: activate.failed });
+    }
+
+    // Email activation from the phone never starts a browser session.
+    if (isIOSAppRequest(req)) {
+      return response.status(200).json({ can: true });
     }
 
     // Anyone holding the link can activate the account it was made for, but
@@ -333,7 +355,8 @@ export class AuthController {
   @UseGuards(ThrottlerRealIpGuard)
   @Throttle({ default: { limit: 5, ttl: HOUR } })
   @Post('/resend-activation')
-  async resendActivation(@Body() body: ResendActivationDto) {
+  async resendActivation(@Body() body: ResendActivationDto, @Req() req?: Request) {
+    body.iosNative = isIOSAppRequest(req);
     try {
       await this._authService.resendActivationEmail(body.email, body);
     } catch (e) {}
@@ -374,6 +397,14 @@ export class AuthController {
     @Body('state') state: string,
     @Res({ passthrough: false }) response: Response
   ) {
+    if (provider.toLowerCase() === 'apple' && isIOSOAuthState('apple', state)) {
+      response.header('Cache-Control', 'no-store');
+      response.header('Referrer-Policy', 'no-referrer');
+      return response.redirect(
+        303,
+        `${process.env.FRONTEND_URL}${iosOAuthCallback('apple', state, code)}`
+      );
+    }
     if (!code) {
       return response.redirect(303, `${process.env.FRONTEND_URL}/auth/login`);
     }
@@ -404,19 +435,33 @@ export class AuthController {
       return response.status(400).send('Invalid request');
     }
 
+    const ios = isIOSAppRequest(req);
+    const stateCookie = ios ? req.cookies?.ios_oauth_state : req.cookies?.oauth_state;
+    if (ios) {
+      response.header('Cache-Control', 'no-store');
+      if (
+        (provider !== 'GOOGLE' && provider !== 'APPLE') ||
+        !isIOSOAuthState(provider === 'GOOGLE' ? 'google' : 'apple', state) ||
+        state !== stateCookie ||
+        redirect_uri
+      ) {
+        return response.status(400).send('Invalid sign-in request');
+      }
+      response.clearCookie('ios_oauth_state', getAuthCookieOptions());
+    }
     const { jwt, token, addedOrg } = await this._authService.checkExists(
       provider,
       code,
       redirect_uri,
       state,
-      req?.cookies?.oauth_state,
+      stateCookie,
       this._authService.getOrgFromCookie(req?.cookies?.org)
     );
 
     if (token) {
       return response.json({
         token,
-        acquisition: await this._measurementService.handoff(state),
+        acquisition: ios ? undefined : await this._measurementService.handoff(state),
       });
     }
 
@@ -432,7 +477,7 @@ export class AuthController {
       response.header('auth', jwt);
     }
 
-    response.header('reload', 'true');
+    if (!ios) response.header('reload', 'true');
 
     response.status(200).json({
       login: true,

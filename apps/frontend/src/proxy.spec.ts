@@ -216,12 +216,23 @@ describe('marketing handoff', () => {
     }
   });
 
-  it('routes a signed-in visitor only to a validated plan review', async () => {
+  it.each(['/auth', '/auth/login'])('routes a signed-in visitor on %s only to a validated plan review', async (path) => {
     const target = '/billing?intent=pay&plan=pro&period=yearly';
-    const url = 'https://app.test/auth?lang=ar&returnUrl=';
+    const url = 'https://app.test' + path + '?lang=ar&returnUrl=';
     expect(await run(url + encodeURIComponent(target), 'auth=session')).toBe('https://app.test' + target);
+    const duplicate = url + encodeURIComponent(target) + '&returnUrl=' + encodeURIComponent(target);
+    expect(new URL((await run(duplicate, 'auth=session'))!).pathname).toBe('/');
     for (const bad of ['https://example.org', '/billing?finishTrial=true', target + '&foo=bar']) {
       expect(new URL((await run(url + encodeURIComponent(bad), 'auth=session'))!).pathname).toBe('/');
     }
+  });
+
+  it('keeps only a validated plan when changing accounts after activation', async () => {
+    const target = '/billing?intent=pay&plan=team&period=monthly';
+    const url = 'https://app.test/auth/logout?returnUrl=';
+    const destination = new URL((await run(url + encodeURIComponent(target), 'auth=session'))!);
+    expect(destination.pathname).toBe('/auth/login');
+    expect(destination.searchParams.get('returnUrl')).toBe(target);
+    expect(await run(url + encodeURIComponent('https://example.org'), 'auth=session')).toBe('https://app.test/auth/login');
   });
 });

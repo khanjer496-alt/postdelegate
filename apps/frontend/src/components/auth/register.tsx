@@ -9,8 +9,8 @@ import { Button } from '@gitroom/react/form/button';
 import { Input } from '@gitroom/react/form/input';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
-import { billingChoice } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
-import { readBillingChoice } from '@gitroom/frontend/app/(app)/auth/return.url.component';
+import { useAuthPlan } from '@gitroom/frontend/app/(app)/auth/return.url.component';
+import { AuthPlanSummary } from './plan.summary';
 import { CreateOrgUserDto, PASSWORD_COMMON, PASSWORD_LENGTH } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { GithubProvider } from '@gitroom/frontend/components/auth/providers/github.provider';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -36,6 +36,7 @@ type Inputs = {
 };
 export function Register() {
   const t = useT();
+  const { authLink } = useAuthPlan();
   const getQuery = useSearchParams();
   const fetch = useFetch();
   const [provider] = useState(getQuery?.get('provider')?.toUpperCase());
@@ -103,7 +104,7 @@ export function Register() {
           {error}
         </p>
         <Link
-          href="/auth/login"
+          href={authLink('/auth/login')}
           className="underline hover:font-bold text-[14px]"
         >
           {t('back_to_sign_in', 'Back to sign in')}
@@ -132,6 +133,7 @@ export function RegisterAfter({
   provider: string;
 }) {
   const t = useT();
+  const { choice, authLink } = useAuthPlan();
   const androidTwa = useAndroidTwa();
   const {
     isGeneral,
@@ -139,7 +141,6 @@ export function RegisterAfter({
     neynarClientId,
     farcasterLoginEnabled,
     appleClientId,
-    billingEnabled,
     language,
   } = useVariables();
   const [loading, setLoading] = useState(false);
@@ -152,8 +153,6 @@ export function RegisterAfter({
   const [datafast_visitor_id] = useCookie('datafast_visitor_id');
   // the affiliate code of the link, used when the referral cookie was declined
   const searchParams = useSearchParams();
-  const paying = billingChoice(searchParams?.get('returnUrl'))?.pay ||
-    (hydrated && !!token && readBillingChoice()?.pay);
   const ref =
     androidTwa === false ? parseReferralCode(searchParams?.get('ref')) : undefined;
   const isAfterProvider = useMemo(() => {
@@ -183,7 +182,7 @@ export function RegisterAfter({
           : {}),
         body: JSON.stringify({
           ...data,
-          billingReturn: readBillingChoice()?.path,
+          billingReturn: choice?.path,
           language,
           datafast_visitor_id,
           acquisition: permittedAcquisition(
@@ -196,10 +195,10 @@ export function RegisterAfter({
         fireEvents('register');
         await track(TrackEnum.CompleteRegistration).catch(() => {});
         if (response.headers.get('activate') === 'true') {
-          router.push('/auth/activate');
+          router.push(authLink('/auth/activate'));
         } else if (!response.headers.get('onboarding')) {
           // The shared response handler already navigates on onboarding.
-          router.push('/auth/login');
+          router.push(authLink('/auth/login'));
         }
         return;
       }
@@ -230,13 +229,7 @@ export function RegisterAfter({
             <h1 className="text-[40px] font-[500] -tracking-[0.8px] text-start cursor-pointer">
               {t('sign_up', 'Sign Up')}
             </h1>
-            {billingEnabled && androidTwa === false && (
-              <div className="text-[14px] text-textItemBlur mt-[8px]">
-                {paying
-                  ? t('auth_review_plan', 'Review your plan and price before checkout.')
-                  : t('sign_up_trial_pause_note', '7 days free · no card · workspace pauses if no plan is chosen')}
-              </div>
-            )}
+            <AuthPlanSummary choice={choice} signup />
           </div>
           <div className="flex flex-col text-[14px] mt-[20px]">
             {!isAfterProvider &&
@@ -347,12 +340,14 @@ export function RegisterAfter({
                 </a>
                 &nbsp;
               </div>
-              <p className="text-[13px] leading-[20px] text-[#CBD0DB]">
-                {t(
-                  'signup_next_step',
-                  'Next: activate your account if prompted, then connect a channel.'
-                )}
-              </p>
+              {!choice && (
+                <p className="text-[13px] leading-[20px] text-[#CBD0DB]">
+                  {t(
+                    'signup_next_step',
+                    'Next: activate your account if prompted, then connect a channel.'
+                  )}
+                </p>
+              )}
               {failure && <p role="alert" className="text-[14px] text-red-400">{failure}</p>}
               <div className="text-center mt-6">
                 <div className="w-full flex">
@@ -370,7 +365,7 @@ export function RegisterAfter({
                   {t('already_have_an_account', 'Already Have An Account?')}
                   &nbsp;
                   <Link
-                    href="/auth/login"
+                    href={authLink('/auth/login')}
                     className="underline  cursor-pointer"
                   >
                     {t('sign_in', 'Sign In')}

@@ -90,7 +90,7 @@ export const useStartTrial = () => {
         window.location.href = `/launches?onboarding=true&trialStart=true&check=${id}${
           utm ? `&utm_source=${encodeURIComponent(utm)}` : ''
         }`;
-        return;
+        return true;
       }
 
       await deleteDialog(
@@ -114,35 +114,39 @@ export const useStartTrial = () => {
         t('trial', 'Trial')
       );
       mutate('/user/self');
+      return false;
     },
     [utm, pulse_vid, dub, fbc, fbp, datafast_visitor_id, datafast_session_id]
   );
 };
 
-const StartTrial: FC<{ tier: string; period: string }> = ({ tier, period }) => {
+const StartTrial: FC<{
+  tier: string;
+  period: string;
+  pending: boolean;
+  setPending: (value: boolean) => void;
+}> = ({ tier, period, pending, setPending }) => {
   const t = useT();
   const startTrial = useStartTrial();
-  const [loading, setLoading] = useState(false);
-
   const [failed, setFailed] = useState(false);
-  const start = useCallback(async () => {
+  const start = async () => {
+    if (pending) return;
     setFailed(false);
-    setLoading(true);
+    setPending(true);
     try {
-      await startTrial(tier, period);
+      if (await startTrial(tier, period)) return;
     } catch {
       setFailed(true);
-    } finally {
-      setLoading(false);
     }
-  }, [tier, period, startTrial]);
+    setPending(false);
+  };
 
   return (
     <>
       {failed && <p role="alert">{t('billing_trial_failed', 'We could not start your free trial')}</p>}
       <Button
-        loading={loading}
-        disabled={loading}
+        loading={pending}
+        disabled={pending}
         onClick={start}
         className="min-h-[52px] !h-auto py-[12px] rounded-[12px] text-[16px] font-[600]"
       >
@@ -185,7 +189,7 @@ const FirstBillingInner = () => {
   const user = useUser();
   const dub = useDubClickId();
   const pulse_vid = usePulseVisitor();
-  const [stripe, setStripe] = useState<null | Promise<Stripe>>(null);
+  const [stripe, setStripe] = useState<Stripe | null>(null);
   const [stripeFailed, setStripeFailed] = useState(false);
   const params = useSearchParams();
   const choice = billingChoice('/billing?' + params.toString());
@@ -193,6 +197,9 @@ const FirstBillingInner = () => {
   const [period, setPeriod] = useState(choice?.yearly ? 'YEARLY' : 'MONTHLY');
   const [skipTrial, setSkipTrial] = useState(!!choice?.pay);
   const [confirmed, setConfirmed] = useState(false);
+  // A trial request or Stripe confirmation must finish before any control
+  // can change the price or unmount the active payment form.
+  const [pending, setPending] = useState(false);
   const trial = !!user?.allowTrial && !skipTrial;
   const fetch = useFetch();
   const { mutate } = useSWRConfig();
@@ -202,11 +209,19 @@ const FirstBillingInner = () => {
   const [fbc] = useCookie('_fbc', '');
   const [fbp] = useCookie('_fbp', '');
 
-  useEffect(() => {
-    const stripePromise = loadStripe(stripeClient);
-    stripePromise.catch(() => setStripeFailed(true));
-    setStripe(stripePromise);
-  }, []);
+  const openCheckout = async () => {
+    setConfirmed(true);
+    if (stripe) return;
+    setStripeFailed(false);
+    // Only request a session if the visitor can actually load the form.
+    try {
+      const instance = await loadStripe(stripeClient);
+      if (instance) setStripe(instance);
+      else setStripeFailed(true);
+    } catch {
+      setStripeFailed(true);
+    }
+  };
 
   const loadCheckout = useCallback(async () => {
     const response = await fetch('/billing/embedded', {
@@ -231,7 +246,7 @@ const FirstBillingInner = () => {
   }, [fetch, tier, period, pulse_vid, dub, fbc, fbp, datafast_visitor_id, datafast_session_id]);
 
   const { data, isLoading, error, mutate: retry } = useEmbeddedCheckout(
-    confirmed && !trial ? `/billing/embedded/${user?.orgId}/${tier}/${period}` : null,
+    confirmed && !trial && stripe ? `/billing/embedded/${user?.orgId}/${tier}/${period}` : null,
     loadCheckout
   );
 
@@ -258,7 +273,7 @@ const FirstBillingInner = () => {
         <div className="flex-1 flex items-center text-textColor">
           <LogoTextComponent />
         </div>
-        <div className="flex min-w-0 items-center">
+        <div inert={pending} className="flex min-w-0 items-center">
           <div className="flex flex-wrap items-center gap-[20px] mobile:gap-[6px] text-textItemBlur">
             <OrganizationSelector />
             <InvoicesComponent />
@@ -312,7 +327,7 @@ const FirstBillingInner = () => {
                     : pricing[tier].month_price}{' '}
                   {period === 'YEARLY' ? t('billing_per_year', '/ year') : t('billing_per_month', '/ month')}
                 </bdi>
-                {user?.allowTrial && (
+                {user?.allowTrial && !pending && (
                   <a href="#first-billing-plans" className="hidden tablet:inline-flex items-center min-h-[44px] underline underline-offset-4 text-[14px]">
                     {t('billing_change_plan', 'Change plan')}
                   </a>
@@ -325,14 +340,23 @@ const FirstBillingInner = () => {
               )}
               <FirstPayment trial={trial} />
             </div>
-            {trial && <StartTrial tier={tier} period={period} />}
+            {trial && (
+              <StartTrial
+                tier={tier}
+                period={period}
+                pending={pending}
+                setPending={setPending}
+              />
+            )}
             {user?.allowTrial && (
               <label className="flex items-center gap-[10px] min-h-[44px] text-[14px] cursor-pointer">
                 <input
                   type="checkbox"
                   className="w-[18px] h-[18px] shrink-0 accent-btnCta"
                   checked={skipTrial}
+                  disabled={pending}
                   onChange={(event) => {
+                    if (pending) return;
                     setConfirmed(false);
                     setSkipTrial(event.target.checked);
                   }}
@@ -342,13 +366,13 @@ const FirstBillingInner = () => {
             )}
           </div>
           {!trial && (!confirmed ? (
-            <Button onClick={() => setConfirmed(true)} className="mt-[16px] min-h-[48px] rounded-[12px]">
+            <Button disabled={pending} onClick={openCheckout} className="mt-[16px] min-h-[48px] rounded-[12px]">
               {t('billing_continue_checkout', 'Continue to checkout')}
             </Button>
           ) : error ? (
             <div role="alert" className="mt-[16px]">
               {t('error_occurred', 'An error occurred. Please try again.')}
-              <Button onClick={() => retry()} className="mt-[12px] rounded-[12px]">
+              <Button disabled={pending} onClick={() => retry()} className="mt-[12px] rounded-[12px]">
                 {t('try_again', 'Try again')}
               </Button>
             </div>
@@ -360,7 +384,7 @@ const FirstBillingInner = () => {
               )}
             </div>
           ) : stripeFailed ? (
-            <div className="mt-[24px] p-[24px] rounded-[20px] border-[1.5px] border-newColColor text-[16px] font-[500]">
+            <div role="alert" className="mt-[24px] p-[24px] rounded-[20px] border-[1.5px] border-newColColor text-[16px] font-[500]">
               {t(
                 'billing_stripe_load_failed',
                 'The payment form could not be loaded. Please disable ad blockers or privacy extensions for this page and reload.'
@@ -371,6 +395,8 @@ const FirstBillingInner = () => {
               key={data.client_secret}
               stripe={stripe}
               secret={data.client_secret}
+              pending={pending}
+              setPending={setPending}
               showCoupon={period === 'MONTHLY'}
               autoApplyCoupon={data.auto_apply_coupon}
             />
@@ -378,7 +404,7 @@ const FirstBillingInner = () => {
             <LoadingComponent />
           ))}
         </div>
-        <div id="first-billing-plans" tabIndex={-1} className="flex flex-col ps-[40px] tablet:!ps-[0] border-s border-newColColor py-[40px] mobile:!pt-[24px] tablet:border-none tablet:pb-0">
+        <div id="first-billing-plans" aria-busy={pending} tabIndex={-1} className="flex flex-col ps-[40px] tablet:!ps-[0] border-s border-newColColor py-[40px] mobile:!pt-[24px] tablet:border-none tablet:pb-0">
           <div className="top-[20px] sticky tablet:static">
             {!user?.allowTrial && <div className="hidden tablet:block">{paidHeading}</div>}
             <div className="flex mb-[24px] mobile:flex-col">
@@ -388,6 +414,7 @@ const FirstBillingInner = () => {
               <div className="h-[44px] px-[6px] mobile:px-0 flex items-center justify-center mobile:justify-start gap-[12px] border border-newColColor rounded-[12px] select-none">
                 <button
                   type="button"
+                  disabled={pending}
                   aria-pressed={period === 'MONTHLY'}
                   className={clsx(
                     'h-[32px] mobile:flex-1 rounded-[6px] text-[16px] px-[12px] flex justify-center items-center',
@@ -404,6 +431,7 @@ const FirstBillingInner = () => {
                 </button>
                 <button
                   type="button"
+                  disabled={pending}
                   aria-pressed={period === 'YEARLY'}
                   className={clsx(
                     'gap-[10px] h-[32px] mobile:flex-1 rounded-[6px] text-[16px] px-[12px] flex justify-center items-center',
@@ -428,6 +456,7 @@ const FirstBillingInner = () => {
                 ([key, value]) => (
                   <button
                     type="button"
+                    disabled={pending}
                     aria-pressed={key === tier}
                     onClick={() => {
                       setConfirmed(false);

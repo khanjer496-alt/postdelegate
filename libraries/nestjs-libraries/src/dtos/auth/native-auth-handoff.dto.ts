@@ -1,14 +1,13 @@
 import { IsString, Length, Matches } from 'class-validator';
+import { NATIVE_PROOF } from '@gitroom/helpers/utils/native.auth';
 
-const proofPattern = /^[A-Za-z0-9_-]{43}$/;
-
-export class AuthorizeAndroidDto {
+export class AuthorizeNativeDto {
   @IsString()
-  @Matches(proofPattern)
+  @Matches(NATIVE_PROOF)
   challenge: string;
 
   @IsString()
-  @Matches(proofPattern)
+  @Matches(NATIVE_PROOF)
   state: string;
 
   @IsString()
@@ -16,16 +15,16 @@ export class AuthorizeAndroidDto {
   accountId: string;
 }
 
-export class ExchangeAndroidDto {
+export class ExchangeNativeDto {
   @IsString()
-  @Matches(proofPattern)
+  @Matches(NATIVE_PROOF)
   code: string;
 
   @IsString()
-  @Matches(proofPattern)
+  @Matches(NATIVE_PROOF)
   state: string;
 
   @IsString()
-  @Matches(proofPattern)
+  @Matches(NATIVE_PROOF)
   verifier: string;
 }

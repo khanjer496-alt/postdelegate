@@ -181,6 +181,16 @@ export class IntegrationAuthorizationLifecycleService {
     return this._ads.pauseLiveBoosts(organizationId, integrationIds);
   }
 
+  // Read-only eligibility check for all private workspaces before the first
+  // cancellation. Include old connections too, just like the cleanup itself.
+  async canRequestOrganizationDeletion(organizationId: string): Promise<boolean> {
+    const rows = await this._repository.getAuthorizationIntegrationsForOrganization(organizationId);
+    return rows.every(row => {
+      const provider = this._manager.getSocialIntegration(row.providerIdentifier);
+      return !provider?.authorizationPolicy || (this.enabled() && !!provider.revokeAuthorization);
+    });
+  }
+
   async requestOrganizationDeletion(organizationId: string): Promise<string[]> {
     const rows = await this._repository.getAuthorizationIntegrationsForOrganization(organizationId);
     const owned = rows.filter((row) => !!this._manager.getSocialIntegration(row.providerIdentifier)?.authorizationPolicy);

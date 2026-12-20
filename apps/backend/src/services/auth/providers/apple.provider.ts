@@ -1,5 +1,6 @@
 import { decode, sign, verify } from 'jsonwebtoken';
 import { createPublicKey } from 'crypto';
+import { stageAppleGrant, takeAppleGrant } from './apple.grant';
 import {
   AuthProvider,
   AuthProviderAbstract,
@@ -45,6 +46,30 @@ const clientSecret = () => {
   });
 };
 
+// Failure here must never undo or block an account deletion. Legacy users
+// who only supplied an identity token must be able to revoke manually.
+export async function revokeAppleGrant(subject: string | null) {
+  try {
+    const token = subject && (await takeAppleGrant(subject));
+    if (!token) return 'manual';
+    const response = await fetch('https://appleid.apple.com/auth/revoke', {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: getConfig().clientId,
+        client_secret: clientSecret(),
+        token,
+        token_type_hint: 'refresh_token',
+      }).toString(),
+    });
+    return response.status === 200 ? 'complete' : 'manual';
+  } catch {
+    return 'manual';
+  }
+}
+
 @AuthProvider({ provider: 'APPLE' })
 export class AppleProvider extends AuthProviderAbstract {
   generateLink(query?: { redirect_uri?: string; state?: string }) {
@@ -63,8 +88,8 @@ export class AppleProvider extends AuthProviderAbstract {
   }
 
   async getToken(code: string, redirectUri?: string): Promise<string> {
-    // the native iOS flow has no code exchange - the app sends the id_token
-    // directly, which getUser verifies against Apple's public keys
+    // Older clients may send an identity token directly. The iPhone web
+    // authentication session uses a server-side authorization code exchange.
     const decoded = decode(code);
     if (
       decoded &&
@@ -77,6 +102,7 @@ export class AppleProvider extends AuthProviderAbstract {
     const { clientId } = getConfig();
     const response = await fetch('https://appleid.apple.com/auth/token', {
       method: 'POST',
+      redirect: 'error',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
       },
@@ -90,15 +116,14 @@ export class AppleProvider extends AuthProviderAbstract {
     });
 
     if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Token request failed: ${error}`);
+      throw new Error('Apple sign-in failed');
     }
 
-    const { id_token } = await response.json();
-    if (!id_token) {
+    const { id_token, refresh_token } = await response.json();
+    if (typeof id_token !== 'string' || !id_token) {
       throw new Error('Invalid provider token');
     }
-
+    await stageAppleGrant(id_token, refresh_token);
     return id_token;
   }
 
@@ -134,6 +159,9 @@ export class AppleProvider extends AuthProviderAbstract {
       }
     ) as unknown as { sub: string; email: string };
 
+    if (typeof payload.sub !== 'string' || !payload.sub) {
+      throw new Error('Invalid provider token');
+    }
     return {
       id: payload.sub,
       email: payload.email,

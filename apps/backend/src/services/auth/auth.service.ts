@@ -1,3 +1,4 @@
+import { IOS_ACTIVATE_PATH } from '@gitroom/helpers/utils/native.auth';
 import { MeasurementService } from '@gitroom/nestjs-libraries/database/prisma/measurement/measurement.service';
 import { HttpException, Injectable } from '@nestjs/common';
 import { Provider, User } from '@prisma/client';
@@ -8,6 +9,7 @@ import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/us
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { AuthService as AuthChecker } from '@gitroom/helpers/auth/auth.service';
 import { AuthProviderManager } from '@gitroom/backend/services/auth/providers/providers.manager';
+import { rememberAppleGrant } from './providers/apple.grant';
 import dayjs from 'dayjs';
 import { ForgotReturnPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot-return.password.dto';
 import {
@@ -244,6 +246,9 @@ export class AuthService {
       provider
     );
     if (user) {
+      if (provider === Provider.APPLE) {
+        await rememberAppleGrant(body.providerToken, providerUser.id);
+      }
       return user;
     }
 
@@ -266,6 +271,9 @@ export class AuthService {
       ip,
       userAgent
     );
+    if (provider === Provider.APPLE) {
+      await rememberAppleGrant(body.providerToken, providerUser.id);
+    }
 
     if (affiliateReferral) {
       await this._affiliateService.attributeOrganization({
@@ -341,7 +349,9 @@ export class AuthService {
       email: user.email,
     });
     return `Welcome to PostDelegate! Confirm your email address to activate your account.${emailButton(
-      `${process.env.FRONTEND_URL}/auth/activate/${token}${query.size ? '?' + query : ''}`,
+      context?.iosNative
+        ? `${process.env.FRONTEND_URL}${IOS_ACTIVATE_PATH}#code=${token}`
+        : `${process.env.FRONTEND_URL}/auth/activate/${token}${query.size ? '?' + query : ''}`,
       'Activate my account'
     )}The link expires in 2 days. If you did not create this account, you can ignore this email.`;
   }
@@ -498,6 +508,9 @@ export class AuthService {
       provider as Provider
     );
     if (checkExists) {
+      if (provider === Provider.APPLE) {
+        await rememberAppleGrant(token, user.id);
+      }
       return {
         jwt: await this.jwt(checkExists),
         // an existing account that follows an invite joins on sign in

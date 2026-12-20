@@ -30,7 +30,7 @@ const setup = (found: any = user) => {
     updateApiKey: jest.fn(),
     getUserOrg: jest.fn(),
   };
-  return { middleware: new AuthMiddleware(orgs as any, users as any), users };
+  return { middleware: new AuthMiddleware(orgs as any, users as any), users, orgs };
 };
 
 const run = async (
@@ -63,6 +63,44 @@ describe('AuthMiddleware session revocation', () => {
   beforeAll(() => {
     process.env.JWT_SECRET = 'unit-test-secret';
     process.env.FRONTEND_URL = 'https://app.example.com';
+  });
+
+  it.each([
+    [undefined, 'removed'],
+    ['o1', 'removed'],
+    [undefined, ''],
+  ])('blocks iOS workspace fallback for cookie %s and selection %s', async (cookie, showorg) => {
+    const { middleware, users, orgs } = setup();
+    const { allowed, error } = await run(middleware, {
+      cookies: cookie ? { showorg: cookie } : {},
+      headers: { auth: session(), 'x-postdelegate-client': 'ios-native', showorg },
+    });
+    expect(allowed).toBe(false);
+    expect(error.getResponse()).toEqual({ statusCode: 409, code: 'WORKSPACE_CHANGED' });
+    expect(orgs.updateApiKey).not.toHaveBeenCalled();
+    expect(users.updateLastOnline).not.toHaveBeenCalled();
+  });
+
+  it('returns the same conflict even if no active workspace remains', async () => {
+    const { middleware, orgs } = setup();
+    orgs.getOrgsByUserId.mockResolvedValue([]);
+    const { error } = await run(middleware, {
+      headers: { auth: session(), 'x-postdelegate-client': 'ios-native', showorg: 'o1' },
+    });
+    expect(error.getResponse()).toEqual({ statusCode: 409, code: 'WORKSPACE_CHANGED' });
+  });
+
+  it('allows the selected workspace, initial iOS discovery and existing web fallback', async () => {
+    const { middleware } = setup();
+    for (const extra of [
+      { 'x-postdelegate-client': 'ios-native', showorg: 'o1' },
+      { 'x-postdelegate-client': 'ios-native' },
+      { showorg: 'removed' },
+    ]) {
+      const result = await run(middleware, { headers: { auth: session(), ...extra } });
+      expect(result.allowed).toBe(true);
+      expect(result.request.org.id).toBe('o1');
+    }
   });
 
   const withVersion = (v: number) => setup({ ...user, sessionVersion: v });

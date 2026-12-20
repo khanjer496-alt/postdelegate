@@ -1260,11 +1260,11 @@ export class IntegrationRepository {
     return { id };
   }
 
-  async deleteIntegrationsForAccount(org: string, lifecycleOwnedIds: string[] = []) {
+  async deleteIntegrationsForAccount(org: string, lifecycleOwnedIds: string[] = [], transaction?: Prisma.TransactionClient) {
     const hash = (value: string) =>
       createHash('md5').update(value).digest('hex');
 
-    await this._transaction.model.$transaction(async (tx) => {
+    const retire = async (tx: Prisma.TransactionClient) => {
       await tx.post.updateMany({
         where: {
           organizationId: org,
@@ -1317,7 +1317,9 @@ export class IntegrationRepository {
           },
         });
       }
-    }, { timeout: 30_000 });
+    };
+    if (transaction) return retire(transaction);
+    await this._transaction.model.$transaction(retire, { timeout: 30_000 });
   }
 
   // Private lifecycle reads deliberately include deleted connections. Never

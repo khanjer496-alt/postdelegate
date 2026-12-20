@@ -360,6 +360,7 @@ export class OrganizationRepository {
         subscription: {
           select: {
             subscriptionTier: true,
+            trialEndsAt: true,
             totalChannels: true,
             isLifetime: true,
             createdAt: true,

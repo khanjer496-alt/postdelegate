@@ -65,6 +65,16 @@ export async function resolveTierPrice(
   const unitAmount =
     (period === 'MONTHLY' ? priceData.month_price : priceData.year_price) * 100;
 
+  // A matching amount alone can still charge a different currency or cycle
+  // and leave the new subscription unable to pass validatedPlan.
+  const matchesTierPrice = (price: Stripe.Price) =>
+    price.unit_amount === unitAmount &&
+    price.currency === 'usd' &&
+    price.recurring?.interval === interval &&
+    price.recurring.interval_count === 1 &&
+    price.recurring.usage_type !== 'metered' &&
+    !price.transform_quantity;
+
   if (priceData.slug) {
     const lookupKey = `postdelegate_${priceData.slug}_${interval}`;
     const byLookupKey = await client.prices.list({
@@ -72,7 +82,7 @@ export async function resolveTierPrice(
       active: true,
     });
     const found = byLookupKey.data[0];
-    if (found && found.unit_amount === unitAmount) {
+    if (found && matchesTierPrice(found)) {
       return found;
     }
     console.warn('stripe_lookup_key_price_unusable', {
@@ -85,7 +95,7 @@ export async function resolveTierPrice(
 
   const allProducts = await client.products.list({
     active: true,
-    expand: ['data.prices'],
+    limit: 100,
   });
 
   const findProduct =
@@ -100,14 +110,11 @@ export async function resolveTierPrice(
   const pricesList = await client.prices.list({
     active: true,
     product: findProduct!.id,
+    limit: 100,
   });
 
   return (
-    pricesList.data.find(
-      (p) =>
-        p?.recurring?.interval?.toLowerCase() === interval &&
-        p?.unit_amount === unitAmount
-    ) ||
+    pricesList.data.find(matchesTierPrice) ||
     (await client.prices.create({
       active: true,
       product: findProduct!.id,
@@ -760,82 +767,88 @@ export class StripeService extends PaymentProviderAbstract {
     }
   }
 
-  async checkValidCard(
-    event:
-      | Stripe.CustomerSubscriptionCreatedEvent
-      | Stripe.CustomerSubscriptionUpdatedEvent
-  ) {
-    if (event.data.object.status === 'incomplete') {
+  // A saved card may belong to a different purchase. Check only the default
+  // Stripe would use for this trial, with the subscription taking precedence.
+  private async trialPaymentMethod(subscription: Stripe.Subscription) {
+    let method = subscription.default_payment_method;
+    if (!method && !subscription.default_source) {
+      const customer =
+        typeof subscription.customer === 'string'
+          ? await stripe.customers.retrieve(subscription.customer)
+          : subscription.customer;
+      if ('invoice_settings' in customer) {
+        method = customer.invoice_settings?.default_payment_method;
+      }
+    }
+    return typeof method === 'string' ? method : method?.id;
+  }
+
+  async checkValidCard(subscription: Stripe.Subscription) {
+    if (subscription.status === 'incomplete') {
       return false;
     }
 
-    // only a trial needs the card checked, a paid subscription already charged it
-    if (event.data.object.status !== 'trialing') {
+    if (subscription.status !== 'trialing' || isCardlessTrial(subscription)) {
       return true;
     }
 
+    const customer =
+      typeof subscription.customer === 'string'
+        ? subscription.customer
+        : subscription.customer.id;
     const getOrgFromCustomer =
-      await this._organizationService.getOrgByCustomerId(
-        event.data.object.customer as string
-      );
+      await this._organizationService.getOrgByCustomerId(customer);
 
     if (!getOrgFromCustomer?.allowTrial) {
       return true;
     }
 
-    console.log('Checking card');
+    const method = await this.trialPaymentMethod(subscription);
+    if (!method) return false;
 
-    const paymentMethods = await stripe.paymentMethods.list({
-      customer: event.data.object.customer as string,
-    });
-
-    // find the last one created
-    const latestMethod = paymentMethods.data.reduce(
-      (prev, current) => {
-        if (prev.created < current.created) {
-          return current;
-        }
-        return prev;
-      },
-      { created: -100 } as Stripe.PaymentMethod
-    );
-
-    if (!latestMethod.id) {
-      // A trial started without a card is fine, Stripe cancels it when it
-      // ends unless a card was added by then
-      return isCardlessTrial(event.data.object);
-    }
-
+    // Stripe may accept the authorization or release even if our connection
+    // drops. A replay should finish the same check without another hold.
+    const key = `postdelegate:trial:${subscription.id}:${method}`;
+    let paymentIntent: Stripe.PaymentIntent | undefined;
     try {
-      const paymentIntent = await stripe.paymentIntents.create({
-        amount: 100,
-        currency: 'usd',
-        payment_method: latestMethod.id,
-        customer: event.data.object.customer as string,
-        off_session: true,
-        capture_method: 'manual', // Authorize without capturing
-        confirm: true, // Confirm the PaymentIntent
-      });
-
-      if (paymentIntent.status !== 'requires_capture') {
-        console.error('Cant charge');
-        // the card that was just tried, not whichever the list returns first
-        await stripe.paymentMethods.detach(latestMethod.id);
-        await stripe.subscriptions.cancel(event.data.object.id as string);
-        return false;
-      }
-
-      await stripe.paymentIntents.cancel(paymentIntent.id as string);
-      return true;
+      paymentIntent = await stripe.paymentIntents.create(
+        {
+          amount: 100,
+          currency: 'usd',
+          payment_method: method,
+          customer,
+          off_session: true,
+          capture_method: 'manual',
+          confirm: true,
+        },
+        { idempotencyKey: key }
+      );
     } catch (err) {
-      try {
-        await stripe.paymentMethods.detach(latestMethod.id);
-        await stripe.subscriptions.cancel(event.data.object.id as string);
-      } catch (err) {
-        /*dont do anything*/
+      if ((err as { type?: string })?.type !== 'StripeCardError') {
+        return 'retry' as const;
       }
-      return false;
     }
+
+    if (paymentIntent?.status === 'requires_capture') {
+      await stripe.paymentIntents.cancel(paymentIntent.id, {
+        idempotencyKey: `${key}:release`,
+      });
+      return true;
+    }
+
+    // The trial may have converted or the customer may have changed their
+    // card during authorization. Let a retry process the new state instead.
+    const current = await this.liveSubscription(subscription.id);
+    if (
+      current?.status !== 'trialing' ||
+      isCardlessTrial(current) ||
+      (await this.trialPaymentMethod(current)) !== method
+    ) {
+      return 'retry' as const;
+    }
+    await stripe.subscriptions.cancel(subscription.id);
+    await stripe.paymentMethods.detach(method);
+    return false;
   }
 
   // Identify products from server-owned lookup keys and known legacy names.
@@ -903,6 +916,23 @@ export class StripeService extends PaymentProviderAbstract {
     return { billing, period: period as 'MONTHLY' | 'YEARLY', uniqueId, extraChannels };
   }
 
+  private async checkSubscriptionCard(
+    eventId: string,
+    current: Stripe.Subscription
+  ) {
+    const result = await this.checkValidCard(current).catch(
+      () => 'retry' as const
+    );
+    if (result === 'retry') {
+      console.error('stripe_subscription_card_check_failed', {
+        stripe_event_id: eventId,
+        stripe_subscription_id: current.id,
+      });
+      return { retry: true };
+    }
+    return result ? undefined : { ok: false };
+  }
+
   async createSubscription(event: Stripe.CustomerSubscriptionCreatedEvent) {
     const liveSubscriptions = await this.getLiveSubscriptions(
       event.data.object.customer as string
@@ -926,20 +956,14 @@ export class StripeService extends PaymentProviderAbstract {
       return { ok: true };
     }
 
-    try {
-      const check = await this.checkValidCard(event);
-      if (!check) {
-        return { ok: false };
-      }
-    } catch (err) {
-      return { ok: false };
-    }
-
     const current = await this.currentSubscription(event.data.object);
+    if (!current) return { retry: true };
     // ended since the event was sent, its deleted event handles it
     if (NOT_ENTITLED_STATUSES.includes(current.status)) {
       return { ok: true };
     }
+    const cardFailure = await this.checkSubscriptionCard(event.id, current);
+    if (cardFailure) return cardFailure;
     const currentPlan = await this.validatedPlan(current);
     const { uniqueId, billing, period, extraChannels } = currentPlan;
 
@@ -961,16 +985,18 @@ export class StripeService extends PaymentProviderAbstract {
       return result;
     }
 
-    if (isCardlessTrial(event.data.object)) {
-      await this.notifyTrialStarted(event.data.object).catch((err) => {
+    // The native trial ends even for workspaces with an existing card.
+    // The normal welcome notice promises renewal after adding a card.
+    if (isCardlessTrial(current) && current.metadata?.origin !== 'ios') {
+      await this.notifyTrialStarted(current).catch((err) => {
         console.error('stripe_trial_started_notice_failed', err);
       });
     }
 
-    if (event.data.object.status === 'trialing') {
+    if (current.status === 'trialing') {
       this.trackSubscription(
-        event.data.object.metadata,
-        event.data.object.id,
+        current.metadata,
+        current.id,
         TrackEnum.StartTrial,
         {
           value:
@@ -984,13 +1010,8 @@ export class StripeService extends PaymentProviderAbstract {
     return result;
   }
   async updateSubscription(event: Stripe.CustomerSubscriptionUpdatedEvent) {
-    const check = await this.checkValidCard(event);
-    if (!check) {
-      return { ok: false };
-    }
-
-    const fresh = await this.liveSubscription(event.data.object.id);
-    const current = fresh || event.data.object;
+    const current = await this.currentSubscription(event.data.object);
+    if (!current) return { retry: true };
     // A late or replayed update of a subscription that has ended since: its
     // deleted event already removed the plan, storing it again would bring a
     // canceled plan back
@@ -1002,13 +1023,13 @@ export class StripeService extends PaymentProviderAbstract {
     // it is now decides: a late or retried event can say unpaid of one that
     // has paid since, so without the re-read Stripe sends it again instead
     if (NOT_ENTITLED_STATUSES.includes(current.status)) {
-      return fresh
-        ? this.deleteSubscription(
-            event,
-            current.status === 'unpaid' ? 'payment_failed' : undefined
-          )
-        : { retry: true };
+      return this.deleteSubscription(
+        event,
+        current.status === 'unpaid' ? 'payment_failed' : undefined
+      );
     }
+    const cardFailure = await this.checkSubscriptionCard(event.id, current);
+    if (cardFailure) return cardFailure;
     const { uniqueId, billing, period, extraChannels } = await this.validatedPlan(current);
 
     return this._subscriptionService.createOrUpdateSubscription(
@@ -1380,19 +1401,37 @@ export class StripeService extends PaymentProviderAbstract {
       return existing;
     }
 
-    const users = await this._organizationService.getTeam(organization.id);
-    const customer = await stripe.customers.create({
-      email:
-        users.users[0].user.email.indexOf('@') > -1
-          ? users.users[0].user.email
-          : `${users.users[0].user.email}@postdelegate.com`,
-      name: organization.name,
-    });
-    await this._subscriptionService.updateCustomerId(
+    const team = await this._organizationService.getTeam(organization.id);
+    const members = team?.users.filter((member) => !member.disabled) ?? [];
+    const contact =
+      members.find((member) => member.role === 'SUPERADMIN') ??
+      members.find((member) => member.role === 'ADMIN');
+    const email = contact?.user.email;
+    if (!email) {
+      throw new BadRequestException(
+        'No billing contact found for this workspace.'
+      );
+    }
+
+    const customer = await stripe.customers.create(
+      {
+        email: email.includes('@') ? email : `${email}@postdelegate.com`,
+        name: organization.name,
+      },
+      { idempotencyKey: `postdelegate:customer:${organization.id}` }
+    );
+    const assigned = await this._subscriptionService.claimCustomerId(
       organization.id,
+      organization.paymentId,
       customer.id
     );
-    return customer.id;
+    const customerId = stripeCustomerOf(assigned);
+    if (!customerId) {
+      throw new BadRequestException(
+        'Billing changed while checkout was starting. Please try again.'
+      );
+    }
+    return customerId;
   }
 
   async getPackages() {
@@ -1903,12 +1942,17 @@ export class StripeService extends PaymentProviderAbstract {
     const returnFlow = from === 'slideshow-maker' ? '&from=slideshow-maker' : '';
 
     if (body.dub) {
-      await stripe.customers.update(customer, {
-        metadata: {
-          dubCustomerExternalId: userId,
-          dubClickId: body.dub,
-        },
-      });
+      try {
+        await stripe.customers.update(customer, {
+          metadata: {
+            dubCustomerExternalId: userId,
+            dubClickId: body.dub,
+          },
+        });
+      } catch {
+        // Losing referral attribution must not prevent a purchase.
+        console.warn('stripe_checkout_attribution_update_failed');
+      }
     }
 
     const { url } = await stripe.checkout.sessions.create({
@@ -2246,6 +2290,38 @@ export class StripeService extends PaymentProviderAbstract {
     );
   }
 
+  override async startIosTrial(organizationId: string, userId: string) {
+    const org = await this._organizationService.getOrgById(organizationId);
+    const customer = await this.createOrGetCustomer(org!);
+    if ((await this.getLiveSubscriptions(customer)).length) {
+      return { subscribed: true };
+    }
+    const price = await resolveTierPrice(stripe, 'STANDARD', 'MONTHLY');
+    // Cancel at the trial boundary even if this customer already has a card.
+    // A paid continuation needs a separate, explicit action on the website.
+    await stripe.subscriptions.create(
+      {
+        customer,
+        items: [{ price: price.id, quantity: 1 }],
+        trial_period_days: TRIAL_DAYS,
+        cancel_at_period_end: true,
+        trial_settings: {
+          end_behavior: { missing_payment_method: 'cancel' },
+        },
+        metadata: {
+          service: 'gitroom',
+          origin: 'ios',
+          billing: 'STANDARD',
+          period: 'MONTHLY',
+          userId,
+          uniqueId: `ios-${organizationId}`,
+        },
+      },
+      { idempotencyKey: `postdelegate:ios-trial:${organizationId}` }
+    );
+    return { started: true };
+  }
+
   // The trial starts without a card. Stripe cancels it when it ends unless a
   // card was added before, then the workspace is back on FREE.
   async startTrial(
@@ -2292,11 +2368,20 @@ export class StripeService extends PaymentProviderAbstract {
     const id = makeId(10);
     const org = await this._organizationService.getOrgById(organizationId);
     const customer = await this.createOrGetCustomer(org!);
-    const findPrice = await resolveTierPrice(stripe, body.billing, body.period);
-
     const getCurrentSubscriptions =
       await this._subscriptionService.getSubscription(organizationId);
 
+    // The first subscription can already be paid while its webhook is pending.
+    if (
+      !getCurrentSubscriptions &&
+      (await this.getLiveSubscriptions(customer)).length
+    ) {
+      return {
+        error:
+          'This workspace already has a subscription. Refresh billing before trying again.',
+      };
+    }
+    const findPrice = await resolveTierPrice(stripe, body.billing, body.period);
     if (!getCurrentSubscriptions) {
       return this.createCheckoutSession(
         uniqueId,
@@ -2392,13 +2477,14 @@ export class StripeService extends PaymentProviderAbstract {
     }
   }
 
-  // Webhooks can arrive late or be replayed: the subscription is read again,
-  // on every tier, and the stored plan (tier, period, status, cancel date,
-  // extra channels) follows it as it is now - a subscription.updated sent
-  // before a cancellation must not bring the canceled plan back.
-  // Never throws: a failed read keeps the event's subscription
+  // Keep the existing fallback for paid plans during a Stripe outage. Never
+  // check a card or revoke access based on a potentially stale event.
   private async currentSubscription(subscription: Stripe.Subscription) {
-    return (await this.liveSubscription(subscription.id)) || subscription;
+    const fresh = await this.liveSubscription(subscription.id);
+    if (fresh) return fresh;
+    if (subscription.status === 'active' || subscription.status === 'past_due') {
+      return subscription;
+    }
   }
 
   // The subscription as Stripe has it now, undefined when it cannot be read.

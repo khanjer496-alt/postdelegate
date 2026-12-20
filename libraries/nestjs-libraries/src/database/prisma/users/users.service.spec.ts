@@ -6,6 +6,7 @@ jest.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.
 jest.mock('@gitroom/nestjs-libraries/integrations/integration.authorization.lifecycle.service', () => ({ IntegrationAuthorizationLifecycleService: class {} }));
 
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
+import { IosErasureQueue } from '../erasure/ios-request';
 
 type Member = { id: string; role: 'SUPERADMIN' | 'ADMIN' | 'USER'; disabled?: boolean };
 
@@ -38,6 +39,31 @@ const setup = (members: Member[], name = 'Acme###ent') => {
   );
   return { service, organizations, users };
 };
+
+describe('UsersService.requestIosErasure', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('checks every provider before staging or cancelling even the first plan', async () => {
+    const users = {
+      getIosScope: jest.fn().mockResolvedValue({ ownedIds: ['a', 'b'], info: { hasAdditionalMembers: false } }),
+      deleteAccount: jest.fn(),
+    };
+    const lifecycle = {
+      canRequestOrganizationDeletion: jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false),
+      requestOrganizationDeletion: jest.fn(),
+    };
+    const service = new UsersService(users as any, null, null, null, lifecycle as any);
+    const stage = jest.spyOn(IosErasureQueue.prototype, 'stage').mockRejectedValue(new Error('unexpected'));
+    const cancel = jest.fn();
+    await expect(service.requestIosErasure({ id: 'u' } as any, 'a', cancel)).rejects.toMatchObject({
+      status: 409, response: { code: 'ERASURE_PROVIDER_NOT_READY' },
+    });
+    expect(stage).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(lifecycle.requestOrganizationDeletion).not.toHaveBeenCalled();
+    expect(users.deleteAccount).not.toHaveBeenCalled();
+  });
+});
 
 describe('UsersService.deleteAccount', () => {
   it('refuses while the user is the only Super Admin of a workspace others use, naming it', async () => {

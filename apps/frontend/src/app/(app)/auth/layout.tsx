@@ -4,12 +4,11 @@ export const dynamic = 'force-dynamic';
 import { ReactNode } from 'react';
 import { headers } from 'next/headers';
 import { headerName, normalizeLanguage } from '@gitroom/react/translation/i18n.config';
-import loadDynamic from 'next/dynamic';
+import ReturnUrlComponent from './return.url.component';
 import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
 import { MantineWrapper } from '@gitroom/react/helpers/mantine.wrapper';
 import { Toaster } from '@gitroom/react/toaster/toaster';
 import { CookieSettingsButton } from '@gitroom/frontend/components/layout/cookie.consent';
-const ReturnUrlComponent = loadDynamic(() => import('./return.url.component'));
 export default async function AuthLayout({
   children,
 }: {

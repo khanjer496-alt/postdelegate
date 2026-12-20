@@ -1,6 +1,7 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { UsersRepository } from '@gitroom/nestjs-libraries/database/prisma/users/users.repository';
-import { Provider, Role } from '@prisma/client';
+import { Provider, Role, User } from '@prisma/client';
+import { IosErasureQueue } from '../erasure/ios-request';
 import { UserDetailDto } from '@gitroom/nestjs-libraries/dtos/users/user.details.dto';
 import { EmailNotificationsDto } from '@gitroom/nestjs-libraries/dtos/users/email-notifications.dto';
 import { TimezoneDto } from '@gitroom/nestjs-libraries/dtos/users/timezone.dto';
@@ -20,6 +21,7 @@ export class UsersService {
   ) {}
 
   private readonly _logger = new Logger(UsersService.name);
+  private readonly _iosQueue = new IosErasureQueue();
 
   getUserByEmail(email: string) {
     return this._usersRepository.getUserByEmail(email);
@@ -197,6 +199,45 @@ export class UsersService {
         (org) => org.name
       ),
     };
+  }
+
+  async getIosDeleteAccountInfo(userId: string, workspaceId: string) {
+    return (await this._usersRepository.getIosScope(userId, workspaceId)).info;
+  }
+
+  async requestIosErasure(user: User, workspaceId: string, cancel: (orgId: string) => Promise<void>) {
+    const { ownedIds, info } = await this._usersRepository.getIosScope(user.id, workspaceId);
+    if (info.hasAdditionalMembers) {
+      throw new HttpException('Transfer shared workspaces before deleting your account.', 400);
+    }
+    for (const orgId of ownedIds) {
+      if (!(await this._authorizationLifecycle.canRequestOrganizationDeletion(orgId))) {
+        throw new HttpException({ code: 'ERASURE_PROVIDER_NOT_READY' }, 409);
+      }
+    }
+
+    // A crash before the DB commit leaves an unverified file, never a
+    // disabled account without its request. Do not remove on ambiguous commit.
+    const request = await this._iosQueue.stage({
+      userId: user.id, workspaceId, ownedIds, email: user.email, pictureId: user.pictureId,
+    });
+    const lifecycle = new Map<string, string[]>();
+    try {
+      for (const orgId of ownedIds) await cancel(orgId);
+      for (const orgId of ownedIds) {
+        lifecycle.set(orgId, await this._authorizationLifecycle.requestOrganizationDeletion(orgId));
+      }
+    } catch (err) {
+      await this._iosQueue.remove(request.id).catch(() => undefined);
+      throw err;
+    }
+    await this._usersRepository.deleteAccount(user.id, {
+      request,
+      retireChannels: (tx, orgId) => this._integrationRepository.deleteIntegrationsForAccount(
+        orgId, lifecycle.get(orgId), tx
+      ),
+    });
+    this._logger.log(`iOS erasure requested: ${request.id}`);
   }
 
   async deleteAccount(userId: string) {

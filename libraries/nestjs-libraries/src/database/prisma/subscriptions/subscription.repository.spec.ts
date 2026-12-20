@@ -35,6 +35,34 @@ describe('SubscriptionRepository trial flag and provider status', () => {
     return { repo, subscription, organization };
   };
 
+  it.each([null, 'admin_1'])(
+    'only claims an unchanged billing contact (%s)',
+    async (previous) => {
+      const { repo, organization } = makeRepo();
+      await expect(
+        repo.claimCustomerId('org_1', previous, 'cus_1')
+      ).resolves.toBe('cus_1');
+      expect(organization.updateMany).toHaveBeenCalledWith({
+        where: { id: 'org_1', paymentId: previous },
+        data: { paymentId: 'cus_1' },
+      });
+      expect(organization.findFirst).not.toHaveBeenCalled();
+    }
+  );
+
+  it('uses the customer another checkout attached first', async () => {
+    const { repo, organization } = makeRepo();
+    organization.updateMany.mockResolvedValueOnce({ count: 0 });
+    organization.findFirst.mockResolvedValueOnce({ paymentId: 'cus_winner' });
+    await expect(
+      repo.claimCustomerId('org_1', null, 'cus_loser')
+    ).resolves.toBe('cus_winner');
+    expect(organization.findFirst).toHaveBeenCalledWith({
+      where: { id: 'org_1' },
+      select: { paymentId: true },
+    });
+  });
+
   const state = {
     status: 'past_due',
     trialEndsAt: null,

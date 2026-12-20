@@ -131,8 +131,10 @@ describe('AuthController referral cookie', () => {
   it.each([
     ['register', 'android-twa'],
     ['register', 'android-native'],
+    ['register', 'ios-native'],
     ['login', 'android-twa'],
     ['login', 'android-native'],
+    ['login', 'ios-native'],
   ] as const)('%s declines affiliate attribution for %s and keeps the invite', async (name, client) => {
     const invite = { id: 'invite', orgId: 'workspace', role: 'USER' };
     const routeAuth = jest.fn().mockResolvedValue({ jwt: 'jwt', addedOrg: false });
@@ -260,5 +262,107 @@ describe('AuthController activate does not switch another signed-in account', ()
     expect(live).not.toHaveBeenCalled();
     expect(res.cookie).not.toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledWith({ can: false, reason: 'expired' });
+  });
+});
+
+describe('iPhone authentication', () => {
+  const headers = { 'x-postdelegate-client': 'ios-native', 'content-type': 'application/json' };
+  const state = 'login-ios-apple-1234567890abcdef';
+  const setup = () => {
+    const response: any = {
+      cookie: jest.fn(), clearCookie: jest.fn(), header: jest.fn(), redirect: jest.fn(),
+      json: jest.fn(), send: jest.fn(), status: jest.fn(() => response),
+    };
+    const service = {
+      oauthLink: jest.fn(),
+      checkExists: jest.fn().mockResolvedValue({ jwt: 'user-session' }),
+      getOrgFromCookie: jest.fn(() => false),
+      routeAuth: jest.fn().mockResolvedValue({ jwt: 'user-session' }),
+      resendActivationEmail: jest.fn(),
+      activate: jest.fn().mockResolvedValue({ jwt: 'user-session', userId: 'u1' }),
+    };
+    const controller = new AuthController(
+      service as any, { hasProvider: () => true } as any, {} as any, measurement as any
+    );
+    return { controller, response, service };
+  };
+  const frontend = process.env.FRONTEND_URL;
+  beforeEach(() => {
+    process.env.FRONTEND_URL = 'https://app.test';
+  });
+  afterEach(() => {
+    if (frontend === undefined) delete process.env.FRONTEND_URL;
+    else process.env.FRONTEND_URL = frontend;
+  });
+
+  it.each(['GOOGLE', 'APPLE'])('only asks %s for its fixed website callback', async provider => {
+    const { controller, service, response } = setup();
+    await controller.oauthLink(provider, { redirect_uri: 'https://other.test/' }, response, { headers } as any);
+    const [cookie, nonce] = response.cookie.mock.calls[0];
+    expect(cookie).toBe('ios_oauth_state');
+    expect(nonce).toMatch(new RegExp('^login-ios-' + provider.toLowerCase() + '-[a-zA-Z0-9]{16}$'));
+    expect(service.oauthLink).toHaveBeenCalledWith(provider, { state: nonce });
+  });
+
+  it('rejects unsupported sign-in providers in the iOS session', async () => {
+    const { controller, response, service } = setup();
+    await expect(controller.oauthLink('GITHUB', {}, response, { headers } as any)).rejects.toMatchObject({ status: 400 });
+    expect(service.oauthLink).not.toHaveBeenCalled();
+    expect(response.cookie).not.toHaveBeenCalled();
+  });
+
+  it('keeps normal web OAuth independent of phone sign-in', async () => {
+    const { controller, service, response } = setup();
+    await controller.oauthLink('GOOGLE', {}, response);
+    expect(response.cookie).toHaveBeenCalledWith('oauth_state', expect.stringMatching(/^login-[a-zA-Z0-9]{16}$/), expect.anything());
+    expect(service.oauthLink).toHaveBeenCalledWith('GOOGLE', { state: response.cookie.mock.calls[0][1] });
+  });
+
+  it.each(['provider-code', ''])('keeps Apple form_post in the phone flow on success or cancellation (%s)', code => {
+    const { controller, response } = setup();
+    controller.oauthRedirect('apple', code, state, response);
+    expect(response.redirect).toHaveBeenCalledWith(303,
+      'https://app.test/ios/sign-in?provider=apple&state=' + state + (code ? '&code=' + code : '')
+    );
+  });
+
+  it.each([
+    ['GOOGLE', state, ''],
+    ['APPLE', 'other-state', ''],
+    ['APPLE', state, 'https://other.test/'],
+  ])('rejects the wrong provider, cookie or callback (%s %s %s)', async (provider, cookie, redirect) => {
+    const { controller, response, service } = setup();
+    await controller.oauthExists(
+      { headers, cookies: { ios_oauth_state: cookie, oauth_state: state } } as any,
+      'code', redirect, state, provider, response
+    );
+    expect(response.status).toHaveBeenCalledWith(400);
+    expect(service.checkExists).not.toHaveBeenCalled();
+  });
+
+  it('uses the phone state cookie and returns the usual browser session', async () => {
+    const { controller, response, service } = setup();
+    await controller.oauthExists(
+      { headers, cookies: { ios_oauth_state: state, oauth_state: 'unrelated' } } as any,
+      'code', undefined as any, state, 'APPLE', response
+    );
+    expect(service.checkExists).toHaveBeenCalledWith('APPLE', 'code', undefined, state, state, false);
+    expect(response.clearCookie).toHaveBeenCalledWith('ios_oauth_state', expect.anything());
+    expect(response.cookie).toHaveBeenCalledWith('auth', 'user-session', expect.anything());
+    expect(response.json).toHaveBeenCalledWith({ login: true });
+  });
+
+  it('selects the phone email on registration and resend without creating a browser session on activation', async () => {
+    const { controller, response, service } = setup();
+    const req = { headers } as any;
+    await controller.register(req, { provider: 'LOCAL' } as any, response, 'ip', 'agent');
+    expect(service.routeAuth.mock.calls[0][1].iosNative).toBe(true);
+    expect(response.json).toHaveBeenCalledWith({ activate: true });
+    await controller.resendActivation({ email: 'test@example.com' }, req);
+    expect(service.resendActivationEmail).toHaveBeenCalledWith('test@example.com', expect.objectContaining({ iosNative: true }));
+    await controller.activate(req, 'code', '', response);
+    expect(response.cookie).not.toHaveBeenCalled();
+    expect(response.header).not.toHaveBeenCalledWith('onboarding', 'true');
+    expect(response.json).toHaveBeenCalledWith({ can: true });
   });
 });
