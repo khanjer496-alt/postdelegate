@@ -3,13 +3,15 @@
 //   erase-account --email user@example.com --dry-run
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+// Load the same provider graph as AppModule before referencing UsersService.
+// Otherwise the circular integration lifecycle import has no Nest metadata.
+import { DatabaseModule } from '@gitroom/nestjs-libraries/database/prisma/database.module';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { sendErasureCompletion } from './erase-account.notify';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import { revokeAppleGrant } from '@gitroom/backend/services/auth/providers/apple.provider';
 import { StudioModule } from '@gitroom/nestjs-libraries/studio/studio.module';
-import { DatabaseModule } from '@gitroom/nestjs-libraries/database/prisma/database.module';
 import { getTemporalModule } from '@gitroom/nestjs-libraries/temporal/temporal.module';
 import { ErasureRepository } from '@gitroom/nestjs-libraries/database/prisma/erasure/erasure.repository';
 import {
