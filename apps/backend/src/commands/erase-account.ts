@@ -5,6 +5,10 @@ import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { sendErasureCompletion } from './erase-account.notify';
+import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
+import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
+import { revokeAppleGrant } from '@gitroom/backend/services/auth/providers/apple.provider';
+import { StudioModule } from '@gitroom/nestjs-libraries/studio/studio.module';
 import { DatabaseModule } from '@gitroom/nestjs-libraries/database/prisma/database.module';
 import { getTemporalModule } from '@gitroom/nestjs-libraries/temporal/temporal.module';
 import { ErasureRepository } from '@gitroom/nestjs-libraries/database/prisma/erasure/erasure.repository';
@@ -21,7 +25,7 @@ import {
 // The erasure providers live here and not in DatabaseModule, so the API and the
 // publishing worker are unchanged by this operator tool
 @Module({
-  imports: [DatabaseModule, getTemporalModule(false)],
+  imports: [DatabaseModule, StudioModule, getTemporalModule(false)],
   providers: [ErasureRepository, ErasureService],
 })
 export class EraseAccountModule {}
@@ -169,7 +173,18 @@ async function main() {
 
   let code = 0;
   try {
-    if (options.notifyComplete) {
+    if (options.iosReviewId) {
+      const apply = options.confirm === options.iosReviewId && !options.dryRun;
+      const review = await app.get(UsersService).reviewIosErasure(
+        options.iosReviewId,
+        apply ? {
+          cancel: async (orgId) => { await app.get(PaymentService).cancelAllSubscriptions(orgId); },
+          revokeApple: revokeAppleGrant,
+        } : undefined
+      );
+      console.log('IOS_ERASURE_REVIEW ' + JSON.stringify(review));
+      if (!['ready', 'closed-awaiting-erasure'].includes(review.status)) code = 3;
+    } else if (options.notifyComplete) {
       await sendErasureCompletion(
         options.iosRequestId,
         options.notifyComplete,
@@ -181,7 +196,10 @@ async function main() {
       console.log(formatReport(report));
     }
   } catch (err: any) {
-    if (err instanceof ErasureRefusal) {
+    if (options.iosReviewId) {
+      console.error('Review could not proceed. Reconcile both queue entries, the account marker and operator log before retrying.');
+      code = 1;
+    } else if (err instanceof ErasureRefusal) {
       console.error(`REFUSED (${err.code}): ${err.message}`);
       code = err.code === 'BLOCKED' ? 3 : 2;
     } else {

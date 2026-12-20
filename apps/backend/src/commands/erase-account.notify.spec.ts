@@ -58,6 +58,45 @@ describe('iPhone erasure queue and operator notification', () => {
     await expect(queue.read('../file')).rejects.toThrow('Invalid');
   });
 
+  it('atomically deduplicates concurrent manual requests and retains the original deadline on promotion', async () => {
+    const data = {
+      ...scope,
+      hasSubscription: true,
+      identity: 'principal',
+      billingScope: 'plan',
+    };
+    const [a, b] = await Promise.all([
+      queue.stageReview(data),
+      queue.stageReview(data),
+    ]);
+    expect(a).toEqual(b);
+    expect(await new IosErasureQueue(root).pendingReview(scope.userId)).toEqual(
+      a
+    );
+    expect(await queue.pendingReview('other')).toBeUndefined();
+    const dir = join(root, 'erasure-reviews');
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    const path = join(dir, a.id);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(readFileSync(path, 'utf8')).not.toContain(scope.email);
+    await expect(queue.read(a.id)).rejects.toThrow();
+    await expect(
+      queue.stageReview({ ...data, workspaceId: 'different' })
+    ).rejects.toThrow('scope changed');
+    const promoted = await queue.stage(scope, a);
+    expect(promoted).toMatchObject({
+      id: a.id,
+      requestedAt: a.requestedAt,
+      userId: scope.userId,
+    });
+    await expect(queue.stage(scope, a)).rejects.toMatchObject({
+      code: 'EEXIST',
+    });
+    await queue.removeReview(a.id);
+    expect(await queue.pendingReview(scope.userId)).toBeUndefined();
+    expect(await queue.read(a.id)).toEqual(promoted);
+  });
+
   it('never stages a plaintext request or follows a symlink', async () => {
     const configured = process.env.TOKEN_ENCRYPTION_KEY;
     delete process.env.TOKEN_ENCRYPTION_KEY;

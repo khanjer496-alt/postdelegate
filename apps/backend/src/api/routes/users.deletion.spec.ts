@@ -96,7 +96,8 @@ describe('Account deletion and Apple access', () => {
     expect(users.requestIosErasure).toHaveBeenCalledWith(
       user,
       'org',
-      expect.any(Function)
+      expect.any(Function),
+      false
     );
     expect(payments.cancelAllSubscriptions).toHaveBeenCalledWith('private');
     expect(users.deleteAccount).not.toHaveBeenCalled();
@@ -108,7 +109,29 @@ describe('Account deletion and Apple access', () => {
     expect(revokeAppleGrant).toHaveBeenCalledWith('subject');
   });
 
+  it('acknowledges pending review without logout, cookies, billing or Apple revocation', async () => {
+    users.requestIosErasure.mockResolvedValueOnce('pending-review');
+    await controller.deleteIosAccount(user, org, ios, response, {
+      ...consent,
+      manualReviewConfirmed: true,
+    });
+    expect(users.requestIosErasure).toHaveBeenCalledWith(
+      user,
+      'org',
+      expect.any(Function),
+      true
+    );
+    expect(response.status).toHaveBeenCalledWith(202);
+    expect(response.header.mock.calls).toEqual([
+      ['X-PostDelegate-Erasure', 'pending-review'],
+    ]);
+    expect(response.cookie).not.toHaveBeenCalled();
+    expect(payments.cancelAllSubscriptions).not.toHaveBeenCalled();
+    expect(revokeAppleGrant).not.toHaveBeenCalled();
+  });
+
   it.each([
+    [{ ...consent, manualReviewConfirmed: 'true' }, ios, 400],
     [{ ...consent, confirm: true }, ios, 400],
     [{ ...consent, expectedAccountId: 'other' }, ios, 409],
     [{ ...consent, expectedWorkspaceId: 'other' }, ios, 409],

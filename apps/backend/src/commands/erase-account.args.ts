@@ -3,6 +3,7 @@ import { ErasureOptions } from '@gitroom/nestjs-libraries/database/prisma/erasur
 import { validIosRequestId } from '@gitroom/nestjs-libraries/database/prisma/erasure/ios-request';
 
 export const ERASE_ACCOUNT_USAGE = `Usage: erase-account --email <email> [--org <organization id>] [options]
+       erase-account --ios-review <id> [--dry-run | --confirm <id>]
        erase-account --ios-request <id> [--dry-run | --confirm <id> [--notify-complete <receipt filename>]]
 
 Permanently erases a person's PostDelegate data on a verified request.
@@ -10,6 +11,7 @@ Dry run is the default: nothing is written without --confirm.
 
   --email <email>          account email (all accounts with it, also ones removed from the app)
   --ios-request <id>       verified iPhone request, one closed account and its private workspaces
+  --ios-review <id>        check pending consent, or with --confirm close only when safe
   --notify-complete <file> after verifying the completed receipt, send the completion notice only
   --org <id>               limit to one organization of that person; the user rows are kept
   --dry-run                print the per-table plan only (default)
@@ -25,7 +27,11 @@ Dry run is the default: nothing is written without --confirm.
 // Throws on unknown or malformed flags; the caller prints the message and the usage
 export const parseEraseAccountArgs = (
   argv: string[]
-): ErasureOptions & { help?: boolean; notifyComplete?: string } => {
+): ErasureOptions & {
+  help?: boolean;
+  notifyComplete?: string;
+  iosReviewId?: string;
+} => {
   const { values } = parseArgs({
     args: argv,
     allowPositionals: false,
@@ -33,6 +39,7 @@ export const parseEraseAccountArgs = (
     options: {
       email: { type: 'string' },
       'ios-request': { type: 'string' },
+      'ios-review': { type: 'string' },
       'notify-complete': { type: 'string' },
       org: { type: 'string' },
       confirm: { type: 'string' },
@@ -50,6 +57,25 @@ export const parseEraseAccountArgs = (
   }
   const iosRequestId = values['ios-request'];
   const notifyComplete = values['notify-complete'];
+  const iosReviewId = values['ios-review'];
+  if (iosReviewId !== undefined) {
+    if (
+      !validIosRequestId(iosReviewId) ||
+      Object.keys(values).some(
+        (key) => !['ios-review', 'confirm', 'dry-run'].includes(key)
+      ) ||
+      (values.confirm !== undefined && values.confirm !== iosReviewId)
+    ) {
+      throw new Error(
+        'Review accepts only a valid id and a matching confirmation or dry run'
+      );
+    }
+    return {
+      iosReviewId,
+      confirm: values.confirm,
+      dryRun: !!values['dry-run'],
+    };
+  }
   if (iosRequestId !== undefined || notifyComplete !== undefined) {
     if (
       !validIosRequestId(iosRequestId || '') ||

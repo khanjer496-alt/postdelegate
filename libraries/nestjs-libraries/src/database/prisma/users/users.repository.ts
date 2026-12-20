@@ -22,7 +22,9 @@ async function iosScope(tx: Prisma.TransactionClient, userId: string, workspaceI
     select: {
       role: true, disabled: true, organizationId: true,
       organization: { select: {
-        name: true, subscription: { select: { id: true } },
+        name: true, paymentId: true, subscription: { select: {
+          id: true, provider: true, identifier: true, subscriptionTier: true, period: true,
+        } },
         users: { select: {
           userId: true, role: true, disabled: true, user: { select: { deletedAt: true } },
         } },
@@ -34,6 +36,7 @@ async function iosScope(tx: Prisma.TransactionClient, userId: string, workspaceI
     throw new ConflictException({ code: 'WORKSPACE_CHANGED' });
   }
   const ownedIds: string[] = [];
+  const billing = createHash('sha256');
   const sharedWorkspaces: string[] = [];
   let hasSubscription = false;
   for (const { role, organizationId, organization, disabled } of memberships) {
@@ -45,10 +48,12 @@ async function iosScope(tx: Prisma.TransactionClient, userId: string, workspaceI
       continue;
     }
     ownedIds.push(organizationId);
+    billing.update(JSON.stringify([organizationId, organization.paymentId, organization.subscription]));
     if (organization.subscription) hasSubscription = true;
   }
   return {
     ownedIds,
+    billingScope: billing.digest('hex'),
     info: { hasSubscription, hasAdditionalMembers: sharedWorkspaces.length > 0, sharedWorkspaces },
   };
 }

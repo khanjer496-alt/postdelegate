@@ -369,7 +369,7 @@ export class UsersController {
     @GetOrgFromRequest() organization: Organization,
     @Req() req: Request,
     @Res({ passthrough: true }) response: Response,
-    @Body() body: { confirm?: unknown; expectedAccountId?: unknown; expectedWorkspaceId?: unknown }
+    @Body() body: { confirm?: unknown; expectedAccountId?: unknown; expectedWorkspaceId?: unknown; manualReviewConfirmed?: unknown }
   ) {
     // AuthMiddleware resolves the session and organization from the database.
     // Client-supplied ids can only reject a stale confirmation, never select a target.
@@ -377,20 +377,25 @@ export class UsersController {
         req.headers.impersonate || user.isSuperAdmin) {
       throw new HttpException('Account deletion is unavailable for this session.', 403);
     }
-    if (body?.confirm !== 'DELETE') {
+    if (body?.confirm !== 'DELETE' ||
+        (body.manualReviewConfirmed !== undefined && typeof body.manualReviewConfirmed !== 'boolean')) {
       throw new HttpException('Confirm account deletion.', 400);
     }
     if (body.expectedAccountId !== user.id || body.expectedWorkspaceId !== organization.id ||
         req.headers.showorg !== organization.id) {
       throw new HttpException({ code: 'WORKSPACE_CHANGED' }, 409);
     }
-    await this._userService.requestIosErasure(user, organization.id, async (id) => {
+    const outcome = await this._userService.requestIosErasure(user, organization.id, async (id) => {
       try {
         await this._paymentService.cancelAllSubscriptions(id);
       } catch {
         throw new HttpException('Could not cancel your subscription. Please try again.', 400);
       }
-    });
+    }, body.manualReviewConfirmed === true);
+    if (outcome === 'pending-review') {
+      response.header('X-PostDelegate-Erasure', 'pending-review');
+      return response.status(202).send();
+    }
     response.header('X-PostDelegate-Erasure', 'requested');
     return this.finishAccountDeletion(user, response);
   }
