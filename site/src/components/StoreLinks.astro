@@ -1,0 +1,27 @@
+---
+import { strings, type Lang } from '../i18n';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const label = strings(lang).common.getApp;
+const stores = [
+  { name: 'App Store', url: 'https://apps.apple.com/app/postdelegate/id6849833829' },
+  { name: 'Google Play', url: 'https://play.google.com/store/apps/details?id=com.postdelegate.app' },
+];
+---
+<div class="store-links" role="group" aria-label={label}>
+  <span>{label}</span>
+  <div>
+    {stores.map((store) => (
+      <a href={store.url} dir="ltr">{store.name} <span aria-hidden="true">↗</span></a>
+    ))}
+  </div>
+</div>
+<style>
+  .store-links, .store-links div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .store-links { justify-content: inherit; font-size: 13px; color: #c4c4c4; }
+  .store-links div { gap: 8px; }
+  .store-links a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding-inline: 14px; border: 1px solid #555; border-radius: 999px; color: #fff; font-weight: 600; text-decoration: none; }
+  .store-links a:hover, .store-links a:focus-visible { border-color: #c8ff4d; color: #c8ff4d; }
+  .store-links a span { font-size: 15px; }
+</style>
