@@ -158,6 +158,7 @@ const en = {
     choose: (count: number) => `Choose from ${count} currently available networks`,
   },
   common: {
+    getApp: 'Get the app',
     ctaLabel: CTA_LABEL,
     ctaShort: CTA_SHORT,
     ctaNote: CTA_NOTE,

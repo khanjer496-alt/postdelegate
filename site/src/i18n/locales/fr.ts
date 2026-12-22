@@ -16,6 +16,7 @@ const dict: Dict = {
     choose: (count: number) => `Choisissez parmi ${count} réseaux actuellement disponibles`,
   },
   common: {
+    getApp: 'Télécharger l’appli',
     ctaLabel: `Commencez votre essai gratuit de ${TRIAL_DAYS} jours`,
     ctaShort: 'Essai gratuit',
     ctaNote: 'Sans carte bancaire',
