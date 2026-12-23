@@ -878,13 +878,23 @@ export class PublicIntegrationsController {
           );
 
           if (!data) {
-            await this._integrationService.disconnectChannel(
+            // a refused refresh has flagged the channel by now; without a flag
+            // the network could not be asked, the channel is kept
+            const after = await this._integrationService.getIntegrationById(
               org.id,
-              getIntegration
+              id
             );
+            if (after?.refreshNeeded) {
+              throw new HttpException(
+                { msg: 'Channel disconnected due to expired token' },
+                401
+              );
+            }
             throw new HttpException(
-              { msg: 'Channel disconnected due to expired token' },
-              401
+              {
+                msg: 'The token of the channel could not be refreshed right now, try again later',
+              },
+              503
             );
           }
 

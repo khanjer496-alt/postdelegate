@@ -1894,6 +1894,41 @@ export class PostsService {
       ...(typeof receipt.warning === 'string' ? { warning: receipt.warning } : {}) }];
   }
 
+  // An admitted attempt is never sent twice, so a post the network refuses for
+  // its token cannot be sent again after a refresh, as other posts are. A token
+  // that has expired, or expires within the 30 minutes a publish may take, is
+  // refreshed first. Softly: some networks publish without a refresh, and the
+  // others refuse the post themselves
+  private async refreshMcpToken(integration: Integration) {
+    if (!integration.tokenExpiration) {
+      return;
+    }
+
+    const integrationProvider = this._integrationManager.getSocialIntegration(
+      integration.providerIdentifier
+    );
+    // with a refresh workflow, the workflow refreshes it at its date
+    const minutes = integrationProvider.refreshCron ? 0 : 30;
+    if (
+      dayjs(integration.tokenExpiration).isAfter(dayjs().add(minutes, 'minute'))
+    ) {
+      return;
+    }
+
+    const data = await this._refreshIntegrationService
+      .refresh(integration, '', true)
+      .catch(() => false as const);
+    if (!data || !data.accessToken) {
+      return;
+    }
+
+    integration.token = data.accessToken;
+
+    if (integrationProvider.refreshWait) {
+      await timer(10000);
+    }
+  }
+
   async runMcpSegment(orgId: string, rootId: string, segmentId: string, generation: number, expectedRevision: string, send: (integration: Integration, post: Post, predecessors: { parent?: string; previous?: string }, attemptId: string) => Promise<any>) {
     const rows = await this.mcpThread(orgId, rootId);
     const root = rows[0];
@@ -1930,6 +1965,7 @@ export class PostsService {
     if (problem) throw new BadRequestException(problem);
         const revision = this.mcpRevision(rows);
     if (revision !== expectedRevision) throw new BadRequestException('Workflow payload revision changed.');
+    await this.refreshMcpToken(root.integration);
     const admission = await this._postRepository.claimMcpSegment(orgId, rootId, segmentId, revision, generation);
     if (admission.replay) return this.mcpReplayReceipt(admission.receipt, segmentId, inboxProvider);
     try {
@@ -1963,7 +1999,8 @@ export class PostsService {
       // A provider can report a documented refusal without a curated message.
       // Preserve its code while keeping the same generic reconciliation note.
       const failure = err as BadBody | null;
-      const isProviderFailure = failure?.type === 'bad_body';
+      const isProviderFailure =
+        failure?.type === 'bad_body' || failure?.type === 'refresh_token';
       const reason = isProviderFailure ? providerCause(failure.message) : undefined;
       const response = isProviderFailure
         ? applicationPostFailureResponse(failure)

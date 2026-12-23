@@ -9,12 +9,16 @@ jest.mock(
 jest.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({
   PostsService: class {},
 }));
+jest.mock('@gitroom/nestjs-libraries/integrations/refresh.integration.service', () => ({
+  RefreshIntegrationService: class {},
+}));
 jest.mock('@gitroom/helpers/utils/timer', () => ({
-  timer: () => Promise.resolve(),
+  timer: jest.fn(() => Promise.resolve()),
 }));
 
 import { AnalyticsSnapshotService } from '@gitroom/nestjs-libraries/database/prisma/analytics/analytics.snapshot.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { timer } from '@gitroom/helpers/utils/timer';
 
 const NOW = new Date('2026-10-31T15:30:00Z');
 const TODAY = new Date('2026-10-31T00:00:00Z');
@@ -58,11 +62,13 @@ const makeService = (provider: Record<string, any> = {}) => {
     getSocialIntegration: jest.fn((id: string) => providers[id]),
   };
   const postsService = { resolveRelease: jest.fn() };
+  const refreshIntegrationService = { refresh: jest.fn() };
   const service = new AnalyticsSnapshotService(
     repository as any,
     integrationService as any,
     integrationManager as any,
-    postsService as any
+    postsService as any,
+    refreshIntegrationService as any
   );
   return {
     service,
@@ -70,6 +76,7 @@ const makeService = (provider: Record<string, any> = {}) => {
     integrationService,
     integrationManager,
     postsService,
+    refreshIntegrationService,
     providers,
   };
 };
@@ -173,22 +180,102 @@ describe('AnalyticsSnapshotService.snapshotChannel', () => {
     expect(repository.upsertAccountSnapshot).not.toHaveBeenCalled();
   });
 
-  it('skips an expired token instead of refreshing it', async () => {
-    const accountStats = jest.fn();
-    const { service, repository, integrationService } = makeService({
-      accountStats,
+  // access that lasts hours has nearly always ended when the job comes by
+  it('refreshes an expired token softly and reads the channel with the new one', async () => {
+    const accountStats = jest.fn().mockResolvedValue({ followers: 5 });
+    const recentPosts = jest.fn().mockResolvedValue([]);
+    const { service, integrationService, refreshIntegrationService } =
+      makeService({ accountStats, recentPosts });
+    const expired = integration({
+      tokenExpiration: new Date('2026-10-31T15:00:00Z'),
     });
+    integrationService.getIntegrationById.mockResolvedValue(expired);
+    refreshIntegrationService.refresh.mockResolvedValue({ accessToken: 'new' });
+
+    expect(await service.snapshotChannel('org-A', 'int-1', NOW)).toBe('saved');
+    expect(refreshIntegrationService.refresh).toHaveBeenCalledWith(
+      expired,
+      '',
+      true
+    );
+    expect(accountStats).toHaveBeenCalledWith('internal-1', 'new');
+    expect(recentPosts).toHaveBeenCalledWith('internal-1', 'new', 20);
+    expect(timer).not.toHaveBeenCalledWith(10000);
+  });
+
+  it('waits for a network that needs a moment to accept a new token', async () => {
+    const { service, integrationService, refreshIntegrationService } =
+      makeService({
+        accountStats: jest.fn().mockResolvedValue({ followers: 5 }),
+        refreshWait: true,
+      });
     integrationService.getIntegrationById.mockResolvedValue(
       integration({ tokenExpiration: new Date('2026-10-31T15:00:00Z') })
     );
+    refreshIntegrationService.refresh.mockResolvedValue({ accessToken: 'new' });
+
+    expect(await service.snapshotChannel('org-A', 'int-1', NOW)).toBe('saved');
+    expect(timer).toHaveBeenCalledWith(10000);
+  });
+
+  // one channel must not hold up the others
+  it('gives up on a refresh that never answers', async () => {
+    jest.useFakeTimers();
+    try {
+      const { service, integrationService, refreshIntegrationService } =
+        makeService({ accountStats: jest.fn() });
+      integrationService.getIntegrationById.mockResolvedValue(
+        integration({ tokenExpiration: new Date('2026-10-31T15:00:00Z') })
+      );
+      refreshIntegrationService.refresh.mockReturnValue(new Promise(() => undefined));
+
+      const snapshot = expect(
+        service.snapshotChannel('org-A', 'int-1', NOW)
+      ).rejects.toThrow('Analytics provider timeout');
+      await jest.advanceTimersByTimeAsync(20000);
+      await snapshot;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('skips the channel, and leaves it as it is, when the token could not be refreshed', async () => {
+    const accountStats = jest.fn();
+    const { service, repository, integrationService, refreshIntegrationService } =
+      makeService({ accountStats });
+    integrationService.getIntegrationById.mockResolvedValue(
+      integration({ tokenExpiration: new Date('2026-10-31T15:00:00Z') })
+    );
+    refreshIntegrationService.refresh.mockResolvedValue(false);
 
     expect(await service.snapshotChannel('org-A', 'int-1', NOW)).toBe(
       'skipped'
     );
+    expect(refreshIntegrationService.refresh).toHaveBeenCalledTimes(1);
     expect(accountStats).not.toHaveBeenCalled();
     expect(repository.upsertAccountSnapshot).not.toHaveBeenCalled();
     expect(integrationService.refreshNeeded).not.toHaveBeenCalled();
     expect(integrationService.disconnectChannel).not.toHaveBeenCalled();
+  });
+
+  it('refreshes nothing for a valid token or a channel it does not read', async () => {
+    const valid = makeService({
+      accountStats: jest.fn().mockResolvedValue({ followers: 5 }),
+    });
+    expect(await valid.service.snapshotChannel('org-A', 'int-1', NOW)).toBe(
+      'saved'
+    );
+    expect(valid.refreshIntegrationService.refresh).not.toHaveBeenCalled();
+
+    // no analytics at all
+    const unread = makeService();
+    unread.integrationService.getIntegrationById.mockResolvedValue(
+      integration({ tokenExpiration: new Date('2026-10-31T15:00:00Z') })
+    );
+    expect(await unread.service.snapshotChannel('org-A', 'int-1', NOW)).toBe(
+      'skipped'
+    );
+    expect(unread.refreshIntegrationService.refresh).not.toHaveBeenCalled();
   });
 
   it('never stores a provider whose policy forbids caching analytics', async () => {

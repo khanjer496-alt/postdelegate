@@ -15,6 +15,7 @@ import {
   BadBody,
   Disconnect,
   RefreshToken,
+  RefreshTransient,
   SocialAbstract,
   ValidityMedia,
   rangeReadFailure,
@@ -121,6 +122,9 @@ export const TIKTOK_ONLY_ME_UNTIL_APPROVED_MESSAGE =
 
 export const TIKTOK_DAILY_APP_LIMIT_MESSAGE =
   "TikTok's daily posting limit for this app has been reached. Try again later.";
+
+// a token lasts two hours, even if TikTok still answers with a day
+const TOKEN_SECONDS = 2 * 60 * 60;
 
 @Rules(
   [
@@ -430,6 +434,10 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     return undefined;
   }
 
+  // Only TikTok saying the refresh token is no longer valid asks for a
+  // reconnect; without an answer the next use of the channel tries again. The
+  // request is never cut short: TikTok may have replaced the refresh token
+  // already, and the new one would be lost
   async refreshToken(refreshToken: string): Promise<AuthTokenDetails> {
     const value = {
       client_key: process.env.TIKTOK_CLIENT_ID!,
@@ -438,39 +446,41 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       refresh_token: refreshToken,
     };
 
-    const { access_token, refresh_token, ...all } = await (
-      await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
+    const response = await fetch(
+      'https://open.tiktokapis.com/v2/oauth/token/',
+      {
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         method: 'POST',
         body: new URLSearchParams(value).toString(),
-      })
-    ).json();
+      }
+    ).catch(() => undefined);
+    const body = await response?.json().catch(() => ({}));
+    if (body?.error === 'invalid_grant') {
+      throw new Error('The refresh token is no longer valid');
+    }
+    if (!body?.access_token) {
+      console.error(
+        'tiktok: could not refresh a token',
+        response?.status,
+        body?.error
+      );
+      throw new RefreshTransient();
+    }
 
-    const {
-      data: {
-        user: { avatar_url, display_name, open_id },
-      },
-    } = await (
-      await fetch(
-        'https://open.tiktokapis.com/v2/user/info/?fields=open_id,avatar_url,display_name,union_id',
-        {
-          method: 'GET',
-          headers: {
-            Authorization: `Bearer ${access_token}`,
-          },
-        }
-      )
-    ).json();
-
+    // the refresh token we sent has stopped working: the new one is returned
+    // right away, a failed profile request would lose it
     return {
-      refreshToken: refresh_token,
-      expiresIn: dayjs().add(23, 'hours').unix() - dayjs().unix(),
-      accessToken: access_token,
-      id: open_id.replace(/-/g, ''),
-      name: display_name,
-      picture: avatar_url || '',
+      refreshToken: body.refresh_token,
+      expiresIn: Math.min(
+        Number(body.expires_in) || TOKEN_SECONDS,
+        TOKEN_SECONDS
+      ),
+      accessToken: body.access_token,
+      id: '',
+      name: '',
+      picture: '',
       username: '',
     };
   }
@@ -518,7 +528,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       }${process?.env?.FRONTEND_URL}/integrations/social/tiktok`,
     };
 
-    const { access_token, refresh_token, scope } = await (
+    const { access_token, refresh_token, scope, expires_in } = await (
       await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
@@ -556,7 +566,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       name: display_name,
       accessToken: access_token,
       refreshToken: refresh_token,
-      expiresIn: dayjs().add(23, 'hours').unix() - dayjs().unix(),
+      expiresIn: Math.min(Number(expires_in) || TOKEN_SECONDS, TOKEN_SECONDS),
       picture: avatar_url,
       username,
     };

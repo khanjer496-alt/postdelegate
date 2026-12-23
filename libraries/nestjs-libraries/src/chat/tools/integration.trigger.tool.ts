@@ -127,12 +127,16 @@ Calls the social network's API. When the channel's access token has expired, the
               );
 
               if (!data) {
-                await this._integrationService.disconnectChannel(
+                // a refused refresh has flagged the channel by now; without a
+                // flag the network could not be asked, the channel is kept
+                const after = await this._integrationService.getIntegrationById(
                   organizationId,
-                  getIntegration
+                  inputData.integrationId
                 );
                 throw new Error(
-                  'The channel was disconnected because its token expired, the user needs to reconnect it in PostDelegate'
+                  after?.refreshNeeded
+                    ? 'The channel was disconnected because its token expired, the user needs to reconnect it in PostDelegate'
+                    : 'The token of the channel could not be refreshed right now, try again later'
                 );
               }
 

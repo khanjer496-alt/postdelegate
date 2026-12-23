@@ -17,10 +17,14 @@ jest.mock('@gitroom/nestjs-libraries/upload/upload.factory', () => ({
 jest.mock('@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator', () => ({
   isSafePublicHttpsUrl: jest.fn(),
 }));
+jest.mock('@gitroom/helpers/utils/timer', () => ({
+  timer: jest.fn(async () => undefined),
+}));
 
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { YoutubeSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/youtube.settings.dto';
 import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
+import { timer } from '@gitroom/helpers/utils/timer';
 import { tikTokPostFailureReason } from '@gitroom/nestjs-libraries/integrations/social/tiktok.publish.failure';
 import * as publicationProgress from '@gitroom/nestjs-libraries/integrations/publication.progress';
 import { MissingPermission, PlatformLimit, RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -3144,6 +3148,82 @@ describe('tracked MCP publication admission', () => {
     expect(await service.resumeMcp('org', 'root')).toMatchObject({ status: 'OUTCOME_UNKNOWN' });
     expect(repo.resumeMcp).not.toHaveBeenCalled();
   });
+
+  // an admitted attempt is never sent twice, so the token is refreshed before
+  describe('with a channel whose token expires', () => {
+    const expiring = (
+      minutesLeft: number | null,
+      refreshed: unknown = { accessToken: 'new' },
+      provider = {}
+    ) => {
+      const made = fixture();
+      made.root.integration.tokenExpiration =
+        minutesLeft === null ? null : dayjs().add(minutesLeft, 'minute').toDate();
+      const steps: string[] = [];
+      const refresh = jest.fn(async () => { steps.push('refresh'); return refreshed; });
+      (made.service as any)._refreshIntegrationService = { refresh };
+      (made.service as any)._integrationManager = { getSocialIntegration: () => provider };
+      made.repo.claimMcpSegment.mockImplementation(async () => { steps.push('admit'); return { id: 'attempt', replay: false }; });
+      const send = jest.fn(async () => { steps.push('send'); return made.receipt; });
+      const run = () => made.service.runMcpSegment('org', 'root', 'root', 0, made.hash, send);
+      return { ...made, refresh, steps, run };
+    };
+    beforeEach(() => (timer as jest.Mock).mockClear());
+
+    it.each([
+      ['has expired', -600, {}],
+      // publishing can take half an hour, a large video is still being sent
+      ['expires while the post is being published', 20, {}],
+      ['has expired although a workflow refreshes it', -600, { refreshCron: true }],
+    ])('refreshes a token that %s before the attempt is admitted', async (_, minutesLeft, provider) => {
+      const { root, receipt, refresh, steps, run } = expiring(minutesLeft, undefined, provider);
+      await expect(run()).resolves.toEqual(receipt);
+      expect(steps).toEqual(['refresh', 'admit', 'send']);
+      // softly: a failed refresh neither flags the channel nor notifies anyone
+      expect(refresh).toHaveBeenCalledWith(root.integration, '', true);
+      expect(root.integration.token).toBe('new');
+      expect(timer).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['lasts long enough', 90, {}],
+      ['does not expire', null, {}],
+      // the workflow refreshes it at its date, twice in a row can be refused
+      ['is about to be refreshed by its workflow', 20, { refreshCron: true }],
+    ])('sends at once when the token %s', async (_, minutesLeft, provider) => {
+      const { receipt, steps, run } = expiring(minutesLeft, undefined, provider);
+      await expect(run()).resolves.toEqual(receipt);
+      expect(steps).toEqual(['admit', 'send']);
+    });
+
+    // some networks publish without it, the others refuse the post themselves
+    it('still sends the post when the token could not be refreshed', async () => {
+      const { receipt, steps, run } = expiring(-600, false, { refreshWait: true });
+      await expect(run()).resolves.toEqual(receipt);
+      expect(steps).toEqual(['refresh', 'admit', 'send']);
+      expect(timer).not.toHaveBeenCalled();
+    });
+
+    it('still sends the post when the refresh itself fails', async () => {
+      const { receipt, refresh, steps, run } = expiring(-600);
+      refresh.mockRejectedValue(new Error('database unavailable'));
+      await expect(run()).resolves.toEqual(receipt);
+      expect(steps).toEqual(['admit', 'send']);
+    });
+
+    it('waits for a network that needs a moment to accept a new token', async () => {
+      const { receipt, run } = expiring(-600, { accessToken: 'new' }, { refreshWait: true });
+      await expect(run()).resolves.toEqual(receipt);
+      expect(timer).toHaveBeenCalledWith(10000);
+    });
+
+    it('refreshes nothing for a post that may not go out', async () => {
+      const { root, steps, run } = expiring(-600);
+      root.approvalStatus = 'IN_REVIEW';
+      await expect(run()).rejects.toThrow('approval');
+      expect(steps).toEqual([]);
+    });
+  });
 });
 
 describe('review intent survives draft storage', () => {
@@ -3480,6 +3560,11 @@ describe('an MCP attempt that stopped before anything was sent', () => {
   it('keeps the platform message of a provider refusal for the failed segment', async () => {
     const { BadBody } = jest.requireActual('@gitroom/nestjs-libraries/integrations/social.abstract');
     await expect(failing(new BadBody('test', '{}', '{}', 'Your video is longer than 60 seconds'))).rejects.toMatchObject({ type: 'bad_body', message: 'Your video is longer than 60 seconds' });
+  });
+
+  it('keeps the platform message when the network refuses the access', async () => {
+    const message = 'Access token invalid, please re-authenticate your TikTok account';
+    await expect(failing(new RefreshToken('test', '{}', '{}', message))).rejects.toMatchObject({ type: 'bad_body', message });
   });
 
   it('carries only the allowlisted refusal code in the tracked BadBody', async () => {

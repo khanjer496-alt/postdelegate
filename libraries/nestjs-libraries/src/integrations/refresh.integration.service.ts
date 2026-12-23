@@ -14,8 +14,12 @@ import { isChannelReady } from '@gitroom/nestjs-libraries/database/prisma/integr
 import { TemporalService } from 'nestjs-temporal-core';
 import { timer } from '@gitroom/helpers/utils/timer';
 
-// a token check that could not reach the platform is tried again a day later
+// with a refresh workflow, a token check that could not reach the platform is
+// tried again a day later
 const TRANSIENT_RETRY_MS = 24 * 60 * 60 * 1000;
+// a request that took longer than this is not sent a second time: the
+// workflows give a refresh ten minutes
+const SLOW_REFRESH_MS = 60 * 1000;
 
 @Injectable()
 export class RefreshIntegrationService {
@@ -103,36 +107,26 @@ export class RefreshIntegrationService {
     // matches, and the refresh would come back as a failure
   ): Promise<{ tokens: AuthTokenDetails; stored?: true } | false> {
     let refreshError: any = undefined;
-    const refresh: false | AuthTokenDetails = await socialProvider
-      .refreshToken(integration.refreshToken)
-      .catch((err) => {
-        refreshError = err;
-        return false as const;
-      });
+    const askPlatform = (): Promise<false | AuthTokenDetails> => {
+      refreshError = undefined;
+      return socialProvider
+        .refreshToken(integration.refreshToken)
+        .catch((err) => {
+          refreshError = err;
+          return false as const;
+        });
+    };
 
-    if ((!refresh || !refresh.accessToken) && soft) {
-      return false;
-    }
-
-    // the platform could not be asked: the token may well be fine, so the
-    // channel is not flagged and nobody is notified. Its next check is a day
-    // away, so a refresh workflow sleeps until then instead of ending, or
-    // later when the token was still good for longer than that
-    if (refreshError instanceof RefreshTransient) {
-      await this._integrationService
-        .postponeRefresh(
-          integration.organizationId,
-          integration.id,
-          integration.token,
-          new Date(
-            Math.max(
-              Date.now() + TRANSIENT_RETRY_MS,
-              integration.tokenExpiration?.getTime() || 0
-            )
-          )
-        )
-        .catch(() => undefined);
-      return false;
+    const asked = Date.now();
+    let refresh = await askPlatform();
+    // the platform could not be asked: once more a moment later, like
+    // SocialAbstract.fetch, because a post that needs the token fails without it
+    if (
+      refreshError instanceof RefreshTransient &&
+      Date.now() - asked < SLOW_REFRESH_MS
+    ) {
+      await timer(5000);
+      refresh = await askPlatform();
     }
 
     if (!refresh || !refresh.accessToken) {
@@ -178,6 +172,35 @@ export class RefreshIntegrationService {
           await timer(1000 * (attempt + 1));
         }
       }
+
+      if (soft) {
+        return false;
+      }
+
+      // the platform could not be asked: the token may well be fine, so the
+      // channel is not flagged and nobody is notified. With a refresh workflow
+      // its next check is a day away, so the workflow sleeps until then instead
+      // of ending, or later when the token was still good for longer than that.
+      // Any other channel keeps its date, so its next use asks again
+      if (refreshError instanceof RefreshTransient) {
+        if (socialProvider.refreshCron) {
+          await this._integrationService
+            .postponeRefresh(
+              integration.organizationId,
+              integration.id,
+              integration.token,
+              new Date(
+                Math.max(
+                  Date.now() + TRANSIENT_RETRY_MS,
+                  integration.tokenExpiration?.getTime() || 0
+                )
+              )
+            )
+            .catch(() => undefined);
+        }
+        return false;
+      }
+
       const current = await this._integrationService.getActiveIntegrationById(integration.organizationId, integration.id);
       if (!current || current.token !== integration.token) return false;
       // also logged when the provider returned no access token without
