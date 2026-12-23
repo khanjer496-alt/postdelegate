@@ -3,6 +3,7 @@ import {
   MissingPermission,
   PlatformLimit,
   RefreshToken,
+  RefreshTransient,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 
@@ -13,6 +14,22 @@ const metaRequest = (url: string, init: RequestInit = {}) =>
     // @ts-ignore - undici-only option, not in the lib.dom RequestInit type
     dispatcher: getSsrfSafeDispatcher(),
   });
+
+// Renews the long-lived token of an Instagram or Threads login, both answer
+// the same way. Only Meta saying the token is no longer valid (190) asks for a
+// reconnect; without an answer the token still works, and the next refresh
+// tries again
+export const metaRefreshToken = async (url: string): Promise<string> => {
+  const response = await metaRequest(url).catch(() => undefined);
+  const body = await response?.json().catch(() => ({}));
+  if (body?.access_token) {
+    return body.access_token;
+  }
+  if (Number(body?.error?.code) === 190) {
+    throw new Error('The access token is no longer valid');
+  }
+  throw new RefreshTransient();
+};
 
 // 100/33: the object does not exist (any more), or this token may not see it
 const isGone = (error: any) =>

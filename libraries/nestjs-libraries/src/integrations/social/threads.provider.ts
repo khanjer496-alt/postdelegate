@@ -15,13 +15,22 @@ import dayjs from 'dayjs';
 import {
   BadBody,
   SocialAbstract,
+  ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { capitalize, chunk } from 'lodash';
 import { Plug } from '@gitroom/helpers/decorators/plug.decorator';
 import { Integration } from '@prisma/client';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
-import { metaGraphCall } from '@gitroom/nestjs-libraries/integrations/social/meta.graph.call';
+import { uniqueLinks } from '@gitroom/helpers/utils/strip.links';
+import {
+  metaGraphCall,
+  metaRefreshToken,
+} from '@gitroom/nestjs-libraries/integrations/social/meta.graph.call';
+
+// Threads refuses a post with more different links than this
+const THREADS_MAX_LINKS = 5;
+const TOO_MANY_LINKS = `A Threads post can have at most ${THREADS_MAX_LINKS} different links. Remove some, or move them to another post in the thread.`;
 
 export class ThreadsProvider extends SocialAbstract implements SocialProvider {
   identifier = 'threads';
@@ -79,6 +88,19 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
     return 500;
   }
 
+  override async checkValidity(
+    posts: Array<ValidityMedia[]>,
+    settings: any,
+    additionalSettings: any[],
+    texts: string[] = []
+  ): Promise<string | true> {
+    if (texts.some((text) => uniqueLinks(text).length > THREADS_MAX_LINKS)) {
+      return TOO_MANY_LINKS;
+    }
+
+    return true;
+  }
+
   override handleErrors(body: string):
     | {
         type: 'refresh-token' | 'bad-body' | 'retry';
@@ -124,28 +146,28 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
         value: 'Post text exceeds 500 characters limit',
       };
     }
+    if (body.includes('THREADS_API__LINK_LIMIT_EXCEEDED')) {
+      return {
+        type: 'bad-body',
+        value: TOO_MANY_LINKS,
+      };
+    }
 
     return undefined;
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {
-    const { access_token } = await (
-      await this.fetch(
-        `https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=${refresh_token}`
-      )
-    ).json();
-
-    const { id, name, username, picture } = await this.fetchUserInfo(
-      access_token
+    const access_token = await metaRefreshToken(
+      `https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=${refresh_token}`
     );
 
     return {
-      id,
-      name,
+      id: '',
+      name: '',
       accessToken: access_token,
       refreshToken: access_token,
       expiresIn: dayjs().add(58, 'days').unix() - dayjs().unix(),
-      picture: picture || '',
+      picture: '',
       username: '',
     };
   }

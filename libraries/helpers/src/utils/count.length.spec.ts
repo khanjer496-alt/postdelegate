@@ -50,3 +50,31 @@ describe('textSlicer on Bluesky', () => {
     expect(flags.slice(0, textSlicer('bluesky', 2, flags).end)).toBe('🇫🇷🇫🇷');
   });
 });
+
+describe('countLength on Threads', () => {
+  // Threads takes 500 characters in any alphabet, and an emoji like a letter
+  it.each([
+    ['Latin', 'a'],
+    ['accented', 'é'],
+    ['Arabic', 'م'],
+    ['Cyrillic', 'ж'],
+    ['Japanese', 'あ'],
+    ['emoji', '😀'],
+  ])('counts 500 %s characters as 500', (_, character) => {
+    expect(countLength('threads', character.repeat(500))).toBe(500);
+    expect(countLength('threads', character.repeat(501))).toBe(501);
+  });
+
+  it('counts every part of a joined emoji', () => {
+    expect(countLength('threads', '👨‍👩‍👧')).toBe(5);
+  });
+});
+
+describe('textSlicer on Threads', () => {
+  it('cuts where the counter says the limit is', () => {
+    const text = 'a'.repeat(490) + '😀'.repeat(20);
+    const { end } = textSlicer('threads', 500, text);
+    expect(countLength('threads', text.slice(0, end))).toBe(500);
+    expect(textSlicer('threads', 500, 'hello')).toEqual({ start: 0, end: 5 });
+  });
+});

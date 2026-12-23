@@ -191,7 +191,7 @@ const DELIVERY_STATUS: Record<string, BoostDeliveryStatus> = {
 };
 
 @Rules(
-  "Facebook posts can be text only, or include photos or a video. If it's a story, it must have at least one attachment (photo or video), and each media is published as a separate story. Video posts (not stories) can carry an optional title."
+  "Facebook posts can be text only, or include photos or one video, never a video with other media. A comment can have one attachment. If it's a story, it must have at least one attachment (photo or video), and each media is published as a separate story. Video posts (not stories) can carry an optional title."
 )
 export class FacebookProvider extends SocialAbstract implements SocialProvider {
   identifier = 'facebook';
@@ -303,13 +303,21 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   dto = FacebookDto;
 
   override async checkValidity(
-    [firstPost]: Array<ValidityMedia[]>,
+    [firstPost, ...comments]: Array<ValidityMedia[]>,
     settings: any
   ): Promise<string | true> {
     if (settings?.post_type === 'story') {
       if (!firstPost?.length) {
         return 'Story should have at least one media';
       }
+    } else if (
+      (firstPost?.length ?? 0) > 1 &&
+      firstPost?.some((media) => hasExtension(media?.path, 'mp4'))
+    ) {
+      return 'A Facebook post can have photos or one video, not both. Remove the video or the other media.';
+    }
+    if (comments.some((media) => (media?.length ?? 0) > 1)) {
+      return 'A Facebook comment can have only one attachment.';
     }
     return true;
   }
@@ -640,7 +648,9 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       name,
       accessToken: access_token,
       refreshToken: access_token,
-      expiresIn: dayjs().add(59, 'days').unix() - dayjs().unix(),
+      // the Page access taken from this login has no expiration date, Meta
+      // answers with an invalid token when it really ends
+      expiresIn: dayjs().add(100, 'years').unix() - dayjs().unix(),
       picture: picture?.data?.url || '',
       username: '',
     };

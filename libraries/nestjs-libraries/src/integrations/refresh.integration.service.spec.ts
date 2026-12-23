@@ -101,6 +101,18 @@ describe('RefreshIntegrationService soft refresh', () => {
     expect(Math.round((until.getTime() - Date.now()) / 3600000)).toBe(24);
   });
 
+  // a post can ask for a refresh weeks early: the date it is still good until
+  // must not come closer
+  it('never brings the next check forward', async () => {
+    const { service, integrationService } = make(
+      jest.fn().mockRejectedValue(new RefreshTransient())
+    );
+    const tokenExpiration = new Date(Date.now() + 40 * 24 * 3600000);
+
+    expect(await service.refresh({ ...integration, tokenExpiration })).toBe(false);
+    expect(integrationService.postponeRefresh.mock.calls[0][3]).toEqual(tokenExpiration);
+  });
+
   it('flags nothing on a soft refresh the platform could not answer either', async () => {
     const { service, integrationService } = make(
       jest.fn().mockRejectedValue(new RefreshTransient())
