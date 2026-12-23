@@ -36,7 +36,7 @@ export const AGENTS: Agent[] = [
     setup: {
       steps: ['In Claude open Customize, then Connectors (Settings, then Connectors in older versions), then Add custom connector.', 'Name it PostDelegate and paste the server URL below.', 'Choose Add, then Connect, sign in to PostDelegate and click Authorize.'],
       code: OAUTH_URL, codeLabel: 'Server URL',
-      after: 'Works on Claude Free (one custom connector), Pro, Max, Team and Enterprise. On Team and Enterprise an owner adds the connector first under Organization settings, then Connectors.',
+      after: 'PostDelegate is also in Claude’s connectors directory, so you can pick it there and choose Connect instead of pasting the URL. By address it works on Claude Free (one custom connector), Pro, Max, Team and Enterprise. On Team and Enterprise an owner adds the connector first under Organization settings, then Connectors.',
     },
     teach: { text: 'Add the PostDelegate skill to Claude so it knows the posting rules before it writes: download the skill zip and upload it under Customize, then Skills, with code execution turned on.', href: '/docs/mcp/agent-files#claude-ai' },
     docs: '/docs/mcp/claude',

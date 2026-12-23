@@ -78,7 +78,7 @@ const frontmatter = (source: string, file: string) => {
 
 // The docs home, from DOC_SECTIONS like src/pages/docs/index.astro.
 const homeBody = () => [
-  `> **PostDelegate is in early access.** [Instagram professional accounts](${SITE.url}/docs/channels/instagram.md) and [Threads](${SITE.url}/docs/channels/threads.md) connect separately. LinkedIn company Pages and Pinterest are waiting on platform approval. X requires your own developer app and bills you for API use.`,
+  `> **${AVAILABLE_NETWORKS.length} networks connect today.** [Instagram professional accounts](${SITE.url}/docs/channels/instagram.md) and [Threads](${SITE.url}/docs/channels/threads.md) connect separately. LinkedIn company Pages and Pinterest are waiting on platform approval. X requires your own developer app and bills you for API use.`,
   `## Start here`,
   [
     `- [Getting started](${SITE.url}/docs/getting-started.md): Start your free trial, connect a channel and schedule your first post.`,

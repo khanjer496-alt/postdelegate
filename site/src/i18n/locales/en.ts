@@ -43,14 +43,14 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 <ol>
 <li><strong>Create a workspace.</strong> Start your free trial and sign in to PostDelegate. You need an account because the assistant signs in as you.</li>
 <li><strong>Copy the server address.</strong> The recommended address is <code>https://app.postdelegate.com/api/mcp</code>. Workspace admins can copy the URL in Settings under Agents / Dev.</li>
-<li><strong>Add it to your assistant.</strong> In Claude and ChatGPT this is a custom connector. In Claude Code and Cursor it is one command or a few lines of configuration. The next section has each one.</li>
+<li><strong>Add it to your assistant.</strong> In Claude, pick PostDelegate from the connectors directory or paste the address as a custom connector. In ChatGPT it is a custom connector. In Claude Code and Cursor it is one command or a few lines of configuration. The next section has each one.</li>
 <li><strong>Sign in with PostDelegate.</strong> The assistant opens a PostDelegate page in your browser, you sign in and click Authorize, and the assistant gets its own token for your workspace. You never copy an API key.</li>
 </ol>
 <p>Then start small. Ask your assistant to list your PostDelegate channels, and only after that ask for a draft. Say "draft" when you want to review first and "schedule" only when you are ready.</p>
 
 <h2>Set up Claude, ChatGPT, Claude Code and Cursor</h2>
 <h3>Claude</h3>
-<p>Claude connects to PostDelegate as a custom connector. In Claude open Settings, then Connectors, then Add custom connector. Enter a name such as PostDelegate, paste the server address above as the server URL, choose Add and then Connect, sign in to PostDelegate and click Authorize. PostDelegate has been submitted to Claude's connector directory and is not listed yet, so you add it by address, and whether custom connectors are available depends on your Claude plan. The <a href="/docs/mcp/claude">Claude setup guide</a> has the details.</p>
+<p>PostDelegate is in <a href="https://claude.ai/directory/postdelegate" target="_blank" rel="noopener">Claude's connectors directory</a>. Open the listing, or in Claude open Customize, then Connectors, click + and find PostDelegate. Choose Connect, sign in to PostDelegate and click Authorize. To add it by address instead, choose Add custom connector and paste the server address above. That connection has more tools, including Studio video rendering and an upload widget. The <a href="/docs/mcp/claude">Claude setup guide</a> has both sets of steps.</p>
 <h3>ChatGPT</h3>
 <p>ChatGPT also uses a custom connector. Open Settings, then Connectors, and choose Create. If you do not see a way to create a connector, look under advanced settings for a developer mode switch, or ask your workspace admin. Enter a name, paste the server address, choose OAuth for authentication and then Connect. ChatGPT registers itself with PostDelegate automatically. The <a href="/docs/mcp/chatgpt">ChatGPT setup guide</a> has the steps.</p>
 <h3>Claude Code, Cursor and other clients</h3>
@@ -141,7 +141,7 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 <li><strong>A tool is missing.</strong> The server lists only the tools your connection address offers. See the <a href="/docs/mcp/tools">tools reference</a>.</li>
 </ul>
 
-<aside class="doc-note">PostDelegate does not provide an AI of its own, and does not claim an official directory listing in Claude or ChatGPT. You add the server as a custom connector. The MCP server is included on every plan.</aside>
+<aside class="doc-note">PostDelegate does not provide an AI of its own: you bring your own assistant. It is in Claude’s connectors directory, and it is not affiliated with or endorsed by Anthropic or OpenAI. The MCP server is included on every plan.</aside>
 <p>Related: <a href="/docs/mcp">MCP documentation</a> · <a href="/docs/mcp/agent-files">agent files</a> · <a href="/api">REST API</a> · <a href="/codex">Codex</a> · <a href="/claude-cowork">Claude and Cowork</a>.</p>`;
 
 const en = {
@@ -492,7 +492,7 @@ const en = {
     guides: [
       { title: 'MCP connections', text: 'How compatible AI clients connect to PostDelegate and what they can do.' },
       { title: 'The REST API', text: 'The developer interface behind drafts, media and publishing workflows.' },
-      { title: 'Claude and Cowork', text: 'Add PostDelegate to Claude as a custom connector.' },
+      { title: 'Claude and Cowork', text: 'Add PostDelegate from Claude’s connectors directory.' },
       { title: 'Codex and coding agents', text: 'Connect Codex, Cursor and other coding tools over MCP.' },
     ] as Card[],
     explore: 'Explore the integration →',
@@ -509,12 +509,12 @@ const en = {
   },
   claudePage: {
     title: 'Claude and Cowork — PostDelegate',
-    description: 'Connect Claude to PostDelegate as a custom connector so it can turn a conversation into drafts and scheduled posts on your calendar, with your review first.',
+    description: 'Add PostDelegate to Claude from the connectors directory and turn a conversation into drafts and scheduled posts on your calendar, with your review first.',
     eyebrow: 'Claude and Cowork',
     h1: 'Turn a good conversation into content.',
-    lead: 'Use Claude to shape an idea, then review the result in your publishing workspace. Add PostDelegate to Claude as a custom connector.',
+    lead: 'Use Claude to shape an idea, then review the result in your publishing workspace. Add PostDelegate from Claude’s connectors directory.',
     connect: 'Connect Claude',
-    body: '<h2>Start with the content</h2><p>Work on a caption, campaign idea or post outline in Claude. Bring the result into PostDelegate, attach the right media and inspect the channel preview before scheduling.</p><h2>Direct connections</h2><p>Claude can connect to PostDelegate as a custom connector. You add the server address, sign in with your PostDelegate account and approve access. The <a href="/docs/mcp/claude">Claude setup guide</a> has the steps, and the <a href="/docs/mcp/tools">tools reference</a> lists what Claude can do.</p><aside class="doc-note">PostDelegate does not claim an official Claude directory listing or affiliation. You add it as a custom connector, and availability of custom connectors depends on your Claude plan.</aside><h2>Keep the final review in view</h2><p>Confirm the destination account, final wording, media and schedule. Review the tools a connection exposes before allowing it to act on your behalf.</p>',
+    body: '<h2>Start with the content</h2><p>Work on a caption, campaign idea or post outline in Claude. Bring the result into PostDelegate, attach the right media and inspect the channel preview before scheduling.</p><h2>Direct connections</h2><p>PostDelegate is in <a href="https://claude.ai/directory/postdelegate" target="_blank" rel="noopener">Claude’s connectors directory</a>. Pick it there, choose Connect, sign in with your PostDelegate account and approve access. You can also add the server address as a custom connector. The <a href="/docs/mcp/claude">Claude setup guide</a> covers both, and the <a href="/docs/mcp/tools">tools reference</a> lists what Claude can do.</p><aside class="doc-note">PostDelegate is not affiliated with or endorsed by Anthropic. On Team and Enterprise plans an owner adds the connector first, and then each member connects.</aside><h2>Keep the final review in view</h2><p>Confirm the destination account, final wording, media and schedule. Review the tools a connection exposes before allowing it to act on your behalf.</p>',
   },
   codexPage: {
     title: 'Codex and coding agents — PostDelegate',
@@ -558,7 +558,7 @@ const en = {
     // same order as PAIRS in ComparePage.astro
     pairs: [
       { title: 'Postiz vs Buffer', text: 'Flat plans or per-channel pricing, worked costs at 3, 10 and 30 accounts, self-hosting, API and MCP.' },
-      { title: 'Postiz vs Mixpost', text: 'Two self-hosted schedulers: AGPL or MIT and one-time licenses, server stack, 12-month cost and networks.' },
+      { title: 'Postiz vs Mixpost', text: 'Two self-hosted schedulers with AGPL-3.0 code: one-time licenses, server stack, 12-month cost and networks.' },
       { title: 'Postiz vs Post Bridge', text: 'Flat plans by account count, worked costs, team seats, networks, API and MCP, and self-hosting.' },
       { title: 'Postiz vs Blotato', text: 'Scheduling first or AI content first: AI credits, account limits, networks and API access during the trial.' },
       { title: 'Postiz vs Zernio', text: 'A scheduling app or a social media API: per-channel or per-account pricing, MCP, webhooks and SDKs.' },

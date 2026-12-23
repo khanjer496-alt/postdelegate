@@ -28,7 +28,7 @@ Workspace admins can find the client picker under [Settings → Agents / Dev](ht
 
 | Assistant | Plans that can add PostDelegate | Fastest way in |
 | --- | --- | --- |
-| Claude (web and desktop) | Free (one custom connector), Pro, Max, Team, Enterprise | Custom connector |
+| Claude (web and desktop) | Free, Pro, Max, Team, Enterprise | [Claude's directory](https://claude.ai/directory/postdelegate) |
 | ChatGPT (web) | Business, Enterprise and Edu with full access; Pro read-only | Custom MCP server |
 | Claude Code | Claude Pro, Max, Team, Enterprise | One command |
 | Codex | Your ChatGPT plan | [Desktop setup](/docs/mcp/clients#codex) |
@@ -48,11 +48,10 @@ Plans are set by each AI company and change often. The notes below link to their
 
 ### Claude
 
-1. In Claude open **Customize > Connectors** (**Settings > Connectors** in older versions) and choose **Add custom connector**.
-2. Name it PostDelegate, paste `https://app.postdelegate.com/api/mcp`, choose **Add**, then **Connect**.
-3. Sign in to PostDelegate and approve access.
+1. Open [PostDelegate in Claude's directory](https://claude.ai/directory/postdelegate), or in Claude go to **Customize > Connectors**, click **+** and find PostDelegate.
+2. Choose **Connect**, sign in to PostDelegate and approve access.
 
-On the Free plan you can add one custom connector. On Team and Enterprise an owner adds it first under **Organization settings > Connectors**, and members then choose **Connect**. See [Anthropic's guide](https://support.claude.com/en/articles/11175166). More detail: [Connect Claude](/docs/mcp/claude).
+To add it by address instead, choose **Add custom connector** and paste `https://app.postdelegate.com/api/mcp`. That connection has more tools, including Studio video rendering and the upload widget. On the Free plan you can add one custom connector. On Team and Enterprise an owner adds the connector first under **Organization settings > Connectors**, and members then choose **Connect**. More detail: [Connect Claude](/docs/mcp/claude).
 
 ### ChatGPT
 
@@ -130,7 +129,7 @@ Amp, Warp, OpenClaw, Hermes and NanoClaw are on the [clients page](/docs/mcp/cli
 ## Pick your assistant
 
 <div class="card-grid">
-<a href="/docs/mcp/claude"><strong>Claude</strong><span>Add a custom connector in claude.ai.</span></a>
+<a href="/docs/mcp/claude"><strong>Claude</strong><span>Add it from Claude's directory.</span></a>
 <a href="/docs/mcp/chatgpt"><strong>ChatGPT</strong><span>Add a custom connector in ChatGPT.</span></a>
 <a href="/grok-bot"><strong>Grok Bot</strong><span>Set up a remote HTTPS connector.</span></a>
 <a href="/muse"><strong>Meta Muse</strong><span>Copy a custom connector prompt.</span></a>
@@ -156,7 +155,7 @@ Keep secrets out of URLs and chat. Use the sign-in flow or set a scoped key in y
 
 MCP directories and clients that discover servers on their own read the server card at `https://app.postdelegate.com/.well-known/mcp/server-card.json` (also served as `/.well-known/mcp.json`) and the OAuth metadata at `https://app.postdelegate.com/.well-known/oauth-protected-resource/api/mcp`.
 
-Other addresses exist for directory listings of specific assistants (`/mcp-oauth-claude`, which leaves out AI image, video and Studio tools and the upload widget; `/mcp-oauth-chatgpt`; `/mcp-oauth`) and a legacy server-sent-events address (`/sse/YOUR_API_KEY`). You should not need them.
+Other addresses exist for directory listings of specific assistants (`/mcp-oauth-claude`, which leaves out AI image and video tools, Studio rendering and the upload widget; `/mcp-oauth-chatgpt`; `/mcp-oauth`) and a legacy server-sent-events address (`/sse/YOUR_API_KEY`). A directory fills in its own address, so you should not need them.
 
 ## Three ways to sign in
 

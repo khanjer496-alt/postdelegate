@@ -3,87 +3,124 @@
   "slug": "mixpost",
   "site": "https://mixpost.app",
   "pricingUrl": "https://mixpost.app/pricing",
-  "checked": "2026-11-02",
+  "checked": "2026-12-23",
   "kind": {
     "value": "Self-hosted scheduler, with a hosted cloud option",
     "src": "https://mixpost.app/pricing"
   },
   "hosting": {
     "value": "Self-host Lite, Pro or Enterprise, or use Mixpost Cloud",
-    "src": "https://mixpost.app/pricing"
+    "src": [
+      "https://mixpost.app/self-hosted",
+      "https://mixpost.app/cloud"
+    ]
   },
   "license": {
-    "value": "Lite: MIT (open source). Pro and Enterprise: source-available, one-time license",
+    "value": "Lite: AGPL-3.0 from version 3.0; versions 2.x and earlier stay MIT. Pro and Enterprise: source included, one-time commercial license",
     "src": [
       "https://github.com/inovector/mixpost",
-      "https://mixpost.app/pricing"
+      "https://mixpost.app/self-hosted"
     ]
   },
   "pricingModel": {
-    "value": "Self-hosted: one-time license per domain. Cloud: monthly plans",
-    "src": "https://mixpost.app/pricing"
+    "value": "Self-hosted: one-time license per domain. Cloud: monthly plans by number of channels, with a subscription for each workspace",
+    "src": [
+      "https://mixpost.app/self-hosted",
+      "https://docs.mixpost.app/cloud/plans"
+    ]
   },
   "freeOption": {
-    "value": "Mixpost Lite is free to self-host (Facebook Pages, X and Mastodon only)",
-    "src": "https://mixpost.app/pricing"
+    "value": "Mixpost Lite is free to self-host for one user (Facebook Pages, X, Mastodon, Bluesky and Pixelfed only). No free Cloud plan",
+    "src": [
+      "https://github.com/inovector/mixpost",
+      "https://docs.mixpost.app/cloud/vs-self-hosted",
+      "https://mixpost.app/pricing"
+    ]
   },
   "trial": {
     "value": "Cloud: 7-day free trial; a card is required to start it. Pro and Enterprise: 14-day money-back guarantee",
     "src": [
-      "https://mixpost.app/cloud",
-      "https://mixpost.app/pricing"
+      "https://mixpost.app/pricing",
+      "https://mixpost.app/self-hosted"
     ]
   },
   "entryPaid": {
     "value": "Pro, $299 one-time (1 year of updates). Cloud from $29/month",
-    "src": "https://mixpost.app/pricing"
+    "src": [
+      "https://mixpost.app/self-hosted",
+      "https://mixpost.app/pricing"
+    ]
   },
   "plans": {
-    "value": "Self-hosted: Lite free, Pro $299, Enterprise $1,199 (one-time). Cloud: Spark $29, Momentum $49 (24 channels), Business $79 (48), Agency $149 (180)",
-    "src": "https://mixpost.app/cloud"
+    "value": "Self-hosted: Lite free, Pro $299, Enterprise $1,199 (one-time). Cloud: Spark $29 (11 channels, one per network), Momentum $49 (24 channels), Business $79 (48), Agency $149 (180)",
+    "src": [
+      "https://mixpost.app/self-hosted",
+      "https://mixpost.app/pricing"
+    ]
+  },
+  "changes": {
+    "value": "On December 17, 2026, Lite 3.0 moved from MIT to AGPL-3.0, added Bluesky and Pixelfed, and dropped Facebook groups",
+    "src": "https://github.com/inovector/mixpost/releases/tag/3.0.0"
   },
   "cost": {
     "3": {
-      "value": "$29",
-      "note": "Cloud Spark (1 brand; channel limit not listed)",
-      "src": "https://mixpost.app/cloud"
+      "value": "$29 to $49",
+      "note": "Cloud Spark if each account is on a different network, otherwise Momentum, 24 channels",
+      "src": "https://mixpost.app/pricing"
     },
     "10": {
-      "value": "$49",
-      "note": "Cloud Momentum, 24 channels",
-      "src": "https://mixpost.app/cloud"
+      "value": "$29 to $49",
+      "note": "Cloud Spark if each account is on a different network, otherwise Momentum, 24 channels",
+      "src": "https://mixpost.app/pricing"
     },
     "30": {
       "value": "$79",
       "note": "Cloud Business, 48 channels",
-      "src": "https://mixpost.app/cloud"
+      "src": "https://mixpost.app/pricing"
     }
   },
   "networks": {
-    "value": "Pro and Enterprise: 12, including Facebook, Instagram, X, LinkedIn, YouTube, TikTok, Pinterest, Threads, Bluesky, Mastodon, Pixelfed and Google Business Profile. Cloud: 11, the same list without X. Lite: Facebook Pages, X and Mastodon",
+    "value": "Pro and Enterprise: 12 (Facebook, Instagram, X, LinkedIn, YouTube, TikTok, Pinterest, Threads, Bluesky, Mastodon, Pixelfed and Google Business Profile). Cloud: 11, the same list without X. Lite: 5 (Facebook Pages, X, Mastodon, Bluesky and Pixelfed)",
     "src": [
-      "https://mixpost.app/pricing",
+      "https://github.com/inovector/mixpost",
       "https://mixpost.app/cloud"
     ]
   },
   "api": {
-    "value": "API and webhooks in Pro and Enterprise, and in Cloud Momentum and up",
-    "src": "https://mixpost.app/pricing"
+    "value": "API and webhooks in Pro and Enterprise, and in Cloud Momentum and up. Not in Lite",
+    "src": [
+      "https://mixpost.app/self-hosted",
+      "https://mixpost.app/pricing",
+      "https://github.com/inovector/mixpost"
+    ]
   },
   "mcp": {
-    "value": "MCP server in Pro and Enterprise, and in Cloud Momentum and up",
-    "src": "https://mixpost.app/pricing"
+    "value": "MCP server with 41 tools, scheduling included, in Pro and Enterprise, and in Cloud Momentum and up. Not in Lite",
+    "src": [
+      "https://docs.mixpost.app/mcp/tools",
+      "https://mixpost.app/pricing",
+      "https://github.com/inovector/mixpost"
+    ]
   },
   "ai": {
-    "value": "AI Assistant in Pro and Cloud; Cloud plans include monthly AI credits",
-    "src": "https://mixpost.app/cloud"
+    "value": "AI Assistant in Pro, on your own AI provider account, and on every Cloud plan, where monthly credits pay for AI writing and images (1,300 on Spark, about 40 per image)",
+    "src": [
+      "https://docs.mixpost.app/cloud/vs-self-hosted",
+      "https://mixpost.app/pricing"
+    ]
   },
   "teams": {
-    "value": "Pro: unlimited users and workspaces. Cloud: 1 member on Spark and Momentum, 5 on Business, unlimited on Agency",
-    "src": "https://mixpost.app/pricing"
+    "value": "Pro: unlimited users and workspaces, with approvals. Cloud: 1 user on Spark and Momentum, 5 with approvals on Business, unlimited on Agency",
+    "src": [
+      "https://mixpost.app/self-hosted",
+      "https://mixpost.app/pricing"
+    ]
   },
   "selfHostStack": {
     "value": "PHP 8.3+, MySQL, Redis and Nginx or Apache, installed with Docker or Composer",
-    "src": "https://mixpost.app/pricing"
+    "src": [
+      "https://mixpost.app/self-hosted",
+      "https://docs.mixpost.app/pro/installation/manual"
+    ]
   }
 }
