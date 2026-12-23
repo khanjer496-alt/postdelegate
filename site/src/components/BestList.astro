@@ -18,7 +18,7 @@ const groups = [{ title: '', tools: bestEntries(list), ranked }, { ...unranked, 
 const tools = groups.flatMap((g) => g.tools);
 const leftOut = bestLeftOut(list);
 const checked = checkedOn(tools);
-const modified = [list.published, checked].sort().at(-1)!;
+const modified = [list.published, checked, list.updated].filter((d): d is string => Boolean(d)).sort().at(-1)!;
 const path = bestHref(list);
 const namesPostiz = tools.some((t) => t.slug === 'postdelegate' || t.slug === 'postiz');
 const ours = (slug: string) => slug === 'postdelegate';

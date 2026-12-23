@@ -2,9 +2,10 @@
 import CompareTool from '../../components/CompareTool.astro';
 const faq = [
   { q: 'Which is easier to self-host?', a: 'Mixpost has fewer moving parts. It runs on a standard PHP stack: PHP 8.3 or newer, MySQL, Redis and Nginx or Apache. The Postiz Docker Compose file starts more services: the app, PostgreSQL, Redis and Temporal, which brings its own PostgreSQL and Elasticsearch. Either way you register your own developer app with each network.' },
-  { q: 'Is Mixpost free?', a: 'Mixpost Lite is free and MIT-licensed, but it covers only Facebook Pages, X and Mastodon. Pro is a one-time $299 license with a year of updates, Enterprise is $1,199, and Mixpost Cloud starts at $29 a month.' },
+  { q: 'Is Mixpost free?', a: 'Mixpost Lite is free and open source, for one user on your own server, but it posts only to Facebook Pages, X, Mastodon, Bluesky and Pixelfed. Pro is a one-time $299 license with a year of updates, Enterprise is $1,199, and Mixpost Cloud starts at $29 a month.' },
+  { q: 'Did Mixpost change its license?', a: 'Yes, for the free edition. Lite 3.0 came out on December 17, 2026 and moved from MIT to AGPL-3.0, the license Postiz uses. Versions 2.x and earlier stay MIT. The same release added Bluesky and Pixelfed, and dropped Facebook groups. Pro and Enterprise still come with a commercial license.' },
   { q: 'Is Postiz open source?', a: 'Yes. The Postiz code is published under AGPL-3.0, so you can self-host it without a license fee. Postiz Cloud is the paid hosted version, from $29 a month.' },
-  { q: 'Do both support MCP?', a: 'Yes, on the right plan. Postiz includes a hosted MCP server on every Cloud plan. Mixpost lists an MCP server in Pro and Enterprise and in Cloud from the Momentum plan up. Mixpost Lite does not list one.' },
+  { q: 'Do both support MCP?', a: 'Yes, on the right plan. Postiz includes a hosted MCP server on every Cloud plan, with 20 tools in its reference. Mixpost’s has 41 tools and comes with Pro, Enterprise and Cloud from the Momentum plan up. Mixpost Lite has no API or MCP server.' },
   { q: 'Can I get either one hosted?', a: 'Yes. Postiz Cloud starts at $29 a month for 5 channels, and Mixpost Cloud starts at $29 a month on its Spark plan. PostDelegate is another hosted, open-source option, from $19 a month after a 7-day free trial with no card.' },
 ];
 const links = [
@@ -21,18 +22,18 @@ const links = [
 ];
 ---
 <CompareTool
-  a="postiz" b="mixpost" published="2026-11-02" updated="2026-12-16"
+  a="postiz" b="mixpost" published="2026-11-02" updated="2026-12-23"
   title="Postiz vs Mixpost (2026): License, Hosting, Price, Networks"
-  description="Postiz (AGPL-3.0) and Mixpost (free MIT Lite, one-time Pro license) compared on license, server stack, 12-month cost, networks, API and MCP, with sources."
+  description="Postiz vs Mixpost, now that both free editions use AGPL-3.0: license terms, server stack, 12-month cost, networks, API and MCP. Every price links to its source."
   h1="Postiz vs Mixpost: two self-hosted schedulers compared"
-  shortAnswer="Pick Mixpost if you want a familiar PHP stack, a one-time license instead of a subscription ($299 for Pro), or a free MIT edition for Facebook Pages, X and Mastodon. Pick Postiz if you want open-source code with no license fee and a longer network list. Both sell a hosted cloud version from $29 a month."
-  costIntro="These figures are for the hosted cloud plans, since that is the like-for-like monthly price. Self-hosting costs are in the 12-month table below."
+  shortAnswer="Pick Mixpost if you want a familiar PHP stack, a one-time license instead of a subscription ($299 for Pro), or a free edition for one person posting to Facebook Pages, X, Mastodon, Bluesky and Pixelfed. Pick Postiz if you want open-source code with a longer network list, or a hosted plan that posts to X. Both sell a cloud version from $29 a month."
+  costIntro="These figures are for the hosted cloud plans, since that is the like-for-like monthly price. Mixpost's $29 Spark plan takes one account per network, so two on the same network need Momentum at $49. Self-hosting costs are in the 12-month table below."
   rows={[{ label: 'Self-host stack', key: 'selfHostStack' }]}
   fitIntro={`For a hosted option, PostDelegate starts at $19 a month after a 7-day free trial with no card. You can connect a professional Instagram account through Instagram Login and add Threads separately without hosting either integration yourself.`}
   faq={faq} links={links}
 >
   <h2>License</h2>
-  <p>The two projects take different routes to openness. Postiz publishes its whole application under AGPL-3.0: run it, read it and change it for free, and if you offer a changed version to other people over a network, share your source with them. Mixpost splits its editions. Lite is MIT-licensed, one of the most permissive licenses there is, but limited to three networks. Pro and Enterprise are source-available: you get the code and can change it for your own business, but you may not resell or redistribute it, and running a SaaS needs the Enterprise license.</p>
+  <p>Both free editions now use AGPL-3.0: run the code, read it and change it for free, and if you offer a changed version to other people over a network, share your source with them. Postiz publishes its code that way. Mixpost uses it for Lite, which moved from MIT with <a href="https://github.com/inovector/mixpost/releases/tag/3.0.0" target="_blank" rel="noopener">version 3.0</a> on December 17, 2026. Versions 2.x and earlier stay MIT. Lite is for one user and five networks. Pro and Enterprise come with their source code under a commercial license: you can change it for your own business, but you may not resell or redistribute it, and running a SaaS needs Enterprise.</p>
 
   <h2>Stack and server needs</h2>
   <p>Mixpost is a Laravel application on PHP 8.3 or newer with MySQL and Redis behind Nginx or Apache, installed with Docker or Composer. Anyone who has hosted a PHP app will recognise the shape. Postiz is a Node.js application. Its Docker Compose file starts the app, PostgreSQL and Redis, plus Temporal for background jobs, which brings its own PostgreSQL and Elasticsearch. That is more services to size, back up and upgrade.</p>
@@ -46,12 +47,12 @@ const links = [
       <thead><tr><th scope="col">Option</th><th scope="col">12 months, monthly billing</th><th scope="col">Yearly plan</th><th scope="col">Source</th></tr></thead>
       <tbody>
         <tr><th scope="row">Postiz, self-hosted</th><td>$0 + server</td><td>$0 + server</td><td><a href="https://github.com/gitroomhq/postiz-app" target="_blank" rel="noopener">GitHub</a></td></tr>
-        <tr><th scope="row">Mixpost Lite, self-hosted</th><td>$0 + server</td><td>$0 + server</td><td><a href="https://mixpost.app/pricing" target="_blank" rel="noopener">mixpost.app</a></td></tr>
-        <tr><th scope="row">Mixpost Pro, self-hosted</th><td colspan="2">$299 one-time, includes 1 year of updates, + server</td><td><a href="https://mixpost.app/pricing" target="_blank" rel="noopener">mixpost.app</a></td></tr>
+        <tr><th scope="row">Mixpost Lite, self-hosted</th><td>$0 + server</td><td>$0 + server</td><td><a href="https://github.com/inovector/mixpost" target="_blank" rel="noopener">GitHub</a></td></tr>
+        <tr><th scope="row">Mixpost Pro, self-hosted</th><td colspan="2">$299 one-time, includes 1 year of updates, + server</td><td><a href="https://mixpost.app/self-hosted" target="_blank" rel="noopener">mixpost.app</a></td></tr>
         <tr><th scope="row">Postiz Cloud Standard (5 channels)</th><td>$348</td><td>$278</td><td><a href="https://docs.postiz.com/cloud/plans" target="_blank" rel="noopener">docs.postiz.com</a></td></tr>
         <tr><th scope="row">Postiz Cloud Team (10 channels)</th><td>$468</td><td>$374</td><td><a href="https://docs.postiz.com/cloud/plans" target="_blank" rel="noopener">docs.postiz.com</a></td></tr>
-        <tr><th scope="row">Mixpost Cloud Spark (1 brand)</th><td>$348</td><td>$249</td><td><a href="https://mixpost.app/cloud" target="_blank" rel="noopener">mixpost.app</a></td></tr>
-        <tr><th scope="row">Mixpost Cloud Momentum (24 channels)</th><td>$588</td><td>$419</td><td><a href="https://mixpost.app/cloud" target="_blank" rel="noopener">mixpost.app</a></td></tr>
+        <tr><th scope="row">Mixpost Cloud Spark (11 channels, one per network)</th><td>$348</td><td>$249</td><td><a href="https://mixpost.app/pricing" target="_blank" rel="noopener">mixpost.app</a></td></tr>
+        <tr><th scope="row">Mixpost Cloud Momentum (24 channels)</th><td>$588</td><td>$419</td><td><a href="https://mixpost.app/pricing" target="_blank" rel="noopener">mixpost.app</a></td></tr>
       </tbody>
     </table>
   </div>
@@ -67,32 +68,32 @@ const links = [
   </ul>
 
   <h2>Networks</h2>
-  <p>Postiz lists 30 networks, from the big feeds to community and publishing destinations such as Discord, Telegram, Slack, Reddit, Lemmy, Nostr, WordPress, Medium and DEV.to. Self-hosted Mixpost Pro and Enterprise list 12: Facebook, Instagram, X, LinkedIn, YouTube, TikTok, Pinterest, Threads, Bluesky, Mastodon, Pixelfed and Google Business Profile. Mixpost Cloud lists 11, the same set without X. Pixelfed is one Postiz does not list. Mixpost Lite covers Facebook Pages, X and Mastodon.</p>
+  <p>Postiz lists 30 networks, from the big feeds to community and publishing destinations such as Discord, Telegram, Slack, Reddit, Lemmy, Nostr, WordPress, Medium and DEV.to. Self-hosted Mixpost Pro and Enterprise list 12: Facebook, Instagram, X, LinkedIn, YouTube, TikTok, Pinterest, Threads, Bluesky, Mastodon, Pixelfed and Google Business Profile. Mixpost Cloud lists 11, the same set without X. Pixelfed is one Postiz does not list. Mixpost Lite covers five: Facebook Pages, X, Mastodon, Bluesky and Pixelfed.</p>
 
   <h2>API and MCP</h2>
-  <p>Postiz includes its public API, a CLI, webhooks and a hosted MCP server on every Cloud plan. Mixpost includes an API, webhooks and an MCP server in Pro and Enterprise, and in Cloud from Momentum ($49 a month) upwards. Both say AI assistants such as Claude can use them to draft and schedule posts.</p>
+  <p>Postiz includes its public API, a CLI, webhooks and a hosted MCP server on every Cloud plan. Mixpost includes an API, webhooks and an MCP server in Pro and Enterprise, and in Cloud from Momentum ($49 a month) upwards. Mixpost's <a href="https://docs.mixpost.app/mcp/tools" target="_blank" rel="noopener">MCP reference</a> lists 41 tools and <a href="https://docs.postiz.com/mcp/tools" target="_blank" rel="noopener">Postiz's</a> 20. With either one, an assistant such as Claude can draft and schedule posts.</p>
 
   <h2>Teams and workspaces</h2>
-  <p>Mixpost Pro allows unlimited users and workspaces on one install, which suits agencies that self-host. Mixpost Cloud scales members by plan: one on Spark and Momentum, five on Business and unlimited on Agency. Postiz Cloud includes unlimited team members from its Team plan up.</p>
+  <p>Mixpost Pro allows unlimited users and workspaces on one install, with approvals, which suits agencies that self-host. Mixpost Cloud needs a subscription for each workspace and scales members by plan: one on Spark and Momentum, five with approvals on Business and unlimited on Agency. Postiz Cloud includes unlimited team members from its Team plan up.</p>
 
   <h2>Where each wins</h2>
   <h3>Mixpost</h3>
   <ul>
     <li>A conventional PHP stack with fewer services to run.</li>
     <li>A one-time license rather than a subscription, with a perpetual fallback to the version you bought.</li>
-    <li>An MIT-licensed free edition for Facebook Pages, X and Mastodon.</li>
+    <li>A free edition that covers Pixelfed, which Postiz does not list.</li>
     <li>Unlimited users and workspaces on a single Pro install.</li>
   </ul>
   <h3>Postiz</h3>
   <ul>
-    <li>No license fee for the self-hosted code.</li>
+    <li>Its code is free to self-host with the public API included, where Mixpost keeps the API, teams and seven networks for Pro.</li>
     <li>A longer network list, including chats, forums, blogs and newsletters.</li>
     <li>MCP, the API and webhooks on every Cloud plan, including the cheapest.</li>
     <li>Cloud plans priced by channel count, up to 100 channels for $99 a month.</li>
   </ul>
 
   <h2>If you'd rather not self-host</h2>
-  <p>Both projects sell hosting, both from $29 a month on monthly billing, and both offer a 7-day trial that asks for a card to start. Mixpost Cloud does not include X. Compare the networks you need first, since the lists differ more than the prices do.</p>
+  <p>Both projects sell hosting, both from $29 a month on monthly billing, and both offer a 7-day trial that asks for a card to start. For that $29 you get any 5 channels on Postiz, or up to 11 on Mixpost with one per network and no X. Compare the networks you need first, since the lists differ more than the prices do.</p>
 </CompareTool>
 <style>
   .tco-scroll { margin: 22px 0; overflow-x: auto; border: 1px solid #303030; border-radius: 18px; background: #171717; }

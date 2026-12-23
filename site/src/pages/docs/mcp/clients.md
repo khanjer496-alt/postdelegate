@@ -106,7 +106,7 @@ With an API key:
 
 ## Claude Desktop
 
-The simplest route is the one in [Connect Claude](/docs/mcp/claude): **Settings**, then **Connectors**, then **Add custom connector**, with `https://app.postdelegate.com/api/mcp` as the server URL.
+The simplest route is [PostDelegate in Claude's directory](https://claude.ai/directory/postdelegate). To add it by address instead, open **Customize**, then **Connectors**, click **+**, choose **Add custom connector** and use `https://app.postdelegate.com/api/mcp` as the server URL. [Connect Claude](/docs/mcp/claude) has both sets of steps.
 
 If you prefer `claude_desktop_config.json`, bridge the remote server with the open-source `mcp-remote` package. It needs Node.js, opens your browser to sign in with PostDelegate, and listens on a `localhost` callback.
 

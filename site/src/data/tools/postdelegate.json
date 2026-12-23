@@ -3,7 +3,7 @@
   "slug": "postdelegate",
   "site": "https://postdelegate.com",
   "pricingUrl": "https://postdelegate.com/pricing",
-  "checked": "2026-11-02",
+  "checked": "2026-12-23",
   "kind": { "value": "Hosted open-source scheduler (AGPL-3.0), run by Nasida Apps LLC", "src": "https://postdelegate.com/licenses" },
   "hosting": { "value": "Hosted only; the modified source is published under AGPL-3.0", "src": "https://postdelegate.com/licenses" },
   "license": { "value": "AGPL-3.0 (application source)", "src": "https://postdelegate.com/licenses" },

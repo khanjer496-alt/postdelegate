@@ -3,14 +3,15 @@
   "slug": "post-bridge",
   "site": "https://www.post-bridge.com",
   "pricingUrl": "https://www.post-bridge.com/pricing",
-  "checked": "2026-11-02",
+  "checked": "2026-12-23",
   "kind": { "value": "Hosted cross-posting scheduler for one person", "src": "https://www.post-bridge.com/pricing" },
   "hosting": { "value": "Hosted (no self-host option on its pricing page)", "src": "https://www.post-bridge.com/pricing" },
   "pricingModel": { "value": "Flat plan by connected accounts; $1 per account above 99 on Operator", "src": "https://www.post-bridge.com/pricing" },
-  "freeOption": { "value": "Free users can make 5 posts", "src": "https://www.post-bridge.com/pricing" },
-  "trial": { "value": "7-day free trial, $0.00 due today, no card required", "note": "The pricing page shows $0.00 due today; the no-card wording is on Post Bridge's own growth guide", "src": ["https://www.post-bridge.com/pricing", "https://www.post-bridge.com/growth-guide/scaling-system"] },
+  "freeOption": { "value": "No free plan on its pricing page; a 7-day trial instead", "src": "https://www.post-bridge.com/pricing" },
+  "trial": { "value": "7-day free trial with unlimited posts, $0.00 due today, no card required", "note": "The pricing page shows $0.00 due today; the no-card wording is on Post Bridge's own growth guide", "src": ["https://www.post-bridge.com/pricing", "https://www.post-bridge.com/growth-guide/scaling-system"] },
   "entryPaid": { "value": "Marketer, $39/month for 15 accounts", "src": "https://www.post-bridge.com/pricing" },
-  "plans": { "value": "Marketer $39 (15 accounts), Operator $99 (99 accounts, then $1 each)", "src": "https://www.post-bridge.com/pricing" },
+  "plans": { "value": "Marketer $39 (15 accounts), Operator $99 (99 accounts, then $1 each), both with unlimited posts", "src": "https://www.post-bridge.com/pricing" },
+  "changes": { "value": "Between November 22 and December 22, 2026, its pricing page dropped the 5 posts for free users. It now says the 7-day trial has unlimited posts", "src": ["https://web.archive.org/web/20261122040005/https://www.post-bridge.com/pricing", "https://web.archive.org/web/20261222063022/https://www.post-bridge.com/pricing"] },
   "cost": {
     "3": { "value": "$39", "note": "Marketer, 15 accounts", "src": "https://www.post-bridge.com/pricing" },
     "10": { "value": "$39", "note": "Marketer, 15 accounts", "src": "https://www.post-bridge.com/pricing" },
@@ -18,6 +19,6 @@
   },
   "networks": { "value": "10: X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest and Google Business", "src": "https://www.post-bridge.com/pricing" },
   "api": { "value": "API included on Marketer", "src": "https://www.post-bridge.com/pricing" },
-  "mcp": { "value": "MCP agent connection included on Marketer", "src": "https://www.post-bridge.com/pricing" },
+  "mcp": { "value": "MCP agent connection included on Marketer, so an assistant can create and schedule posts", "src": "https://www.post-bridge.com/pricing" },
   "teams": { "value": "Team members on Operator only", "src": "https://www.post-bridge.com/pricing" }
 }

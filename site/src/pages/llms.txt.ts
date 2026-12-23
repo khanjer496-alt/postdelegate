@@ -13,11 +13,11 @@ export const GET: APIRoute = () => {
 - The workspace includes a calendar, composer, media library and publishing workflow.
 - Content Studio turns a video from the media library into a vertical 1080×1920 MP4 of up to 90 seconds, with a hook line (Hook over clip) or burned-in captions that light up word by word (Talking head + captions). Captions come from the workspace's own OpenAI key (Whisper, billed by OpenAI) or from a typed script. Studio edits the customer's own clips; it does not generate AI video. Included on every paid plan with fair use; the free trial includes 10 videos. Guide: ${SITE.url}/docs/studio.
 - Bulk video scheduling takes up to 50 videos at a time and spreads them over each channel's posting time slots, or one every few hours or days, with a preview of every date before anything is scheduled. Posts can also be imported from a CSV file, up to 200 per file. Guide: ${SITE.url}/docs/bulk-import.
-- Social channel connections are in rollout. A provider in the source or on a platform page is not a promise of a live hosted connection.
+- The channels listed under "Connectable channels today" are live on the hosted service. Another provider in the source code is not a promise of a live hosted connection.
 - Google sign-in is separate from connecting a social publishing account.
 - Plans: Starter $19, Team $29, Pro $39 and Ultimate $79 per month ($180, $276, $372 and $756 per year, US dollars). Eligible new users can try any plan for 7 days without a credit card or choose paid checkout. Add a card any time before the trial ends to keep the plan; the first payment is taken when the trial ends. If the trial ends without a card, the workspace is paused until a plan is chosen; posts are kept, and channels and team members are switched back on when subscribing to a plan that includes them. One free trial per email address. Details at ${SITE.url}/pricing and ${SITE.url}/docs/billing.
 - The main marketing pages (home, pricing, platforms, AI and developer pages, compare and alternatives hubs, about, support and the live network pages) are also published in Spanish, Portuguese, German, French, Arabic and Italian under ${SITE.url}/es, /pt, /de, /fr, /ar and /it. Documentation, guides and legal pages are English only.
-- Documentation is at ${SITE.url}/docs. The REST API base is https://app.postdelegate.com/api/public/v1 (OpenAPI spec: ${SITE.url}/openapi.json) and the MCP server is https://app.postdelegate.com/api/mcp. PostDelegate has no official marketplace listing in Claude or ChatGPT; assistants are added as custom connectors.
+- Documentation is at ${SITE.url}/docs. The REST API base is https://app.postdelegate.com/api/public/v1 (OpenAPI spec: ${SITE.url}/openapi.json) and the MCP server is https://app.postdelegate.com/api/mcp. PostDelegate is listed in Claude's connectors directory: https://claude.ai/directory/postdelegate. It can also be added by address as a custom connector in Claude, ChatGPT and other assistants.
 - AI writing, the Agent and AI images inside the app run on the workspace's own OpenAI API key, added by an admin in Settings → AI. The customer pays OpenAI directly; PostDelegate never charges for AI. AI video is not available. Customers can also bring their own AI assistant, such as ChatGPT or Claude, through MCP.
 - TikTok: posts sent through the public API, the CLI, MCP or an AI assistant, bulk upload or CSV import always go to the creator's TikTok inbox to finish in the TikTok app. Posting directly, with the choice of who can see the post, happens only in the PostDelegate composer.
 - Connectable channels today: ${channelConnectionSummary}
@@ -44,6 +44,7 @@ export const GET: APIRoute = () => {
 - You want to run the software on your own server. PostDelegate is hosted; a self-hosted tool such as Postiz or Mixpost suits that better.
 
 ## Connect over MCP (copy and paste)
+Claude: add PostDelegate from https://claude.ai/directory/postdelegate (the 24 tools on the server card), or paste the address below as a custom connector for the full set.
 Server address (sign in with PostDelegate, OAuth): https://app.postdelegate.com/api/mcp
 With an API key instead: https://app.postdelegate.com/api/mcp and the header "Authorization: Bearer YOUR_API_KEY". Full setup: ${SITE.url}/docs/mcp/clients
 The server card (https://app.postdelegate.com/.well-known/mcp/server-card.json) lists 24 tools: ${SITE.url}/docs/mcp/tools
@@ -72,7 +73,7 @@ Cursor (.cursor/mcp.json):
 }
 \`\`\`
 
-Claude Desktop: the simplest route is Settings > Connectors > Add custom connector with the server address above (${SITE.url}/docs/mcp/claude). To use claude_desktop_config.json instead, bridge the remote server with mcp-remote (needs Node.js):
+Claude Desktop: the simplest route is the directory listing above, or Customize > Connectors > Add custom connector with the server address (${SITE.url}/docs/mcp/claude). To use claude_desktop_config.json instead, bridge the remote server with mcp-remote (needs Node.js):
 \`\`\`json
 {
   "mcpServers": {

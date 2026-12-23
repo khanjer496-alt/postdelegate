@@ -3,7 +3,7 @@
   "slug": "zernio",
   "site": "https://zernio.com",
   "pricingUrl": "https://zernio.com/pricing",
-  "checked": "2026-11-10",
+  "checked": "2026-12-23",
   "kind": {
     "value": "Social media API for developers",
     "src": "https://zernio.com/pricing"
@@ -13,7 +13,7 @@
     "src": "https://zernio.com/pricing"
   },
   "pricingModel": {
-    "value": "Per connected account per month, cheaper per account at volume",
+    "value": "Per connected account per month, cheaper per account at volume. X's own API charges are passed on at cost, from a prepaid balance",
     "src": "https://zernio.com/pricing"
   },
   "freeOption": {
@@ -22,15 +22,26 @@
   },
   "trial": {
     "value": "No trial needed: the first 2 connected accounts are free with the full API, no credit card",
-    "src": "https://zernio.com/pricing"
+    "note": "Zernio's docs say API keys can only read until the workspace has billing set up",
+    "src": [
+      "https://zernio.com/pricing",
+      "https://docs.zernio.com/guides/rate-limits"
+    ]
   },
   "entryPaid": {
     "value": "$6 per account/month for accounts 3 to 10",
     "src": "https://zernio.com/pricing"
   },
   "plans": {
-    "value": "No named plans or seats (“no plans, no seats”): accounts 1–2 free, 3–10 $6/month each, 11–100 $3/month each, 101+ $1/month each, every feature on every account",
+    "value": "Usage-based, with no tiers or seats (“no plans, no seats”): accounts 1–2 free, 3–10 $6/month each, 11–100 $3/month each, 101+ $1/month each. Custom Enterprise terms past 2,000 accounts",
     "src": "https://zernio.com/pricing"
+  },
+  "changes": {
+    "value": "Reddit has blocked third-party apps from its API, Zernio's docs say, so Reddit posts through Zernio have failed since October 19, 2026. Since December 1, 2026, X, SMS, calls and iMessage are paid from a prepaid balance",
+    "src": [
+      "https://docs.zernio.com/platforms/reddit",
+      "https://zernio.com/pricing"
+    ]
   },
   "cost": {
     "3": {
@@ -60,22 +71,26 @@
     }
   },
   "networks": {
-    "value": "Social, messaging, blog and ads platforms through one API, including X, Instagram, TikTok, LinkedIn, Facebook, YouTube, Threads, Reddit, Pinterest and Bluesky",
-    "src": "https://zernio.com/pricing"
+    "value": "Social, messaging, blog and ads platforms through one API, including X, Instagram, TikTok, LinkedIn, Facebook, YouTube, Threads, Pinterest and Bluesky. Reddit has been temporarily unavailable since October 19, 2026",
+    "src": [
+      "https://zernio.com/pricing",
+      "https://docs.zernio.com/platforms/reddit"
+    ]
   },
   "api": {
     "value": "The product is the API: posting, analytics, comments, messaging, ads and webhooks",
     "src": "https://zernio.com/pricing"
   },
   "mcp": {
-    "value": "MCP server, documented at docs.zernio.com/mcp",
+    "value": "Hosted MCP server at mcp.zernio.com, with sign-in or an API key: 42 tools, posting included, plus search and call tools that reach the rest of the API",
     "src": "https://docs.zernio.com/mcp"
   },
   "teams": {
-    "value": "No seat fees; owner and invited members share one team. SAML and OIDC SSO on self-serve; SCIM, audit logs and role-based access on Enterprise",
+    "value": "No seat fees: members are free, with roles from admin to approver. SAML and OIDC sign-in on every workspace; SCIM and audit logs on Enterprise",
     "src": [
-      "https://zernio.com/pricing",
-      "https://docs.zernio.com/guides/rate-limits"
+      "https://docs.zernio.com/guides/workspaces",
+      "https://zernio.com/enterprise",
+      "https://zernio.com/pricing"
     ]
   }
 }

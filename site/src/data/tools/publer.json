@@ -3,7 +3,7 @@
   "slug": "publer",
   "site": "https://publer.com",
   "pricingUrl": "https://publer.com/pricing",
-  "checked": "2026-11-02",
+  "checked": "2026-12-23",
   "kind": { "value": "Hosted scheduler with bulk scheduling, RSS automation and post recycling", "src": "https://publer.com/pricing" },
   "hosting": { "value": "Hosted (no self-host option on its pricing page)", "src": "https://publer.com/pricing" },
   "pricingModel": { "value": "Per social account per month, plus optional extra members; every 10th account and every 10th member is free", "src": "https://publer.com/pricing" },

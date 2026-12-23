@@ -5,12 +5,13 @@ const [starter] = PLANS;
 const faq = [
   { q: 'Is Zernio a scheduler?', a: 'Mostly it is an API. Zernio does have a dashboard where you can write and schedule a post, but its pricing and docs are aimed at developers, and it describes itself as built for people who can make API calls, with n8n, Make and Zapier for everyone else. Postiz is the other way round: a scheduling app first, with an API alongside.' },
   { q: 'Can my customers connect their own accounts?', a: 'With Zernio, yes: you give each customer a profile, connect their accounts into it, and can use your own app on each network so the consent screen shows your brand. Postiz is built for your own team: client invite links let clients connect accounts into your Postiz workspace, and OAuth lets other Postiz users authorise your app, but each of them needs a Postiz account.' },
-  { q: 'Which has an MCP server?', a: 'Both, hosted. Zernio’s server at mcp.zernio.com accepts a sign-in or an API key and exposes 20 core tools plus one tool per API endpoint. Postiz includes its MCP server, CLI and API on every Cloud plan.' },
-  { q: 'Is there a free tier?', a: 'Zernio’s first 2 connected accounts are free with no card, including the full API. Postiz Cloud has no free plan; it starts at $29 a month after a 7-day trial, though the open-source code is free to self-host.' },
+  { q: 'Which has an MCP server?', a: 'Both, hosted. Zernio’s server at mcp.zernio.com accepts a sign-in or an API key and lists 42 tools, plus search and call tools that reach the rest of its API. Postiz includes its MCP server on every Cloud plan, with 20 tools in its reference, along with a CLI and the API.' },
+  { q: 'Is there a free tier?', a: 'Zernio’s pricing page says your first 2 connected accounts are free with no card, including the full API. Its docs add that API keys can only read until the workspace has billing set up, so check that step first. Postiz Cloud has no free plan; it starts at $29 a month after a 7-day trial, though the open-source code is free to self-host.' },
   { q: 'Is there a free Zernio alternative?', a: 'Postiz has no free cloud plan, but its code is open source under AGPL-3.0, so you can self-host it with no license fee if you run the server and get each network’s developer app approved yourself. If you only need two accounts, Zernio’s own free tier may be the simpler free option: the first 2 connected accounts are free with the full API and no card.' },
   { q: 'Can I self-host Zernio?', a: 'Not that we could find. Zernio’s pricing page and docs describe a hosted API only, billed per connected account, with enterprise contracts as the only custom option. What it publishes as open source is its OpenAPI spec and example projects built on the API, not the service itself. Postiz is the one of the two you can run on your own server.' },
-  { q: 'What are the API rate limits?', a: 'Zernio allows 60 requests a minute while a team has 0 to 2 connected accounts, 600 a minute from 3 to 2,000 accounts and 1,200 above that, plus a per-account cap of 25 posts an hour. Postiz Cloud limits only its create-post endpoint, to 100 requests an hour, and one request can schedule several posts.' },
-  { q: 'Does Zernio charge extra for X?', a: 'Yes, on top of the account price. Zernio passes X’s own API charges through at cost with no markup, and analytics and inbox syncing for X accounts are opt-in so you control that spend. The totals on this page leave X costs out.' },
+  { q: 'What are the API rate limits?', a: 'Zernio allows 60 requests a minute while a workspace has 0 to 2 connected accounts and 600 a minute from 3 to 1,000. Past that the limit grows with each account, to 1,200 at 2,000 accounts and 6,000 at 10,000. It also publishes at most 25 posts an hour per account and holds the rest. Postiz Cloud limits only its create-post endpoint, to 100 requests an hour, and one request can schedule several posts.' },
+  { q: 'Does Zernio charge extra for X?', a: 'Yes, on top of the account price. Zernio passes X’s own API charges through at cost with no markup, and since December 1, 2026 they come out of a prepaid balance. Analytics and inbox syncing for X accounts are opt-in, so you control that spend. The totals on this page leave X costs out.' },
+  { q: 'Can Zernio post to Reddit?', a: 'Not right now. Zernio’s docs say Reddit has blocked third-party apps from its API, and that every call from Zernio’s app has failed since October 19, 2026. Reddit posts fail, and messages and analytics have stopped syncing. Reddit Ads still works. Postiz lists Reddit among its 30 networks, but if you depend on it, publish a test post during the trial.' },
 ];
 const links = [
   { href: '/alternatives/postiz', label: 'Postiz alternatives' },
@@ -29,13 +30,13 @@ const links = [
 ];
 ---
 <CompareTool
-  a="postiz" b="zernio" published="2026-11-02" updated="2026-12-16"
+  a="postiz" b="zernio" published="2026-11-02" updated="2026-12-23"
   costPoints={['3', '5', '10', '20', '30']} omitRows={['ai', 'license']}
   title="Postiz vs Zernio (2026): Pricing, API Limits and MCP Compared"
-  description="Postiz vs Zernio: $49 vs $108 a month at 30 accounts, Zernio's 2 free accounts, API rate limits, DM inbox coverage and MCP. Prices checked on each vendor's site."
+  description="Postiz vs Zernio: $49 vs $108 a month at 30 accounts, Zernio's 2 free accounts, the Reddit outage, API rate limits, DM and comment coverage, and MCP tools."
   h1="Postiz vs Zernio: scheduler app or social media API?"
   shortAnswer="Pick Zernio if you are building posting, inboxes or ads into your own product and want each customer's accounts under your app, billed per account with two free. Pick Postiz if you want a ready-made calendar for your team, with an API and MCP for your own accounts. At 30 accounts, Postiz costs $49 a month and Zernio $108."
-  costIntro="Zernio has no named plans: it bills every connected account on a sliding scale, with the first two free. Postiz sells four channel bundles: Standard $29 for 5, Team $39 for 10, Pro $49 for 30 and Ultimate $99 for 100. Zernio is cheaper up to eight accounts and Postiz from nine. Zernio also passes X's API charges through on top, which these totals leave out."
+  costIntro="Zernio bills every connected account on a sliding scale, with the first two free. Postiz sells four channel bundles: Standard $29 for 5, Team $39 for 10, Pro $49 for 30 and Ultimate $99 for 100. Zernio is cheaper up to eight accounts and Postiz from nine. Zernio also passes X's API charges through on top, which these totals leave out."
   fitIntro={`PostDelegate is a hosted, open-source scheduler for accounts you connect yourself. Every plan comes with a REST API, webhooks and an MCP server. It does not offer a multi-tenant API for your customers’ accounts. Plans start at $${starter.monthly} after a ${TRIAL_DAYS}-day trial with no card. A workspace can schedule posts for its own professional Instagram accounts through Instagram Login and for its connected Threads profiles.`}
   faq={faq} links={links}
 >
@@ -43,20 +44,20 @@ const links = [
   <p>Most comparisons line these two up feature by feature, which hides the point. Postiz is a product people log into: a calendar, a composer, team members and client groups, with an API for when you want to script it. Zernio is plumbing for developers: one REST API that posts, reads analytics, answers DMs and comments, runs ads and even sends SMS or WhatsApp messages, with a dashboard on the side. Four questions usually settle it:</p>
   <ul>
     <li><strong>Will your own customers connect their accounts inside your product?</strong> That is Zernio's home ground.</li>
-    <li><strong>Will people on your team plan and review posts in a calendar?</strong> That is what Postiz is for.</li>
+    <li><strong>Will people on your team plan and review posts in a calendar?</strong> That is what Postiz is for. Zernio's dashboard has free members and an approver role, but most of the product is the API.</li>
     <li><strong>Do you just want Claude or ChatGPT to post to your own accounts?</strong> Either works; both run a hosted MCP server.</li>
     <li><strong>Do you need DMs, ads or messaging from the same integration?</strong> Zernio covers them; Postiz is about publishing.</li>
   </ul>
 
   <h2>Plans and pricing model</h2>
-  <p>Some comparisons list Zernio under named tiers. Its pricing page today says the opposite: “no plans, no seats”, and every feature on every account. You pay per connected social account each month on a graduated ladder, and each rate applies only to the accounts inside its band:</p>
+  <p>Some comparisons list Zernio under named tiers. Its pricing page today says “no plans, no seats”. It shows one usage-based offer, called Build, and custom Enterprise terms past 2,000 accounts. You pay per connected social account each month on a graduated ladder, and each rate applies only to the accounts inside its band:</p>
   <ul>
     <li><strong>Accounts 1 to 2:</strong> free, no credit card.</li>
     <li><strong>Accounts 3 to 10:</strong> $6 a month each.</li>
     <li><strong>Accounts 11 to 100:</strong> $3 a month each.</li>
     <li><strong>101 and up:</strong> $1 a month each.</li>
   </ul>
-  <p>Zernio's own example bills match the table above: $48 for 10 accounts and $78 for 20. Sent messages past 10,000 a month, managed ads, phone numbers and X API calls are metered on top. Postiz charges a flat plan price by channel count, with unlimited posts and no usage meters. See <a href="https://zernio.com/pricing" target="_blank" rel="noopener">Zernio pricing</a> and <a href="https://postiz.com/pricing" target="_blank" rel="noopener">Postiz pricing</a>.</p>
+  <p>The calculator on Zernio's pricing page gives $48 for 10 accounts, the same as the table above. Sent messages past 10,000 a month, managed ads past the first 500 and automation runs past 2,000 a month are billed on top, and phone numbers, SMS and X API calls come out of a prepaid balance. Postiz charges a flat plan price by channel count, with unlimited posts and monthly limits on AI media. See <a href="https://zernio.com/pricing" target="_blank" rel="noopener">Zernio pricing</a> and <a href="https://postiz.com/pricing" target="_blank" rel="noopener">Postiz pricing</a>.</p>
 
   <h2>Rate limits and inbox/DM support</h2>
   <div class="zp-scroll">
@@ -64,18 +65,18 @@ const links = [
       <caption class="sr-only">API rate limits and inbox coverage of Postiz and Zernio</caption>
       <thead><tr><th scope="col">Limit or feature</th><th scope="col">Postiz</th><th scope="col">Zernio</th></tr></thead>
       <tbody>
-        <tr><th scope="row">API rate limit</th><td>100 create-post requests an hour on Cloud (90 self-hosted by default); other endpoints are not capped this way. One request can schedule several posts. <a class="zp-src" href="https://docs.postiz.com/public-api/introduction" target="_blank" rel="noopener">source</a></td><td>60 requests a minute at 0 to 2 connected accounts, 600 at 3 to 2,000, and 1,200 above that, counted team-wide. Analytics endpoints use a per-second window (6, 10 or 20). <a class="zp-src" href="https://docs.zernio.com/guides/rate-limits" target="_blank" rel="noopener">source</a></td></tr>
+        <tr><th scope="row">API rate limit</th><td>100 create-post requests an hour on Cloud (90 self-hosted by default); other endpoints are not capped this way. One request can schedule several posts. <a class="zp-src" href="https://docs.postiz.com/public-api/introduction" target="_blank" rel="noopener">source</a></td><td>60 requests a minute at 0 to 2 connected accounts and 600 at 3 to 1,000. Past 1,000, each account adds 0.6: 1,200 at 2,000 accounts, 6,000 at 10,000. Counted per workspace. Analytics endpoints use a 10-second window instead, of 60 reads or more. <a class="zp-src" href="https://docs.zernio.com/guides/rate-limits" target="_blank" rel="noopener">source</a></td></tr>
         <tr><th scope="row">Posting caps</th><td>No per-account hourly cap listed; plans include unlimited posts. <a class="zp-src" href="https://postiz.com/pricing" target="_blank" rel="noopener">source</a></td><td>25 posts an hour per account (extra posts are held, not rejected), plus daily caps such as Instagram 100, X 50 and Pinterest 25. <a class="zp-src" href="https://docs.zernio.com/guides/rate-limits" target="_blank" rel="noopener">source</a></td></tr>
-        <tr><th scope="row">DM inbox</th><td>No DM inbox listed on its pricing page. <a class="zp-src" href="https://postiz.com/pricing" target="_blank" rel="noopener">source</a></td><td>Read and send DMs on 9 platforms: Instagram, Facebook, X, WhatsApp, iMessage, Bluesky, Reddit, Telegram and Slack. First 10,000 sent messages a month free. <a class="zp-src" href="https://zernio.com/pricing" target="_blank" rel="noopener">source</a></td></tr>
-        <tr><th scope="row">Comments and reviews</th><td>“Post comments” is listed as a publishing feature; no comment inbox is listed. <a class="zp-src" href="https://postiz.com/pricing" target="_blank" rel="noopener">source</a></td><td>Reply to comments and manage reviews on 8 platforms: Instagram, Facebook, Threads, X, YouTube, Bluesky, LinkedIn and Google Business. <a class="zp-src" href="https://zernio.com/pricing" target="_blank" rel="noopener">source</a></td></tr>
+        <tr><th scope="row">DM inbox</th><td>No DM inbox listed on its pricing page. <a class="zp-src" href="https://postiz.com/pricing" target="_blank" rel="noopener">source</a></td><td>DMs on 12 platforms today: Instagram, Facebook, X, Bluesky, WhatsApp, iMessage, Slack, LINE and SMS, plus Telegram (channels and groups only), TikTok and WeChat (replies only). Reddit is a 13th, unavailable for now. <a class="zp-src" href="https://docs.zernio.com/platforms/compare" target="_blank" rel="noopener">source</a> First 10,000 sent messages a month free. <a class="zp-src" href="https://zernio.com/pricing" target="_blank" rel="noopener">source</a></td></tr>
+        <tr><th scope="row">Comments and reviews</th><td>“Post comments” is listed as a publishing feature; no comment inbox is listed. <a class="zp-src" href="https://postiz.com/pricing" target="_blank" rel="noopener">source</a></td><td>Reply to comments on 8 platforms today: Instagram, Facebook, Threads, X, YouTube, TikTok, Bluesky and LinkedIn, with Reddit unavailable for now. Manage reviews on Facebook and Google Business. <a class="zp-src" href="https://docs.zernio.com/platforms/compare" target="_blank" rel="noopener">source</a></td></tr>
       </tbody>
     </table>
   </div>
-  <p class="zp-small">Read on each vendor's site on November 10, 2026. Zernio's docs advise reading the X-RateLimit headers on each response rather than hard-coding these numbers.</p>
+  <p class="zp-small">Read on each vendor's site on December 23, 2026. Zernio's docs advise reading the X-RateLimit headers on each response rather than hard-coding these numbers.</p>
 
   <h2>MCP, webhooks and SDKs</h2>
-  <p>Zernio's MCP server lives at mcp.zernio.com. You sign in from Claude, ChatGPT, Cursor or another client, or an unattended agent sends an API key. It offers 20 core tools for common jobs plus one generated tool for each API endpoint. Zernio publishes official SDKs for Node.js, Python, Go, Ruby, Java, PHP, .NET and Rust, and lets each user register up to 50 webhook endpoints for events such as a post publishing, a DM arriving or an account disconnecting.</p>
-  <p>Postiz includes a hosted MCP server, a CLI, the public API and webhooks on every Cloud plan. Webhook allowances grow with the plan, from 2 on Standard to 10,000 on Ultimate. Its docs cap the create-post endpoint at 100 requests an hour on Cloud, and one request can schedule several posts.</p>
+  <p>Zernio's MCP server lives at mcp.zernio.com/v2/mcp. You sign in from Claude, ChatGPT, Cursor or another client, or an unattended agent sends an API key. It lists 42 tools for common jobs, and its search and call tools reach every other operation in the API. An older address, mcp.zernio.com/mcp, stays on version 1 of the API until March 7, 2027. Zernio publishes official SDKs for Node.js, Python, Go, Ruby, Java, PHP, .NET and Rust. The Node.js, Python and Java ones include version 2 of the API; the other five still call version 1. Each user can register up to 50 webhook endpoints for events such as a post publishing, a DM arriving or an account disconnecting.</p>
+  <p>Postiz includes a hosted MCP server with 20 documented tools, a CLI, the public API and webhooks on every Cloud plan. Webhook allowances grow with the plan, from 2 on Standard to 10,000 on Ultimate. Its docs cap the create-post endpoint at 100 requests an hour on Cloud, and one request can schedule several posts.</p>
 
   <h2>Building a product on top</h2>
   <p>Zernio's docs walk through exactly this. Each of your customers gets a profile tagged with your own customer ID, their accounts connect into it, and webhooks come back carrying that ID so you can route them. Profiles are free; you pay for connected accounts. You can also connect through your own developer app on each network, so the consent screen shows your brand and the rate limits are your app's.</p>
@@ -94,15 +95,15 @@ const links = [
     <li>A finished app with a calendar, a composer and unlimited team members from $39.</li>
     <li>Lower totals from nine accounts up: $39 a month for 10 channels, $49 for 30.</li>
     <li>Open-source code under AGPL-3.0, with the option to self-host.</li>
-    <li>An AI copilot plus monthly AI image, video and clipping allowances.</li>
+    <li>An AI copilot plus monthly AI video and clipping allowances, and AI images from the Team plan up.</li>
   </ul>
 
   <h2>What to check before you choose</h2>
   <ul>
     <li>Who connects the accounts: you and your team, or your customers inside your product.</li>
     <li>Whether anyone non-technical needs to schedule posts day to day.</li>
-    <li>Your X volume, since Zernio bills X's API usage at cost on top.</li>
-    <li>Which networks you need. Zernio covers social, messaging, blogs and ads; Postiz adds community and publishing destinations such as Mastodon, Lemmy, Medium and DEV.to.</li>
+    <li>Your X volume, since Zernio bills X's API usage at cost from a prepaid balance.</li>
+    <li>Which networks you need. Zernio covers social, messaging, blogs and ads, though not Reddit at the moment; Postiz adds community and publishing destinations such as Mastodon, Lemmy, Medium and DEV.to.</li>
   </ul>
 </CompareTool>
 <style>

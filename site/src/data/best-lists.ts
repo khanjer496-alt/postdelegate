@@ -16,6 +16,8 @@ export type BestOrder = { by: 'name' } | { by: 'lowest'; key: FactKey } | { by: 
 
 export interface BestList {
   slug: string; published: string;
+  /** Day the words or facts last changed, when that is later than the facts' checked date. */
+  updated?: string;
   /** Under 60 characters. */
   title: string;
   /** 140-160 characters; also the card text on /best. */
@@ -120,7 +122,7 @@ const networkRule = (name: string) => `Every tool in our comparison data (${TOOL
 
 export const BEST_LISTS: BestList[] = [
   {
-    slug: 'social-media-mcp-servers', published: '2026-11-08',
+    slug: 'social-media-mcp-servers', published: '2026-11-08', updated: '2026-12-23',
     title: 'Best Social Media MCP Servers (2026): 16 Tools, Sourced',
     description: 'Social media schedulers whose vendors document an MCP server for Claude, ChatGPT and other assistants: which plans include it, free options, trials and price.',
     h1: 'Social media MCP servers for AI assistants',
@@ -155,7 +157,7 @@ export const BEST_LISTS: BestList[] = [
     faq: [
       { q: 'What is a social media MCP server?', a: 'It lets an AI assistant such as Claude or ChatGPT use a scheduler\'s tools, for example to list your channels or create a draft, instead of only writing text for you to paste. Our guide, <a href="/guides/social-media-mcp-server">what is a social media MCP server</a>, explains how they work and how to stay in control.' },
       { q: 'Which social media MCP servers are free?', a: 'Buffer, Metricool and Typefully list MCP on their free plans. Buffer Free covers 3 channels with 10 scheduled posts per channel. Metricool Free covers 1 brand and 20 posts a month, and Metricool says limits may apply. Typefully Free covers 1 social set and 10 posts a month.' },
-      { q: 'Can the assistant publish through these servers?', a: 'It depends on the server. Agorapulse says its connector does not publish or schedule posts, and Planable says its connector cannot publish directly. Vista Social lists scheduling among its MCP tools. For the others, the pages we read do not say either way. PostDelegate\'s server can create drafts, scheduled posts or immediate posts; see the <a href="/docs/mcp/tools">MCP tools reference</a>.' },
+      { q: 'Can the assistant publish through these servers?', a: 'It depends on the server. Blotato, Buffer, Metricool, Mixpost, Post Bridge, Postiz, RecurPost, Vista Social and Zernio document tools for posting or scheduling. Rella\'s can schedule but cannot turn on auto-posting. Agorapulse says its connector does not publish or schedule posts, Planable says its connector cannot publish directly, and CoSchedule\'s is read-only. For Publer and Typefully, check the vendor page linked in the MCP row. PostDelegate\'s server can create drafts, scheduled posts or immediate posts; see the <a href="/docs/mcp/tools">MCP tools reference</a>.' },
       { q: 'Why is PostDelegate on this list?', a: `Because it meets the same rule as every other tool: its own docs describe an MCP server. We make PostDelegate, so read its entry with that in mind. ${and(WAITING_NETWORKS)} are waiting on platform approval and cannot be connected yet, and X works only through your own X developer app (X bills you for API use).` },
     ],
     links: [
@@ -167,7 +169,7 @@ export const BEST_LISTS: BestList[] = [
     ],
   },
   {
-    slug: 'social-media-scheduling-apis', published: '2026-11-08',
+    slug: 'social-media-scheduling-apis', published: '2026-11-08', updated: '2026-12-23',
     title: 'Best Social Media Scheduling APIs (2026): 11 Tools, Sourced',
     description: 'Schedulers and APIs whose vendors document a public API you can switch on yourself: which plans include it, free options, MCP and price at 10 accounts.',
     h1: 'Social media scheduling APIs you can switch on yourself',
@@ -206,7 +208,7 @@ export const BEST_LISTS: BestList[] = [
     ],
   },
   {
-    slug: 'social-media-schedulers-for-multiple-accounts', published: '2026-11-08',
+    slug: 'social-media-schedulers-for-multiple-accounts', published: '2026-11-08', updated: '2026-12-23',
     title: 'Best Social Media Schedulers for 30 Accounts (2026)',
     description: 'Compare verified monthly totals for 16 social media tools at 30 accounts, with seats and approvals. Other vendors\' normalized calculations remain pending.',
     h1: 'Social media schedulers for 30 accounts, cheapest first',
@@ -226,7 +228,7 @@ export const BEST_LISTS: BestList[] = [
       postiz: 'you want 30 channels and unlimited team members on one flat plan (Pro, $49), or to self-host.',
       'zoho-social': 'your channels fit into a few brands: 30 means three brands on Professional ($74) or two on Premium ($88), where approvals start.',
       mixpost: 'you want 48 channels on Cloud Business for $79 with 5 members, or a self-hosted license.',
-      blotato: 'you want AI to make content for up to 40 accounts on Creator, $97 a month.',
+      blotato: 'you want AI to make content for up to 50 accounts on Team, $97 a month.',
       'post-bridge': 'you want up to 99 accounts and team members on Operator, $99 a month.',
       publer: 'you want per-account pricing with every 10th account free: $108 on Professional, or $189 on Business with approval workflows.',
       zernio: 'you are building software rather than scheduling by hand: 30 accounts through the API cost $108.',
@@ -250,7 +252,7 @@ export const BEST_LISTS: BestList[] = [
     ],
   },
   {
-    slug: 'social-media-schedulers-free-trial-no-credit-card', published: '2026-11-08',
+    slug: 'social-media-schedulers-free-trial-no-credit-card', published: '2026-11-08', updated: '2026-12-23',
     title: 'Social Media Schedulers With a Free Trial, No Card (2026)',
     description: 'Social media schedulers whose own sites offer a timed free trial with no credit card, longest trial first, with what happens when it ends and the entry price.',
     h1: 'Social media schedulers with a free trial and no credit card',
@@ -286,7 +288,7 @@ export const BEST_LISTS: BestList[] = [
     ],
   },
   {
-    slug: 'bluesky-schedulers', published: '2026-11-08', network: 'bluesky',
+    slug: 'bluesky-schedulers', published: '2026-11-08', updated: '2026-12-23', network: 'bluesky',
     title: 'Best Bluesky Schedulers (2026): 18 Tools, Sourced',
     description: 'Social media schedulers whose own network lists name Bluesky, cheapest first at 3 accounts, with free plans and MCP, each fact linked to the vendor page.',
     h1: 'Bluesky schedulers, cheapest first at 3 accounts',
@@ -309,8 +311,8 @@ export const BEST_LISTS: BestList[] = [
       'zoho-social': 'you want a forever free plan for 1 brand with 6 channels.',
       zernio: 'you are a developer posting to Bluesky from your own app through an API.',
       postdelegate: `${bluesky.name} is one of your main networks: it is live on PostDelegate for posts and threads, connected with an app password, from $${at3.monthly} for ${at3.channels} channels.`,
-      blotato: 'you want AI to make the posts too: Starter is $29 for 20 accounts.',
-      mixpost: 'you want to self-host (Bluesky is in Pro and Enterprise, not the free Lite) or use Cloud from $29.',
+      blotato: 'you want AI to make the posts too: Solo is $29 for 5 accounts.',
+      mixpost: 'you want to self-host for free with Mixpost Lite, which is for one user, or use Cloud from $29.',
       postiz: 'you want 30 listed networks and open-source code you can self-host.',
       socialbee: 'you reuse posts by content category, from $29 for up to 5 profiles.',
       sendible: 'you manage client workspaces with unlimited users, from $35 for 6 profiles.',
@@ -321,7 +323,7 @@ export const BEST_LISTS: BestList[] = [
       typefully: 'you write text-first posts and threads for one person or brand; the Free plan covers 1 social set and 10 posts a month.',
     },
     faq: [
-      { q: 'Is there a free Bluesky scheduler?', a: 'Several tools here list Bluesky and have a free plan: Buffer (3 channels, 10 scheduled posts per channel), Metricool (1 brand, 20 posts a month), Publer (3 accounts, 10 scheduled posts each), Zoho Social (1 brand with 6 channels) and Typefully (1 social set, 10 posts a month). Postiz\'s self-hosted code is also free to run, if you host it.' },
+      { q: 'Is there a free Bluesky scheduler?', a: 'Several tools here list Bluesky and have a free plan: Buffer (3 channels, 10 scheduled posts per channel), Metricool (1 brand, 20 posts a month), Publer (3 accounts, 10 scheduled posts each), Zoho Social (1 brand with 6 channels) and Typefully (1 social set, 10 posts a month). Mixpost Lite and Postiz\'s self-hosted code are also free to run, if you host them.' },
       { q: 'How does PostDelegate connect to Bluesky?', a: 'With an app password, not your main password. The <a href="/guides/schedule-bluesky-posts">Bluesky guide</a> walks through it, including threads, images and video.' },
       { q: 'Why are Loomly and Planable missing?', a: 'Loomly\'s integrations and pricing pages do not list Bluesky, and Planable\'s list of supported platforms does not include it. Their network lists are under "Not on this list".' },
     ],
@@ -333,11 +335,11 @@ export const BEST_LISTS: BestList[] = [
     ],
   },
   {
-    slug: 'mastodon-schedulers', published: '2026-11-08', network: 'mastodon',
+    slug: 'mastodon-schedulers', published: '2026-11-08', updated: '2026-12-23', network: 'mastodon',
     title: 'Best Mastodon Schedulers (2026): 8 Tools, Sourced',
     description: 'Schedulers whose own network lists name Mastodon, cheapest first at 3 accounts, with free and self-hosted options and MCP, each fact linked to its source.',
     h1: 'Mastodon schedulers, cheapest first at 3 accounts',
-    shortAnswer: `Buffer, Publer, Typefully and Zoho Social list Mastodon and have free plans. To self-host, Mixpost Lite is free and MIT-licensed, and Postiz is AGPL open source. PostDelegate, which makes this page, has Mastodon live for mastodon.social.`,
+    shortAnswer: `Buffer, Publer, Typefully and Zoho Social list Mastodon and have free plans. To self-host, Mixpost Lite and Postiz are both free and open source under AGPL-3.0. PostDelegate, which makes this page, has Mastodon live for mastodon.social.`,
     requires: 'networks',
     rule: networkRule(mastodon.name),
     order: { by: 'lowest', key: 'cost.3' },
@@ -352,13 +354,13 @@ export const BEST_LISTS: BestList[] = [
       publer: 'you want a free plan for 3 accounts, with Telegram and WordPress on the same calendar later.',
       'zoho-social': 'you want a forever free plan for 1 brand with 6 channels.',
       postdelegate: `you post to mastodon.social, with threads, images or a video, alongside networks such as Bluesky, Nostr and Lemmy, from $${at3.monthly} for ${at3.channels} channels.`,
-      mixpost: 'you want to self-host for free: Mixpost Lite (MIT) covers Facebook Pages, X and Mastodon.',
+      mixpost: 'you want to self-host for free: Mixpost Lite covers Mastodon, Bluesky, Pixelfed, Facebook Pages and X for one user.',
       postiz: 'you want 30 listed networks and AGPL code you can self-host.',
       coschedule: 'you plan social posts inside a marketing calendar; Starter is $39 with 3 profiles.',
       typefully: 'you write text-first threads for one person or brand on the Free plan. Its pricing page lists Mastodon but its help centre does not, so check before you rely on it.',
     },
     faq: [
-      { q: 'Is there a free Mastodon scheduler?', a: 'Buffer, Publer, Typefully and Zoho Social list Mastodon and have free plans: Buffer for 3 channels with 10 scheduled posts per channel, Publer for 3 accounts with 10 scheduled posts each, Typefully for 1 social set with 10 posts a month, Zoho Social for 1 brand with 6 channels. Mixpost Lite is free to self-host and covers Facebook Pages, X and Mastodon, and Postiz\'s self-hosted code is free to run.' },
+      { q: 'Is there a free Mastodon scheduler?', a: 'Buffer, Publer, Typefully and Zoho Social list Mastodon and have free plans: Buffer for 3 channels with 10 scheduled posts per channel, Publer for 3 accounts with 10 scheduled posts each, Typefully for 1 social set with 10 posts a month, Zoho Social for 1 brand with 6 channels. Mixpost Lite is free to self-host and covers Facebook Pages, X, Mastodon, Bluesky and Pixelfed, and Postiz\'s self-hosted code is free to run.' },
       { q: 'Why is SocialBee not on this list?', a: 'SocialBee\'s main network list does not include Mastodon. It names Mastodon only as a network reached through Universal Posting in its mobile app, which the rule does not count.' },
       { q: 'Which Mastodon servers does PostDelegate post to?', a: 'PostDelegate\'s Mastodon connection posts to mastodon.social, with threads, images or a video. See the <a href="/mastodon-scheduler">Mastodon scheduler</a> page.' },
     ],
