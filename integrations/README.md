@@ -10,7 +10,7 @@
 2. Check the tool table against the [server card](https://app.postdelegate.com/.well-known/mcp/server-card.json).
 3. Raise `version` in `.claude-plugin/plugin.json` and `.cursor-plugin/plugin.json`.
 4. Run `claude plugin validate . --profile directory --strict` in the plugin folder.
-5. Push to `main` of the public repository. The directory looks for new commits about every 6 hours. To check sooner, open the plugin in the [developer portal](https://claude.ai/directory/manage) and choose **Submit latest version**.
+5. Push to `main` of the public repository, and only when the version is ready. The plugin is live and **Publish new versions automatically** is on, so the directory picks up a push within minutes, and a version that passes its checks can go live without another step. Follow the result under **Versions** in the [developer portal](https://claude.ai/directory/manage).
 
 ### What the directory refuses
 
