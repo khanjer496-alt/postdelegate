@@ -6,6 +6,7 @@ jest.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.
 jest.mock('@gitroom/nestjs-libraries/integrations/integration.authorization.lifecycle.service', () => ({ IntegrationAuthorizationLifecycleService: class {} }));
 
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
+import { IosErasureQueue, iosReviewIdentity, iosReviewId } from '../erasure/ios-request';
 
 type Member = { id: string; role: 'SUPERADMIN' | 'ADMIN' | 'USER'; disabled?: boolean };
 
@@ -38,6 +39,135 @@ const setup = (members: Member[], name = 'Acme###ent') => {
   );
   return { service, organizations, users };
 };
+
+describe('UsersService.requestIosErasure', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const fixture = () => {
+    const user = {
+      id: 'user', email: 'user@example.test', createdAt: new Date(0), providerName: 'APPLE',
+      providerId: 'subject', isSuperAdmin: false, activated: true, pictureId: null,
+    } as any;
+    const scope = {
+      ownedIds: ['org'], billingScope: 'plan',
+      info: { hasSubscription: true, hasAdditionalMembers: false, sharedWorkspaces: [] },
+    };
+    const review = {
+      id: iosReviewId(user.id), requestedAt: new Date(0).toISOString(), identity: iosReviewIdentity(user),
+      userId: user.id, workspaceId: 'org', ownedIds: ['org'], email: user.email, pictureId: null,
+      hasSubscription: true, billingScope: 'plan',
+    };
+    const users = {
+      getUserById: jest.fn().mockResolvedValue(user),
+      getIosScope: jest.fn().mockResolvedValue(scope),
+      deleteAccount: jest.fn(),
+    };
+    const lifecycle = {
+      canRequestOrganizationDeletion: jest.fn().mockResolvedValue(false),
+      requestOrganizationDeletion: jest.fn().mockResolvedValue([]),
+    };
+    const service = new UsersService(users as any, null, null, null, lifecycle as any);
+    const approve = { cancel: jest.fn(), revokeApple: jest.fn().mockResolvedValue('complete') };
+    const q = IosErasureQueue.prototype;
+    const stageReview = jest.spyOn(q, 'stageReview').mockResolvedValue(review);
+    const removeReview = jest.spyOn(q, 'removeReview').mockResolvedValue(undefined);
+    jest.spyOn(q, 'readReview').mockResolvedValue(review);
+    jest.spyOn(q, 'pendingReview').mockResolvedValue(undefined);
+    const stage = jest.spyOn(q, 'stage').mockResolvedValue(review);
+    const noSideEffects = () => {
+      for (const mock of [stage, removeReview, approve.cancel, approve.revokeApple,
+        lifecycle.requestOrganizationDeletion, users.deleteAccount]) expect(mock).not.toHaveBeenCalled();
+    };
+    return { service, user, users, scope, review, lifecycle, approve, stageReview, removeReview, stage, noSideEffects };
+  };
+
+  it('requires separate manual consent, accepts an intake and forbids closure while blocked', async () => {
+    const s = fixture();
+    expect(await s.service.getIosDeleteAccountInfo('user','org')).toMatchObject({ manualReviewRequired: true });
+    await expect(s.service.requestIosErasure(s.user, 'org', s.approve.cancel, true)).resolves.toBe('pending-review');
+    expect(s.stageReview).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'user', workspaceId: 'org', ownedIds: ['org'], billingScope: 'plan',
+    }));
+    const result = await s.service.reviewIosErasure(s.review.id, s.approve);
+    expect(result.status).toBe('blocked-provider');
+    expect(JSON.stringify(result)).not.toContain(s.user.email);
+    s.noSideEffects();
+  });
+
+  it('fails closed on a queue error, changed consent mode or shared ownership', async () => {
+    const s = fixture();
+    s.stageReview.mockRejectedValueOnce(new Error('unavailable'));
+    await expect(s.service.requestIosErasure(s.user, 'org', s.approve.cancel, true)).rejects.toThrow('unavailable');
+    s.lifecycle.canRequestOrganizationDeletion.mockResolvedValue(true);
+    expect(await s.service.getIosDeleteAccountInfo('user','org')).toMatchObject({ manualReviewRequired: false });
+    await expect(s.service.requestIosErasure(s.user, 'org', s.approve.cancel, true))
+      .rejects.toMatchObject({ status: 409, response: { code: 'ERASURE_PROVIDER_NOT_READY' } });
+    s.scope.info.hasAdditionalMembers = true;
+    await expect(s.service.requestIosErasure(s.user, 'org', s.approve.cancel, true)).rejects.toMatchObject({ status: 400 });
+    expect(s.stageReview).toHaveBeenCalledTimes(1);
+    s.noSideEffects();
+  });
+
+  it('refuses changed accounts, billing, teams or workspaces even after provider recovery', async () => {
+    const s = fixture();
+    s.lifecycle.canRequestOrganizationDeletion.mockResolvedValue(true);
+    const run = () => s.service.reviewIosErasure(s.review.id, s.approve);
+    s.users.getUserById.mockResolvedValueOnce({ ...s.user, providerId: 'someone-else' });
+    expect((await run()).status).toBe('account-changed-or-closed');
+    s.users.getIosScope.mockResolvedValueOnce({ ...s.scope, billingScope: 'new-plan' });
+    expect((await run()).status).toBe('scope-changed');
+    s.users.getIosScope.mockResolvedValueOnce({ ...s.scope, ownedIds: ['other'] });
+    expect((await run()).status).toBe('scope-changed');
+    s.scope.info.hasAdditionalMembers = true;
+    expect((await run()).status).toBe('scope-changed');
+    s.noSideEffects();
+  });
+
+  it('defaults to inspection, then promotes with original consent and revokes Apple only after closure', async () => {
+    const s = fixture();
+    s.lifecycle.canRequestOrganizationDeletion.mockResolvedValue(true);
+    expect((await s.service.reviewIosErasure(s.review.id)).status).toBe('ready');
+    s.noSideEffects();
+    expect(await s.service.reviewIosErasure(s.review.id, s.approve)).toMatchObject({
+      status: 'closed-awaiting-erasure', appleRevocation: 'complete', requestedAt: s.review.requestedAt,
+    });
+    expect(s.stage).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user', ownedIds: ['org'] }), s.review);
+    expect(s.approve.cancel).toHaveBeenCalledWith('org');
+    expect(s.lifecycle.requestOrganizationDeletion).toHaveBeenCalledWith('org');
+    expect(s.users.deleteAccount.mock.invocationCallOrder[0]).toBeLessThan(s.approve.revokeApple.mock.invocationCallOrder[0]);
+    expect(s.removeReview).toHaveBeenCalledWith(s.review.id);
+  });
+
+  it('still closes ordinary accounts directly without creating manual review work', async () => {
+    const s = fixture();
+    s.lifecycle.canRequestOrganizationDeletion.mockResolvedValue(true);
+    expect(await s.service.requestIosErasure(s.user, 'org', s.approve.cancel)).toBe('requested');
+    expect(s.stageReview).not.toHaveBeenCalled();
+    expect(s.users.deleteAccount).toHaveBeenCalledTimes(1);
+    expect(s.removeReview).not.toHaveBeenCalled();
+  });
+
+  it('checks every provider before staging or cancelling even the first plan', async () => {
+    const users = {
+      getIosScope: jest.fn().mockResolvedValue({ ownedIds: ['a', 'b'], info: { hasAdditionalMembers: false } }),
+      deleteAccount: jest.fn(),
+    };
+    const lifecycle = {
+      canRequestOrganizationDeletion: jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false),
+      requestOrganizationDeletion: jest.fn(),
+    };
+    const service = new UsersService(users as any, null, null, null, lifecycle as any);
+    const stage = jest.spyOn(IosErasureQueue.prototype, 'stage').mockRejectedValue(new Error('unexpected'));
+    const cancel = jest.fn();
+    await expect(service.requestIosErasure({ id: 'u' } as any, 'a', cancel)).rejects.toMatchObject({
+      status: 409, response: { code: 'ERASURE_PROVIDER_NOT_READY' },
+    });
+    expect(stage).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(lifecycle.requestOrganizationDeletion).not.toHaveBeenCalled();
+    expect(users.deleteAccount).not.toHaveBeenCalled();
+  });
+});
 
 describe('UsersService.deleteAccount', () => {
   it('refuses while the user is the only Super Admin of a workspace others use, naming it', async () => {

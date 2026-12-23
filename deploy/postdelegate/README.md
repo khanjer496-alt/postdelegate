@@ -316,7 +316,55 @@ A real disaster restore is the same procedure, but into the production stack's d
 
 ## Erasing a person's data on request
 
-The [privacy policy](legal-public/privacy.html) and [data deletion page](legal-public/data-deletion.html) promise two things. In-app account deletion removes data from active use at once (a soft delete). On a verified email request we then **permanently erase** the person's records, channel credentials and uploaded media within 30 days. The operator command `erase-account` does the second part. It ships in the release image (`Dockerfile.release` builds it with the backend and installs `/usr/local/bin/erase-account`); its source is `apps/backend/src/commands/erase-account.ts`, and the logic is in `libraries/nestjs-libraries/src/database/prisma/erasure/`.
+The [privacy policy](legal-public/privacy.html) and [data deletion page](legal-public/data-deletion.html) describe account closure and permanent erasure within 30 days of a verified request. A signed-in iPhone confirmation is itself a verified request. Accounts requiring provider review stay open until the operator can complete closure safely. Other clients can request permanent erasure by verified email. The operator command `erase-account` ships in the release image. Its source is `apps/backend/src/commands/erase-account.ts`, with the underlying operations in `libraries/nestjs-libraries/src/database/prisma/erasure/`.
+
+### iPhone requests
+
+Assign the daily queue check to the privacy operator before enabling this release. The work is manual. The deadline starts at the iPhone confirmation, including any time spent on provider or storage retries. No customer follow-up is required. Keep the application and operator command on the same private persistent `/config` volume with the same service UID. Verify `TOKEN_ENCRYPTION_KEY` and retained decryption keys, outbound transactional email, storage and provider lifecycle readiness on staging. Never copy production requests to staging.
+
+#### Requests pending provider review
+
+When managed cleanup for an owned channel is unavailable (currently YouTube, including prior connections), the iPhone shows a separate confirmation. HTTP 202 with `X-PostDelegate-Erasure: pending-review` acknowledges the encrypted request. Access, billing, channels, Apple authorization and the active account remain unchanged. A Google sign-in alone does not require this review. If the need for review changes between inspection and confirmation the API returns HTTP 409 and requires a fresh confirmation.
+
+1. Daily, compare the `iOS erasure pending review` events against `ls -lat /config/erasure-reviews` inside the application container. This private 0700 directory is created on first use. Each 0600 file is one encrypted request. Repeated confirmations preserve the original date. Use its UUID as `request_id`. Run the following in a private operator terminal. Keep the account and workspace identifiers in the restricted record only. The report omits email, tokens and payment details.
+
+   ```sh
+   erase-account --ios-review "$request_id" --dry-run
+   ```
+
+2. For `blocked-provider`, escalate immediately to the provider operations owner and resolve the [authorization cleanup gates](authorization-lifecycle-operations.md) within the original deadline. Never set or bypass a flag for a single request. A blocked review leaves billing and provider access untouched even with confirmation. For changed account, workspace, membership or billing details, stop and reconcile the original IDs against current ownership and existing receipts. Never substitute another account or look up the target by email. Do not expand consent to changed scope.
+3. Only after the report says `ready` and you have verified those exact IDs, process closure. This checks eligibility again, then uses the ordinary billing, provider, workspace and account safeguards. Apple revocation runs only after the closure commits. If its status is `manual`, record the outstanding Apple follow-up before completing erasure.
+
+   ```sh
+   erase-account --ios-review "$request_id" --confirm "$request_id"
+   ```
+
+4. For `closed-awaiting-erasure`, continue below with the **same** UUID and original deadline. The encrypted closure request replaces the pending entry. If both queues contain this UUID after an interruption, reconcile the account marker, provider status, billing and audit records before retrying. The normal dry run accepts only a committed closure. Never clear a pending review on the strength of a file alone.
+
+#### Closed accounts awaiting permanent erasure
+
+1. Each day compare the server's `iOS erasure requested` events with pending files. Run `ls -lat /config/erasure-requests` **inside the application container**. The directory is created on the first request. Keep its permissions at 0700 and files at 0600. A UUID filename is the request ID. Work oldest first, investigate unexplained files or missing events immediately and escalate any request still open at day 21.
+2. Run the dry run below. Verify one closed account, its request date, and only closed workspaces where the account is the sole owner and sole member. The command validates the encrypted request against the disabled user row and rechecks ownership under a database lock. It excludes unrelated accounts, waitlist entries and shared workspaces. Never use `--email`, a workspace override or a bypass flag for an iPhone request.
+
+   ```sh
+   erase-account --ios-request "$request_id" --dry-run
+   ```
+
+3. After checking the plan, run the following command once. Keep the audit record and review all receipts for the request, including any earlier partial runs. For a provider block, resolve the lifecycle issue and rerun after revocation. If an object failed or has a pending key, check surviving references and complete cleanup before confirming. Verify billing cancellation and record any legal retention follow-ups. A completed database operation alone does not prove storage cleanup.
+
+   ```sh
+   erase-account --ios-request "$request_id" --confirm "$request_id"
+   ```
+
+4. Use the completed JSON receipt's **filename** under `/config/erasure-receipts`. Only after verifying all cleanup, run this separate notification command. It sends a transactional confirmation to the original account address and removes the encrypted queue entry after the mail provider accepts it. A failed send retains the file for retry. Check mail delivery before retrying an interrupted send.
+
+   ```sh
+   erase-account --ios-request "$request_id" --confirm "$request_id" --notify-complete "$receipt_filename"
+   ```
+
+5. A crash before account closure can leave an unverified file. A crash after erasure can leave a pending completion notice. Match the exact request ID against the account marker, audit events and all receipts before acting. Stop on any mismatch. Remove an abandoned file only after verifying the request never committed, then record the cleanup. Never restore a deleted account for this process. Reconcile pending files and fulfilled requests against the audit record after any backup restoration.
+
+### Requests received by email
 
 ### 1. Verify the request first
 

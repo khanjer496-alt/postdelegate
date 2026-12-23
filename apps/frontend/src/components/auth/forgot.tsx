@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuthPlan } from '@gitroom/frontend/app/(app)/auth/return.url.component';
 import { useForm, SubmitHandler, FormProvider } from 'react-hook-form';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import Link from 'next/link';
@@ -14,6 +15,7 @@ type Inputs = {
 };
 export function Forgot() {
   const t = useT();
+  const { authLink } = useAuthPlan();
   const [loading, setLoading] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
@@ -88,7 +90,7 @@ export function Forgot() {
                   </Button>
                 </div>
                 <p className="mt-4 text-sm">
-                  <Link href="/auth/login" className="underline cursor-pointer">
+                  <Link href={authLink('/auth/login')} className="underline cursor-pointer">
                     {t('go_back_to_login', 'Go back to login')}
                   </Link>
                 </p>
@@ -103,7 +105,7 @@ export function Forgot() {
                 )}
               </div>
               <p className="mt-4 text-sm">
-                <Link href="/auth/login" className="underline cursor-pointer">
+                <Link href={authLink('/auth/login')} className="underline cursor-pointer">
                   {t('go_back_to_login', 'Go back to login')}
                 </Link>
               </p>

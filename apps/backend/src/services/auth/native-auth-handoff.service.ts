@@ -1,10 +1,11 @@
+import type { NativePlatform } from '@gitroom/helpers/utils/native.auth';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import type {
-  AuthorizeAndroidDto,
-  ExchangeAndroidDto,
-} from '@gitroom/nestjs-libraries/dtos/auth/android-auth-handoff.dto';
+  AuthorizeNativeDto,
+  ExchangeNativeDto,
+} from '@gitroom/nestjs-libraries/dtos/auth/native-auth-handoff.dto';
 
 const TTL_SECONDS = 90;
 const REDIS_TIMEOUT_MS = 2_000;
@@ -20,19 +21,22 @@ const CONSUME_CODE = `
   return handoff.session
 `;
 
-const codeKey = (code: string) =>
-  `postdelegate:android-auth:${createHash('sha256').update(code).digest('hex')}`;
+const codeKey = (platform: NativePlatform, code: string) =>
+  `postdelegate:${platform}-auth:${createHash('sha256')
+    .update(code)
+    .digest('hex')}`;
 
 @Injectable()
-export class AndroidAuthHandoffService {
+export class NativeAuthHandoffService {
   async issue(
+    platform: NativePlatform,
     session: string,
-    { challenge, state }: Pick<AuthorizeAndroidDto, 'challenge' | 'state'>
+    { challenge, state }: Pick<AuthorizeNativeDto, 'challenge' | 'state'>
   ) {
     const code = randomBytes(32).toString('base64url');
     const stored = await this.withRedis(() =>
       ioRedis.set(
-        codeKey(code),
+        codeKey(platform, code),
         JSON.stringify({ challenge, state, session }),
         'EX',
         TTL_SECONDS,
@@ -40,22 +44,25 @@ export class AndroidAuthHandoffService {
       )
     );
     if (stored !== 'OK') {
-      throw new ServiceUnavailableException('Android sign-in is unavailable');
+      throw new ServiceUnavailableException('App sign-in is unavailable');
     }
     return code;
   }
 
-  async consume({ code, state, verifier }: ExchangeAndroidDto) {
+  async consume(
+    platform: NativePlatform,
+    { code, state, verifier }: ExchangeNativeDto
+  ) {
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     const session = await this.withRedis(() =>
-      ioRedis.eval(CONSUME_CODE, 1, codeKey(code), challenge, state)
+      ioRedis.eval(CONSUME_CODE, 1, codeKey(platform, code), challenge, state)
     );
     return typeof session === 'string' ? session : null;
   }
 
   private async withRedis<T>(operation: () => Promise<T>): Promise<T> {
     if (!process.env.REDIS_URL || ioRedis.status !== 'ready') {
-      throw new ServiceUnavailableException('Android sign-in is unavailable');
+      throw new ServiceUnavailableException('App sign-in is unavailable');
     }
 
     // The shared client can wait indefinitely for reconnection. Bound this
@@ -69,7 +76,7 @@ export class AndroidAuthHandoffService {
         }),
       ]);
     } catch {
-      throw new ServiceUnavailableException('Android sign-in is unavailable');
+      throw new ServiceUnavailableException('App sign-in is unavailable');
     } finally {
       clearTimeout(timeout);
     }

@@ -15,29 +15,30 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { AndroidAuthHandoffService } from '@gitroom/backend/services/auth/android-auth-handoff.service';
+import { NativeAuthHandoffService } from '@gitroom/backend/services/auth/native-auth-handoff.service';
 import { getSessionUser } from '@gitroom/backend/services/auth/auth.middleware';
 import { getAuthCookieOptions } from '@gitroom/helpers/subdomain/subdomain.management';
 import {
-  ANDROID_NATIVE_HEADER_VALUE,
-  ANDROID_TWA_HEADER,
-} from '@gitroom/helpers/utils/android.twa';
+  CLIENT_HEADER,
+  NATIVE_CLIENT,
+  NativePlatform,
+} from '@gitroom/helpers/utils/native.auth';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import {
-  AuthorizeAndroidDto,
-  ExchangeAndroidDto,
-} from '@gitroom/nestjs-libraries/dtos/auth/android-auth-handoff.dto';
+  AuthorizeNativeDto,
+  ExchangeNativeDto,
+} from '@gitroom/nestjs-libraries/dtos/auth/native-auth-handoff.dto';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 
 const MINUTE = 60_000;
 const AUTH_COOKIE_MAX_AGE = 365 * 24 * 60 * 60 * 1000;
 
-@ApiTags('Auth')
-@Controller('/auth/android')
 @UseGuards(ThrottlerRealIpGuard)
-export class AndroidAuthController {
+abstract class NativeAuthController {
+  protected abstract readonly platform: NativePlatform;
+
   constructor(
-    private readonly handoff: AndroidAuthHandoffService,
+    private readonly handoff: NativeAuthHandoffService,
     private readonly users: UsersService
   ) {}
 
@@ -45,7 +46,7 @@ export class AndroidAuthController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
-  async authorize(@Req() request: Request, @Body() body: AuthorizeAndroidDto) {
+  async authorize(@Req() request: Request, @Body() body: AuthorizeNativeDto) {
     this.assertJson(request);
     if (!this.isFrontendOrigin(request.get('origin'))) {
       throw new ForbiddenException();
@@ -60,9 +61,11 @@ export class AndroidAuthController {
       throw new UnauthorizedException();
     }
     if (user.id !== body.accountId) {
-      throw new ConflictException('The signed-in account changed. Review it and try again.');
+      throw new ConflictException(
+        'The signed-in account changed. Review it and try again.'
+      );
     }
-    return { code: await this.handoff.issue(session, body) };
+    return { code: await this.handoff.issue(this.platform, session, body) };
   }
 
   @Post('/exchange')
@@ -71,17 +74,17 @@ export class AndroidAuthController {
   @Throttle({ default: { limit: 10, ttl: MINUTE } })
   async exchange(
     @Req() request: Request,
-    @Body() body: ExchangeAndroidDto,
+    @Body() body: ExchangeNativeDto,
     @Res({ passthrough: true }) response: Response
   ) {
     this.assertJson(request);
-    if (request.get(ANDROID_TWA_HEADER) !== ANDROID_NATIVE_HEADER_VALUE) {
+    if (request.get(CLIENT_HEADER) !== NATIVE_CLIENT[this.platform]) {
       throw new ForbiddenException();
     }
 
-    const session = await this.handoff.consume(body);
+    const session = await this.handoff.consume(this.platform, body);
     if (!session || !(await getSessionUser(this.users, session))) {
-      throw new UnauthorizedException('Android sign-in is invalid or expired');
+      throw new UnauthorizedException('App sign-in is invalid or expired');
     }
 
     response.cookie('auth', session, {
@@ -107,4 +110,16 @@ export class AndroidAuthController {
       return false;
     }
   }
+}
+
+@ApiTags('Auth')
+@Controller('/auth/android')
+export class AndroidAuthController extends NativeAuthController {
+  protected readonly platform = 'android';
+}
+
+@ApiTags('Auth')
+@Controller('/auth/ios')
+export class IOSAuthController extends NativeAuthController {
+  protected readonly platform = 'ios';
 }

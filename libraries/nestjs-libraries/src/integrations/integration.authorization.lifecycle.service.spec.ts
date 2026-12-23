@@ -174,6 +174,21 @@ describe('IntegrationAuthorizationLifecycleService revoke on delete', () => {
     );
   });
 
+  it('checks managed-provider readiness without pausing ads, revoking grants or removing channels', async () => {
+    ads.pauseLiveBoosts.mockClear();
+    delete process.env.INTEGRATION_AUTHORIZATION_LIFECYCLE_ENABLED;
+    const managed = { authorizationPolicy: {}, revokeAuthorization: jest.fn() };
+    const { service, repository } = make(managed);
+    expect(await service.canRequestOrganizationDeletion('org-1')).toBe(false);
+    expect(await make({}).service.canRequestOrganizationDeletion('org-1')).toBe(true);
+    process.env.INTEGRATION_AUTHORIZATION_LIFECYCLE_ENABLED = 'true';
+    expect(await service.canRequestOrganizationDeletion('org-1')).toBe(true);
+    expect(await make({ authorizationPolicy: {} }).service.canRequestOrganizationDeletion('org-1')).toBe(false);
+    expect(ads.pauseLiveBoosts).not.toHaveBeenCalled();
+    expect(managed.revokeAuthorization).not.toHaveBeenCalled();
+    expect(repository.markAuthorizationDeletionRequested).not.toHaveBeenCalled();
+  });
+
   it('pauses every boost of an organization once before it is deleted, not again per channel', async () => {
     ads.pauseLiveBoosts.mockClear();
     process.env.INTEGRATION_AUTHORIZATION_LIFECYCLE_ENABLED = 'true';

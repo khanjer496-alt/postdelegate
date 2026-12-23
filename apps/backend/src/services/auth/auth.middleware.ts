@@ -1,4 +1,6 @@
+import { isIOSAppRequest } from '@gitroom/helpers/utils/native.auth';
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -95,6 +97,14 @@ export const getSessionUser = async (
   }
 };
 
+// A native request with a selected workspace must never be silently applied
+// to the next available organization after removal or a workspace switch.
+class WorkspaceChanged extends ConflictException {
+  constructor() {
+    super({ statusCode: 409, code: 'WORKSPACE_CHANGED' });
+  }
+}
+
 @Injectable()
 export class AuthMiddleware implements NestMiddleware {
   constructor(
@@ -119,6 +129,12 @@ export class AuthMiddleware implements NestMiddleware {
 
     try {
       const orgHeader = req.cookies.showorg || req.headers.showorg;
+      const requestedOrg = isIOSAppRequest(req) ? req.headers.showorg : undefined;
+      const checkWorkspace = (id?: string) => {
+        if (requestedOrg !== undefined && id !== requestedOrg) {
+          throw new WorkspaceChanged();
+        }
+      };
 
       let user = await lookupSessionUser(this._userService, auth as string);
 
@@ -133,6 +149,7 @@ export class AuthMiddleware implements NestMiddleware {
         );
 
         if (loadImpersonate) {
+          checkWorkspace(loadImpersonate.organization.id);
           user = loadImpersonate.user;
           user.isSuperAdmin = true;
           delete user.password;
@@ -170,6 +187,7 @@ export class AuthMiddleware implements NestMiddleware {
         organization.find((org) => org.subscription) ||
         organization[0];
 
+      checkWorkspace(setOrg?.id);
       if (!setOrg) {
         throw new HttpForbiddenException();
       }
@@ -196,7 +214,7 @@ export class AuthMiddleware implements NestMiddleware {
         paymentId: setOrg.paymentId,
       });
     } catch (err) {
-      if (err instanceof HttpForbiddenException) {
+      if (err instanceof HttpForbiddenException || err instanceof WorkspaceChanged) {
         throw err;
       }
       // the database or another dependency failed while checking the session:

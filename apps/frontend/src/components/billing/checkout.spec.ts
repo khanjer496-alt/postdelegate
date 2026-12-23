@@ -10,6 +10,7 @@ import {
   pricing,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { authHref } from '../../../../../site/src/data/site';
+import { EmbeddedBilling } from './embedded.billing';
 import { FirstBillingComponent } from './first.billing.component';
 import { MainBillingComponent } from './main.billing.component';
 import { TrialCountdown } from './trial.banner';
@@ -17,6 +18,7 @@ import { TrialPillV2 } from '../new-layout/v2/topbar.v2';
 
 const mockFetch = jest.fn();
 const mockConfirm = jest.fn();
+const mockLoadStripe = jest.fn(async () => ({}));
 const mockToast = jest.fn();
 const mockUser = {
   id: 'example-user',
@@ -51,12 +53,43 @@ jest.mock('@gitroom/frontend/components/layout/user.context', () => ({
 jest.mock('@gitroom/frontend/components/layout/android.twa', () => ({
   useAndroidTwa: () => false,
 }));
-jest.mock('next/dynamic', () => () => () => null);
+const mockStripeConfirm = jest.fn();
+const mockApply = jest.fn();
+let mockState: 'loading' | 'error' | 'success';
+let mockElement: 'loading' | 'error' | 'ready';
+let mockAmount: string;
+
+jest.mock('@stripe/react-stripe-js/checkout', () => ({
+  CheckoutProvider: ({ children }: any) => children,
+  PaymentElement: ({ onReady, onLoadError }: any) => {
+    React.useEffect(() => {
+      if (mockElement === 'ready') onReady();
+      if (mockElement === 'error') onLoadError();
+    }, [onLoadError, onReady]);
+    return null;
+  },
+  useCheckout: () => ({
+    type: mockState,
+    checkout: {
+      confirm: mockStripeConfirm,
+      applyPromotionCode: mockApply,
+      total: { total: { amount: mockAmount } },
+      recurring: { interval: 'month' },
+      lineItems: [{ name: 'Team', unitAmount: { amount: '$29.00' } }],
+    },
+  }),
+}));
+jest.mock('@gitroom/frontend/components/layout/mode.component', () => ({
+  modeEmitter: { on: jest.fn(), removeListener: jest.fn() },
+}));
+jest.mock('next/dynamic', () => () => (props: any) =>
+  props.secret ? React.createElement(EmbeddedBilling, props) : null
+);
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ replace: jest.fn() }),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
-jest.mock('@stripe/stripe-js/pure', () => ({ loadStripe: async () => ({}) }));
+jest.mock('@stripe/stripe-js/pure', () => ({ loadStripe: () => mockLoadStripe() }));
 jest.mock('react-use-cookie', () => () => ['']);
 jest.mock('@gitroom/frontend/components/layout/organization.selector', () => ({
   OrganizationSelector: () => null,
@@ -135,10 +168,19 @@ const display = (element: React.ReactElement) =>
     )
   );
 
+beforeEach(() => {
+  mockState = 'success';
+  mockElement = 'ready';
+  mockAmount = '$29.00';
+});
+
 afterEach(() => {
   cleanup();
+  mockStripeConfirm.mockReset();
+  mockApply.mockReset();
   mockFetch.mockReset();
   mockConfirm.mockReset();
+  mockLoadStripe.mockClear();
   mockToast.mockReset();
   mockUser.allowTrial = true;
   mockUser.isLifetime = false;
@@ -189,6 +231,152 @@ it.each(matrix)(
     });
   }
 );
+
+it.each(['blocked', 'missing'])('reports a %s Stripe SDK only after the visitor requests checkout', async (problem) => {
+  window.history.replaceState({}, '', '/billing?intent=pay&plan=team&period=monthly');
+  mockFetch.mockResolvedValueOnce(Response.json({ client_secret: 'example' }));
+  if (problem === 'blocked') mockLoadStripe.mockRejectedValueOnce(new Error('blocked'));
+  else mockLoadStripe.mockResolvedValueOnce(null);
+  const ui = display(React.createElement(FirstBillingComponent));
+  expect(mockLoadStripe).not.toHaveBeenCalled();
+  fireEvent.click(ui.getByRole('button', { name: 'Continue to checkout' }));
+  expect((await ui.findByRole('alert')).textContent).toContain('could not be loaded');
+  expect(mockLoadStripe).toHaveBeenCalledTimes(1);
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+
+const displayCheckout = async (autoApplyCoupon?: string) => {
+  window.history.replaceState({}, '', '/billing?intent=pay&plan=team&period=monthly');
+  mockFetch.mockResolvedValueOnce(Response.json({
+    client_secret: 'example',
+    auto_apply_coupon: autoApplyCoupon,
+  }));
+  const ui = display(React.createElement(FirstBillingComponent));
+  await act(async () => {
+    fireEvent.click(ui.getByRole('button', { name: 'Continue to checkout' }));
+  });
+  return ui;
+};
+
+it('keeps trial and paid checkout mutually exclusive while the trial is starting', async () => {
+  let reject: (error: Error) => void;
+  mockFetch.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  const ui = display(React.createElement(FirstBillingComponent));
+  const trial = ui.getByRole('button', { name: 'Start free trial' }) as HTMLButtonElement;
+  const skip = ui.getByRole('checkbox') as HTMLInputElement;
+  const yearly = ui.getByRole('button', { name: /Yearly/ }) as HTMLButtonElement;
+  fireEvent.click(trial);
+  expect(trial.disabled && skip.disabled && yearly.disabled).toBe(true);
+  fireEvent.click(skip);
+  fireEvent.click(yearly);
+  expect(ui.queryByText('Continue to checkout')).toBeNull();
+  expect(mockFetch).toHaveBeenCalledTimes(1);
+  await act(async () => { reject!(new Error('offline')); });
+  expect(ui.getByRole('alert').textContent).toContain('could not start');
+  expect(trial.disabled || skip.disabled || yearly.disabled).toBe(false);
+});
+
+it.each(['session', 'element'])(
+  'waits for the payment %s and reports a failure',
+  async (stage) => {
+    if (stage === 'session') mockState = 'loading';
+    else mockElement = 'loading';
+    const loading = await displayCheckout();
+    expect(loading.getByRole('status').textContent).toBe('Loading');
+    expect(loading.queryByRole('button', { name: /Pay Now/ })).toBeNull();
+    loading.unmount();
+    if (stage === 'session') mockState = 'error';
+    else mockElement = 'error';
+    const failed = await displayCheckout();
+    expect(failed.getByRole('alert').textContent).toContain(
+      'could not be loaded'
+    );
+    expect(failed.queryByRole('button', { name: /Pay Now/ })).toBeNull();
+    expect(mockStripeConfirm).not.toHaveBeenCalled();
+  }
+);
+
+it('shows Stripe’s total, locks duplicate confirmation and allows a deliberate retry after an error', async () => {
+  let reject: (error: Error) => void;
+  mockStripeConfirm
+    .mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      })
+    )
+    .mockResolvedValueOnce({
+      type: 'error',
+      error: { message: 'Check the card number' },
+    })
+    .mockResolvedValueOnce({ type: 'success' });
+  const ui = await displayCheckout();
+  const pay = ui.getByRole('button', {
+    name: /Pay Now.*\$29.00/,
+  }) as HTMLButtonElement;
+  expect(ui.container.textContent).not.toContain('never be charged');
+  expect(mockStripeConfirm).not.toHaveBeenCalled();
+  const controls = [
+    ui.getByRole('button', { name: /Yearly/ }),
+    ui.getByRole('button', { name: /Pro/ }),
+    ui.getByRole('checkbox'),
+    ui.getByRole('button', { name: 'Have a discount coupon?' }),
+  ] as HTMLButtonElement[];
+  fireEvent.click(pay);
+  for (const control of controls) {
+    expect(control.disabled).toBe(true);
+    fireEvent.click(control);
+  }
+  expect(ui.getByText('Team · $29 / month')).toBeTruthy();
+  expect(ui.queryByText('Start free trial')).toBeNull();
+  expect(mockFetch).toHaveBeenCalledTimes(1);
+  expect(pay.isConnected).toBe(true);
+  fireEvent.submit(pay.form!);
+  expect(mockStripeConfirm).toHaveBeenCalledTimes(1);
+  expect(pay.disabled).toBe(true);
+  await act(async () => {
+    reject!(new Error('private error details'));
+  });
+  expect(ui.getByRole('alert').textContent).toBe(
+    'An error occurred. Please try again.'
+  );
+  expect(pay.disabled).toBe(false);
+  expect(controls.every((control) => !control.disabled)).toBe(true);
+  await act(async () => {
+    fireEvent.click(pay);
+  });
+  expect(ui.getByRole('alert').textContent).toBe('Check the card number');
+  await act(async () => {
+    fireEvent.click(pay);
+  });
+  expect(ui.queryByRole('alert')).toBeNull();
+  expect(pay.disabled).toBe(true);
+  expect(mockStripeConfirm).toHaveBeenCalledTimes(3);
+  expect(controls.every((control) => control.disabled)).toBe(true);
+});
+
+it('waits for the automatic discount and shows the updated total before enabling payment', async () => {
+  let finish: (result: { type: string }) => void;
+  mockApply.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    })
+  );
+  const ui = await displayCheckout('EXAMPLE');
+  expect(mockApply).toHaveBeenCalledWith('EXAMPLE');
+  const submit = ui.container.querySelector<HTMLButtonElement>(
+    'button[type="submit"]'
+  )!;
+  expect(submit.disabled).toBe(true);
+  fireEvent.submit(submit.form!);
+  expect(mockStripeConfirm).not.toHaveBeenCalled();
+  await act(async () => {
+    mockAmount = '$20.30';
+    finish!({ type: 'success' });
+  });
+  expect(ui.getByRole('button', { name: /Pay Now.*\$20.30/ })).toBe(submit);
+  expect(submit.disabled).toBe(false);
+  expect(mockStripeConfirm).not.toHaveBeenCalled();
+});
 
 it('puts the first post, price and card terms before the trial action and plan grid', () => {
   const now = jest.spyOn(Date, 'now').mockReturnValue(

@@ -1,8 +1,9 @@
+import { isNativeProof } from '@gitroom/helpers/utils/native.auth';
+
 export const ANDROID_SIGN_IN_PATH = '/android/sign-in';
 export const ANDROID_CALLBACK_PATH = '/android/callback';
 
-export const isAndroidSignInValue = (value: unknown): value is string =>
-  typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+export const isAndroidSignInValue = isNativeProof;
 
 export const androidSignInReturnPath = (challenge: string, state: string) =>
   `${ANDROID_SIGN_IN_PATH}?${new URLSearchParams({

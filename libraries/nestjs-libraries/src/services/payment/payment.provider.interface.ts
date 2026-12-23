@@ -146,6 +146,14 @@ export abstract class PaymentProviderAbstract {
     return this.notSupported();
   }
 
+  // The iPhone trial has fixed limits and cannot roll into a paid plan.
+  async startIosTrial(
+    organizationId: string,
+    userId: string
+  ): Promise<{ started: boolean } | { subscribed: boolean }> {
+    return this.notSupported();
+  }
+
   // Free trial that starts without a payment method
   async startTrial(
     uniqueId: string,

@@ -1,9 +1,11 @@
-// the real services pull in every social provider, the spec only reads route metadata
+// the real services pull in every social provider, only the controller is under test
 jest.mock('@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service', () => ({ SubscriptionService: class {} }));
 jest.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
 jest.mock('@gitroom/nestjs-libraries/database/prisma/users/users.service', () => ({ UsersService: class {} }));
 jest.mock('@gitroom/nestjs-libraries/services/payment/payment.service', () => ({ PaymentService: class {} }));
 
+import { ValidationPipe } from '@nestjs/common';
+import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
 import { CHECK_POLICIES_KEY } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import {
   AuthorizationActions,
@@ -18,6 +20,8 @@ describe('BillingController authorization', () => {
   it.each([
     'embedded',
     'subscribe',
+    'startTrial',
+    'startIosTrial',
     'sync',
     'modifyPayment',
     'cancel',
@@ -31,6 +35,100 @@ describe('BillingController authorization', () => {
     expect(policiesOf(name)).toEqual([
       [AuthorizationActions.Create, Sections.ADMIN],
     ]);
+  });
+});
+
+describe('iOS trial access', () => {
+  const org = { id: 'org_1' } as any;
+  const user = { id: 'user_1', email: 'test@example.com' } as any;
+  const req = { headers: { 'x-postdelegate-client': 'ios-native', showorg: org.id } } as any;
+  const trial = jest.fn().mockResolvedValue({ started: true });
+  const users = {
+    getUserWithActiveSubscriptionByEmail: jest.fn().mockResolvedValue(null),
+    canStartTrial: jest.fn().mockResolvedValue(true),
+  };
+  const controller = new BillingController({} as any, {} as any, users as any, {
+    getProviderForOrganization: async () => ({ startIosTrial: trial }),
+  } as any);
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('uses the signed-in identities and does not accept checkout options', async () => {
+    await expect(controller.startIosTrial(org, user, org.id, req)).resolves.toEqual({ started: true });
+    expect(trial).toHaveBeenCalledWith(org.id, user.id);
+    await expect(controller.startTrial(org, user, {} as any, false, req)).rejects.toMatchObject({ status: 403 });
+    await expect(controller.embedded(org, user, {} as any, false, req)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('requires the native client and both workspace checks', async () => {
+    await expect(controller.startIosTrial(org, user, org.id, { headers: {} } as any)).rejects.toMatchObject({ status: 403 });
+    await expect(controller.startIosTrial(org, user, 'other', req)).rejects.toMatchObject({ status: 409 });
+    const stale = { headers: { ...req.headers, showorg: 'other' } } as any;
+    await expect(controller.startIosTrial(org, user, org.id, stale)).rejects.toMatchObject({ status: 409 });
+    expect(trial).not.toHaveBeenCalled();
+  });
+
+  it('never overrides prior use or another subscribed account', async () => {
+    users.canStartTrial.mockResolvedValueOnce(false);
+    await expect(controller.startIosTrial(org, user, org.id, req)).resolves.toEqual({ trialUsed: true });
+    users.getUserWithActiveSubscriptionByEmail.mockResolvedValueOnce({ id: 'another' });
+    await expect(controller.startIosTrial(org, user, org.id, req)).resolves.toEqual({ blocked: true });
+    expect(trial).not.toHaveBeenCalled();
+  });
+});
+
+describe('BillingController web checkout', () => {
+  const pipe = new ValidationPipe({ transform: true });
+  const parseBody = (input: unknown) =>
+    pipe.transform(input, { type: 'body', metatype: BillingSubscribeDto });
+
+  it.each(['embedded', 'subscribe'] as const)(
+    'keeps the pay-now choice separate from %s metadata',
+    async (route) => {
+      const checkout = jest.fn().mockResolvedValue({ id: 'checkout_1' });
+      const users = {
+        getUserWithActiveSubscriptionByEmail: jest.fn().mockResolvedValue(null),
+        canStartTrial: jest.fn().mockResolvedValue(true),
+      };
+      const payments = {
+        getProviderForOrganization: jest
+          .fn()
+          .mockResolvedValue({ [route]: checkout }),
+      };
+      const controller = new BillingController(
+        {} as any,
+        {} as any,
+        users as any,
+        payments as any
+      );
+      const input = {
+        billing: 'PRO',
+        period: 'YEARLY',
+        skipTrial: true,
+        service: 'untrusted',
+      };
+      await controller[route](
+        { id: 'org_1' } as any,
+        { id: 'user_1', email: 'user@example.com' } as any,
+        await parseBody(input),
+        input.skipTrial,
+        { cookies: { track: 'x'.repeat(501) }, headers: {} } as any
+      );
+      expect(checkout).toHaveBeenCalledWith(
+        undefined,
+        'org_1',
+        'user_1',
+        { billing: 'PRO', period: 'YEARLY' },
+        false
+      );
+    }
+  );
+
+  it.each([
+    { billing: 'FREE', period: 'MONTHLY' },
+    { billing: 'STANDARD', period: 'WEEKLY' },
+  ])('still rejects invalid plans and billing periods', async (body) => {
+    await expect(parseBody(body)).rejects.toThrow();
   });
 });
 
@@ -90,7 +188,7 @@ describe('BillingController Android app guard', () => {
 
   it('allows Stripe checkout in a browser with the old shared cookie', () => {
     expect(() =>
-      controller.assertNotAndroidApp({
+      controller.assertWebBilling({
         cookies: { pd_android_twa: '1' },
         headers: {},
       })
@@ -99,7 +197,7 @@ describe('BillingController Android app guard', () => {
 
   it.each(['android-twa', 'android-native'])('blocks Stripe checkout for %s', (client) => {
     try {
-      controller.assertNotAndroidApp({
+      controller.assertWebBilling({
         cookies: {},
         headers: { 'x-postdelegate-client': client },
       });
@@ -113,7 +211,7 @@ describe('BillingController Android app guard', () => {
 
   it('allows billing routes for ordinary web requests', () => {
     expect(() =>
-      controller.assertNotAndroidApp({ cookies: {}, headers: {} })
+      controller.assertWebBilling({ cookies: {}, headers: {} })
     ).not.toThrow();
   });
 });

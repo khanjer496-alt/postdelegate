@@ -5,7 +5,7 @@ import {
 } from '@gitroom/frontend/components/auth/android.sign-in.params';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { AndroidSignInApproval } from './approval';
+import { NativeSignInApproval } from '@gitroom/frontend/components/auth/native.sign-in.approval';
 import { AndroidGoogleSignIn } from './google-sign-in';
 
 export const dynamic = 'force-dynamic';
@@ -70,7 +70,8 @@ export default async function AndroidSignInPage({
   }
 
   return (
-    <AndroidSignInApproval
+    <NativeSignInApproval
+      platform="android"
       challenge={challenge}
       state={state}
       account={account}

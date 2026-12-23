@@ -24,3 +24,14 @@ reports
 .local
 **/.env
 **/.env.*
+
+# Native builds, signing material and local tool caches
+/apps/ios/.build
+/apps/ios/.swiftpm
+/apps/ios/DerivedData
+/apps/ios/build
+/apps/ios/**/*.xcarchive
+/apps/ios/**/*.ipa
+/apps/ios/**/*.p8
+/apps/ios/**/*.p12
+/apps/ios/**/*.mobileprovision

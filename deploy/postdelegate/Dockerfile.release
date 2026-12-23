@@ -1,8 +1,6 @@
 FROM ghcr.io/gitroomhq/postiz-app:v2.25.3@sha256:1e376ff2cb781022d528f171719cf174cf693a985a30cb40eefb13eae3ddda13
 
-ARG SOURCE_REVISION
 LABEL org.opencontainers.image.title="PostDelegate"
-LABEL org.opencontainers.image.revision="${SOURCE_REVISION}"
 LABEL org.opencontainers.image.source="https://app.postdelegate.com/source"
 
 WORKDIR /app
@@ -173,3 +171,7 @@ RUN test -f /app/apps/backend/dist/apps/backend/src/commands/sync.subscription.s
     && chmod 0755 /usr/local/bin/sync-subscription-status
 RUN rm -rf /app/apps/frontend/.next /app/libraries/react-shared-libraries/src/translation/locales/he \
     && NODE_OPTIONS=--max-old-space-size=4096 pnpm --filter ./apps/frontend run build
+
+# Changing only the revision must not invalidate the tool and dependency layers.
+ARG SOURCE_REVISION
+LABEL org.opencontainers.image.revision="${SOURCE_REVISION}"

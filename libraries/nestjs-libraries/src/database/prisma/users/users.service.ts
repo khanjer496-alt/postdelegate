@@ -1,6 +1,7 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { UsersRepository } from '@gitroom/nestjs-libraries/database/prisma/users/users.repository';
-import { Provider, Role } from '@prisma/client';
+import { Provider, Role, User } from '@prisma/client';
+import { IosErasureQueue, IosReviewRequest, IosReviewScopeChanged, iosReviewIdentity, sameReviewScope } from '../erasure/ios-request';
 import { UserDetailDto } from '@gitroom/nestjs-libraries/dtos/users/user.details.dto';
 import { EmailNotificationsDto } from '@gitroom/nestjs-libraries/dtos/users/email-notifications.dto';
 import { TimezoneDto } from '@gitroom/nestjs-libraries/dtos/users/timezone.dto';
@@ -20,6 +21,7 @@ export class UsersService {
   ) {}
 
   private readonly _logger = new Logger(UsersService.name);
+  private readonly _iosQueue = new IosErasureQueue();
 
   getUserByEmail(email: string) {
     return this._usersRepository.getUserByEmail(email);
@@ -197,6 +199,118 @@ export class UsersService {
         (org) => org.name
       ),
     };
+  }
+
+  private async iosDeletionScope(userId: string, workspaceId: string) {
+    const { ownedIds, info, billingScope } = await this._usersRepository.getIosScope(userId, workspaceId);
+    for (const orgId of ownedIds) {
+      if (!(await this._authorizationLifecycle.canRequestOrganizationDeletion(orgId))) {
+        return { ownedIds, billingScope, info: { ...info, manualReviewRequired: true } };
+      }
+    }
+    return { ownedIds, billingScope, info: { ...info, manualReviewRequired: false } };
+  }
+
+  async getIosDeleteAccountInfo(userId: string, workspaceId: string) {
+    return (await this.iosDeletionScope(userId, workspaceId)).info;
+  }
+
+  async requestIosErasure(
+    user: User, workspaceId: string, cancel: (orgId: string) => Promise<void>, manualReviewConfirmed = false
+  ) {
+    const { ownedIds, info, billingScope } = await this.iosDeletionScope(user.id, workspaceId);
+    if (info.hasAdditionalMembers) {
+      throw new HttpException('Transfer shared workspaces before deleting your account.', 400);
+    }
+    if (manualReviewConfirmed !== info.manualReviewRequired) {
+      throw new HttpException({ code: 'ERASURE_PROVIDER_NOT_READY' }, 409);
+    }
+    const scope = {
+      userId: user.id, workspaceId, ownedIds, email: user.email, pictureId: user.pictureId,
+      identity: iosReviewIdentity(user), hasSubscription: info.hasSubscription, billingScope,
+    };
+    if (info.manualReviewRequired) {
+      const review = await this._iosQueue.stageReview(scope).catch(err => {
+        if (err instanceof IosReviewScopeChanged) throw new HttpException({ code: 'WORKSPACE_CHANGED' }, 409);
+        throw err;
+      });
+      this._logger.log(`iOS erasure pending review: ${review.id} requested ${review.requestedAt}`);
+      return 'pending-review' as const;
+    }
+    const review = await this._iosQueue.pendingReview(user.id);
+    if (review && !sameReviewScope(review, scope)) {
+      throw new HttpException({ code: 'WORKSPACE_CHANGED' }, 409);
+    }
+    await this.closeIosAccount(user, workspaceId, ownedIds, cancel, review);
+    return 'requested' as const;
+  }
+
+  // Operator-only. A review is proof of consent to the original scope,
+  // never authority to close a changed account or bypass provider checks.
+  async reviewIosErasure(
+    id: string,
+    processReview?: {
+      cancel: (orgId: string) => Promise<void>;
+      revokeApple: (providerId: string | null) => Promise<string>;
+    }
+  ) {
+    const review = await this._iosQueue.readReview(id);
+    const result = {
+      id, requestedAt: review.requestedAt,
+      accountId: review.userId, selectedWorkspaceId: review.workspaceId,
+      privateWorkspaceIds: review.ownedIds,
+      hasSubscription: review.hasSubscription,
+    };
+    const user = await this._usersRepository.getUserById(review.userId);
+    if (!user || !user.activated || user.isSuperAdmin || iosReviewIdentity(user) !== review.identity ||
+        user.email !== review.email) {
+      return { ...result, status: 'account-changed-or-closed' };
+    }
+    const { ownedIds, info, billingScope } = await this.iosDeletionScope(user.id, review.workspaceId);
+    if (info.hasAdditionalMembers || !sameReviewScope(review, {
+      ...review, ownedIds, billingScope, hasSubscription: info.hasSubscription,
+    })) return { ...result, status: 'scope-changed' };
+    if (info.manualReviewRequired) return { ...result, status: 'blocked-provider' };
+    if (!processReview) return { ...result, status: 'ready' };
+
+    await this.closeIosAccount(user, review.workspaceId, ownedIds, processReview.cancel, review);
+    const appleRevocation = user.providerName === 'APPLE'
+      ? await processReview.revokeApple(user.providerId)
+      : undefined;
+    return { ...result, status: 'closed-awaiting-erasure', appleRevocation };
+  }
+
+  private async closeIosAccount(
+    user: User, workspaceId: string, ownedIds: string[],
+    cancel: (orgId: string) => Promise<void>, review?: IosReviewRequest
+  ) {
+    // A crash before the DB commit leaves an unverified file, never a
+    // disabled account without its request. Do not remove on ambiguous commit.
+    const request = await this._iosQueue.stage({
+      userId: user.id, workspaceId, ownedIds, email: user.email, pictureId: user.pictureId,
+    }, review);
+    const lifecycle = new Map<string, string[]>();
+    try {
+      for (const orgId of ownedIds) await cancel(orgId);
+      for (const orgId of ownedIds) {
+        lifecycle.set(orgId, await this._authorizationLifecycle.requestOrganizationDeletion(orgId));
+      }
+    } catch (err) {
+      await this._iosQueue.remove(request.id).catch(() => undefined);
+      throw err;
+    }
+    await this._usersRepository.deleteAccount(user.id, {
+      request,
+      retireChannels: (tx, orgId) => this._integrationRepository.deleteIntegrationsForAccount(
+        orgId, lifecycle.get(orgId), tx
+      ),
+    });
+    this._logger.log(`iOS erasure requested: ${request.id}`);
+    if (review) {
+      await this._iosQueue.removeReview(review.id).catch(() =>
+        this._logger.error(`Reconcile closed iOS erasure review: ${review.id}`)
+      );
+    }
   }
 
   async deleteAccount(userId: string) {
