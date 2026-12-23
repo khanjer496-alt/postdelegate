@@ -2,7 +2,7 @@
   "mcpServers": {
     "postdelegate": {
       "type": "http",
-      "url": "https://app.postdelegate.com/api/mcp"
+      "url": "https://app.postdelegate.com/mcp-oauth-claude"
     }
   }
 }
