@@ -29,6 +29,7 @@ import {
   MetaInbox,
   metaMessagingFailure,
 } from '@gitroom/nestjs-libraries/integrations/social/facebook.provider';
+import { metaRefreshToken } from '@gitroom/nestjs-libraries/integrations/social/meta.graph.call';
 import { Integration } from '@prisma/client';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 
@@ -140,31 +141,18 @@ export class InstagramStandaloneProvider
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {
-    const { access_token } = await (
-      await fetch(
-        `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${refresh_token}`
-      )
-    ).json();
-
-    const {
-      user_id,
-      name,
-      username,
-      profile_picture_url = '',
-    } = await (
-      await fetch(
-        `https://graph.instagram.com/${META_GRAPH_API_VERSION}/me?fields=user_id,username,name,profile_picture_url&access_token=${access_token}`
-      )
-    ).json();
+    const access_token = await metaRefreshToken(
+      `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${refresh_token}`
+    );
 
     return {
-      id: user_id,
-      name,
+      id: '',
+      name: '',
       accessToken: access_token,
       refreshToken: access_token,
       expiresIn: dayjs().add(58, 'days').unix() - dayjs().unix(),
-      picture: profile_picture_url || '',
-      username,
+      picture: '',
+      username: '',
     };
   }
 

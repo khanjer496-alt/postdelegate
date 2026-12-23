@@ -116,14 +116,20 @@ export class RefreshIntegrationService {
 
     // the platform could not be asked: the token may well be fine, so the
     // channel is not flagged and nobody is notified. Its next check is a day
-    // away, so a refresh workflow sleeps until then instead of ending
+    // away, so a refresh workflow sleeps until then instead of ending, or
+    // later when the token was still good for longer than that
     if (refreshError instanceof RefreshTransient) {
       await this._integrationService
         .postponeRefresh(
           integration.organizationId,
           integration.id,
           integration.token,
-          new Date(Date.now() + TRANSIENT_RETRY_MS)
+          new Date(
+            Math.max(
+              Date.now() + TRANSIENT_RETRY_MS,
+              integration.tokenExpiration?.getTime() || 0
+            )
+          )
         )
         .catch(() => undefined);
       return false;

@@ -263,7 +263,7 @@ internal fun CommentsScreen(api: PostDelegateApi, onBack: () -> Unit, onSignIn: 
                         ActivityState(
                             Icons.Filled.Email,
                             "No channels with comments",
-                            "Connect a channel whose network lets PostDelegate read comments, such as Instagram or Facebook.",
+                            "Connect an Instagram professional account with Instagram Login to manage its comments here.",
                         )
                     }
                 }
