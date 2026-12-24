@@ -25,7 +25,7 @@ export class DeletePostTool implements AgentToolInterface {
       },
       description: `
 Deletes one existing post (scheduled, draft, published or errored) on one channel, together with its comments. A post created for several channels has a separate id on each channel. A repeating post is listed once per repetition with the same id, and deleting it deletes every repetition.
-A deleted scheduled post is not published. Deleting a published post removes it from PostDelegate only; it stays live on the social network. Deletion cannot be undone. Moving a scheduled post back to a draft keeps it; deleting removes it.
+A deleted scheduled post is not published. Deleting a published post removes it from PostDelegate only; it stays live on the social network. Deletion cannot be undone. A scheduled post can also be moved back to a draft in the PostDelegate app, which stops it and keeps it.
 Input: id, a post id as returned by postsListTool, and confirm. Without confirm set to true nothing is deleted: the result is confirmationRequired with the post's id, publish date and the start of its text, so the deletion can be confirmed by the user first.
 Returns the deleted postId, or output.errors with the reason the post cannot be deleted.
 `,

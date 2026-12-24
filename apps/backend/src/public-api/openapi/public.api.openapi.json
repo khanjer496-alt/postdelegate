@@ -616,7 +616,7 @@
                   "properties": {
                     "date": {
                       "type": "string",
-                      "description": "The time in UTC, without a zone suffix. Use it as the `date` of a new post."
+                      "description": "The time in UTC, without a zone suffix. Add `Z` to it before you use it as the `date` of a new post."
                     }
                   }
                 },
@@ -1528,7 +1528,7 @@
                         "enum": [
                           "IN_REVIEW"
                         ],
-                        "description": "Present only when the workspace requires approval for API posts. The post waits in the Review inbox and is not published until a person approves it."
+                        "description": "Present when the post needs approval: the workspace requires it for API posts, or this post was sent for review before and is not approved yet. The post waits in the Review inbox and is not published until a person approves it."
                       }
                     }
                   }
@@ -1854,7 +1854,7 @@
                       "enum": [
                         "IN_REVIEW"
                       ],
-                      "description": "Present only when the workspace requires approval for API posts. The post is not scheduled until a person approves it."
+                      "description": "Present when the post needs approval: the workspace requires it for API posts, or this post was sent for review before and is not approved yet. The post is not scheduled until a person approves it."
                     },
                     "message": {
                       "type": "string",
@@ -3175,7 +3175,7 @@
           },
           "group": {
             "type": "string",
-            "description": "Leave it out. New posts always get a new group, and sending the group of existing posts removes the posts still in that group."
+            "description": "Leave it out for new posts, they always get a new group. When you edit an existing post, always send its `group` from GET /posts together with the whole post, follow-ups included: entries of that group that you do not send again are removed. Without it the old follow-ups stay next to the new ones."
           },
           "settings": {
             "anyOf": [
@@ -3343,7 +3343,7 @@
               "x",
               "x-own-key"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "who_can_reply_post": {
             "type": "string",
@@ -3360,7 +3360,8 @@
             "type": "string",
             "description": "X Community URL (format: https://x.com/i/communities/123)"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "LinkedInSettings": {
         "title": "LinkedIn",
@@ -3372,7 +3373,7 @@
               "linkedin",
               "linkedin-page"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "post_as_images_carousel": {
             "type": "boolean",
@@ -3382,7 +3383,8 @@
             "type": "string",
             "description": "Name for the carousel document"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "InstagramSettings": {
         "title": "Instagram",
@@ -3397,7 +3399,7 @@
               "instagram",
               "instagram-standalone"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "post_type": {
             "type": "string",
@@ -3431,7 +3433,8 @@
               }
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "YouTubeSettings": {
         "title": "YouTube",
@@ -3446,7 +3449,7 @@
             "enum": [
               "youtube"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3481,7 +3484,8 @@
               "$ref": "#/components/schemas/Tag"
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "TikTokSettings": {
         "title": "TikTok",
@@ -3501,7 +3505,7 @@
             "enum": [
               "tiktok"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3556,9 +3560,10 @@
               "DIRECT_POST",
               "UPLOAD"
             ],
-            "description": "\"UPLOAD\" sends the media to the user's TikTok app inbox, where they finish and publish it within 24 hours or it is discarded; it does not publish and TikTok ignores every other setting here except the title (photo posts). Posts created or changed through the public API, the CLI or MCP always use \"UPLOAD\". Send \"UPLOAD\": without it a post that is not a draft is refused. \"DIRECT_POST\" (publish straight to the profile) is only available in the PostDelegate composer, where TikTok requires the user to confirm the account, who can see the post and the Music Usage Confirmation; an API request with \"DIRECT_POST\" is refused with a 400, and so is a change through the API to a post that was set up as a Direct Post in the composer."
+            "description": "\"UPLOAD\" sends the media to the user's TikTok app inbox, where they finish and publish it within 24 hours or it is discarded. TikTok then ignores every other setting here except the title of a photo post. Always send \"UPLOAD\": the public API, the CLI and MCP only support this value, and without it a post that is not a draft is refused. \"DIRECT_POST\" is only available in the PostDelegate composer. An API request with it gets a 400, and so does an API change to a post set up as a Direct Post in the composer."
           }
-        }
+        },
+        "additionalProperties": true
       },
       "RedditSettings": {
         "title": "Reddit",
@@ -3573,7 +3578,7 @@
               "reddit",
               "reddit-own-key"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "subreddit": {
             "type": "array",
@@ -3635,7 +3640,8 @@
             "maxItems": 1,
             "description": "A Reddit post goes to one subreddit"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "LemmySettings": {
         "title": "Lemmy",
@@ -3650,7 +3656,7 @@
             "enum": [
               "lemmy"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "subreddit": {
             "type": "array",
@@ -3690,7 +3696,8 @@
               }
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "PinterestSettings": {
         "title": "Pinterest",
@@ -3704,7 +3711,7 @@
             "enum": [
               "pinterest"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "board": {
             "type": "string",
@@ -3722,7 +3729,8 @@
           "dominant_color": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "DiscordSettings": {
         "title": "Discord",
@@ -3736,14 +3744,15 @@
             "enum": [
               "discord"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "channel": {
             "type": "string",
             "minLength": 1,
             "description": "Discord channel ID"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "SlackSettings": {
         "title": "Slack",
@@ -3757,14 +3766,15 @@
             "enum": [
               "slack"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "channel": {
             "type": "string",
             "minLength": 1,
             "description": "Slack channel ID"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "DribbbleSettings": {
         "title": "Dribbble",
@@ -3778,7 +3788,7 @@
             "enum": [
               "dribbble"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3790,7 +3800,8 @@
             "pattern": "^\\d+$",
             "description": "The numeric id of the Dribbble team. Leave it out for your own account."
           }
-        }
+        },
+        "additionalProperties": true
       },
       "MediumSettings": {
         "title": "Medium",
@@ -3804,7 +3815,7 @@
             "enum": [
               "medium"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3827,7 +3838,8 @@
               "$ref": "#/components/schemas/Tag"
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "DevToSettings": {
         "title": "Dev.to",
@@ -3841,7 +3853,7 @@
             "enum": [
               "devto"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3881,7 +3893,8 @@
               }
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "HashnodeSettings": {
         "title": "Hashnode",
@@ -3897,7 +3910,7 @@
             "enum": [
               "hashnode"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3929,7 +3942,8 @@
               "$ref": "#/components/schemas/Tag"
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "WordpressSettings": {
         "title": "WordPress",
@@ -3944,7 +3958,7 @@
             "enum": [
               "wordpress"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3959,7 +3973,8 @@
             "type": "string",
             "description": "Post type (depends on WordPress setup)"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "TumblrSettings": {
         "title": "Tumblr",
@@ -3971,7 +3986,7 @@
             "enum": [
               "tumblr"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3993,7 +4008,8 @@
             "maxLength": 4096,
             "description": "Tags separated by commas"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "ListmonkSettings": {
         "title": "Listmonk",
@@ -4009,7 +4025,7 @@
             "enum": [
               "listmonk"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "subject": {
             "type": "string",
@@ -4028,7 +4044,8 @@
             "type": "string",
             "description": "Template ID (optional)"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "GmbSettings": {
         "title": "Google Business Profile",
@@ -4040,7 +4057,7 @@
             "enum": [
               "gmb"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "topicType": {
             "type": "string",
@@ -4103,7 +4120,8 @@
             "type": "string",
             "description": "Offer terms and conditions"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "FacebookSettings": {
         "title": "Facebook",
@@ -4115,14 +4133,15 @@
             "enum": [
               "facebook"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "url": {
             "type": "string",
             "format": "uri",
             "description": "Optional link URL to include in the post"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "WarpcastSettings": {
         "title": "Warpcast",
@@ -4134,7 +4153,7 @@
             "enum": [
               "wrapcast"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "subreddit": {
             "type": "array",
@@ -4157,7 +4176,8 @@
               }
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "EmptySettings": {
         "title": "Other Platforms (Threads, Mastodon, Bluesky, etc.)",
@@ -4175,9 +4195,10 @@
               "vk",
               "kick"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           }
-        }
+        },
+        "additionalProperties": true
       },
       "NotificationsResponse": {
         "type": "object",
@@ -4283,7 +4304,7 @@
             "enum": [
               "twitch"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "messageType": {
             "type": "string",
@@ -4304,7 +4325,8 @@
             ],
             "description": "Announcement color (only for announcement type)"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "MoltbookSettings": {
         "title": "Moltbook",
@@ -4316,14 +4338,15 @@
             "enum": [
               "moltbook"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "submolt": {
             "type": "string",
             "minLength": 1,
             "description": "Submolt (community) to post to. Defaults to general"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "SkoolSettings": {
         "title": "Skool",
@@ -4340,7 +4363,7 @@
             "enum": [
               "skool"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "group": {
             "type": "string",
@@ -4357,7 +4380,8 @@
             "minLength": 1,
             "description": "Post title"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "WhopSettings": {
         "title": "Whop",
@@ -4373,7 +4397,7 @@
             "enum": [
               "whop"
             ],
-            "description": "Filled in from the channel, so you can leave it out"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "company": {
             "type": "string",
@@ -4389,7 +4413,8 @@
             "type": "string",
             "description": "Post title"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "StudioTemplate": {
         "type": "object",

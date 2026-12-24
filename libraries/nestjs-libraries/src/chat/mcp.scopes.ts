@@ -43,14 +43,6 @@ export const claudeHiddenTools = [
 export const requiredMcpScope = (name: string) =>
   readTools.has(name) ? 'mcp:read' : 'mcp:write';
 
-// The start of the message is what clients match on, the rest is for the person
-const insufficientScope = (scope: string) =>
-  new Error(
-    `insufficient_scope: ${scope} required. This connection was approved without that access; connecting PostDelegate again with ${
-      scope === 'mcp:read' ? 'read' : 'write'
-    } access adds it.`
-  );
-
 export function scopeMcpTools<T extends Record<string, any>>(tools: T): T {
   return Object.fromEntries(Object.entries(tools).map(([name, tool]) => [name, {
     ...tool,
@@ -58,10 +50,10 @@ export function scopeMcpTools<T extends Record<string, any>>(tools: T): T {
       const required = requiredMcpScope(name);
       const scopes = getContext()?.scopes || [];
       if (name === 'ask_postdelegate' && !scopes.includes('mcp:read')) {
-        throw insufficientScope('mcp:read');
+        throw new Error('insufficient_scope: mcp:read required');
       }
       if (!scopes.includes(required)) {
-        throw insufficientScope(required);
+        throw new Error(`insufficient_scope: ${required} required`);
       }
       return tool.execute(...args);
     },

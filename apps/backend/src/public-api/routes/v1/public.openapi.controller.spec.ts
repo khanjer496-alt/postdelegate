@@ -147,6 +147,20 @@ describe('public API OpenAPI document', () => {
     }
   });
 
+  // OpenAI's limit for the parameters of a custom GPT action
+  it('keeps every parameter and field description within 700 characters', () => {
+    const tooLong: string[] = [];
+    const walk = (value: any, path: string) => {
+      if (!value || typeof value !== 'object') return;
+      if (typeof value.description === 'string' && value.description.length > 700)
+        tooLong.push(path);
+      for (const key of Object.keys(value)) walk(value[key], `${path}/${key}`);
+    };
+    walk(spec.paths, 'paths');
+    walk(spec.components, 'components');
+    expect(tooLong).toEqual([]);
+  });
+
   it('documents the 401 of every operation and the errors of creating a post', () => {
     for (const operations of Object.values<any>(spec.paths)) {
       for (const operation of Object.values<any>(operations)) {

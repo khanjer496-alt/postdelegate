@@ -26,14 +26,6 @@ describe('MCP scope execution boundary', () => {
       () => tools.ask_postdelegate.execute())).rejects.toThrow('mcp:read required');
     expect(execute).not.toHaveBeenCalled();
   });
-  it.each([
-    ['deletePostTool', 'mcp:read', 'insufficient_scope: mcp:write required. This connection was approved without that access; connecting PostDelegate again with write access adds it.'],
-    ['integrationList', 'mcp:write', 'insufficient_scope: mcp:read required. This connection was approved without that access; connecting PostDelegate again with read access adds it.'],
-  ])('says how to add the missing access: %s with %s', async (name, scope, message) => {
-    await expect(runWithContext({ requestId: 'r', auth: {}, scopes: [scope] },
-      () => tools[name as 'deletePostTool' | 'integrationList'].execute())).rejects.toThrow(new Error(message));
-    expect(execute).not.toHaveBeenCalled();
-  });
   it('allows the matching grant and rejects absent context', async () => {
     await expect(runWithContext({ requestId: 'r', auth: {}, scopes: ['mcp:write'] },
       () => tools.deletePostTool.execute())).resolves.toBe('ok');
