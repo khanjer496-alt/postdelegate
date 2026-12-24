@@ -60,7 +60,7 @@ const cellData = (props) => vm.runInNewContext(plain(cell.split('---')[1]) + ';(
 assert.equal(cellData({ vendor: 'RecurPost', missingLabel: costLabel }).missingLabel, costLabel);
 assert.equal(cellData({ vendor: 'Unknown' }).missingLabel, 'Not listed');
 assert.equal(cellData({ vendor: 'Buffer', fact: TOOLS.buffer.cost['3'], missingLabel: costLabel }).fact.value, '$0 / $18');
-assert.match(TOOLS.coschedule.networks.note, /conflict/);
+assert.match(TOOLS.coschedule.networks.note, /no separate charge/);
 assert.match(TOOLS.rella.entryPaid.note, /October 2026/);
 const planable = read('site/src/pages/compare/planable.astro');
 assert.equal((planable.match(/every plan, including the free trial/g) ?? []).length, 2);

@@ -142,6 +142,7 @@ export const OG_CARDS = {
   '/api': { kicker: 'Developers', title: 'The PostDelegate API' },
   '/alternatives': { kicker: 'Compare', title: 'Social media scheduler alternatives' },
   '/alternatives/postiz': { kicker: 'Compare', title: 'Postiz alternatives: hosted, self-hosted and API' },
+  '/alternatives/blotato': { kicker: 'Compare', title: 'Blotato alternatives: cost at 5, 10 and 30 accounts' },
   '/guides': { kicker: 'Guides', title: 'Guides for scheduling social media' },
   '/compare': { kicker: 'Compare', title: 'PostDelegate compared to every scheduler' },
   '/best': { kicker: 'Best of', title: 'Best-of lists with a source for every fact' },

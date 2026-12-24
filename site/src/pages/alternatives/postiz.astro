@@ -1,10 +1,11 @@
 ---
 import Alternatives from '../../components/Alternatives.astro';
 import { SITE } from '../../data/site';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
+import { AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
 const faq = [
   { q: 'What is the best Postiz alternative?', a: 'It depends on why you are leaving. To stop running your own server, use a hosted scheduler such as PostDelegate. To self-host on PHP, try Mixpost. To build posting into your own product, use a social media API such as Zernio. For a simple hosted scheduler, Buffer suits a few channels and Post Bridge suits one person with up to 15 accounts.' },
-  { q: 'Is there a hosted version of Postiz?', a: 'Yes, two kinds. Postiz Cloud is run by the Postiz team, from $29 a month. PostDelegate is a separate hosted, open-source scheduler (AGPL-3.0) run by Nasida Apps LLC, from $19 a month after a 7-day free trial with no card. PostDelegate connects fewer networks today.' },
+  { q: 'Is PostDelegate the same as Postiz?', a: `No. PostDelegate includes software from the Postiz project, which is open source under AGPL-3.0. It is a separate hosted service run by ${SITE.operator}, with its own plans, network connections and support. It is not affiliated with or endorsed by Postiz. The source code of the version we run is published. See <a href="/licenses">licenses</a>.` },
+  { q: 'Is there a hosted version of Postiz?', a: 'Yes, two kinds. Postiz Cloud is run by the Postiz team, from $29 a month. Its 7-day trial needs a payment method. PostDelegate is a separate hosted, open-source scheduler (AGPL-3.0) run by Nasida Apps LLC, from $19 a month after a 7-day free trial with no card. PostDelegate connects fewer networks today.' },
   { q: 'Which Postiz alternative is open source?', a: 'Mixpost Lite is open source under AGPL-3.0, for one user and five networks: Facebook Pages, X, Mastodon, Bluesky and Pixelfed. Mixpost Pro and Enterprise come with their source code under a paid commercial license. PostDelegate is open source under AGPL-3.0, though it is offered as a hosted service.' },
   { q: 'Can I move my posts from Postiz?', a: 'We could not verify a one-click import from Postiz into any tool on this page. Plan to reconnect your channels and re-create upcoming posts. PostDelegate can import up to 200 posts at a time from a CSV file; see <a href="/docs/bulk-import">bulk import</a>.' },
 ];
@@ -53,9 +54,11 @@ const links = [
   </Fragment>
 
   <h2>Hosted option: PostDelegate</h2>
-  <p>We should be plain about this one, because it is ours. PostDelegate is open source under AGPL-3.0. What you gain over self-hosting is that we run the servers and backups, we hold the network developer apps, and you email us for support instead of debugging Temporal. What you give up is control: you do not choose the server, the code version or when upgrades land.</p>
+  <p>We should be plain about this one, because it is ours. PostDelegate includes software from the Postiz project and is open source under AGPL-3.0, like Postiz. It is a separate service and is not affiliated with or endorsed by Postiz. What you gain over self-hosting is that we run the servers and backups, we hold the network developer apps, and you email us for support instead of debugging Temporal. What you give up is control: you do not choose the server, the code version or when upgrades land.</p>
   <p>PostDelegate includes {AVAILABLE_NETWORKS.length} networks. You can connect <a href="/docs/channels/instagram">professional Instagram accounts</a> through Instagram Login and schedule posts for <a href="/docs/channels/threads">Threads</a>.</p>
-  <p><a href="/docs/channels/coming-soon">LinkedIn Company Pages and Pinterest</a> are on the waitlist. <a href="/docs/channels/x">X</a> and <a href="/docs/channels/reddit">Reddit</a> each require your own developer app. X bills you for API use. Reddit is for personal, non-commercial use. AI runs on your own OpenAI key. PostDelegate does not include AI video generation.</p>
+  <p><a href="/docs/channels/coming-soon">LinkedIn Company Pages and Pinterest</a> are on the waitlist. <a href="/docs/channels/x">X</a> and <a href="/docs/channels/reddit">Reddit</a> each require your own developer app. X bills you for API use. Reddit is for personal, non-commercial use. AI runs on your own OpenAI key, or you can connect Claude or ChatGPT over MCP. PostDelegate adds no charge for AI and does not include AI video generation.</p>
+  <p>The PostDelegate trial needs no card. Postiz Cloud asks for a payment method to start its 7-day trial and charges it at the end of day 7 unless you cancel, according to the <a href="https://docs.postiz.com/cloud/trial" target="_blank" rel="noopener">Postiz trial docs</a>.</p>
+  <p>Posts from an AI assistant can wait in <a href="/docs/approvals">Approvals</a> until a person approves them. A client can approve a post from a link without an account.</p>
 
   <h2>Self-hosted: Mixpost</h2>
   <p>Mixpost is the main self-hosted alternative with a different stack: PHP, MySQL and Redis. Lite is free under AGPL-3.0, for one user, and covers Facebook Pages, X, Mastodon, Bluesky and Pixelfed. Pro costs $299 once for a year of updates and adds seven more networks, an API, webhooks, an MCP server and unlimited workspaces. See <a href="/compare/postiz-vs-mixpost">Postiz vs Mixpost</a> for the full breakdown.</p>
@@ -67,5 +70,5 @@ const links = [
   <p>Buffer prices per channel and has a free plan for 3 channels, so it is often cheapest for small setups, and it includes MCP even on Free. Post Bridge is built for one person: $39 a month for 15 accounts with its API and MCP connection included, and team members only on its $99 Operator plan. Both are hosted services. See <a href="/compare/postiz-vs-buffer">Postiz vs Buffer</a> and <a href="/compare/postiz-vs-post-bridge">Postiz vs Post Bridge</a> for worked costs.</p>
 
   <h2>When to stay on Postiz</h2>
-  <p>Plenty of people should not switch. Stay if you already self-host and the server is quiet, if you need networks only Postiz Cloud has approved today, if you use the included AI image and video allowances, or if you want features the moment the Postiz team ships them. Postiz is actively developed, and it is the project PostDelegate is built on.</p>
+  <p>Plenty of people should not switch. Stay if you already self-host and the server is quiet, if you need a network that is still on our waitlist ({waitingConnectList}), if you want to post to X without creating your own X developer app, if you use the included AI image and video allowances, or if you want features the moment the Postiz team ships them. Postiz is actively developed, and it is the project PostDelegate is built on.</p>
 </Alternatives>

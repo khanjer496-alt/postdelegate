@@ -65,6 +65,7 @@ export const SCHEDULERS: Scheduler[] = [
       { q: "How do I schedule an Instagram Reel?", a: "Choose Post / Reel and attach one video. Include the sound in your upload because Instagram’s audio library is unavailable through this connection. Check the preview, pick a time and choose Add to Calendar." },
     ],
     guides: [
+      { href: "/guides/schedule-instagram-posts-with-claude", label: "How to schedule Instagram posts with Claude" },
       { href: "/tools/instagram-image-resizer", label: "Resize an Instagram image or Reel cover" },
       { href: "/tools/instagram-character-counter", label: "Check the length of an Instagram caption" },
       { href: "/threads-scheduler", label: "Schedule posts on Threads" },

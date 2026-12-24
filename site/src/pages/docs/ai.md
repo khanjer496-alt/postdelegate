@@ -40,11 +40,38 @@ AI works on every plan once the workspace has a key.
 | **Writing help** | An assistant inside the post composer that helps you refine your posts. |
 | **The Agent** | **Agent** in the main menu. Chat with it to plan and create posts for the channels you select. |
 | **AI images** | In the composer, next to the media options. It opens **Generate AI Image**, where you write a prompt and pick a style. The image is added to the post. |
-| **MCP tools that use AI** | `ask_postdelegate` and `generateImageTool`, for assistants connected over MCP. See [MCP tools](/docs/mcp/tools). |
+| **Studio captions** | In [Studio](/docs/studio#captions), choose **With your AI**. OpenAI gets the sound of the clip and returns each word with its timing. |
+| **Studio AI UGC** | In [Studio](/docs/studio#ai-ugc). It writes the script, makes the voice and makes optional still images. A script you type yourself, with no voice, needs no key. |
+| **MCP tools that use AI** | `ask_postdelegate` and `generateImageTool`, for assistants that connect to `https://app.postdelegate.com/api/mcp`. The connector in Claude's directory does not have them. See [MCP tools](/docs/mcp/tools). |
 
 Without a key, the Agent page shows **Connect your OpenAI key to start**. Admins get an **Add your OpenAI key** button. Other members see "Ask your workspace admin to add a key".
 
 Posts the Agent creates count as AI-created posts. They follow the **AI agent guardrails** in **Settings > Approvals**, so they can wait for approval before they publish. See [Approvals](/docs/approvals#posts-from-ai-agents).
+
+## What OpenAI charges
+
+OpenAI bills the account your key belongs to. API use is [billed separately from a ChatGPT subscription](https://help.openai.com/en/articles/8156019). The cost depends on the models and features you use. See [OpenAI's API prices](https://developers.openai.com/api/docs/pricing).
+
+New OpenAI API accounts pay in advance. OpenAI's [help article on prepaid billing](https://help.openai.com/en/articles/8264644), checked in December 2026, says:
+
+- You buy credit first, from $5. Your balance goes down as you use the API.
+- Auto recharge buys more credit when your balance falls below a level you set. You can set a monthly limit on these automatic purchases. The limit does not cover credit you buy yourself, and it does not limit API use.
+- When the credit runs out, requests fail until you add more. The stop may not be immediate, so do not rely on the balance as an exact spending cap.
+- Credit expires after one year. Credit bought in Japan after November 13, 2026 expires after 180 days.
+
+## Common questions
+
+### Can I use a key from another AI company?
+
+No. The AI features in the app take an OpenAI key only. To write with Claude or another assistant, [connect it over MCP](/docs/mcp). It uses your account with that company and needs no OpenAI key.
+
+### Can I use my ChatGPT subscription instead of a key?
+
+Not for the AI features in the app. They need an OpenAI API key. Your ChatGPT account can do the writing over MCP if your plan allows custom MCP servers. [Codex](/docs/mcp/clients#codex) connects with your ChatGPT sign-in. See [which subscriptions work](/docs/mcp#which-subscriptions-work).
+
+### Do AI-written posts publish on their own?
+
+Not by default in a new workspace. New workspaces start with **Require approval for AI-created posts** on. A post that the Agent or an MCP assistant tries to schedule waits in **Approvals** until a person approves it. A draft stays a draft. Writing help and AI images work inside a post you are editing, so you save that post yourself.
 
 ## AI in PostDelegate or your own assistant over MCP
 
@@ -57,7 +84,7 @@ There are two separate ways to use AI with PostDelegate. You can use either, bot
 | **Who bills you** | OpenAI, for API usage on your key. | Your assistant's provider, under your plan with them. |
 | **What PostDelegate charges** | Nothing for AI. | Nothing for AI. MCP is included in every plan. |
 
-With MCP, your assistant does the writing and PostDelegate is the calendar and publisher. The assistant calls PostDelegate's tools to list channels, upload media and create drafts or scheduled posts. Only the two MCP tools listed above use the workspace's OpenAI key. Set it up with the [MCP overview](/docs/mcp), or follow the guides for [Claude](/docs/mcp/claude) and [ChatGPT](/docs/mcp/chatgpt).
+With MCP, your assistant does the writing and PostDelegate is the calendar and publisher. The assistant calls PostDelegate's tools to list channels, upload media and create drafts or scheduled posts. Two MCP tools, listed above, use the workspace's OpenAI key. A Studio video uses it too if you ask for an AI voice. Set it up with the [MCP overview](/docs/mcp), or follow the guides for [Claude](/docs/mcp/claude) and [ChatGPT](/docs/mcp/chatgpt).
 
 ## Privacy
 

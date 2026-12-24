@@ -37,7 +37,7 @@
   },
   "networks": {
     "value": "Facebook, Instagram, LinkedIn, Pinterest, TikTok, Threads, Bluesky, Mastodon, Google Business Profile, YouTube and X",
-    "note": "CoSchedule's pages used to conflict on X billing. Both now say an X account counts as one of your social profiles, with no separate charge. The Free plan does not include X.",
+    "note": "An X account counts as one of your social profiles, with no separate charge. The Free plan does not include X.",
     "src": [
       "https://coschedule.com/pricing",
       "https://coschedule.com/support/account-and-billing/plans/what-each-plan-includes",

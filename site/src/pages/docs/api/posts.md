@@ -31,7 +31,7 @@ Creates a draft, a scheduled post or an immediate post on one or more channels. 
 | `value[].content` | string, required | HTML, see [conventions](/docs/api#conventions). Required unless the entry has an image. |
 | `value[].image` | array, required | `[]` or a list of `{ "id", "path", "alt"?, "thumbnail"? }` from the [upload endpoints](/docs/api/uploads). |
 | `value[].id` | string, optional | Id of an existing post entry, used with `type: "update"`. |
-| `value[].delay` | number, optional | Delay for a follow-up entry. |
+| `value[].delay` | number, optional | Minutes to wait before this follow-up entry is published. |
 | `settings` | object | Network-specific fields. Required unless the type is `draft`. Use `{}` for networks without extra settings. See the [channel guides](/docs/channels). |
 | `group` | string, optional | Leave it out. A new post always gets its own group, and each channel in the request gets a separate one. Sending the group of existing posts removes the posts still in that group. |
 
@@ -86,6 +86,8 @@ One object per entry in `posts`, in order:
   { "postId": "cm3x9k2yq0001abcd", "integration": "CHANNEL_ID" }
 ]
 ```
+
+When the workspace requires approval for API posts, the entry also has `"approvalStatus": "IN_REVIEW"`. The post waits in [Approvals](/docs/approvals) and is not published until a person approves it.
 
 **Validation**
 
@@ -158,13 +160,15 @@ Deletes a post by its `group` value from [`GET /posts`](#get-posts) instead of i
 
 ### `PUT /posts/:id/status`
 
-Moves a post between draft and scheduled.
+Moves a post between draft and scheduled. The post keeps its stored date, and its follow-ups move with it. Pass the id of the main post, not of a follow-up.
 
 ```json
 { "status": "draft" }
 ```
 
-`status` is `draft` or `schedule`. A `400` with `Post not found` means the id does not belong to your workspace.
+`status` is `draft` or `schedule`. `schedule` queues the post for its stored date, and a date that has already passed publishes right away. `draft` stops a scheduled post from publishing.
+
+A post that already published is refused unless you also send `"republish": true`, because scheduling it can publish it again. Scheduling a post that is being published right now needs it too. A `400` with `Post not found` means the id does not belong to your workspace.
 
 ### `PUT /posts/:id/settings`
 
@@ -184,7 +188,7 @@ A post that already published, a comment id, and a scheduled post whose time has
 
 ### `PUT /posts/:id/release-id`
 
-Links a post to the id of the live post on the network. It is used when a post is marked as published without a known link. Send `{ "releaseId": "ID_ON_THE_NETWORK" }`.
+Links a post that was published without a known link to its live post on the network, which makes its analytics available. Its `releaseId` is `missing` until then. Send `{ "releaseId": "ID_ON_THE_NETWORK" }`, with an id from [`GET /posts/:id/missing`](#get-postsidmissing).
 
 ### `GET /posts/:id/missing`
 
