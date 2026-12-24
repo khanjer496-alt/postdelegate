@@ -1,8 +1,9 @@
-// Cloudflare Pages middleware for /docs and /docs/* only (see public/_routes.json).
-// A request for a docs HTML page that prefers Markdown (Accept: text/markdown ranked at
-// least as high as text/html) gets the page's Markdown twin, /docs/<path>.md, built by
-// src/pages/docs/[...slug].md.ts. Everything else, including every normal browser
-// request, passes through to the static site unchanged apart from Vary: Accept.
+// Cloudflare Pages middleware for /docs and /docs/*, and through functions/guides/_middleware.ts
+// for /guides and /guides/*. A request for an HTML page there that prefers Markdown (Accept:
+// text/markdown ranked at least as high as text/html) gets the page's Markdown twin, the same path
+// plus .md, built by src/data/docs-markdown.ts. Everything else, including every normal browser
+// request and a page without a twin, passes through to the static site unchanged apart from
+// Vary: Accept.
 // If the Functions quota runs out, Pages fails open and serves the static files.
 interface Context { request: Request; next: () => Promise<Response>; passThroughOnException: () => void; env: { ASSETS: { fetch: (input: Request | string) => Promise<Response> } } }
 
@@ -44,7 +45,7 @@ export const onRequest = async ({ request, next, env, passThroughOnException }: 
       const headers = new Headers(response.headers);
       headers.set('Content-Type', 'text/markdown; charset=utf-8');
       headers.set('Vary', 'Accept');
-      // Shared caches key on the URL alone, so keep the Markdown answer for /docs/<path> out of them.
+      // Shared caches key on the URL alone, so keep the Markdown answer for the page's URL out of them.
       headers.set('Cache-Control', 'private, max-age=0, must-revalidate');
       headers.set('Content-Location', twin.pathname);
       headers.set('Link', `<https://postdelegate.com${url.pathname.replace(/\/+$/, '')}>; rel="canonical"`);

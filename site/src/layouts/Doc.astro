@@ -3,10 +3,10 @@ import Base from './Base.astro';
 import PageHero from '../components/PageHero.astro';
 import CtaBand from '../components/CtaBand.astro';
 import type { Lang } from '../i18n';
-interface Props { title: string; description: string; h1: string; eyebrow?: string; lead?: string; jsonLd?: object[]; cta?: boolean; noindex?: boolean; lang?: Lang }
-const { title, description, h1, eyebrow, lead, jsonLd = [], cta = true, noindex, lang = 'en' } = Astro.props;
+interface Props { title: string; description: string; h1: string; eyebrow?: string; lead?: string; jsonLd?: object[]; cta?: boolean; noindex?: boolean; markdown?: string; lang?: Lang }
+const { title, description, h1, eyebrow, lead, jsonLd = [], cta = true, noindex, markdown, lang = 'en' } = Astro.props;
 ---
-<Base title={title} description={description} jsonLd={jsonLd} noindex={noindex} lang={lang}>
+<Base title={title} description={description} jsonLd={jsonLd} noindex={noindex} markdown={markdown} lang={lang}>
   <PageHero eyebrow={eyebrow} title={h1} lead={lead}><slot name="actions" /></PageHero>
   <section class="doc-section"><div class="container"><article class="doc-copy"><slot /></article></div></section>
   {cta && <CtaBand lang={lang} />}

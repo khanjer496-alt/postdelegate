@@ -44,6 +44,6 @@ export const GET: APIRoute = () => {
     const items = paths.filter(test);
     return items.length ? `## ${title}\n${items.map((p) => `- [${label(p)}](${SITE.url}${p === '/' ? '' : p})`).join('\n')}` : '';
   }).filter(Boolean);
-  const body = `# PostDelegate sitemap\n\n> Every public page on ${SITE.url}. Product facts for AI assistants: ${SITE.url}/llms.txt\n\n${sections.join('\n\n')}\n`;
+  const body = `# PostDelegate sitemap\n\n> Every public page on ${SITE.url}. Product facts for AI assistants: ${SITE.url}/llms.txt\n> Every page under /docs/ and every guide except the character limits table has a Markdown version at its URL plus .md. The documentation home is ${SITE.url}/docs.md\n\n${sections.join('\n\n')}\n`;
   return new Response(body, { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } });
 };

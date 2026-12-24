@@ -85,5 +85,17 @@ for (const path of [
   '/guides/bulk-schedule-social-posts-csv', '/guides/cross-post-blog-articles', '/guides/cross-post-to-medium-and-hashnode',
 ]) LASTMOD[path] = pluginRelease;
 
+// Guides with no release above: the day of each guide's last real edit in git. Site-wide one-line
+// fixes are not counted.
+for (const path of [
+  '/guides/ai-social-media-agent-guardrails', '/guides/discord-announcement-scheduling', '/guides/nostr-scheduling',
+  '/guides/schedule-dev-to-articles', '/guides/schedule-wordpress-posts', '/guides/slack-scheduled-announcements',
+  '/guides/telegram-channel-scheduling',
+]) LASTMOD[path] = '2026-11-01';
+for (const path of ['/guides/client-approval-workflow', '/guides/schedule-bluesky-posts']) LASTMOD[path] = '2026-11-07';
+for (const path of ['/guides/schedule-youtube-videos', '/guides/twitch-and-kick-chat-announcements']) LASTMOD[path] = '2026-11-14';
+// The day its Buffer and Metricool facts were last re-read.
+LASTMOD['/compare/buffer-vs-metricool'] = auditRelease;
+
 export const lastmodFor = (pathname: string): string | undefined =>
   LASTMOD[pathname.replace(/\/+$/, '') || '/'];

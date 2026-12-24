@@ -108,10 +108,16 @@ class PublicPayloadTests(unittest.TestCase):
                 acceptance.inventory(Path(directory))
 
     def test_unsafe_paths(self):
-        for name in ('/absolute.html', '../escape.html', 'a/../escape.html', '.env',
+        for name in ('/absolute.html', '../escape.html', 'a/../escape.html', '.env', '.well-known',
+                     '.well-known/.env', '.well-known/../escape.html', 'a/.well-known/index.json',
                      'node_modules/code.js', 'functions/code.js', 'credentials.json',
                      'a\\escape.html', 'C:/absolute.html', 'a\nfile.html', 'unexpected.exe'):
             with self.subTest(name=name), self.assertRaises(ValueError):
+                acceptance.safe_path(name)
+
+    def test_well_known_folder_accepted(self):
+        for name in ('.well-known/agent-skills/index.json', '.well-known/placeholder.txt'):
+            with self.subTest(name=name):
                 acceptance.safe_path(name)
 
     def test_symlink_rejected(self):
@@ -206,7 +212,7 @@ class PublicPayloadTests(unittest.TestCase):
                     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
                     'Content-Security-Policy': "default-src 'self'"}
         (payload / '_headers').write_text("/*\n  Content-Security-Policy: default-src 'self'\n")
-        for route in ('/docs', '/docs/channels/telegram'):
+        for route in ('/docs', '/docs/channels/telegram', '/guides/telegram-channel-scheduling'):
             file = payload / (route.lstrip('/') + '.md')
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(b'# Synthetic documentation')
@@ -215,7 +221,7 @@ class PublicPayloadTests(unittest.TestCase):
             observed = dict(security)
             kind = ('static' if route.startswith('/_astro/') else 'direct' if route.endswith('.md')
                     else 'negotiated' if accept == 'text/markdown'
-                    else 'docs-html' if route.startswith('/docs') else 'html')
+                    else 'docs-html' if route.startswith(('/docs', '/guides')) else 'html')
             if weak_csp or kind == weak_csp_on:
                 observed['Content-Security-Policy'] = "default-src * 'unsafe-inline' 'unsafe-eval'"
             headers = {**observed, 'Content-Type': 'text/html', 'Vary': 'Accept'}
