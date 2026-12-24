@@ -83,9 +83,42 @@ describe('OAuthService.registerDynamicClient redirect_uris', () => {
     ).toBe(false);
   });
 
+  // The four addresses VS Code (and GitHub Copilot in it) registers at once:
+  // one refused address refuses the whole registration.
+  // https://github.com/microsoft/vscode/blob/main/src/vs/base/common/oauth.ts
+  it('accepts the VS Code registration without granting email access', async () => {
+    process.env.OPENAI_OAUTH_CLIENT_ID = 'chatgpt-static-client';
+    const redirect_uris = [
+      'https://insiders.vscode.dev/redirect',
+      'https://vscode.dev/redirect',
+      'http://127.0.0.1/',
+      'http://127.0.0.1:33418/',
+    ];
+    const { service } = setup();
+    const app = await service.registerDynamicClient({
+      client_name: 'Visual Studio Code',
+      redirect_uris,
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code', 'refresh_token'],
+    });
+    expect(app.redirect_uris).toEqual(redirect_uris);
+    expect(app.token_endpoint_auth_method).toBe('none');
+    expect(app).not.toHaveProperty('client_secret');
+    expect(app.scope).toBe('mcp:read mcp:write');
+    expect(
+      (service as any).allowsEmailClaims({
+        clientId: app.client_id,
+        dynamic: true,
+        redirectUris: JSON.stringify(app.redirect_uris),
+      })
+    ).toBe(false);
+  });
+
   it.each([
     'https://grok.com/connectors-oauth-exchange-code/',
     'https://muse.ai/api/hatch/oauth/callback',
+    'https://vscode.dev/redirect',
+    'https://insiders.vscode.dev/redirect',
   ])('honors the self-hosted callback policy for %s', async (uri) => {
     process.env.FRONTEND_URL = 'https://postdelegate.example';
 
@@ -123,6 +156,13 @@ describe('OAuthService.registerDynamicClient redirect_uris', () => {
     'https://agent.meta.ai/api/hatch/oauth/callback/',
     'https://platform.muse.ai/oauth/credential-test/callback/other',
     'https://platform.muse.ai/api/hatch/oauth/callback',
+    'https://vscode.dev/',
+    'https://vscode.dev/redirect/',
+    'https://vscode.dev/redirect/other',
+    'https://vscode.dev/redirect?next=https://evil.example',
+    'https://other.vscode.dev/redirect',
+    'https://vscode.dev.evil.example/redirect',
+    'http://vscode.dev/redirect',
     'not a url',
   ])('keeps rejecting %s', async (uri) => {
     await expect(register([uri])).rejects.toMatchObject({

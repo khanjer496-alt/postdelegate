@@ -106,6 +106,10 @@ const hostedAssistantRedirectUris = new Set([
   // https://cursor.com/oauth/mcp-client.json
   'https://www.cursor.com/bot/mcp/oauth/callback',
   'https://www.cursor.com/agents/mcp/oauth/callback',
+  // VS Code registers both next to its loopback callbacks, in one request
+  // https://github.com/microsoft/vscode/blob/main/src/vs/base/common/oauth.ts
+  'https://vscode.dev/redirect',
+  'https://insiders.vscode.dev/redirect',
 ]);
 
 const isExtraRedirectUri = (uri: string, parsed: URL) =>
