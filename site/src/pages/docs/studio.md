@@ -1,10 +1,10 @@
 ---
 layout: ../../layouts/DocsLayout.astro
 title: Studio
-description: Make vertical 1080×1920 videos from your videos and pictures, with hooks, captions, slideshows, before/after, top lists, quote cards and your own music.
+description: Make vertical 1080×1920 videos and carousels from your videos and pictures, with hooks, captions, slideshows, before/after, top lists, quote cards and music.
 ---
 
-Studio makes short vertical videos from the videos and pictures you already have. Pick them from your [media library](/docs/media), trim, choose what stays in the vertical frame, add text and, if you like, your own music. PostDelegate renders the video on its own servers and saves it to your media library, so it is ready for the composer. Open it from **Studio** in the main menu.
+Studio makes short vertical videos and carousels from the videos and pictures you already have. Pick them from your [media library](/docs/media), trim, choose what stays in the vertical frame, add text and, if you like, your own music. PostDelegate renders the result on its own servers and saves it to your media library, so it is ready for the composer. Open it from **Studio** in the main menu.
 
 Working from photos? Try the [TikTok slideshow maker](/tools/tiktok-slideshow-maker) for a free watermarked preview without an account. An [active paid plan](/pricing) is required to import the draft into Studio, export it without a watermark or schedule it for delivery to your TikTok inbox. Open TikTok to finish publishing.
 
@@ -12,6 +12,7 @@ Working from photos? Try the [TikTok slideshow maker](/tools/tiktok-slideshow-ma
 
 | Template | What you get |
 | --- | --- |
+| Carousel | 2 to 10 text slides over colours or pictures, saved as one picture per slide to post together. Portrait 1080×1350 or story 1080×1920. Up to 4 slides can have an AI picture, made with your workspace's own OpenAI key. |
 | Hook over clip | Your clip filling the vertical frame, with a hook line that pops in at the top, middle or bottom. Show it for the whole video or the first 3 or 5 seconds. |
 | Talking head + captions | Your clip with burned-in captions that light up word by word. Fill the frame, or keep the whole picture over a blurred copy of itself. |
 | Image slideshow | 2 to 10 pictures, each on screen for 1.5 to 5 seconds with its own line of text. Each picture slowly pans, with a fade, slide, wipe or circle transition between them (or a straight cut). |
@@ -20,7 +21,7 @@ Working from photos? Try the [TikTok slideshow maker](/tools/tiktok-slideshow-ma
 | Quote card | A quote that appears word by word, with its author, over a colour, a picture or a video. 5 to 15 seconds. |
 | AI UGC | A short spoken script over your own footage, with a voiceover and captions that light up word by word. Your AI writes and voices it, or you type it. See [AI UGC](#ai-ugc). |
 
-Every video comes out as an MP4 of 1080×1920 at 30 fps, with H.264 video and AAC sound, which every network accepts.
+Every video comes out as an MP4 of 1080×1920 at 30 fps, with H.264 video and AAC sound, which every network accepts. A carousel comes out as JPEG pictures, in slide order.
 
 ## Editing a clip
 
@@ -36,7 +37,7 @@ Pictures can be PNG, JPG or WebP, up to 20 MB and 25 megapixels (6000 pixels a s
 
 ## Music
 
-Every template except **Talking head + captions** can have music. Click **Add your music** and upload an MP3, M4A or WAV file of up to 30 MB. Use music you have the rights to: PostDelegate bundles no tracks.
+Every video template except **Talking head + captions** can have music. Click **Add your music** and upload an MP3, M4A or WAV file of up to 30 MB. Use music you have the rights to: PostDelegate bundles no tracks.
 
 - The music loops if it is shorter than the video and fades out over the last 2 seconds. You can choose where in the track it starts.
 - Over a clip with sound, the music sits under it at the level you pick and is lowered further whenever the clip speaks (ducking).
@@ -122,7 +123,7 @@ Your assistant can make Studio videos for you through the [MCP server](/docs/mcp
 3. It renders with `studioRenderTool` and waits for the video with `studioRenderStatusTool`. The project also shows up in Studio when you turn on **Show projects made by assistants and the API** under the list, so you can edit it and render it again.
 4. The finished video is in your media library. To post it, the assistant schedules it like any other post, which is a draft unless you say otherwise, and your workspace's [approvals](/docs/approvals) still apply.
 
-Every template works this way. For captions the assistant writes what is said as a script, and Studio times the words over the clip. For AI UGC it writes the script too, and the video renders without an AI voice unless you ask for one, so no AI key is needed; an AI voice uses your workspace's own OpenAI key, and AI stills come only with the voice. Music must already be uploaded in Studio and not used by another project. Rendering never posts anything on its own, and an assistant can stop a render with `studioCancelTool`.
+Every video template works this way. A carousel gives pictures instead: the assistant can save it for you to check with `studioSaveCarouselDraftsTool`, then render it. For captions the assistant writes what is said as a script, and Studio times the words over the clip. For AI UGC it writes the script too, and the video renders without an AI voice unless you ask for one, so no AI key is needed; an AI voice uses your workspace's own OpenAI key, and AI stills come only with the voice. Music must already be uploaded in Studio and not used by another project. Rendering never posts anything on its own, and an assistant can stop a render with `studioCancelTool`.
 
 ## What Studio reads
 
