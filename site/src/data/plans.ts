@@ -9,6 +9,8 @@ export interface Plan {
   yearly: number;
   channels: number;
   teamMembers: boolean;
+  // the PDF report and the scheduled email report
+  reports: boolean;
   webhooks: number;
   // per channel above `channels`, for the plan that sells extra channels
   extraChannelMonthly?: number;
@@ -19,6 +21,10 @@ export interface Plan {
 }
 
 export const TRIAL_DAYS = 7;
+
+// POST /posts requests an hour for one workspace: API_LIMIT in docker-compose.yaml,
+// documented at /docs/api#rate-limits.
+export const API_POSTS_PER_HOUR = 30;
 
 // The launch offer. It mirrors the live Stripe coupon LAUNCH30-3M and its
 // promotion code LAUNCH30 (metadata autoapply=true), which the app pre-fills on
@@ -31,22 +37,22 @@ export const PLANS: Plan[] = [
   {
     slug: 'starter', name: 'Starter', tagline: 'For your own content.',
     description: 'A clearer rhythm for one person planning their social presence.',
-    monthly: 19, yearly: 180, channels: 5, teamMembers: false, webhooks: 2,
+    monthly: 19, yearly: 180, channels: 5, teamMembers: false, reports: false, webhooks: 2,
   },
   {
     slug: 'team', name: 'Team', tagline: 'For working together.',
     description: 'A shared place for the people behind your content.',
-    monthly: 29, yearly: 276, channels: 10, teamMembers: true, webhooks: 10,
+    monthly: 29, yearly: 276, channels: 10, teamMembers: true, reports: false, webhooks: 10,
   },
   {
     slug: 'pro', name: 'Pro', tagline: 'For more than one brand.', popular: true,
     description: 'Room for client channels and content across several brands.',
-    monthly: 39, yearly: 372, channels: 30, teamMembers: true, webhooks: 30,
+    monthly: 39, yearly: 372, channels: 30, teamMembers: true, reports: true, webhooks: 30,
   },
   {
     slug: 'ultimate', name: 'Ultimate', tagline: 'For a lot of channels.',
     description: 'For agencies and networks running many accounts and automations.',
-    monthly: 79, yearly: 756, channels: 100, teamMembers: true, webhooks: 10000,
+    monthly: 79, yearly: 756, channels: 100, teamMembers: true, reports: true, webhooks: 10000,
     extraChannelMonthly: 1, extraChannelYearly: 9.6, maxChannels: 1000,
   },
 ];
@@ -63,6 +69,7 @@ export const planFeatures = (plan: Plan) => [
   'Unlimited posts per month',
   'Public API and MCP',
   `${plan.webhooks.toLocaleString('en-US')} webhooks`,
+  ...(plan.reports ? ['PDF report and scheduled email report'] : []),
 ];
 
 // The pricing card list: what each plan gets you, with an icon key for Pricing.astro.

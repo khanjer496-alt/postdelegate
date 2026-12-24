@@ -22,7 +22,8 @@ const rows: [string, (plan: typeof PLANS[number]) => string | boolean][] = [
   [p.rowYearly, (plan) => `$${num(plan.yearly)}`],
   [p.rowChannels, (plan) => (plan.extraChannelMonthly ? p.channelsExtra(plan.channels, plan.extraChannelMonthly, num(plan.maxChannels || plan.channels)) : String(plan.channels))],
   [p.rowPosts, () => p.postsValue],
-  [p.rowTeam, (plan) => plan.teamMembers],
+  [p.rowTeam, (plan) => plan.teamMembers && p.teamValue],
+  [p.rowReports, (plan) => plan.reports],
   [p.rowApi, () => true],
   [p.rowStudio, () => true],
   [p.rowAi, () => true],
@@ -36,18 +37,17 @@ const questions = [
   { q: p.channelsQ, a: p.channelsA(AVAILABLE_NETWORKS.length) },
   { q: p.extraQ(extra.channels), a: p.extraA({ plan: extra.name, channels: extra.channels, monthly: extra.extraChannelMonthly!, yearly: num(extra.extraChannelYearly!, 2), extra: num((extra.maxChannels || extra.channels) - extra.channels), max: num(extra.maxChannels || extra.channels) }) },
   { q: p.changeQ, a: p.changeA },
-  { q: p.creditsQ, a: p.creditsA },
   { q: p.aiQ, a: p.aiA },
 ];
 // One Offer per plan, monthly price in US dollars, from plans.ts. PostDelegate is a hosted web app,
 // so the plans are described as a SoftwareApplication: Product offers make Google expect
 // shipping and merchant return details, which only apply to physical goods.
-const productLd = { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'PostDelegate', applicationCategory: 'BusinessApplication', operatingSystem: 'Web', description: p.description(PLANS[0].monthly, TRIAL_DAYS), publisher: { '@type': 'Organization', name: SITE.operator, url: SITE.url }, image: new URL(ogCardFor(localeHref(lang, '/pricing')) ?? '/og.png', SITE.url).href, url: `${SITE.url}${localeHref(lang, '/pricing')}`, inLanguage: lang,
+const productLd = { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'PostDelegate', applicationCategory: 'BusinessApplication', operatingSystem: 'Web, iOS, Android', description: p.description(PLANS[0].monthly, TRIAL_DAYS), publisher: { '@type': 'Organization', name: SITE.operator, url: SITE.url }, image: new URL(ogCardFor(localeHref(lang, '/pricing')) ?? '/og.png', SITE.url).href, url: `${SITE.url}${localeHref(lang, '/pricing')}`, inLanguage: lang,
   offers: PLANS.map((plan) => ({ '@type': 'Offer', name: plan.name, description: t.planTaglines[plan.slug] ?? plan.tagline, price: plan.monthly, priceCurrency: 'USD', availability: 'https://schema.org/InStock', url: `${SITE.url}${localeHref(lang, '/pricing')}`,
     priceSpecification: { '@type': 'UnitPriceSpecification', price: plan.monthly, priceCurrency: 'USD', unitCode: 'MON', referenceQuantity: { '@type': 'QuantitativeValue', value: 1, unitCode: 'MON' } } })) };
-const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: t.buyerFaq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.replace(/<[^>]+>/g, '') } })) };
+const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: [...questions, ...t.buyerFaq].map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.replace(/<[^>]+>/g, '') } })) };
 ---
-<Base title={p.title} description={p.description(PLANS[0].monthly, TRIAL_DAYS)} jsonLd={[productLd, faqLd]} lang={lang}>
+<Base title={p.title(TRIAL_DAYS)} description={p.description(PLANS[0].monthly, TRIAL_DAYS)} jsonLd={[productLd, faqLd]} lang={lang}>
   <PageHero eyebrow={p.eyebrow} title={p.h1(PLANS[0].monthly, TRIAL_DAYS)} lead={p.lead}>
     <a href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked" class="button">{t.common.ctaLabel}</a>
     <a href={authHref(lang, 'pay')} data-pulse-goal="pay_clicked" class="button button-outline">{t.launch.payNow}</a>
