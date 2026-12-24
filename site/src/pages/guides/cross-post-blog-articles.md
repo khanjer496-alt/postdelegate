@@ -25,7 +25,7 @@ The order matters. A canonical URL should point at a page that already exists, s
 | Connect with | Site address, username, application password | API key | API key (personal access token) | Integration token |
 | Body format | HTML | Markdown | Markdown | Markdown |
 | Title | Required, 2+ characters | Required, 2+ characters | Required, 6+ characters | Required, 2+ characters |
-| Subtitle | None | None | Optional | Required, 2+ characters |
+| Subtitle | None | None | Optional | None |
 | Canonical URL | Not offered | Optional | Optional | Optional |
 | Tags | Loaded from your site | Up to 4 | Required, at least 1 | Optional, up to 4 |
 | Other settings | Post type, status, categories, main image | Cover image, organization | Publication (required), cover image | Publication (optional) |
@@ -61,7 +61,7 @@ On DEV.to, Hashnode and Medium, paste the address of your original article into 
 
 - **DEV.to.** Canonical URL is optional. DEV rejects a canonical URL it already has, so if another DEV article uses that address, the post fails with "canonical URL already exists". Check that you have not already cross-posted that article.
 - **Hashnode.** Canonical URL is optional. Also choose a **Publication**, which is required, and at least one **Tag**.
-- **Medium.** Canonical URL is optional. Title and subtitle are both required.
+- **Medium.** Canonical URL is optional. Only the title is required.
 
 Use the same exact address on every copy, including the protocol and any trailing slash your original uses.
 

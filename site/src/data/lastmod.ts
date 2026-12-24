@@ -19,6 +19,8 @@ const metaRelease = '2026-12-16';
 const auditRelease = '2026-12-12';
 // Rival plans, limits and licenses re-read, and PostDelegate's listing in Claude's directory.
 const factsRelease = '2026-12-23';
+// The Claude plugin, and what Medium and TikTok posts need.
+const pluginRelease = '2026-12-24';
 for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
   LASTMOD[lang || '/'] = metaRelease;
   LASTMOD[lang + '/pricing'] = metaRelease;
@@ -31,6 +33,7 @@ for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
   LASTMOD[lang + '/agents'] = factsRelease;
   LASTMOD[lang + '/claude-cowork'] = factsRelease;
   LASTMOD[lang + '/compare'] = factsRelease;
+  LASTMOD[lang + '/medium-scheduler'] = pluginRelease;
   LASTMOD[lang + '/grok-bot'] = auditRelease;
   LASTMOD[lang + '/muse'] = auditRelease;
   LASTMOD[lang + '/openbot'] = auditRelease;
@@ -45,7 +48,7 @@ for (const path of [
 ]) LASTMOD[path] = auditRelease;
 
 for (const path of [
-  '/changelog', '/roadmap', '/facebook-scheduler',
+  '/roadmap', '/facebook-scheduler',
   '/docs/getting-started', '/docs/channels', '/docs/api/channels', '/docs/analytics',
   '/docs/posts', '/docs/channels/instagram', '/docs/channels/threads', '/docs/channels/facebook',
   '/docs/channels/coming-soon',
@@ -63,7 +66,7 @@ for (const path of [
 ]) LASTMOD[path] = metaRelease;
 
 for (const path of [
-  '/docs', '/docs/mcp', '/docs/mcp/claude', '/docs/mcp/clients', '/docs/mcp/tools', '/docs/api/studio', '/status',
+  '/docs', '/docs/mcp/tools', '/docs/api/studio', '/status',
   '/guides', '/guides/schedule-social-media-posts-with-claude',
   '/alternatives/postiz', '/best/bluesky-schedulers', '/best/mastodon-schedulers', '/best/social-media-mcp-servers',
   '/best/social-media-scheduling-apis', '/best/social-media-schedulers-for-multiple-accounts',
@@ -76,6 +79,11 @@ for (const path of [
   '/compare/postiz-vs-buffer', '/compare/postiz-vs-mixpost', '/compare/postiz-vs-post-bridge',
   '/compare/postiz-vs-zernio', '/compare/publer-vs-zernio',
 ]) LASTMOD[path] = factsRelease;
+
+for (const path of [
+  '/changelog', '/docs/mcp', '/docs/mcp/claude', '/docs/mcp/clients', '/docs/mcp/agent-files', '/docs/channels/medium',
+  '/guides/bulk-schedule-social-posts-csv', '/guides/cross-post-blog-articles', '/guides/cross-post-to-medium-and-hashnode',
+]) LASTMOD[path] = pluginRelease;
 
 export const lastmodFor = (pathname: string): string | undefined =>
   LASTMOD[pathname.replace(/\/+$/, '') || '/'];

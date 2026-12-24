@@ -54,14 +54,20 @@ Choose **Test connection**, then ask your agent to list your PostDelegate channe
 
 ### Install the PostDelegate plugin
 
-The [PostDelegate plugin](https://github.com/khanjer496-alt/postdelegate-plugin) adds the MCP connection and a skill for drafting and reviewing posts. Run these commands in your terminal.
+The PostDelegate plugin adds the MCP connection and a skill for drafting and reviewing posts. It is in [Claude's plugin directory](https://claude.ai/customize/plugins/id/9a52bb5c-e95e-48bd-bab2-3e249657e9c9%40anthropic-plugin-directory?via=directory). Run this command in your terminal.
+
+```bash
+claude plugin install postdelegate@anthropic-plugin-directory
+```
+
+Open Claude Code, run `/mcp`, and select the PostDelegate server to sign in. If you already added the plugin in Claude with the same account, Claude Code loads it without this command.
+
+If the command does not find the plugin, install it from [its GitHub repository](https://github.com/khanjer496-alt/postdelegate-plugin).
 
 ```bash
 claude plugin marketplace add khanjer496-alt/postdelegate-plugin
 claude plugin install postdelegate@postdelegate
 ```
-
-Open Claude Code, run `/mcp`, and select the PostDelegate server to sign in.
 
 ### Add the MCP server directly
 

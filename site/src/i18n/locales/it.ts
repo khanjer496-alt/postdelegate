@@ -666,12 +666,12 @@ const dict: Dict = {
     },
     'medium-scheduler': {
       action: 'Programma storie in Markdown',
-      description: `Programma storie su Medium in Markdown con titolo, sottotitolo, tag, URL canonico e una pubblicazione facoltativa. Prova gratuita di ${TRIAL_DAYS} giorni, senza carta.`,
+      description: `Programma storie su Medium in Markdown con titolo, tag, URL canonico e una pubblicazione facoltativa. Prova gratuita di ${TRIAL_DAYS} giorni, senza carta.`,
       h1: 'Programma storie su Medium in Markdown.',
       intro: 'Collega Medium a PostDelegate con un token di integrazione e programma storie in Markdown, anche in una pubblicazione in cui puoi scrivere.',
       plan: [
         'Collegalo da Aggiungi canale con un token di integrazione di Medium.',
-        'Scrivi titolo, sottotitolo e corpo in Markdown nell’editor.',
+        'Scrivi titolo e corpo in Markdown nell’editor.',
         'Aggiungi, se vuoi, tag, un URL canonico e una pubblicazione.',
       ],
       limits: [

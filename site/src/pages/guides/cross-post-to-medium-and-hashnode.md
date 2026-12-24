@@ -67,10 +67,9 @@ Hashnode takes up to 10,000 characters of body. A long article may need trimming
 Add your Medium channel to the same post, or create a separate post if you want it to go out at another time. Medium also takes Markdown, up to 100,000 characters.
 
 1. **Title.** Required, at least 2 characters.
-2. **Subtitle.** Required, at least 2 characters on Medium.
-3. **Canonical URL.** Paste the original's address.
-4. **Publication.** Optional. This changes where the story lands, see the next step.
-5. **Tags.** Optional, up to 4.
+2. **Canonical URL.** Paste the original's address.
+3. **Publication.** Optional. This changes where the story lands, see the next step.
+4. **Tags.** Optional, up to 4.
 
 ## Step 5: know where each copy lands
 
@@ -108,7 +107,7 @@ If a platform rejects the post, the calendar shows its reason and PostDelegate s
 
 ## Let an assistant prepare the copies
 
-If you use Claude or ChatGPT, connect PostDelegate over MCP and ask for **drafts** on Medium and Hashnode with a given canonical URL. The assistant reads each channel's required settings before it creates the post, so it knows Medium needs a subtitle and Hashnode needs a publication and a tag. You review the drafts and schedule them. AI is bring-your-own and PostDelegate never charges for it. See [what a social media MCP server is](/guides/social-media-mcp-server).
+If you use Claude or ChatGPT, connect PostDelegate over MCP and ask for **drafts** on Medium and Hashnode with a given canonical URL. The assistant reads each channel's required settings before it creates the post, so it knows Hashnode needs a publication and a tag. You review the drafts and schedule them. AI is bring-your-own and PostDelegate never charges for it. See [what a social media MCP server is](/guides/social-media-mcp-server).
 
 ## Next steps
 
