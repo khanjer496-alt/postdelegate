@@ -51,7 +51,9 @@ Tool names are exactly as the server reports them.
 | `studioRenderStatusTool` | Wait up to 25 s for a render by `renderId`. Returns `status` (`pending`, `completed`, `failed`, `cancelled`), `progress`, and on `completed` the video's `mediaId` and `path`. | No |
 | `studioCancelTool` | Stop a waiting or running render by `renderId`. It still counts toward the daily and trial limits. | Yes |
 
-`uploadWidgetTicketTool` is called by the widget itself. Do not call it. `generateImageTool` only works if the workspace admin added their own OpenAI key in Settings → AI. The AI video tools are not available. Prefer your own image features, then bring the file in with `uploadFromUrlTool`.
+`uploadWidgetTicketTool` is called by the widget itself. Do not call it. `generateImageTool` only works if the workspace admin added their own OpenAI key in Settings → AI. `ask_postdelegate` hands a request to PostDelegate's own agent, which runs on the workspace's OpenAI key and can schedule, change and delete posts. Use the tools above instead, unless the user asks for it by name. The AI video tools are not available. Prefer your own image features, then bring the file in with `uploadFromUrlTool`.
+
+The connection from Claude's directory does not list the Studio template, render, status and cancel tools, the upload widget tools, `generateImageTool` or `resultsToReviewedDraftsTool`. If a step needs one of them, say so. The user can finish it in the PostDelegate app (a saved carousel opens from its Studio link) or add a custom connector at `{{mcp_oauth}}`.
 
 ## Workflow
 
@@ -65,7 +67,7 @@ Tool names are exactly as the server reports them.
    - A file on the user's device: `uploadWidgetTool` if the host shows widgets, otherwise ask the user to upload it in the app (**Media**) or through `POST /upload`. You cannot read local files.
    - Posts accept `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp` and `.mp4`. Images up to 10 MB, MP4 video up to 1 GB.
 5. **Confirm, then create.** Show the full post (text, media, channel, account, date and time in the user's time zone). Then call `integrationSchedulePostTool`, with `type: "draft"` unless the user said to schedule or publish now.
-6. **Report the result.** Share each `previewUrl` (`https://app.postdelegate.com/p/POST_ID?share=true`). If `approvalStatus` is `IN_REVIEW`, say the post waits for a teammate's approval. If the result is `output.errors`, fix what it names and try again, or explain it to the user.
+6. **Report the result.** Share each `previewUrl` (`https://app.postdelegate.com/p/POST_ID?share=true`). If `approvalStatus` is `IN_REVIEW`, say the post waits for a teammate's approval. If the result is `output.errors`, fix what it names and try again, or explain it to the user. Never create again the posts the error lists as already created or saved (`savedPostIds`): send only the channels that were not created.
 
 ### Studio videos
 

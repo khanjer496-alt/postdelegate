@@ -99,6 +99,12 @@ for (const path of ['/guides/schedule-youtube-videos', '/guides/twitch-and-kick-
 LASTMOD['/compare/buffer-vs-metricool'] = auditRelease;
 
 // Facts re-read against the code and vendor pages, a Claude and Instagram guide, and a Blotato page.
+for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
+  LASTMOD[lang || '/'] = visibilityRelease;
+  for (const page of [
+    '/agents', '/alternatives', '/api', '/claude-cowork', '/codex', '/compare', '/mcp', '/platforms', '/pricing',
+  ]) LASTMOD[lang + page] = visibilityRelease;
+}
 for (const path of [
   '/best/bluesky-schedulers', '/best/mastodon-schedulers', '/best/social-media-schedulers-for-multiple-accounts',
   '/best/social-media-schedulers-free-trial-no-credit-card', '/bluesky-scheduler', '/linkedin-scheduler',

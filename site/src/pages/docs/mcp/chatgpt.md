@@ -26,7 +26,7 @@ This is the address and menu path the app shows for ChatGPT under **Settings > A
 
 ## Use it
 
-Start a chat, enable the PostDelegate connector, and begin with something harmless:
+Install the new plugin, start a new chat, type **@** and select PostDelegate. Begin with something harmless:
 
 > Which channels do I have in PostDelegate?
 

@@ -156,7 +156,7 @@ export const SCHEDULERS: Scheduler[] = [
   {
     slug: "tiktok-scheduler", key: "tiktok", name: "TikTok",
     action: "Schedule TikTok Videos",
-    description: "Schedule TikTok videos from one calendar. Send them to the TikTok inbox, or publish privately until TikTok finishes its audit. 7-day free trial, no card.",
+    description: "Schedule TikTok videos from one calendar. Send them to your TikTok inbox to publish publicly, or post them as Only me. 7-day free trial, no card required.",
     h1: "Schedule TikTok videos from one calendar.",
     intro: "Connect a TikTok account to PostDelegate and schedule videos alongside the rest of your plan. Until TikTok finishes its Direct Post audit, videos published directly can only be set to Only me, and the TikTok account has to be private. To publish publicly, send the video to your TikTok inbox and post it from the TikTok app.",
     about: [
@@ -172,7 +172,7 @@ export const SCHEDULERS: Scheduler[] = [
     plan: [
       "Connect from Add Channel and sign in with TikTok.",
       "Keep the caption and video with the planned post.",
-      "Choose a direct post or an inbox upload. Until TikTok finishes its Direct Post audit, a direct post can only be set to Only me.",
+      "Choose a direct post or an inbox upload.",
     ],
     settings: [
       { label: "Content posting method", note: "Required. Post directly to TikTok, or upload to the TikTok inbox and finish the post in the TikTok app within 24 hours." },
@@ -180,7 +180,7 @@ export const SCHEDULERS: Scheduler[] = [
       { label: "Title", note: "Optional, for photo posts, up to 90 characters. For videos, the PostDelegate composer accepts captions up to 2,000 characters." },
     ],
     limits: [
-      "Until TikTok finishes its Direct Post audit, videos published directly can only be set to Only me, and the TikTok account has to be private.",
+      "Direct posts are limited to Only me on a private TikTok account until TikTok finishes its Direct Post audit.",
       "Inbox uploads expire after 24 hours, and TikTok limits pending inbox posts to five in any 24-hour period.",
       "TikTok Business is not offered on PostDelegate today.",
     ],
@@ -201,7 +201,7 @@ export const SCHEDULERS: Scheduler[] = [
     intro: "Connect your Threads profile and schedule a single post or a series of replies. Keep the text, media and timing together on your PostDelegate calendar.",
     nativeHowTo: {
       title: "Can you schedule a post in the Threads app itself?",
-      intro: "Yes. The Threads app has had its own scheduling since January 2025, so a single post does not need another tool. We found no Meta help page for it as of December 2026, so these steps come from the pages linked below, and the wording in your app may differ.",
+      intro: "Yes. The Threads app has had its own scheduling since January 2025, so a single post does not need another tool. We found no Meta help page for it as of December 2026, so these steps come from the Threads account’s own announcement and the other pages linked below, and the wording in your app may differ.",
       sections: [
         { heading: "Schedule a post in Threads", steps: [
           "Open Threads and write your post.",
@@ -212,6 +212,7 @@ export const SCHEDULERS: Scheduler[] = [
       ],
       sourcesLabel: "Sources, checked December 2026:",
       sources: [
+        { label: "Threads: how to schedule a post", href: "https://www.threads.com/@threads/post/DFLXKN5yOQj" },
         { label: "TechCrunch: Threads rolls out a post scheduler", href: "https://techcrunch.com/2025/01/23/threads-rolls-out-a-post-scheduler-markup-feature-and-more/" },
         { label: "MacRumors: Threads now lets you schedule posts", href: "https://www.macrumors.com/2025/01/24/threads-now-lets-you-schedule-posts/" },
         { label: "Sked Social: How to schedule Threads posts in 2026", href: "https://skedsocial.com/blog/schedule-threads-posts" },
@@ -219,7 +220,7 @@ export const SCHEDULERS: Scheduler[] = [
     },
     fitTitle: "When PostDelegate fits better",
     fitPoints: [
-      "You want an opening post and a series of replies to go out together. When Threads added scheduling in January 2025, it did not cover replies.",
+      "You want an opening post and a series of replies to go out together. MacRumors reported in January 2025 that Threads could not schedule replies, and as of December 2026 we found nothing from Meta about scheduling a whole chain.",
       "The same update goes to other networks, such as Instagram or Bluesky, from one post, with the text adjusted for each.",
       "Someone else should approve the post before it goes out, including a client who approves from a link without an account.",
     ],
@@ -249,7 +250,7 @@ export const SCHEDULERS: Scheduler[] = [
       { href: "/instagram-scheduler", label: "Schedule Instagram posts and Reels" },
     ],
   },
-  {"slug": "pinterest-scheduler", "key": "pinterest", "pending": "Pinterest approves PostDelegate", "name": "Pinterest", "h1": "Pinterest scheduler: waiting on Pinterest’s approval.", "intro": "Pinterest publishing on PostDelegate is waiting on Pinterest's approval.", "plan": ["Prepare the caption, media and destination link together.", "Review board and post settings when the connection is available.", "Plan Pins alongside the rest of your content."], "limits": ["Board access depends on the connected Pinterest account.", "App access and publishing permissions must be confirmed."], "docs": "/docs/channels/coming-soon"},
+  {"slug": "pinterest-scheduler", "key": "pinterest", "pending": "Pinterest approves PostDelegate", "name": "Pinterest", "h1": "Pinterest scheduler: waiting on Pinterest’s approval.", "intro": "You cannot connect Pinterest or schedule Pins on PostDelegate yet. While you wait, you can plan posts for the networks that are open today.", "plan": ["Prepare the caption, media and destination link together.", "Review board and post settings when the connection is available.", "Plan Pins alongside the rest of your content."], "limits": ["Board access depends on the connected Pinterest account.", "App access and publishing permissions must be confirmed."], "docs": "/docs/channels/coming-soon"},
   {
     slug: "youtube-scheduler", key: "youtube", name: "YouTube",
     action: "Schedule YouTube Videos",

@@ -20,7 +20,7 @@ The [server card](https://app.postdelegate.com/.well-known/mcp/server-card.json)
 | Tool | What it does | Changes data? |
 | --- | --- | --- |
 | `integrationSchedulePostTool` | Creates a draft, a scheduled post or an immediate post on one or more channels. It runs the same validation as the app and the API, and returns a post id and a preview link for each post, or a list of errors to fix. A post scheduled for a time that has already passed publishes right away. | Yes |
-| `postPreflightTool` | Checks a post before it is saved: channel, settings, text, media and date. Each check answers VALID, INVALID or UNKNOWN. It saves nothing and publishes nothing. | No |
+| `postPreflightTool` | Checks a post before it is saved: channel, settings, text, media and date. Each check answers VALID, INVALID or UNKNOWN. The date check only confirms that the date can be read, so a date that has already passed still answers VALID. It saves nothing and publishes nothing. | No |
 | `createPostForReviewTool` | Saves new posts as drafts and sends them to the Review inbox. They publish only after a teammate approves them. | Yes |
 | `sendPostForReviewTool` | Sends an existing unpublished post to the Review inbox. A scheduled post stops until it is approved. | Yes |
 | `postsListTool` | Lists your posts between two dates, with their state, errors, content, channel and settings. | No |
@@ -103,7 +103,7 @@ A [scoped agent credential](/docs/mcp#scoped-agent-credentials) can only use the
 | `bestTimeToPostTool` | Finds the weekdays and hours that worked best, from the engagement of your own posts. | No |
 | `channelAnalyticsTool` | Reads live numbers from the network for one channel or one published post, up to 60 reads per workspace per hour. May refresh the channel's saved login. | Can refresh credentials |
 
-A value a network does not report is left empty. With an agent credential these tools only cover its permitted channels.
+A value a network does not report is left empty. With an agent credential limited to some channels, `analyticsTopPostsTool` and `bestTimeToPostTool` only cover those channels, and `analyticsMetricsTool` is refused because its totals cannot be split by channel.
 
 **Checking a post.** `postPreflightTool` describes the post at that moment. It is not permission to publish and not a guarantee. UNKNOWN means PostDelegate cannot settle a point before saving: whether the network still accepts the channel's login, whether the media is ready, or how long the text will be once its links are shortened. The post is checked again when it is saved and when it publishes.
 

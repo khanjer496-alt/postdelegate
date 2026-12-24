@@ -81,7 +81,7 @@ If the post needs a network-specific setting, check that too. An article on DEV.
 
 ## Step 5: schedule when you are ready
 
-When the draft is right, open it in the app and choose **Add to Calendar**. A draft stays a draft when Claude changes its date, so this step is yours.
+When the draft is right, open it in the app and choose **Schedule**. A draft stays a draft when Claude changes its date, so this step is yours.
 
 If you would rather not open the app, skip the draft. Agree the text and the time in the chat first, then say:
 

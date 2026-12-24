@@ -139,7 +139,7 @@ export const OG_CARDS = {
   '/openbot': { kicker: 'Custom connector', title: 'Connect OpenBot to PostDelegate' },
   '/mcp': { kicker: 'For agents', title: 'The MCP server for social media' },
   '/agents': { kicker: 'For agents', title: 'Let your AI assistant run your social media' },
-  '/api': { kicker: 'Developers', title: 'The PostDelegate API' },
+  '/api': { kicker: 'Developers', title: 'Social media posting API' },
   '/alternatives': { kicker: 'Compare', title: 'Social media scheduler alternatives' },
   '/alternatives/postiz': { kicker: 'Compare', title: 'Postiz alternatives: hosted, self-hosted and API' },
   '/alternatives/blotato': { kicker: 'Compare', title: 'Blotato alternatives: cost at 5, 10 and 30 accounts' },

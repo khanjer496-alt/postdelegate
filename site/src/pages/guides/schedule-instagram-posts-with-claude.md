@@ -47,7 +47,9 @@ Every Instagram post needs at least one photo or video, and Claude cannot read f
 - **Your media library.** Upload the file in PostDelegate under **Media**, then tell Claude its file name.
 - **A public link.** Claude can copy a file from the web into your library. The link has to open the file itself, not a page that shows it.
 
-Images can be up to 10 MB and MP4 videos up to 1 GB. Uploaded media is served through public links, so leave out anything that is still secret.
+Check Instagram's own limits first: JPEG photos up to 8 MB, Reels up to 300 MB and 15 minutes, Story videos up to 100 MB and 60 seconds. Your library accepts larger files (images up to 10 MB, MP4 videos up to 1 GB), and PostDelegate does not check Instagram's limits when you schedule, so a file that is too big can fail at the publish time.
+
+Uploaded media is served through public links, so leave out anything that is still secret.
 
 ## What to ask for in each format
 
@@ -66,7 +68,7 @@ If you have an idea for a carousel but no pictures, ask Claude to write the slid
 
 A good request names the channel, the format, the media, the time with your time zone, and the word draft. For example:
 
-> Use PostDelegate. Draft a feed post for our Instagram account with the photo tasting.jpg from my media library. Write a caption of about 60 words that invites people to Saturday's coffee tasting, with one question at the end and no more than three hashtags. Add alt text for the photo. Set it for Thursday at 18:00, Berlin time. Save it as a draft and show me the preview link.
+> Use PostDelegate. Draft a feed post for our Instagram account with the photo tasting.jpg from my media library. Write a caption of about 60 words that invites people to Saturday's coffee tasting, with one question at the end and no more than three hashtags. The photo shows two people tasting coffee at a wooden counter. Use that for the alt text. Set it for Thursday at 18:00, Berlin time. Save it as a draft and show me the preview link.
 
 Claude then does this:
 
@@ -83,7 +85,7 @@ For a week of posts, start with the plan instead of the posts: ask for five idea
 
 A draft never publishes by itself, and it stays a draft when Claude changes its date. There are two ways to send it out:
 
-- **You schedule it.** Open the draft on your calendar, check the photo, caption and time, and choose **Add to Calendar**.
+- **You schedule it.** Open the draft on your calendar, check the photo, caption and time, click the photo under **Thumbnails & alt text** to read its alt text, and choose **Schedule**.
 - **Someone approves it.** Ask Claude to send the draft for review. It waits in **Approvals** until an approver says yes, and then publishes at its planned time. If that time has passed, it publishes as soon as it is approved.
 
 Claude can also schedule a new post directly when you tell it to. New workspaces hold those posts for approval too, because **Require approval for AI-created posts** is on from the start. You find it under **Settings > Approvals**, next to limits on which channels an assistant can use and how many posts it can create in a day. The guide to [letting an AI agent post safely](/guides/ai-social-media-agent-guardrails) explains each one.
@@ -97,6 +99,7 @@ After the publish time, open the post from your calendar and check it on Instagr
 - **Add music from Instagram's audio library.** Put the sound in the video before you upload it.
 - **Change a post that is already live.** Edit or remove it on Instagram.
 - **Read files on your device.** Use the media library or a public link.
+- **See the photos in your library.** Claude finds a file by its name only. Say what the picture shows, or also attach it to the chat, before you ask for alt text or a caption about it.
 
 ## Next steps
 

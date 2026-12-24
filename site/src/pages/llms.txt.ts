@@ -3,7 +3,7 @@ import { SITE } from '../data/site';
 import { DOC_PAGES, DOC_SECTIONS } from '../data/docs';
 import { GUIDE_MARKDOWN } from '../data/docs-markdown';
 import { LIVE_NETWORK_COUNT, NETWORKS_CHANGED, channelConnectionSummary } from '../data/networks';
-import { PLANS, TRIAL_DAYS } from '../data/plans';
+import { PLANS, TRIAL_DAYS, planChannels } from '../data/plans';
 import { formatDate } from '../data/tools';
 // The format is https://llmstxt.org: a title and a summary, then product facts under H3 headings, then
 // H2 sections that hold only links. Links go to the Markdown version of a page when it has one.
@@ -25,17 +25,17 @@ export const GET: APIRoute = () => {
 > PostDelegate is a hosted social media scheduler with an MCP server and REST API, so Claude, ChatGPT and other assistants can draft and schedule posts. Plans cost $${PLANS[0].monthly} to $${PLANS[PLANS.length - 1].monthly} a month after a ${TRIAL_DAYS}-day free trial that needs no card. ${LIVE_NETWORK_COUNT} networks connect today.
 
 ### Product facts
-- Price per month: ${prices('monthly')}. Price per year: ${prices('yearly')}. US dollars. Channels: ${PLANS.map((plan) => plan.channels).join(', ')}. ${PLANS[0].name} is for one person; the other plans have unlimited team members. Every plan has unlimited posts, the REST API, MCP and webhooks.
+- Price per month: ${prices('monthly')}. Price per year: ${prices('yearly')}. US dollars. Channels: ${PLANS.map((plan) => `${plan.name} ${planChannels(plan)}`).join('; ')}. ${PLANS[0].name} is for one person; the other plans have unlimited team members. Every plan has unlimited posts, the REST API, MCP and webhooks.
 - Trial: eligible new users can try any plan for ${TRIAL_DAYS} days without a card at ${SITE.signup}, once per email address. If the trial ends without a card, the workspace is paused until a plan is chosen, and posts are kept.
 - MCP server: https://app.postdelegate.com/api/mcp, with OAuth sign-in or a key in a Bearer header. PostDelegate is also in Claude's connectors directory: https://claude.ai/directory/postdelegate
 - REST API: https://app.postdelegate.com/api/public/v1, with the workspace API key in the Authorization header and no Bearer prefix.
 - The workspace has a calendar, a composer that adapts one post for each channel, a media library, approvals, client approval links that need no account, analytics and webhooks. The settings that hold posts for a person to approve cover teammates and AI agents.
 - AI writing, the Agent and AI images in the app run on the workspace's own OpenAI API key, and OpenAI bills the customer. PostDelegate never charges for AI and does not generate AI video.
-- Content Studio makes vertical 1080×1920 MP4 videos of up to 90 seconds from the customer's own videos and pictures, and carousels as one picture per slide. Templates: Hook over clip, Talking head + captions, Image slideshow, Before/after, Top-N list, Quote card, AI UGC and Carousel. Every paid plan includes it with fair use; the trial includes 10 videos.
+- Content Studio makes vertical 1080×1920 MP4 videos of up to 90 seconds from the customer's own videos and pictures, and carousels as one picture per slide. Templates: Hook over clip, Talking head + captions, Image slideshow, Before/after, Top-N list, Quote card, AI UGC and Carousel. Automatic captions, and AI scripts, voices and pictures made in Studio, use the workspace's own OpenAI key, and OpenAI bills the customer. Without a key, type the script or let a connected assistant write it, and render with captions and no AI voice. Every paid plan includes it with fair use; the trial includes 10 videos.
 - Bulk scheduling takes up to 50 videos at a time, or 200 posts from a CSV file.
 - iPhone app (iOS 17 or later): plan the week, write drafts, attach a photo, schedule, and review posts that wait for approval. https://apps.apple.com/app/postdelegate/id6849833829
 - Android app: see the calendar, write a post with photos or an MP4 video, save it as a draft or schedule it, and see the drafts that connected assistants made. https://play.google.com/store/apps/details?id=com.postdelegate.app
-- Operator: ${SITE.operator}, ${SITE.address}. Founded 9 September 2026. Also written Post Delegate. Support: ${SITE.email}. The application source is AGPL-3.0: ${SITE.source}
+- PostDelegate (also written Post Delegate) was founded on 9 September 2026. It is operated by ${SITE.operator}, ${SITE.address}. Support: ${SITE.email}. The application source is AGPL-3.0: ${SITE.source}
 - The main marketing pages are also in Spanish, Portuguese, German, French, Arabic and Italian (/es, /pt, /de, /fr, /ar and /it). Documentation, guides and legal pages are in English only.
 
 ### Networks
@@ -62,7 +62,8 @@ export const GET: APIRoute = () => {
 ### Connect an assistant
 - Claude: add it from https://claude.ai/directory/postdelegate (the 24 tools on the server card). Adding https://app.postdelegate.com/api/mcp as a custom connector gives the full set, with Studio video rendering and an upload widget.
 - Claude Code: run \`claude mcp add --transport http postdelegate https://app.postdelegate.com/api/mcp\`, then \`/mcp\` to sign in.
-- ChatGPT, Cursor and other clients: use the same address and sign in. What a client allows depends on its account and team settings.
+- ChatGPT: in a Business, Enterprise or Edu workspace on ChatGPT web, add the same address as a custom MCP server and sign in. On Business, an admin or owner adds it. OpenAI's help article does not list Free, Plus or Pro (checked December 2026): https://help.openai.com/en/articles/12584461
+- Codex (with your ChatGPT sign-in), Cursor and other clients: use the same address and sign in. What a client allows depends on its account and team settings.
 - An assistant without a browser: a workspace admin creates a scoped credential in Settings > Global Settings > Agent access. It is an mca_ key for the MCP address only, sent as a Bearer header, with the role Analyst (read only), Draft-only (the default) or Publisher, an expiry and optional channel limits: ${SITE.url}/docs/mcp#scoped-agent-credentials
 - Keep credentials out of chat. Test with a list of connected channels before asking for a draft.
 

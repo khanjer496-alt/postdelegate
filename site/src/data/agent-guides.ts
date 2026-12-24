@@ -44,9 +44,9 @@ export const AGENTS: Agent[] = [
   {
     slug: 'chatgpt', name: 'ChatGPT', kind: 'chat', where: 'in a ChatGPT chat',
     setup: {
-      steps: ['In ChatGPT on the web open Plugins, choose +, then Add custom MCP server.', 'Name it PostDelegate, paste the server URL below, choose OAuth and accept the warning.', 'Choose Create as a plugin, sign in to PostDelegate and click Authorize.'],
+      steps: ['In ChatGPT on the web open Plugins, choose +, then Add custom MCP server.', 'Name it PostDelegate, paste the server URL below, choose OAuth and accept the warning.', 'Choose Create as a plugin, sign in to PostDelegate and click Authorize. Install the plugin, then type @ in a new chat and select PostDelegate.'],
       code: OAUTH_URL, codeLabel: 'Server URL',
-      after: 'As of December 2026, OpenAI offers custom MCP servers in Business, Enterprise and Edu workspaces, on ChatGPT web. On Business, an admin or owner adds it.',
+      after: 'As of December 2026, OpenAI offers custom MCP servers in Business, Enterprise and Edu workspaces, on ChatGPT web. On Business, an admin or owner adds it. On Enterprise and Edu, an admin can also let chosen members add one.',
     },
     teach: { text: 'Paste the PostDelegate instructions into a custom GPT or a Project, with the connector enabled there, so ChatGPT follows the posting rules in every chat.', href: '/docs/mcp/agent-files#chatgpt' },
     docs: '/docs/mcp/chatgpt',

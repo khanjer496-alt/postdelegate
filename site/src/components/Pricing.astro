@@ -19,7 +19,7 @@ const maxChannels = num(Math.max(...PLANS.map((plan) => plan.maxChannels || plan
 const lowest = Math.min(...PLANS.map((plan) => plan.monthly));
 // The launch offer on monthly plans; hidden once it ends (see LAUNCH_OFFER)
 const offer = launchOfferLive() ? LAUNCH_OFFER : null;
-const offerEnds = new Date(LAUNCH_OFFER.ends).toLocaleDateString(t.numberLocale, { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const offerEnds = new Date(LAUNCH_OFFER.ends).toLocaleDateString(lang === 'ar' ? 'ar-u-nu-latn' : t.numberLocale, { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const offerPrice = (monthly: number) => num(monthly * (100 - LAUNCH_OFFER.percent) / 100, 2);
 // Stroke icons for the perk list (24x24, drawn with currentColor).
 const icons: Record<string, string> = {

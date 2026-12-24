@@ -14,7 +14,7 @@ This guide covers adding the connector, the first conversation, and the habits t
 
 - A PostDelegate account. Every plan starts with a 7-day free trial, no credit card needed, and every plan includes the public API and MCP.
 - A connected channel in PostDelegate.
-- A ChatGPT **Business, Enterprise or Edu** workspace, used on ChatGPT web. Those are the plans where OpenAI offers custom MCP servers, according to its [help article](https://help.openai.com/en/articles/12584461), checked in December 2026. On Business, an admin or owner adds the server.
+- A ChatGPT **Business, Enterprise or Edu** workspace, used on ChatGPT web. Those are the plans where OpenAI offers custom MCP servers, according to its [help article](https://help.openai.com/en/articles/12584461), checked in December 2026. On Business, an admin or owner adds the server. On Enterprise and Edu, an admin can also let chosen members add one.
 
 PostDelegate is not an official ChatGPT app listing. You add it as a custom connector by its address.
 
@@ -36,12 +36,13 @@ https://app.postdelegate.com/api/mcp
 
 4. Choose OAuth for authentication. ChatGPT registers itself with PostDelegate automatically.
 5. Accept the risk warning and choose **Create as a plugin**. A PostDelegate page opens. Sign in if asked and click **Authorize**.
+6. Install the new plugin.
 
 These menus belong to OpenAI and their names change. The [ChatGPT setup page](/docs/mcp/chatgpt) keeps the current steps. Because the connector uses sign in with PostDelegate, there is no API key to copy or paste into a chat.
 
 ## Step 2: start with a harmless question
 
-Start a new chat and enable the PostDelegate connector for it. Then ask something that cannot change anything:
+Start a new chat, type **@** and select PostDelegate. Do this again in a later message when ChatGPT needs PostDelegate again. Then ask something that cannot change anything:
 
 > Which channels do I have in PostDelegate?
 
@@ -67,7 +68,7 @@ Some networks need more than text. A WordPress post needs a title and a status, 
 
 ## Step 5: schedule it
 
-When the draft is right, open it in the app and choose **Add to Calendar**. A draft stays a draft when ChatGPT changes its date, so this step is yours.
+When the draft is right, open it in the app and choose **Schedule**. A draft stays a draft when ChatGPT changes its date, so this step is yours.
 
 If you would rather not open the app, skip the draft. Agree the text and the time in the chat first, then say:
 
