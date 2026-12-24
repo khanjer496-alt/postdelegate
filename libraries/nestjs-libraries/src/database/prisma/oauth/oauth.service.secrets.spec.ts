@@ -153,19 +153,63 @@ describe('OAuth secrets at rest', () => {
       await expect(service.getOrgByOAuthToken(token, claudeResource)).resolves.toBeNull();
     });
 
-    it('does not upgrade unbound grants when the token request asks for the directory', async () => {
+    it('accepts an unbound grant at the directory without upgrading it', async () => {
+      // ChatGPT authorizes without a resource parameter
       const { service } = setUpClient();
       const code = await service.createAuthorizationCode('app-1', 'user-1', 'org-1');
 
-      await expect(service.exchangeCodeForToken(
+      const response = await service.exchangeCodeForToken(
         code, 'pca_dcr', undefined, undefined, undefined, directoryResource
-      )).rejects.toMatchObject({ response: { error: 'invalid_target' } });
-      const response = await service.exchangeCodeForToken(code, 'pca_dcr');
+      );
+      expect(response.access_token).toMatch(/^pos_/);
       await expect(service.getOrgByOAuthToken(response.access_token, directoryResource))
-        .resolves.toBeNull();
+        .resolves.toMatchObject({ oauthAppId: 'app-1' });
+      await expect(service.getOrgByOAuthToken(response.access_token, claudeResource))
+        .resolves.toMatchObject({ oauthAppId: 'app-1' });
       await expect(service.refreshAccessToken(
         'pca_dcr', response.refresh_token, undefined, directoryResource
+      )).resolves.toMatchObject({ access_token: response.access_token });
+    });
+
+    it('does not bind a grant of another resource to the directory', async () => {
+      const { service } = setUpClient();
+      const code = await service.createAuthorizationCode(
+        'app-1', 'user-1', 'org-1', undefined, claudeResource
+      );
+
+      const response = await service.exchangeCodeForToken(
+        code, 'pca_dcr', undefined, undefined, undefined, directoryResource
+      );
+      expect(response.access_token).toMatch(/^pos_/);
+    });
+
+    it('refuses a revoked or unknown unbound grant at the directory', async () => {
+      const { service } = setUpClient();
+      const code = await service.createAuthorizationCode('app-1', 'user-1', 'org-1');
+      const { access_token: token } = await service.exchangeCodeForToken(code, 'pca_dcr');
+
+      await service.revokeToken('pca_dcr', token);
+      await expect(service.getOrgByOAuthToken(token, directoryResource)).resolves.toBeNull();
+      await expect(service.getOrgByOAuthToken('pos_unknown', directoryResource))
+        .resolves.toBeNull();
+    });
+
+    it('keeps self-hosted connections out of the directory on exchange and refresh', async () => {
+      const { service, repository } = setUpClient();
+      Object.assign(repository, {
+        findSelfHostedByAccessToken: jest.fn(async () => ({ oauthAppId: 'app-1' })),
+      });
+
+      await expect(service.exchangeCodeForToken(
+        'psc_code', 'pca_dcr', undefined, undefined, undefined, directoryResource
       )).rejects.toMatchObject({ response: { error: 'invalid_target' } });
+      await expect(service.refreshAccessToken(
+        'pca_dcr', 'psh_token', undefined, directoryResource
+      )).rejects.toMatchObject({ response: { error: 'invalid_target' } });
+      await expect(service.refreshAccessToken('pca_dcr', 'psh_token', undefined, claudeResource))
+        .resolves.toMatchObject({ access_token: 'psh_token' });
+      await expect(service.refreshAccessToken('pca_dcr', 'psh_token'))
+        .resolves.toMatchObject({ access_token: 'psh_token' });
     });
 
     it.each([true, false])(

@@ -651,7 +651,7 @@ export class OAuthService {
     this.assertClientSecret(app, clientSecret);
 
     if (code.startsWith('psc_')) {
-      this.assertGrantResource(false, resource);
+      this.assertSelfHostedResource(resource);
       return this.exchangeSelfHostedCodeForToken(
         app,
         code,
@@ -713,13 +713,22 @@ export class OAuthService {
     };
   }
 
-  // An omitted resource keeps the grant's original audience. An explicit
-  // target must agree when either the grant or request selects the directory.
+  // An omitted resource keeps the grant's original audience. A directory
+  // grant stays bound to the directory. An unbound grant is not upgraded: it
+  // keeps its pos_ token, which getOrgByOAuthToken also accepts there.
   private assertGrantResource(directoryGrant: boolean, resource?: string) {
     if (
+      directoryGrant &&
       resource != null &&
-      directoryGrant !== isChatgptDirectoryResource(resource)
+      !isChatgptDirectoryResource(resource)
     ) {
+      throw new HttpException({ error: 'invalid_target' }, HttpStatus.BAD_REQUEST);
+    }
+  }
+
+  // a self-hosted psh_ token cannot authenticate at the directory
+  private assertSelfHostedResource(resource?: string) {
+    if (isChatgptDirectoryResource(resource)) {
       throw new HttpException({ error: 'invalid_target' }, HttpStatus.BAD_REQUEST);
     }
   }
@@ -954,6 +963,9 @@ export class OAuthService {
       );
     }
 
+    if (refreshToken.startsWith('psh_')) {
+      this.assertSelfHostedResource(resource);
+    }
     this.assertGrantResource(
       refreshToken.startsWith(chatgptDirectoryTokenPrefix),
       resource
@@ -1040,10 +1052,14 @@ export class OAuthService {
     return this._oauthRepository.deleteSelfHostedAuthorization(id);
   }
 
+  // ChatGPT sends no resource parameter when it authorizes, so its grants
+  // for the directory are unbound pos_ grants. The directory accepts them:
+  // it serves a subset of the tools such a token reaches everywhere else.
+  // Directory tokens (pdt_) are accepted only at the directory.
   async getOrgByOAuthToken(token: string, resource?: string) {
     if (
-      token.startsWith(chatgptDirectoryTokenPrefix) !==
-      isChatgptDirectoryResource(resource)
+      token.startsWith(chatgptDirectoryTokenPrefix) &&
+      !isChatgptDirectoryResource(resource)
     ) {
       return null;
     }
