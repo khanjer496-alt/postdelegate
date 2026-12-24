@@ -13,8 +13,10 @@ import cursorTemplate from './agent-files/cursor.mdc?raw';
 import connectPartial from './agent-files/connect.md?raw';
 import safetyPartial from './agent-files/safety.md?raw';
 
-export const MCP_OAUTH_URL = 'https://app.postdelegate.com/mcp-oauth-dynamic';
-export const MCP_KEY_URL = 'https://app.postdelegate.com/api/mcp';
+// One address for both ways to sign in: OAuth and an API key.
+export const MCP_OAUTH_URL = 'https://app.postdelegate.com/api/mcp';
+// Cursor keeps the address its setup was tested with (docs/mcp/clients, agent-guides.ts).
+export const MCP_CURSOR_URL = 'https://app.postdelegate.com/mcp-oauth-dynamic';
 export const REST_BASE_URL = 'https://app.postdelegate.com/api/public/v1';
 
 // What an agent must know per network, keyed by networks.ts key (the provider identifier
@@ -71,7 +73,7 @@ const render = (template: string, values: Record<string, string>) =>
     return values[key];
   });
 
-const base = { site: SITE.url, app: SITE.app, mcp_oauth: MCP_OAUTH_URL, mcp_key: MCP_KEY_URL, rest_base: REST_BASE_URL, plans };
+const base = { site: SITE.url, app: SITE.app, mcp_oauth: MCP_OAUTH_URL, mcp_cursor: MCP_CURSOR_URL, rest_base: REST_BASE_URL, plans };
 const values = {
   ...base,
   connect: render(connectPartial, base).trim(),
