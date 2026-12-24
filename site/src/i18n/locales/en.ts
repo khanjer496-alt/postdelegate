@@ -212,7 +212,7 @@ const en = {
     follow: 'Follow PostDelegate', featuredOn: 'Featured on', trialDetails: 'Trial details', signInHelp: 'Sign-in help',
     rights: 'All rights reserved.',
     source: 'Source code',
-    trademarks: 'Network names and logos belong to their respective owners.',
+    trademarks: 'Network and assistant names and logos belong to their respective owners.',
   },
   cookies: {
     title: 'Cookies',
@@ -307,7 +307,7 @@ const en = {
   // networks, the price comparison, pricing, FAQ and the closing call to action.
   home: {
     // ApprovalPreview.astro: one request to Claude and the drafts it leaves in PostDelegate.
-    // The times in `ask`, `posts` and `approved` are the same event, so change them together.
+    // The times in `ask`, `posts` and `approved` are the same event, so change them together, with the Friday 10:00 slot in ApprovalPreview.astro.
     preview: {
       label: 'Sample: one request to Claude and three drafts to approve',
       tryApproval: 'Try the demo',
@@ -335,19 +335,19 @@ const en = {
     h1: 'Your AI drafts the posts. ',
     h1Mark: 'You approve',
     h1End: ' what goes out.',
-    lead: (count: number) => `PostDelegate is a social media scheduler for people who already use Claude or another AI assistant. Ask for a post in chat, check the drafts, and approve them. PostDelegate publishes to ${count} networks on schedule.`,
+    lead: (count: number) => `PostDelegate is a social media scheduler that works with Claude and other AI assistants. Ask for a post in chat, check the drafts, and approve them. PostDelegate publishes to ${count} networks on schedule.`,
     startTrial: (days: number) => `Start a ${days}-day trial for $0`,
     trialNote: (price: number) => `No card needed. Then from $${price}/month.`,
     aiTitle: 'Works with the assistant you already use.',
     aiIntro: 'Connect it once, then ask for posts in a normal chat. We charge nothing for AI: no credits and no markup.',
     claudeText: 'Every Claude plan can connect, Free included. Find PostDelegate in Claude’s connectors directory, choose Connect, sign in, and ask for your first post.',
     claudeLink: 'Set up Claude',
-    claudeNote: 'PostDelegate is not affiliated with or endorsed by Anthropic.',
+    claudeNote: 'PostDelegate is not affiliated with or endorsed by Anthropic or OpenAI.',
     aiProof: 'PostDelegate is listed in <a class="text-link" href="https://claude.ai/directory/postdelegate" target="_blank" rel="noopener">Claude’s connectors directory</a>. The source code is public under the <a class="text-link" href="/licenses">AGPL-3.0 license</a>.',
     aiPlansTitle: 'Other assistants, and the plans that can connect',
     // the plans come from the table in /docs/mcp; bots covers Grok Bot, Meta Muse and OpenBot
     aiPlans: {
-      chatgpt: 'Business, Enterprise and Edu. Pro is read-only.',
+      chatgpt: 'Business, Enterprise and Edu.',
       codex: 'Your ChatGPT plan.',
       cursor: 'Your Cursor plan.',
       bots: 'Accounts that can add custom connectors.',
@@ -383,12 +383,11 @@ const en = {
     // p: the channel count compared and the monthly price of each side, from plans.ts and tools/buffer.json
     switchTitle: (p: { channels: number; us: number; them: number }) => `${p.channels} channels with a team: $${p.us} a month, not $${p.them}.`,
     switchText: (channels: number) => `Buffer’s Team plan charges for each channel. Ours is one price for ${channels} channels and as many teammates as you need.`,
-    switchSource: (p: { rate: number; url: string; date: string }) => `Monthly billing, in USD. Buffer Team costs $${p.rate} per channel on <a href="${p.url}">Buffer’s pricing page</a>, checked on ${p.date}.`,
+    switchSource: (p: { rate: number; url: string; date: string }) => `Monthly billing, in USD. Buffer Team costs $${p.rate} per channel on <a href="${p.url}" target="_blank" rel="noopener">Buffer’s pricing page</a>, checked on ${p.date}.`,
     pricingTitle: "Choose a plan by channel count.",
     pricingMore: 'Compare every plan',
     compareLine: 'Full comparisons: <a href="/compare/buffer">Buffer</a> · <a href="/compare/hootsuite">Hootsuite</a> · <a href="/compare/publer">Publer</a>',
-    faqTitle: 'Frequently asked ',
-    faqMark: 'questions.',
+    faqTitle: 'Frequently asked questions.',
     // p: live network count and names (from networks.ts), trial days and the lowest monthly price (from plans.ts)
     faq: (p: { count: number; live: string; days: number; price: number }) => [
       { q: 'What is PostDelegate?', a: 'PostDelegate is a social media scheduler that works with the AI assistant you already use. Ask Claude or another connected assistant for posts, check the drafts in one calendar, and approve what goes out. You can also write and schedule every post yourself.' },

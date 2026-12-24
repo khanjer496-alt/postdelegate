@@ -4,7 +4,7 @@
 // picture of the waiting drafts.
 import Icon from './Icon.astro';
 import NetworkBadge from './NetworkBadge.astro';
-import { AVAILABLE_NETWORKS, type Network } from '../data/networks';
+import { AVAILABLE_NETWORKS } from '../data/networks';
 import { TRIAL_DAYS } from '../data/plans';
 import { authHref } from '../data/site';
 import { strings, type Lang } from '../i18n';
@@ -12,8 +12,7 @@ interface Props { lang: Lang }
 const { lang } = Astro.props;
 const t = strings(lang);
 const preview = t.home.preview;
-const drafts = (Object.entries(preview.posts) as [string, string][]).map(([key, text]) => ({ network: AVAILABLE_NETWORKS.find((n) => n.key === key)!, text }))
-  .filter((draft): draft is { network: Network; text: string } => Boolean(draft.network));
+const drafts = Object.entries(preview.posts).map(([key, text]) => ({ network: AVAILABLE_NETWORKS.find((n) => n.key === key)!, text }));
 // Wednesday to Sunday of any week, so Friday sits in the middle.
 const days = [7, 8, 9, 10, 11].map((day) => new Date(Date.UTC(2026, 0, day)).toLocaleDateString(t.dateLocale, { weekday: 'short', timeZone: 'UTC' }));
 ---
@@ -41,7 +40,7 @@ const days = [7, 8, 9, 10, 11].map((day) => new Date(Date.UTC(2026, 0, day)).toL
         </span>
       ))}
     </div>
-    <p class="status" data-status data-approved={preview.approved} data-edited={preview.edited} aria-live="polite">{preview.draft}</p>
+    <p class="status" data-status data-approved={preview.approved} data-edited={preview.edited} tabindex="-1">{preview.draft}</p>
     <div data-preview-actions hidden>
       <button type="button" data-approve data-pulse-goal="sample_approve">✓ {preview.approve}</button>
       <button type="button" data-edit data-pulse-goal="sample_edit">{preview.edit}</button>
@@ -61,32 +60,40 @@ const days = [7, 8, 9, 10, 11].map((day) => new Date(Date.UTC(2026, 0, day)).toL
     const trial = demo.querySelector<HTMLAnchorElement>('[data-trial]')!;
     const original = copy.textContent;
     const draft = status.textContent;
-    demo.querySelector<HTMLElement>('[data-preview-actions]')!.hidden = false;
+    const actions = demo.querySelector<HTMLElement>('[data-preview-actions]')!;
+    actions.hidden = false;
+    // Every click swaps the buttons, so the second click of a double click would land on another one.
+    actions.addEventListener('click', () => {
+      actions.style.pointerEvents = 'none';
+      setTimeout(() => (actions.style.pointerEvents = ''), 500);
+    });
+    // That second press then reaches the card, where it must not select a word or take the focus.
+    demo.addEventListener('mousedown', (event) => {
+      if (actions.style.pointerEvents) event.preventDefault();
+    });
+    // The same for a second Enter: focus goes to the new status, which is read out, and not to a button.
+    const announce = (text: string) => {
+      status.textContent = text;
+      status.focus({ preventScroll: true });
+    };
     edit.addEventListener('click', () => {
       copy.textContent = copy.dataset.revised!;
-      status.textContent = status.dataset.edited!;
       edit.hidden = true;
       reset.hidden = false;
-      approve.focus({ preventScroll: true });
+      announce(status.dataset.edited!);
     });
     approve.addEventListener('click', () => {
-      status.textContent = status.dataset.approved!;
       demo.classList.add('is-approved');
       edit.hidden = approve.hidden = true;
       reset.hidden = trial.hidden = false;
-      reset.focus({ preventScroll: true });
-    });
-    // It appears where Approve was, so the second click of a double click must not follow it.
-    trial.addEventListener('click', (event) => {
-      if (event.detail > 1) event.preventDefault();
+      announce(status.dataset.approved!);
     });
     reset.addEventListener('click', () => {
       copy.textContent = original;
-      status.textContent = draft;
       demo.classList.remove('is-approved');
       edit.hidden = approve.hidden = false;
       reset.hidden = trial.hidden = true;
-      approve.focus({ preventScroll: true });
+      announce(draft!);
     });
   }
 </script>

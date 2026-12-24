@@ -66,7 +66,7 @@ const dict: Dict = {
     follow: 'PostDelegate folgen', featuredOn: 'Vorgestellt auf', trialDetails: 'Infos zur Testphase', signInHelp: 'Hilfe bei der Anmeldung',
     rights: 'Alle Rechte vorbehalten.',
     source: 'Quellcode',
-    trademarks: 'Namen und Logos der Netzwerke gehören ihren jeweiligen Inhabern.',
+    trademarks: 'Namen und Logos der Netzwerke und Assistenten gehören ihren jeweiligen Inhabern.',
   },
   cookies: {
     title: 'Cookies',
@@ -208,7 +208,7 @@ const dict: Dict = {
   // networks, the price comparison, pricing, FAQ and the closing call to action.
   home: {
     // ApprovalPreview.astro: one request to Claude and the drafts it leaves in PostDelegate.
-    // The times in `ask`, `posts` and `approved` are the same event, so change them together.
+    // The times in `ask`, `posts` and `approved` are the same event, so change them together, with the Friday 10:00 slot in ApprovalPreview.astro.
     preview: {
       label: 'Beispiel: eine Anfrage an Claude und drei Entwürfe zur Freigabe',
       tryApproval: 'Demo testen',
@@ -236,19 +236,19 @@ const dict: Dict = {
     h1: 'Ihre KI entwirft die Beiträge. ',
     h1Mark: 'Sie geben frei',
     h1End: ', was online geht.',
-    lead: (count: number) => `PostDelegate ist ein Social-Media-Planer für alle, die schon mit Claude oder einem anderen KI-Assistenten arbeiten. Beitrag im Chat anfordern, Entwürfe prüfen, freigeben. PostDelegate veröffentlicht zum geplanten Zeitpunkt in ${count} Netzwerken.`,
+    lead: (count: number) => `PostDelegate ist ein Social-Media-Planer, der mit Claude und anderen KI-Assistenten funktioniert. Beitrag im Chat anfordern, Entwürfe prüfen, freigeben. PostDelegate veröffentlicht zum geplanten Zeitpunkt in ${count} Netzwerken.`,
     startTrial: (days: number) => `${days} Tage kostenlos testen`,
     trialNote: (price: number) => `Keine Karte nötig. Danach ab $${price}/Monat.`,
     aiTitle: 'Funktioniert mit dem Assistenten, den Sie schon nutzen.',
     aiIntro: 'Einmal verbinden, dann im normalen Chat um Beiträge bitten. Für KI berechnen wir nichts: keine Credits, kein Aufschlag.',
     claudeText: 'Sie können PostDelegate mit jedem Claude-Plan verbinden, auch mit Free. Suchen Sie es im Connector-Verzeichnis von Claude, klicken Sie auf „Connect“, melden Sie sich an und bitten Sie um Ihren ersten Beitrag.',
     claudeLink: 'Claude einrichten',
-    claudeNote: 'PostDelegate ist nicht mit Anthropic verbunden und wird von Anthropic nicht empfohlen.',
+    claudeNote: 'PostDelegate ist nicht mit Anthropic oder OpenAI verbunden und wird von keinem der beiden Unternehmen empfohlen.',
     aiProof: 'PostDelegate steht im <a class="text-link" href="https://claude.ai/directory/postdelegate" target="_blank" rel="noopener">Connector-Verzeichnis von Claude</a>. Der Quellcode ist öffentlich und steht unter der <a class="text-link" href="/licenses">AGPL-3.0-Lizenz</a>.',
     aiPlansTitle: 'Weitere Assistenten und unterstützte Pläne',
     // the plans come from the table in /docs/mcp; bots covers Grok Bot, Meta Muse and OpenBot
     aiPlans: {
-      chatgpt: 'Business, Enterprise und Edu. Pro kann nur lesen.',
+      chatgpt: 'Business, Enterprise und Edu.',
       codex: 'Ihr ChatGPT-Plan.',
       cursor: 'Ihr Cursor-Plan.',
       bots: 'Konten, die eigene Konnektoren hinzufügen können.',
@@ -270,7 +270,7 @@ const dict: Dict = {
       alt: 'Beispiel einer Freigabeseite für Kunden: ein Beitrag für Lumen Coffee mit einer Anmerkung der Kundin und Schaltflächen, um ihn freizugeben oder Änderungen anzufordern',
       note: 'Sieht super aus. Können wir noch erwähnen, dass es hinter dem Café Parkplätze gibt?',
       from: 'Maya, Lumen Coffee',
-      approve: 'Freigeben',
+      approve: 'Genehmigen',
       changes: 'Änderungen anfordern',
     },
     calendarAlt: 'Ausschnitt aus dem PostDelegate-Kalender: veröffentlichte und geplante Beiträge, Beiträge in Prüfung und Entwürfe für mehrere Kanäle, an jedem Tag nebeneinander',
@@ -284,12 +284,11 @@ const dict: Dict = {
     // p: the channel count compared and the monthly price of each side, from plans.ts and tools/buffer.json
     switchTitle: (p: { channels: number; us: number; them: number }) => `${p.channels} Kanäle im Team: $${p.us} im Monat, nicht $${p.them}.`,
     switchText: (channels: number) => `Buffer berechnet im Team-Plan jeden Kanal einzeln. Bei uns gilt ein Preis für ${channels} Kanäle und so viele Teammitglieder, wie Sie brauchen.`,
-    switchSource: (p: { rate: number; url: string; date: string }) => `Monatliche Abrechnung, in USD. Buffer Team kostet laut <a href="${p.url}">Preisseite von Buffer</a> $${p.rate} pro Kanal, geprüft am ${p.date}.`,
+    switchSource: (p: { rate: number; url: string; date: string }) => `Monatliche Abrechnung, in USD. Buffer Team kostet laut <a href="${p.url}" target="_blank" rel="noopener">Preisseite von Buffer</a> $${p.rate} pro Kanal, geprüft am ${p.date}.`,
     pricingTitle: "Wählen Sie nach Anzahl der Kanäle.",
     pricingMore: 'Alle Pläne vergleichen',
     compareLine: 'Ausführliche Vergleiche: <a href="/compare/buffer">Buffer</a> · <a href="/compare/hootsuite">Hootsuite</a> · <a href="/compare/publer">Publer</a>',
-    faqTitle: 'Häufig gestellte ',
-    faqMark: 'Fragen.',
+    faqTitle: 'Häufig gestellte Fragen.',
     // p: live network count and names (from networks.ts), trial days and the lowest monthly price (from plans.ts)
     faq: (p: { count: number; live: string; days: number; price: number }) => [
       { q: 'Was ist PostDelegate?', a: 'PostDelegate ist ein Social-Media-Planer, der mit dem KI-Assistenten zusammenarbeitet, den Sie schon nutzen. Bitten Sie Claude oder einen anderen verbundenen Assistenten um Beiträge, prüfen Sie die Entwürfe in einem Kalender und geben Sie frei, was online geht. Sie können auch jeden Beitrag selbst schreiben und planen.' },

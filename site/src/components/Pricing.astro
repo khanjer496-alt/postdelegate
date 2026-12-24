@@ -35,7 +35,8 @@ const icons: Record<string, string> = {
   ai: 'M14.5 4.5a4 4 0 1 1-3.9 4.8L4 16v4h4v-2h2v-2h2l1.2-1.2',
 };
 const perks = (plan: Plan) => planPerks(plan, t.perks, t.numberLocale).filter((perk) => !compact || !perk.everyPlan);
-const everyPlan = [...(compact ? planPerks(PLANS[0], t.perks, t.numberLocale).filter((perk) => perk.everyPlan).map((perk) => perk.text) : []), ...p.everyPlan];
+// Fair use is a limit, so on the short list it stays with the Content Studio line.
+const everyPlan = [...(compact ? planPerks(PLANS[0], t.perks, t.numberLocale).filter((perk) => perk.everyPlan).map((perk) => (perk.icon === 'studio' ? `${perk.text} · ${perk.note}` : perk.text)) : []), ...p.everyPlan];
 const Fold = compact ? 'details' : 'div';
 const fold = compact ? { open: true, 'data-phone-fold': '' } : {};
 ---
@@ -174,7 +175,6 @@ const fold = compact ? { open: true, 'data-phone-fold': '' } : {};
   .pricing-note + .pricing-note { margin-top: 12px; }
   /* compact: the summaries only show on phones, where Base.astro closes these */
   .is-compact .plan-more summary { display: none; }
-  .is-compact .plan-every { pointer-events: none; }
   .is-compact .plan-channels { margin-top: 20px; padding: 16px 0 0; border: 0; border-top: 1px solid #ffffff1a; border-radius: 0; background: none; }
   .is-compact .plan-perks { margin-top: 14px; font-size: 14px; }
   .is-compact .plan-tagline { min-height: 1.5em; }
@@ -204,12 +204,10 @@ const fold = compact ? { open: true, 'data-phone-fold': '' } : {};
     .is-compact .plan-offer, .is-compact .plan-yearly.price-yearly { order: 1; margin-top: 4px; }
     .is-compact .plan-actions, .is-compact .plan-more { order: 2; }
     .is-compact .plan-card .button { margin-top: 12px; }
-    .is-compact .plan-every { pointer-events: auto; }
     .is-compact .plan-trial { margin-top: 16px; }
     .is-compact .pricing-note { margin-top: 16px; }
     .is-compact .plan-more summary, .is-compact .plan-every { display: flex; align-items: center; justify-content: space-between; min-height: 48px; color: #d1bfff; font-size: 14px; font-weight: 650; letter-spacing: 0; text-transform: none; }
-    .is-compact .plan-more summary::after, .is-compact .plan-every::after { content: '+'; font-size: 20px; font-weight: 400; }
-    .is-compact [open] > summary::after { content: '−'; }
+    .is-compact .plan-more summary::after, .is-compact .plan-every::after { font-size: 20px; font-weight: 400; }
     .is-compact .plan-perks { margin: 4px 0 14px; }
     .is-compact .plan-every-all { padding: 4px 18px; }
     .is-compact .plan-every-list { margin-bottom: 14px; }

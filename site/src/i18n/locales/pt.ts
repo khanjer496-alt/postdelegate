@@ -66,7 +66,7 @@ const dict: Dict = {
     follow: 'Siga o PostDelegate', featuredOn: 'Em destaque no', trialDetails: 'Detalhes do teste', signInHelp: 'Ajuda para entrar',
     rights: 'Todos os direitos reservados.',
     source: 'Código-fonte',
-    trademarks: 'Os nomes e logotipos das redes pertencem aos seus respectivos donos.',
+    trademarks: 'Os nomes e logotipos das redes e dos assistentes pertencem aos seus respectivos donos.',
   },
   cookies: {
     title: 'Cookies',
@@ -208,7 +208,7 @@ const dict: Dict = {
   // networks, the price comparison, pricing, FAQ and the closing call to action.
   home: {
     // ApprovalPreview.astro: one request to Claude and the drafts it leaves in PostDelegate.
-    // The times in `ask`, `posts` and `approved` are the same event, so change them together.
+    // The times in `ask`, `posts` and `approved` are the same event, so change them together, with the Friday 10:00 slot in ApprovalPreview.astro.
     preview: {
       label: 'Exemplo: um pedido ao Claude e três rascunhos para aprovar',
       tryApproval: 'Testar a demo',
@@ -236,19 +236,19 @@ const dict: Dict = {
     h1: 'Sua IA prepara os posts. ',
     h1Mark: 'Você aprova',
     h1End: ' o que vai ao ar.',
-    lead: (count: number) => `O PostDelegate é um agendador de redes sociais para quem já usa o Claude ou outro assistente de IA. Peça um post no chat, confira os rascunhos e aprove. O PostDelegate publica em ${count} redes no horário agendado.`,
+    lead: (count: number) => `O PostDelegate é um agendador de redes sociais que funciona com o Claude e outros assistentes de IA. Peça um post no chat, confira os rascunhos e aprove. O PostDelegate publica em ${count} redes no horário agendado.`,
     startTrial: (days: number) => `Teste ${days} dias por US$ 0`,
     trialNote: (price: number) => `Sem cartão. Depois, a partir de $${price}/mês.`,
     aiTitle: 'Funciona com o assistente que você já usa.',
     aiIntro: 'Conecte uma vez e depois peça posts em uma conversa normal. Não cobramos nada pela IA: sem créditos e sem sobretaxa.',
     claudeText: 'Dá para conectar com qualquer plano do Claude, inclusive o Free. Encontre o PostDelegate no diretório de conectores do Claude, clique em Connect, entre na sua conta e peça seu primeiro post.',
     claudeLink: 'Configurar o Claude',
-    claudeNote: 'O PostDelegate não é afiliado à Anthropic nem endossado por ela.',
+    claudeNote: 'O PostDelegate não é afiliado à Anthropic nem à OpenAI, nem endossado por elas.',
     aiProof: 'O PostDelegate está no <a class="text-link" href="https://claude.ai/directory/postdelegate" target="_blank" rel="noopener">diretório de conectores do Claude</a>. O código-fonte é público sob a <a class="text-link" href="/licenses">licença AGPL-3.0</a>.',
     aiPlansTitle: 'Outros assistentes e os planos que permitem a conexão',
     // the plans come from the table in /docs/mcp; bots covers Grok Bot, Meta Muse and OpenBot
     aiPlans: {
-      chatgpt: 'Business, Enterprise e Edu. No Pro, somente leitura.',
+      chatgpt: 'Business, Enterprise e Edu.',
       codex: 'Seu plano do ChatGPT.',
       cursor: 'Seu plano do Cursor.',
       bots: 'Contas que permitem adicionar conectores personalizados.',
@@ -271,7 +271,7 @@ const dict: Dict = {
       note: 'Ficou ótimo. Dá para dizer que tem estacionamento atrás do café?',
       from: 'Maya, Lumen Coffee',
       approve: 'Aprovar',
-      changes: 'Pedir alterações',
+      changes: 'Solicitar alterações',
     },
     calendarAlt: 'Parte do calendário do PostDelegate: posts publicados, agendados, em revisão e em rascunho de vários canais, lado a lado em cada dia',
     studioAlt: 'Um vídeo vertical de uma xícara de café com uma legenda no terço inferior',
@@ -284,12 +284,11 @@ const dict: Dict = {
     // p: the channel count compared and the monthly price of each side, from plans.ts and tools/buffer.json
     switchTitle: (p: { channels: number; us: number; them: number }) => `${p.channels} canais com equipe: $${p.us} por mês, não $${p.them}.`,
     switchText: (channels: number) => `O plano Team do Buffer cobra por canal. O nosso tem um preço único para ${channels} canais e quantos membros da equipe você quiser.`,
-    switchSource: (p: { rate: number; url: string; date: string }) => `Cobrança mensal, em USD. O Buffer Team custa $${p.rate} por canal, segundo a <a href="${p.url}">página de preços do Buffer</a>, consultada em ${p.date}.`,
+    switchSource: (p: { rate: number; url: string; date: string }) => `Cobrança mensal, em USD. O Buffer Team custa $${p.rate} por canal, segundo a <a href="${p.url}" target="_blank" rel="noopener">página de preços do Buffer</a>, consultada em ${p.date}.`,
     pricingTitle: "Escolha o plano pelo número de canais.",
     pricingMore: 'Comparar todos os planos',
     compareLine: 'Comparações completas: <a href="/compare/buffer">Buffer</a> · <a href="/compare/hootsuite">Hootsuite</a> · <a href="/compare/publer">Publer</a>',
-    faqTitle: 'Perguntas ',
-    faqMark: 'frequentes.',
+    faqTitle: 'Perguntas frequentes.',
     // p: live network count and names (from networks.ts), trial days and the lowest monthly price (from plans.ts)
     faq: (p: { count: number; live: string; days: number; price: number }) => [
       { q: 'O que é o PostDelegate?', a: 'O PostDelegate é um agendador de redes sociais que funciona com o assistente de IA que você já usa. Peça posts ao Claude ou a outro assistente conectado, confira os rascunhos em um só calendário e aprove o que vai ao ar. Você também pode escrever e agendar todos os posts por conta própria.' },

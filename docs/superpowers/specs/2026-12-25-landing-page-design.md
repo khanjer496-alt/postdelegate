@@ -18,12 +18,13 @@ People who already use Claude or a similar assistant. Agencies that need client 
 
 1. Hero: "Your AI drafts the posts. You approve what goes out." with a working sample: one request to Claude,
    three drafts, and an Approve button that puts them on the calendar. After approval the sample offers the trial.
+   The assistants' logos stand above the headline, as on the old page.
 2. Your AI: Claude first, then a plain list of which plans of the other assistants can connect.
 3. Features: client approvals lead. Every feature has a readable picture.
 4. Networks: all live networks in one compact block, with the TikTok limit said next to them.
 5. Why switch: 10 channels with a team, PostDelegate Team against Buffer Team.
 6. Pricing: shorter cards that fold on phones. "Pay now" stays on the pricing page.
-7. A phone page about a third shorter, and body text of 15px or more in the FAQ and closing band.
+7. A clearly shorter phone page (it came out 27% shorter: 9,880px instead of 13,486px), and body text of 15px or more in the FAQ and closing band.
 
 ## Non-goals
 
@@ -50,13 +51,23 @@ The analytics goal names stay (`trial_clicked`, `demo_opened`, `approval_preview
 ## How it is built
 
 - `ApprovalPreview.astro` becomes the hero sample. It works without JavaScript as a static sample.
-- `Pricing.astro` gets `compact`, as `NetworkGrid.astro` already has. The pricing page renders as before.
+- `Pricing.astro` gets `compact`, as `NetworkGrid.astro` already has. The pricing page keeps its layout. Its Pro and
+  Ultimate cards now also list the client PDF reports.
 - `CtaBand.astro` gets `payNow`. The trial buttons carry a goal location: `hero`, `sample` and `cta_band`.
 - `<details data-phone-fold open>` is open everywhere and closed on phones by one small script in `Base.astro`.
   Pricing cards and the footer's link groups use it. Without JavaScript everything stays open.
 - `dateLocale` joins `numberLocale` in every locale file, so Arabic dates and weekday names are in Arabic.
 - The fallback share image repeats the homepage headline, so it changes with it.
 
+## ChatGPT logo
+
+The owner chose OpenAI's official ChatGPT logo for the row above the headline. The file is OpenAI's own white
+version, unchanged, with its clear space. OpenAI's brand page asks makers of plugins to use words, and asks for
+permission for other uses (partnercomms@openai.com), so OpenAI may ask us to remove it. To do that, make the ChatGPT
+entry of `heroAssistants` in `HomePage.astro` a plain name. The plans table uses words only.
+
 ## Check before merging
 
-The launch offer in `plans.ts` ends 2026-12-31. The live Stripe promotion code should end at the same moment.
+The page says the launch offer runs until 2026-12-31. A trial gets the discount when it turns into a paid plan, up to
+a week later. If the Stripe code `LAUNCH30` or the coupon `LAUNCH30-3M` stops on December 31, trials started in the last days
+miss it. Check both end dates in Stripe. If one is set, the code has to work until about January 8.

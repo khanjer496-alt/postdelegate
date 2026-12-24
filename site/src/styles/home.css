@@ -12,6 +12,10 @@
 .hero-glow{position:absolute;inset-inline-end:-8%;top:-10%;width:min(1000px,90vw);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#7357ff4d 0%,#7357ff1a 35%,transparent 65%)}
 .hero-layout{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);align-items:center;gap:44px}
 .hero-copy{position:relative;z-index:1}
+.hero-assistants{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 20px;padding:0;list-style:none}
+.hero-assistants li{display:inline-flex;align-items:center;gap:6px;color:#eee;font-size:13px;font-weight:700}
+.hero-assistants li:first-child svg{color:#f18c6a}
+.hero-assistants .lockup{margin:-6px}
 .home-hero h1{margin:0;max-width:12.5ch;font-size:clamp(46px,4.6vw,66px);line-height:1.04;letter-spacing:-.05em;font-weight:800;text-wrap:balance}
 .hero-mark{position:relative;white-space:nowrap;color:#c8ff4d;isolation:isolate}
 .hero-mark .pd-arc{left:0;right:.12em;bottom:-.1em;height:.16em;color:#7357ff;z-index:-1}
@@ -24,9 +28,12 @@
 .cta-orb svg{transition:transform .2s}
 .hero-cta:hover .cta-orb svg{transform:translateX(3px)}
 .hero-demo{min-height:44px}
+/* Beside the sample, a link that only scrolls to it would do nothing. */
+@media(min-width:1024px){.hero-demo[href^="#"]{display:none}}
 .hero-trial-note{flex-basis:100%;margin:2px 0 0;color:#bdbdbd;font-size:15px;line-height:1.6}
 .hero-networks{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-height:44px;margin-top:20px;color:#cfcfcf;font-size:15px;font-weight:600;--stack-ring:#131020}
 .hero-networks:hover{color:#c8ff4d}
+.hero-networks.is-phone{display:none}
 
 /* ---------- Your AI ---------- */
 .ai-section{padding-block:96px}
@@ -41,7 +48,6 @@
 .ai-claude .ai-proof .text-link{display:inline;color:#fff;text-decoration:underline;text-decoration-color:#7357ff;text-decoration-thickness:2px;text-underline-offset:5px}
 .ai-claude small{display:block;color:#a0a0a0;font-size:13px;line-height:1.5}
 .ai-more h3{color:#fff;font-size:18px;font-weight:750;line-height:1.4;letter-spacing:-.015em}
-.ai-fold summary{pointer-events:none}
 .ai-plans{margin:12px 0 0;padding:0;list-style:none}
 .ai-plans li{display:grid;grid-template-columns:minmax(0,.66fr) minmax(0,1.34fr);gap:4px 20px;align-items:center;min-height:56px;padding-block:6px;border-bottom:1px solid #262626;color:#bdbdbd;font-size:15px;line-height:1.5}
 .ai-names{display:flex;flex-wrap:wrap;gap:0 16px}
@@ -124,6 +130,8 @@
 .support-bubble{position:fixed;inset-inline-end:20px;bottom:20px;z-index:30;display:flex;align-items:center;gap:10px;min-height:44px;padding-block:10px;padding-inline:14px 18px;border:1px solid #4a3f78;border-radius:16px;background:#16131f;color:#f1edfb;box-shadow:0 10px 30px -8px #000c;font-size:13px;font-weight:650;transition:transform .2s,border-color .2s}
 .support-bubble:hover{border-color:#7357ff;transform:translateY(-2px)}
 .support-bubble svg{width:20px;height:20px;color:#c8ff4d}
+/* Without room beside the page it would sit on the sample, so it goes under the content. */
+@media(max-width:1439px){.support-bubble{position:static;width:fit-content;margin:0 auto 24px}}
 
 /* ---------- Tablet ---------- */
 @media(max-width:1023px){
@@ -146,12 +154,14 @@
 @media(max-width:767px){
  .home-hero{padding:28px 0 24px}
  .hero-layout{gap:28px}
+ .hero-assistants{margin-bottom:14px}
  .home-hero h1{font-size:clamp(36px,10.8vw,50px);line-height:1.08;letter-spacing:-.045em}
  .hero-description{margin-top:18px;font-size:17px;line-height:1.5}
  .hero-actions{gap:8px 18px;margin-top:22px}
  .hero-cta{min-height:58px;padding-block:9px;padding-inline:22px 10px;font-size:16px}
  .hero-demo{order:1}
  .hero-networks{display:none}
+ .hero-networks.is-phone{display:inline-flex;margin-top:-8px}
  .ai-section{padding-block:40px 44px}
  .ai-layout{gap:30px}
  .ai-section .section-intro,.switch-section .section-intro{margin-top:14px;font-size:17px;line-height:1.55}
@@ -183,16 +193,14 @@
  .home-pricing{padding-block:48px 12px}
  .home-pricing .section-heading{margin-bottom:22px;text-align:start}
  .home-faq{padding-block:36px 16px}
- .support-bubble{position:static;width:fit-content;margin:0 auto 24px}
 }
 
 /* the width at which Base.astro folds data-phone-fold */
 @media(max-width:600px){
  .ai-fold{border-block:1px solid #303030}
- .ai-fold summary{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px;pointer-events:auto}
+ .ai-fold summary{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px}
  .ai-fold summary h3{font-size:16px}
- .ai-fold summary::after{content:'+';color:#d1bfff;font-size:22px}
- .ai-fold[open] summary::after{content:'−'}
+ .ai-fold summary::after{color:#d1bfff;font-size:22px}
  .ai-fold li:last-child{border:0}
 }
 
@@ -216,7 +224,7 @@
 }
 
 /* Right-to-left (Arabic): the headline needs taller lines, and the arc's dot moves to the other end */
+[dir=rtl] .hero-assistants{justify-content:flex-end}
 [dir=rtl] .home-hero h1{line-height:1.32}
 [dir=rtl] .hero-mark .pd-arc{left:.1em;right:0;bottom:-.02em}
 [dir=rtl] .hero-mark .pd-arc i{right:auto;left:-.05em}
-[dir=rtl] .hero-cta:hover .cta-orb svg{transform:translateX(3px)}

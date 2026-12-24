@@ -100,8 +100,18 @@ const safeJson = (value: object) => JSON.stringify(value).replace(/</g, '\\u003c
     summary cannot be used. Without JavaScript it stays open everywhere. */}
     <script is:inline>
       (function (phone, folds) {
-        var fold = function () { folds.forEach(function (el) { el.open = !phone.matches; el.querySelector('summary').tabIndex = phone.matches ? 0 : -1; }); };
+        var fold = function (change) {
+          folds.forEach(function (el) {
+            // a phone turned sideways and back keeps what was opened
+            if (change && !phone.matches) el.kept = el.open;
+            el.open = !phone.matches || !!el.kept;
+            el.querySelector('summary').tabIndex = phone.matches ? 0 : -1;
+          });
+        };
         fold();
+        folds.forEach(function (el) {
+          el.querySelector('summary').addEventListener('click', function (event) { if (!phone.matches) event.preventDefault(); });
+        });
         phone.addEventListener('change', fold);
       })(matchMedia('(max-width: 600px)'), document.querySelectorAll('[data-phone-fold]'));
     </script>

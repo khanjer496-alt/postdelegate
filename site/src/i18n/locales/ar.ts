@@ -68,7 +68,7 @@ const dict: Dict = {
     follow: 'تابع PostDelegate', featuredOn: 'ظهرنا على', trialDetails: 'تفاصيل التجربة', signInHelp: 'مساعدة في تسجيل الدخول',
     rights: 'جميع الحقوق محفوظة.',
     source: 'الشيفرة المصدرية',
-    trademarks: 'أسماء الشبكات وشعاراتها مملوكة لأصحابها.',
+    trademarks: 'أسماء الشبكات والمساعدين وشعاراتها مملوكة لأصحابها.',
   },
   cookies: {
     title: 'ملفات تعريف الارتباط',
@@ -198,7 +198,7 @@ const dict: Dict = {
   // networks, the price comparison, pricing, FAQ and the closing call to action.
   home: {
     // ApprovalPreview.astro: one request to Claude and the drafts it leaves in PostDelegate.
-    // The times in `ask`, `posts` and `approved` are the same event, so change them together.
+    // The times in `ask`, `posts` and `approved` are the same event, so change them together, with the Friday 10:00 slot in ApprovalPreview.astro.
     preview: {
       label: 'مثال: طلب واحد موجّه إلى Claude وثلاث مسودات تنتظر الموافقة',
       tryApproval: 'جرّب المثال',
@@ -226,19 +226,19 @@ const dict: Dict = {
     h1: 'مساعدك الذكي يكتب المسودات، ',
     h1Mark: 'وأنت توافق',
     h1End: ' على ما يُنشر.',
-    lead: (count: number) => `PostDelegate أداة لجدولة منشورات وسائل التواصل، لمن يستخدمون أصلًا Claude أو مساعد ذكاء اصطناعي آخر. اطلب منشورًا في المحادثة، وراجع المسودات، ثم وافق عليها. وينشر PostDelegate على ${count} شبكة في الموعد المحدد.`,
+    lead: (count: number) => `PostDelegate أداة لجدولة منشورات وسائل التواصل تعمل مع Claude ومساعدي ذكاء اصطناعي آخرين. اطلب منشورًا في المحادثة، وراجع المسودات، ثم وافق عليها. وينشر PostDelegate على ${count} شبكة في الموعد المحدد.`,
     startTrial: (days: number) => `جرّب مجانًا لمدة ${days} أيام`,
     trialNote: (price: number) => `بلا بطاقة ائتمان. ثم ابتداءً من $${price} شهريًا.`,
     aiTitle: 'يعمل مع المساعد الذي تستخدمه أصلًا.',
     aiIntro: 'اربطه مرة واحدة، ثم اطلب منشوراتك في محادثة عادية. لا نتقاضى شيئًا مقابل الذكاء الاصطناعي: لا أرصدة ولا هامش ربح.',
     claudeText: 'يمكنك الربط من أي خطة في Claude، بما فيها خطة Free المجانية. ابحث عن PostDelegate في دليل موصلات Claude، واختر Connect، وسجّل الدخول، ثم اطلب أول منشور.',
     claudeLink: 'إعداد Claude',
-    claudeNote: 'PostDelegate غير تابع لشركة Anthropic ولا يحظى بتأييد منها.',
+    claudeNote: 'PostDelegate غير تابع لشركتي Anthropic وOpenAI ولا يحظى بتأييد منهما.',
     aiProof: 'PostDelegate مدرج في <a class="text-link" href="https://claude.ai/directory/postdelegate" target="_blank" rel="noopener">دليل موصلات Claude</a>. الشيفرة المصدرية متاحة للجميع بموجب <a class="text-link" href="/licenses">رخصة AGPL-3.0</a>.',
     aiPlansTitle: 'مساعدون آخرون، والخطط التي تتيح الربط',
     // the plans come from the table in /docs/mcp; bots covers Grok Bot, Meta Muse and OpenBot
     aiPlans: {
-      chatgpt: 'خطط Business وEnterprise وEdu. أما Pro فللقراءة فقط.',
+      chatgpt: 'خطط Business وEnterprise وEdu.',
       codex: 'خطتك في ChatGPT.',
       cursor: 'خطتك في Cursor.',
       bots: 'الحسابات التي يمكنها إضافة موصّلات مخصّصة.',
@@ -274,12 +274,11 @@ const dict: Dict = {
     // p: the channel count compared and the monthly price of each side, from plans.ts and tools/buffer.json
     switchTitle: (p: { channels: number; us: number; them: number }) => `${p.channels} قنوات مع فريقك: $${p.us} شهريًا، وليس $${p.them}.`,
     switchText: (channels: number) => `في خطة Team من Buffer تدفع عن كل قناة. أما خطتنا فلها سعر واحد يشمل ${channels} قنوات وأي عدد تحتاجه من أعضاء الفريق.`,
-    switchSource: (p: { rate: number; url: string; date: string }) => `فوترة شهرية، بالدولار الأمريكي. سعر القناة في خطة Team من Buffer هو $${p.rate} حسب <a href="${p.url}">صفحة أسعار Buffer</a>، وقد راجعناها في ${p.date}.`,
+    switchSource: (p: { rate: number; url: string; date: string }) => `فوترة شهرية، بالدولار الأمريكي. سعر القناة في خطة Team من Buffer هو $${p.rate} حسب <a href="${p.url}" target="_blank" rel="noopener">صفحة أسعار Buffer</a>، وقد راجعناها في ${p.date}.`,
     pricingTitle: "اختر خطتك حسب عدد القنوات.",
     pricingMore: 'قارن كل الخطط',
     compareLine: 'المقارنات الكاملة: <a href="/compare/buffer">Buffer</a> · <a href="/compare/hootsuite">Hootsuite</a> · <a href="/compare/publer">Publer</a>',
-    faqTitle: 'الأسئلة ',
-    faqMark: 'الشائعة.',
+    faqTitle: 'الأسئلة الشائعة.',
     // p: live network count and names (from networks.ts), trial days and the lowest monthly price (from plans.ts)
     faq: (p: { count: number; live: string; days: number; price: number }) => [
       { q: 'ما هو PostDelegate؟', a: 'PostDelegate أداة لجدولة منشورات وسائل التواصل الاجتماعي، تعمل مع مساعد الذكاء الاصطناعي الذي تستخدمه أصلًا. اطلب المنشورات من Claude أو من مساعد آخر ربطته، وراجع المسودات في تقويم واحد، ووافق على ما يُنشر. يمكنك أيضًا كتابة كل منشور وجدولته بنفسك.' },
