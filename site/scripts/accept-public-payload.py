@@ -64,7 +64,8 @@ def exception_category(error):
 def record_request(path, accept, category, status=None):
     # Never retain URL/query, headers, bodies, exception messages, env or raw CLI logs.
     known = ['/alternatives', *ROUTES, '/docs', '/docs.md', '/docs/channels/telegram',
-             '/docs/channels/telegram.md']
+             '/docs/channels/telegram.md', '/guides/telegram-channel-scheduling',
+             '/guides/telegram-channel-scheduling.md']
     label = path if path in known else 'static-asset' if path.startswith('/_astro/') else 'other-local'
     mode = {'text/html': 'html', 'text/markdown': 'markdown',
             'text/html;q=1, text/markdown;q=0.5': 'html-preferred'}.get(accept, 'other')
@@ -113,7 +114,9 @@ def safe_path(name):
     require(name and not path.is_absolute() and str(path) == name and '\\' not in name
             and ':' not in name and all(ord(char) >= 32 for char in name),
             'unsafe path: ' + name)
-    require(all(part not in ('.', '..') and not part.startswith('.') for part in path.parts),
+    # The one public dot folder is /.well-known (RFC 8615), at the root of the site only.
+    parts = path.parts[1:] if path.parts[0] == '.well-known' else path.parts
+    require(parts and all(part not in ('.', '..') and not part.startswith('.') for part in parts),
             'hidden/traversal path: ' + name)
     require(not any(re.search(r'(^|[._-])(env|credentials?|secrets?|node_modules|functions|wrangler)([._-]|$)',
                               part, re.I) for part in path.parts), 'private/unexpected path: ' + name)
@@ -315,10 +318,10 @@ def check_preview(payload, base, signup):
                 'Referrer-Policy': 'strict-origin-when-cross-origin',
                 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
                 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'}
-    # Check both root docs and a nested twin: root and nested middleware must survive compilation.
+    # Check root docs, a nested twin and a guide: root and nested middleware must survive compilation.
     docs = []
     DIAGNOSTICS['phase'] = 'docs'
-    for route in ('/docs', '/docs/channels/telegram'):
+    for route in ('/docs', '/docs/channels/telegram', '/guides/telegram-channel-scheduling'):
         html, html_headers = get(route)
         markdown, md_headers = get(route, 'text/markdown', 'Googlebot')
         direct, direct_headers = get(route + '.md', 'text/markdown')

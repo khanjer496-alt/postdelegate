@@ -14,7 +14,11 @@
 /agents/postdelegate/SKILL.md
   Content-Type: text/markdown; charset=utf-8
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=300
+/.well-known/agent-skills/index.json
+  Content-Type: application/json; charset=utf-8
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=300
 /agents/AGENTS.md
   Content-Type: text/markdown; charset=utf-8
   Access-Control-Allow-Origin: *
@@ -49,3 +53,12 @@
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=3600
   Link: <https://postdelegate.com/docs/:splat>; rel="canonical"
+/guides
+  Vary: Accept
+/guides/*
+  Vary: Accept
+/guides/*.md
+  Content-Type: text/markdown; charset=utf-8
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=3600
+  Link: <https://postdelegate.com/guides/:splat>; rel="canonical"
