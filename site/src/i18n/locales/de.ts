@@ -666,12 +666,12 @@ const dict: Dict = {
     },
     'medium-scheduler': {
       action: 'Medium-Storys planen',
-      description: `Planen Sie Medium-Storys in Markdown mit Titel, Untertitel, Tags, kanonischer URL und optionaler Publikation. ${TRIAL_DAYS} Tage kostenlos, keine Kreditkarte erforderlich.`,
+      description: `Planen Sie Medium-Storys in Markdown mit Titel, Tags, kanonischer URL und optionaler Publikation. ${TRIAL_DAYS} Tage kostenlos, keine Kreditkarte erforderlich.`,
       h1: 'Medium-Storys in Markdown planen.',
       intro: 'Verbinden Sie Medium per Integrationstoken mit PostDelegate und planen Sie Markdown-Storys, optional für eine Publikation, in der Sie schreiben dürfen.',
       plan: [
         'Über „Kanal hinzufügen“ mit einem Medium-Integrationstoken verbinden.',
-        'Titel, Untertitel und Markdown-Text im Editor schreiben.',
+        'Titel und Markdown-Text im Editor schreiben.',
         'Optional Tags, eine kanonische URL und eine Publikation hinzufügen.',
       ],
       limits: [

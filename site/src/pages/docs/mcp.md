@@ -51,6 +51,8 @@ Plans are set by each AI company and change often. The notes below link to their
 1. Open [PostDelegate in Claude's directory](https://claude.ai/directory/postdelegate), or in Claude go to **Customize > Connectors**, click **+** and find PostDelegate.
 2. Choose **Connect**, sign in to PostDelegate and approve access.
 
+To give Claude the posting rules as well, add the [PostDelegate plugin](/docs/mcp/claude#add-the-plugin). It includes the connector.
+
 To add it by address instead, choose **Add custom connector** and paste `https://app.postdelegate.com/api/mcp`. That connection has more tools, including Studio video rendering and the upload widget. On the Free plan you can add one custom connector. On Team and Enterprise an owner adds the connector first under **Organization settings > Connectors**, and members then choose **Connect**. More detail: [Connect Claude](/docs/mcp/claude).
 
 ### ChatGPT

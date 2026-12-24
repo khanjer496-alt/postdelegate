@@ -1,10 +1,10 @@
 ---
 layout: ../../../layouts/DocsLayout.astro
 title: Connect Claude
-description: Add PostDelegate to Claude from its connectors directory, or by address, so Claude can draft and schedule posts on your calendar. Steps, first asks and tips.
+description: Add PostDelegate to Claude from its connectors directory, as a plugin or by address, so Claude can draft and schedule posts on your calendar. Steps and tips.
 ---
 
-PostDelegate is in [Claude's connectors directory](https://claude.ai/directory/postdelegate). You can also add it by address as a **custom connector**. Both ways use your PostDelegate sign-in, so there is no API key to copy.
+PostDelegate is in [Claude's connectors directory](https://claude.ai/directory/postdelegate). You can also add it as a [plugin](#add-the-plugin), which brings the posting rules with it, or by address as a **custom connector**. Every way uses your PostDelegate sign-in, so there is no API key to copy.
 
 | | From the directory | By address |
 | --- | --- | --- |
@@ -20,6 +20,16 @@ On Team and Enterprise an owner adds the connector first under **Organization se
 2. Choose **Connect**. A PostDelegate page opens in your browser.
 3. Sign in to PostDelegate if asked. The page shows the name of the app asking for access and where it will return you. Click **Authorize**.
 4. Back in Claude the connector shows as connected.
+
+## Add the plugin
+
+The PostDelegate plugin holds the directory connector and a skill. The skill gives Claude the draft workflow, the rules of each network and the safety rules before it writes. Plugins work on every Claude plan. On Team and Enterprise an owner decides which plugins members can use.
+
+1. Open [PostDelegate in Claude's plugin directory](https://claude.ai/customize/plugins/id/9a52bb5c-e95e-48bd-bab2-3e249657e9c9%40anthropic-plugin-directory?via=directory). You can also open **Customize**, then **Plugins** in Claude and find **PostDelegate**.
+2. Choose **Add**.
+3. Connect PostDelegate from the plugin's page, sign in and click **Authorize**.
+
+A plugin you add to your Claude account also loads in Claude Code when you use the same account there, and it updates by itself. Anthropic's guide covers [plugins in Claude](https://claude.com/docs/plugins/overview).
 
 ## Add it by address
 

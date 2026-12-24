@@ -334,23 +334,22 @@ export const SCHEDULERS: Scheduler[] = [
   {
     slug: "medium-scheduler", key: "medium", name: "Medium",
     action: "Schedule Medium Stories",
-    description: "Schedule Medium stories in Markdown with a title, subtitle, tags, canonical URL and optional publication. 7-day free trial, no credit card required.",
+    description: "Schedule Medium stories in Markdown with a title, tags, canonical URL and optional publication. 7-day free trial, no credit card required.",
     h1: "Schedule Medium stories in Markdown.",
     intro: "Connect Medium to PostDelegate with an integration token and schedule Markdown stories, optionally to a publication you can write to.",
     about: [
-      "A Medium story needs a title and a subtitle, and PostDelegate asks for both so a scheduled story is never missing one. The body is written in Markdown, up to 100,000 characters, with optional tags (up to four) and an optional canonical URL for stories that first appeared elsewhere.",
+      "A Medium story needs a title. The body is written in Markdown, up to 100,000 characters, with optional tags (up to four) and an optional canonical URL for stories that first appeared elsewhere.",
       "Where the story ends up depends on one setting. With no publication selected, it is published publicly on your profile. With a publication selected, it is sent to the publication as a draft, so an editor can review it first.",
     ],
     steps: [
       { name: "Get a Medium integration token", text: "Create one from your Medium security settings, if your account still offers them. Medium decides who can create tokens and owns that screen. If your account cannot create one, the connection cannot be made." },
       { name: "Connect Medium", text: "On the calendar page choose Add Channel, then Medium. Paste the token into API key and save. Your name and avatar appear on the channel." },
-      { name: "Write the story", text: "Choose Create Post and select the Medium channel. Enter the title and subtitle, each at least two characters, and write the body in Markdown." },
+      { name: "Write the story", text: "Choose Create Post and select the Medium channel. Enter a title of at least two characters and write the body in Markdown." },
       { name: "Add settings and schedule", text: "Optionally add a canonical URL, choose a publication and add up to four tags. Pick a date and time and choose Add to Calendar." },
     ],
-    plan: ["Connect from Add Channel with a Medium integration token.", "Write the title, subtitle and Markdown body in the composer.", "Optionally add tags, a canonical URL and a publication."],
+    plan: ["Connect from Add Channel with a Medium integration token.", "Write the title and Markdown body in the composer.", "Optionally add tags, a canonical URL and a publication."],
     settings: [
       { label: "Title", note: "Required, at least 2 characters." },
-      { label: "Subtitle", note: "Required, at least 2 characters." },
       { label: "Canonical URL", note: "Optional. Use it when the story first appeared elsewhere." },
       { label: "Publication", note: "Optional. Choose one of the publications you can post to." },
       { label: "Tags", note: "Optional, up to 4." },

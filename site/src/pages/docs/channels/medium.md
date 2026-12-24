@@ -20,7 +20,6 @@ description: Connect Medium to PostDelegate with an integration token and schedu
 | Setting | Notes |
 | --- | --- |
 | Title | Required, at least 2 characters. |
-| Subtitle | Required, at least 2 characters. |
 | Canonical URL | Optional. Use it when the story first appeared elsewhere. |
 | Publication | Optional. Choose one of the publications you can post to. |
 | Tags | Optional, up to 4. |

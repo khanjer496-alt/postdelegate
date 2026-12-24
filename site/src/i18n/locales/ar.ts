@@ -647,12 +647,12 @@ const dict: Dict = {
     },
     'medium-scheduler': {
       action: 'جدولة قصص Medium',
-      description: `جدوِل قصص Medium بصيغة Markdown مع العنوان والعنوان الفرعي والوسوم والرابط الأساسي ومنشور (publication) اختياري. تجربة مجانية ${TRIAL_DAYS} أيام، بلا بطاقة.`,
+      description: `جدوِل قصص Medium بصيغة Markdown مع العنوان والوسوم والرابط الأساسي ومنشور (publication) اختياري. تجربة مجانية ${TRIAL_DAYS} أيام، بلا بطاقة.`,
       h1: 'جدوِل قصص Medium بصيغة Markdown.',
       intro: 'اربط Medium بـ PostDelegate برمز تكامل، وجدوِل قصص Markdown، ويمكنك نشرها في منشور (publication) لديك صلاحية الكتابة فيه.',
       plan: [
         'اربط من «إضافة قناة» برمز تكامل Medium.',
-        'اكتب العنوان والعنوان الفرعي والنص بصيغة Markdown في المحرر.',
+        'اكتب العنوان والنص بصيغة Markdown في المحرر.',
         'أضف اختياريًا وسومًا ورابطًا أساسيًا ومنشورًا (publication).',
       ],
       limits: [

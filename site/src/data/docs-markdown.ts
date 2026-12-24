@@ -103,6 +103,7 @@ const agentFilesBody = () => {
     AGENT_FILES.map((file) => `- **${file.title}** (for ${file.audience}): ${file.description} ${url(file.path)}`).join('\n'),
     `## Claude skill`,
     `The skill is a \`SKILL.md\` file named \`postdelegate\`. Claude reads its description and loads the rest when you ask for something it covers, such as drafting or scheduling a post.`,
+    `The [PostDelegate plugin](${doc('/docs/mcp/claude')}#add-the-plugin) includes a skill and the connection, and it updates by itself. Use the steps below if you want only the skill.`,
     `### Claude apps (claude.ai)`,
     [
       `1. Download [postdelegate-skill.zip](${url('/agents/postdelegate-skill.zip')}). It holds a \`postdelegate\` folder with \`SKILL.md\` inside.`,

@@ -38,7 +38,7 @@ export const AGENTS: Agent[] = [
       code: OAUTH_URL, codeLabel: 'Server URL',
       after: 'PostDelegate is also in Claude’s connectors directory, so you can pick it there and choose Connect instead of pasting the URL. By address it works on Claude Free (one custom connector), Pro, Max, Team and Enterprise. On Team and Enterprise an owner adds the connector first under Organization settings, then Connectors.',
     },
-    teach: { text: 'Add the PostDelegate skill to Claude so it knows the posting rules before it writes: download the skill zip and upload it under Customize, then Skills, with code execution turned on.', href: '/docs/mcp/agent-files#claude-ai' },
+    teach: { text: 'Add the PostDelegate plugin in Claude under Customize, then Plugins. It holds the connector and a skill with the posting rules. For the skill alone, download its zip and upload it under Customize, then Skills, with code execution turned on.', href: '/docs/mcp/agent-files#claude-ai' },
     docs: '/docs/mcp/claude',
   },
   {
@@ -57,7 +57,7 @@ export const AGENTS: Agent[] = [
       steps: ['Add the PostDelegate MCP server with the command below.', 'Run /mcp inside Claude Code and authenticate the postdelegate server. Your browser opens to sign in.'],
       code: `claude mcp add --transport http postdelegate ${OAUTH_URL}`, codeLabel: 'Terminal',
     },
-    teach: { text: 'Save the PostDelegate skill to ~/.claude/skills/postdelegate/SKILL.md. Call it with /postdelegate, or just ask for a post and Claude Code loads it.', href: '/docs/mcp/agent-files#claude-code' },
+    teach: { text: 'Run claude plugin install postdelegate@anthropic-plugin-directory. The plugin holds the connection and a skill with the posting rules. For the skill alone, save it to ~/.claude/skills/postdelegate/SKILL.md.', href: '/docs/mcp/agent-files#claude-code' },
     docs: '/docs/mcp/clients#claude-code',
   },
   {
@@ -173,7 +173,7 @@ export const NETWORK_ASKS: Record<string, [string, string, string]> = {
     'Turn docs/how-we-test.md into a DEV.to article with up to four tags, saved as a draft.',
   ],
   medium: [
-    'Draft a Medium story with a title and a subtitle from this outline, with a canonical URL to the original post.',
+    'Draft a Medium story from this outline, with a canonical URL to the original post.',
     'Schedule the story for Thursday at 8:00 in our publication, with up to four tags.',
     'Cross-post blog/2026-11-launch.md to Medium with the canonical URL set to our blog, as a draft.',
   ],

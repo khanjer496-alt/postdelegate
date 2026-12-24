@@ -666,12 +666,12 @@ const dict: Dict = {
     },
     'medium-scheduler': {
       action: 'Agendar histórias',
-      description: `Agende histórias no Medium em Markdown com título, subtítulo, tags, URL canônica e publicação opcional. Teste grátis de ${TRIAL_DAYS} dias, sem cartão de crédito.`,
+      description: `Agende histórias no Medium em Markdown com título, tags, URL canônica e publicação opcional. Teste grátis de ${TRIAL_DAYS} dias, sem cartão de crédito.`,
       h1: 'Agende histórias no Medium em Markdown.',
       intro: 'Conecte o Medium ao PostDelegate com um token de integração e agende histórias em Markdown, opcionalmente em uma publicação na qual você pode escrever.',
       plan: [
         'Conecte em Adicionar canal com um token de integração do Medium.',
-        'Escreva o título, o subtítulo e o corpo em Markdown no editor.',
+        'Escreva o título e o corpo em Markdown no editor.',
         'Se quiser, adicione tags, uma URL canônica e uma publicação.',
       ],
       limits: [

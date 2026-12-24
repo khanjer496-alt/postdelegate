@@ -646,12 +646,12 @@ const dict: Dict = {
     },
     'medium-scheduler': {
       action: 'Programmer vos articles',
-      description: `Programmez des articles Medium en Markdown avec titre, sous-titre, tags, URL canonique et publication facultative. Essai gratuit de ${TRIAL_DAYS} jours, sans carte.`,
+      description: `Programmez des articles Medium en Markdown avec titre, tags, URL canonique et publication facultative. Essai gratuit de ${TRIAL_DAYS} jours, sans carte.`,
       h1: 'Programmez vos articles Medium en Markdown.',
       intro: 'Reliez Medium à PostDelegate avec un jeton d’intégration et programmez des articles Markdown, éventuellement dans une publication où vous pouvez écrire.',
       plan: [
         'Connectez-le depuis Ajouter un canal avec un jeton d’intégration Medium.',
-        'Rédigez le titre, le sous-titre et le corps Markdown dans l’éditeur.',
+        'Rédigez le titre et le corps Markdown dans l’éditeur.',
         'Ajoutez si besoin des tags, une URL canonique et une publication.',
       ],
       limits: [

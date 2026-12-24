@@ -20,11 +20,13 @@ export const REST_BASE_URL = 'https://app.postdelegate.com/api/public/v1';
 // What an agent must know per network, keyed by networks.ts key (the provider identifier
 // unless the network sets `identifier`).
 // `settings` lists the settings fields, `media` the media rules the server checks,
-// `followUps` whether postsAndComments[1..] are published (the provider has comment()).
-interface NetworkAgentNotes { settings: string; media: string; followUps?: boolean }
+// `followUps` whether postsAndComments[1..] are published (the provider has comment()),
+// `limit` the server's maximum length where it is lower than the network's own in networks.ts.
+interface NetworkAgentNotes { settings: string; media: string; followUps?: boolean; limit?: number }
 const NETWORK_AGENT_NOTES: Record<string, NetworkAgentNotes> = {
   instagram: { settings: 'Use the professional Instagram account connected with Instagram Login. Set `post_type` to `post` for feed posts and Reels or `story` for a Story.', media: 'Include an image or video. Use a single video for a Reel and a single attachment for a Story.' },
   threads: { settings: 'None. Select the connected Threads profile separately from Instagram.', media: 'Text alone, images or video. Check the character count for each entry, especially with emoji.', followUps: true },
+  tiktok: { limit: 2000, settings: 'Required, though a post in the TikTok inbox does not use them: `duet`, `stitch`, `comment`, `brand_content_toggle` and `brand_organic_toggle` (send `false`), and `autoAddMusic` (send `no`). Leave `content_posting_method` out or set it to `UPLOAD`. Optional `title` for photos, up to 90 characters.', media: "One video, or one or more pictures. The post goes to the user's TikTok inbox. They finish it in the TikTok app within 24 hours, and add the caption of a video there. Direct posting is only in the PostDelegate composer." },
   youtube: { settings: 'Required `title` (2 to 100 characters) and `type` (`public`, `private` or `unlisted`). Optional `selfDeclaredMadeForKids` (`yes`/`no`), `tags` as `[{ value, label }]` (500 characters in total), `thumbnail`.', media: 'Exactly one MP4 video. The post text is the video description.' },
   bluesky: { settings: 'None.', media: 'Up to 4 images or 1 video per post, or no media.', followUps: true },
   telegram: { settings: 'None.', media: 'No extra media rules.', followUps: true },
@@ -37,7 +39,7 @@ const NETWORK_AGENT_NOTES: Record<string, NetworkAgentNotes> = {
   kick: { settings: 'None.', media: 'Sent as a chat message, text only. Kick chat does not take media.', followUps: true },
   dribbble: { settings: 'Required `title`. Optional `team`: a team id from helper `teams`.', media: 'Exactly one image, at least 400×300 px. No MP4. A GIF must be exactly 400×300 or 800×600 px.' },
   devto: { settings: 'Required `title` (2+ characters). Optional `main_image`, `canonical` URL, `organization` (helper `organizations`), up to 4 `tags` as `[{ value: number, label }]` (helper `tags`).', media: 'Published as an article. Use `main_image` for the cover.' },
-  medium: { settings: 'Required `title` and `subtitle` (2+ characters each). Optional `canonical` URL, `publication` (helper `publications`), up to 4 `tags`.', media: 'Published as an article.' },
+  medium: { settings: 'Required `title` (2+ characters). Optional `canonical` URL, `publication` (helper `publications`), up to 4 `tags`.', media: 'Published as an article.' },
   wordpress: { settings: 'Required `title` (2+ characters) and `type` (helper `postTypes`). Optional `main_image` (cover), `categories` and `tags` as number ids (helpers `categoriesList`, `tagsList`), `status` (`publish`, `draft`, `pending`, `private`).', media: 'Pictures go inside the content as `<img src="...">` with a media-library path. Attachments are not published.' },
   hashnode: { settings: 'Required `title` (6+ characters), `publication` (helper `publications`) and at least one tag in `tags` (helper `tagsList`). Optional `subtitle`, `main_image`, `canonical` URL.', media: 'Published as an article. Use `main_image` for the cover.' },
   listmonk: { settings: 'Required `subject`, `preview` and `list` (a list id from helper `list`). Optional `template` (helper `templates`).', media: 'Sent as an email. Pictures go inside the content as `<img src="...">` with a media-library path. Attachments are not sent.' },
@@ -52,12 +54,12 @@ const limitText = (limit: number, note?: string) => `about ${limit.toLocaleStrin
 
 const networksFull = AVAILABLE_NETWORKS.map((network) => {
   const notes = notesFor(network.key);
-  return `- **${connectName(network)}** (\`${network.identifier ?? network.key}\`). Limit: ${limitText(network.limit, network.note)} Settings: ${notes.settings} Media: ${notes.media}`;
+  return `- **${connectName(network)}** (\`${network.identifier ?? network.key}\`). Limit: ${limitText(notes.limit ?? network.limit, network.note)} Settings: ${notes.settings} Media: ${notes.media}`;
 }).join('\n');
 // Keep the paste-in version short. The complete settings and media rules
 // remain in AGENTS.md, and the assistant checks integrationSchema before use.
 const networksCompact = AVAILABLE_NETWORKS.map((network) =>
-  `${network.identifier ?? network.key} ~${network.limit}`
+  `${network.identifier ?? network.key} ~${notesFor(network.key).limit ?? network.limit}`
 ).join(', ');
 const followUpNames = listNames(AVAILABLE_NETWORKS.filter((network) => notesFor(network.key).followUps).map(connectName));
 const networkNames = listNames(AVAILABLE_NETWORKS.map(connectName));
