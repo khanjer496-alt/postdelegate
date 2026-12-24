@@ -1,8 +1,8 @@
 ---
 import Alternatives from '../../components/Alternatives.astro';
 const faq = [
-  { q: 'Can CoSchedule MCP create or reschedule posts?', a: 'No. Its official MCP is read-only on Free, Starter, Professional and Suite. It can read permitted calendars, tasks and social results, but cannot create, move, complete or delete items. Compare write-capable integrations separately if an assistant needs to change the schedule.' },
-  { q: 'Is X included in CoSchedule pricing?', a: 'The official sources conflict. The current pricing page says X is included, while the plan support article still describes a separate paid add-on. Confirm the applicable quote with CoSchedule before budgeting X; this comparison does not assume either universal inclusion or a fixed surcharge.' },
+  { q: 'Can CoSchedule MCP create or reschedule posts?', a: 'Yes, on Free, Starter, Professional and Suite. An assistant can create, schedule, change and delete social posts, projects and tasks. Nothing is scheduled until you approve a preview of that exact post in the chat, and posts still wait for your approvers if the team uses Social Approvals. It cannot change a post that is already published.' },
+  { q: 'Is X included in CoSchedule pricing?', a: 'Yes, on paid plans. The pricing page and the plan support article both say an X account counts as one of your social profiles, with no separate charge. X has a monthly post limit, and the Free plan does not include X.' },
   { q: 'Can a social scheduler replace CoSchedule Suite?', a: 'Only if the tasks you use are covered elsewhere. Inventory campaign planning, task approvals, guest access, permissions and reporting before replacing the publishing calendar. A smaller scheduler may cover distribution without replacing the broader coordination workflow.' },
 ];
 const links = [
@@ -14,9 +14,9 @@ const links = [
 ];
 ---
 <Alternatives
-  subject="coschedule" alternatives={['planable', 'publer', 'metricool', 'buffer']} published="2026-11-15"
+  subject="coschedule" alternatives={['planable', 'publer', 'metricool', 'buffer']} published="2026-11-15" updated="2026-12-24"
   title="CoSchedule Alternatives: Marketing Calendar or Scheduler?"
-  description="Compare CoSchedule alternatives for approvals, automation and reporting. Understand read-only MCP, broader project work and unresolved X billing before moving."
+  description="Compare CoSchedule alternatives for approvals, automation and reporting. See what its MCP server and X support cover, and what a scheduler leaves out."
   h1="CoSchedule alternatives: marketing calendar or scheduler?"
   shortAnswer="Choose Planable to evaluate content review, Publer for RSS and bulk scheduling, Metricool for reporting across brands, or Buffer for a smaller queue. Stay with CoSchedule when campaign coordination and ReQueue are part of the job, rather than publishing alone."
   fitIntro="PostDelegate is our product. Consider it for a publishing workflow with API/MCP access and configurable approvals on live channels. Do not treat its publishing calendar as a verified replacement for CoSchedule Suite's campaign and project coordination."
@@ -38,11 +38,11 @@ const links = [
   <h3>Buffer: simplify a smaller publishing queue</h3>
   <p><a href="https://buffer.com/pricing">Buffer Free</a> allows three channels and ten queued posts per channel for one user. Team adds approval workflows and unlimited users. It merits a look when you primarily need a regularly refreshed queue. Price the channels and collaboration tier you need; do not assume that removing a broader coordination system will also remove the work it organized.</p>
 
-  <h2>Read-only MCP is useful, but it is a different job</h2>
-  <p>CoSchedule already has an <a href="https://coschedule.com/support/integrations/ai-chat-apps/use-claude-and-chatgpt-with-coschedule">official MCP connection for Claude and ChatGPT</a>, including on Free. It reads permitted calendar, task and social-result information. It cannot create or move items. That can be enough for a campaign briefing; an assistant that must write drafts or reschedule posts needs different actions. CoSchedule's <a href="https://coschedule.com/support/integrations/other-tools/use-webhooks">support article</a> explicitly says it has no public API and points to other integrations.</p>
+  <h2>CoSchedule has an MCP server, but no public API</h2>
+  <p>An assistant is not a reason to leave. CoSchedule has an <a href="https://coschedule.com/support/integrations/ai-chat-apps/use-ai-assistants-with-coschedule" target="_blank" rel="noopener">official MCP server for Claude, ChatGPT, Perplexity and other assistants</a>, including on Free. It creates, schedules, changes and deletes posts, projects and tasks, and answers questions about your calendar and results. You approve a preview of each post in the chat before it is scheduled. If you want your own code to create posts, that is different: CoSchedule's <a href="https://coschedule.com/support/integrations/other-tools/use-webhooks">support article</a> explicitly says it has no public API and points to other integrations.</p>
 
   <h2>When staying is the better fit</h2>
-  <p>Keep CoSchedule when the combination of campaign organization, tasks and ReQueue already reduces handoffs. Also resolve the X quote before making a price-led decision: <a href="https://coschedule.com/pricing">current pricing</a> says X is included, while <a href="https://coschedule.com/support/account-and-billing/plans/what-each-plan-includes">plan support</a> still calls it a paid add-on. Those sources conflict. This page does not turn either statement into a definitive budget assumption.</p>
+  <p>Keep CoSchedule when the combination of campaign organization, tasks and ReQueue already reduces handoffs. X is another reason to stay: <a href="https://coschedule.com/pricing" target="_blank" rel="noopener">pricing</a> and <a href="https://coschedule.com/support/account-and-billing/plans/what-each-plan-includes" target="_blank" rel="noopener">plan support</a> both count an X account as one of your social profiles on paid plans, with no separate charge and no developer app to set up.</p>
 
   <p>For a representative campaign, trace the work from its brief to its final social message. Note the decisions made before the message becomes ready: an asset review, a deadline change or a task assigned to another person. Give each step a home in the replacement process. That exercise makes the tradeoff concrete: a smaller publishing tool can be a good choice when the surrounding work is simple, while a coordinated campaign may still need a shared project system.</p>
 

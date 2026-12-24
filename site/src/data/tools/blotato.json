@@ -3,7 +3,7 @@
   "slug": "blotato",
   "site": "https://www.blotato.com",
   "pricingUrl": "https://www.blotato.com/pricing",
-  "checked": "2026-12-23",
+  "checked": "2026-12-24",
   "kind": { "value": "AI content tool with cross-posting, a social media API and an MCP server", "src": "https://www.blotato.com/pricing" },
   "hosting": { "value": "Hosted (no self-host option on its pricing page)", "src": "https://www.blotato.com/pricing" },
   "pricingModel": { "value": "Monthly plans that include 5, 50 or 100 accounts and a monthly allowance of AI credits, with a fee for each extra account. DM automations cost $9 for each account after the first 2, and extra contacts cost more. No seat or per-post fees", "src": "https://www.blotato.com/pricing" },
@@ -11,7 +11,7 @@
   "trial": { "value": "7-day free trial; a card is required. It covers 5 accounts, 5 published posts and 300 AI credits in the web app, but not the API or MCP server. Creating an API key ends the trial and starts the paid plan", "src": "https://www.blotato.com/pricing" },
   "entryPaid": { "value": "Solo, $29/month for 5 accounts", "src": "https://www.blotato.com/pricing" },
   "plans": { "value": "Solo $29 (5 accounts, then $5 each; 1,250 AI credits), Team $97 (50 accounts, then $3 each; 7,500 credits), Agency $197 (100 accounts, then $2 each; 15,000 credits)", "src": "https://www.blotato.com/pricing" },
-  "changes": { "value": "In November 2026 the $29 plan went from 20 accounts to 5. Solo, Team and Agency replaced Starter, Creator and the old $499 Agency plan", "src": ["https://web.archive.org/web/20261020020857/https://www.blotato.com/pricing", "https://web.archive.org/web/20261126233943/https://www.blotato.com/pricing"] },
+  "changes": { "value": "In November 2026 the $29 plan went from 20 accounts to 5. Solo, Team and Agency replaced Starter, Creator and the old $499 Agency plan. The new prices apply from November 24, 2026, and Blotato says it is moving earlier customers to them", "src": ["https://www.blotato.com/pricing.md", "https://web.archive.org/web/20261020020857/https://www.blotato.com/pricing", "https://web.archive.org/web/20261126233943/https://www.blotato.com/pricing"] },
   "cost": {
     "3": { "value": "$29", "note": "Solo, 5 accounts", "src": "https://www.blotato.com/pricing" },
     "5": { "value": "$29", "note": "Solo, 5 accounts", "src": "https://www.blotato.com/pricing" },
@@ -23,5 +23,5 @@
   "api": { "value": "Social media API on every paid plan, not during the trial; official n8n and Make nodes", "src": "https://www.blotato.com/pricing" },
   "mcp": { "value": "Hosted MCP server with 36 tools, posting and scheduling included, on every paid plan, not during the trial", "src": ["https://www.blotato.com/mcp", "https://www.blotato.com/pricing"] },
   "ai": { "value": "Unlimited AI writing; AI images and videos from monthly credits (1,250 on Solo, about one credit per image); AI voiceovers and captions", "src": "https://www.blotato.com/pricing" },
-  "teams": { "value": "Links that let clients connect their own accounts, from Team up. No approval steps on its pricing page", "src": "https://www.blotato.com/pricing" }
+  "teams": { "value": "One user per Blotato account, and no approval step before a scheduled post goes live. Links that let clients connect their own accounts start on Team", "src": ["https://www.blotato.com/social-media-scheduler", "https://www.blotato.com/pricing"] }
 }

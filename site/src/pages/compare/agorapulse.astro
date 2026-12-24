@@ -53,8 +53,8 @@ const rows = [
   },
   {
     "feature": "API and MCP",
-    "us": "Public REST API, webhooks and an MCP server on every plan; the assistant can publish and schedule",
-    "them": "A reports API on the Custom plan only. An MCP connector on all four current plans that reads the inbox, listening and analytics and creates drafts, but does not publish or schedule posts"
+    "us": "Public REST API, webhooks and an MCP server on every plan; the assistant can draft, schedule and publish",
+    "them": "A reports API on the Custom plan only. An MCP connector on all four current plans that reads the inbox, listening and analytics, replies to inbox items, and drafts and schedules posts. It cannot publish a post immediately"
   }
 ];
 const faq = [
@@ -64,7 +64,7 @@ const faq = [
   },
   {
     "q": "Does Agorapulse have an MCP server?",
-    "a": "Yes, and it is on all four current plans, which is unusual. The difference is what it can do: Agorapulse's connector reads the inbox, listening data and analytics and can create drafts and calendar notes, but its own help centre says it does not publish or schedule posts. The PostDelegate MCP server schedules and publishes, with an optional review step before anything goes out."
+    "a": "Yes, on all four current plans. Its connector reads the inbox, listening data and analytics, replies to inbox items, and creates drafts and scheduled posts. Agorapulse's help centre says it cannot publish a post immediately, so a person has time to step in. You also need your own paid assistant subscription. The PostDelegate MCP server drafts, schedules and publishes, and new workspaces start with approval turned on for AI-created posts."
   },
   {
     "q": "Does PostDelegate have a social inbox?",
@@ -84,7 +84,7 @@ const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', it
   { '@type': 'ListItem', position: 2, name: 'PostDelegate vs Agorapulse', item: `${SITE.url}/compare/agorapulse` }] };
 const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) };
 ---
-<Doc title="Agorapulse alternative: PostDelegate vs Agorapulse compared" description="PostDelegate vs Agorapulse: per-user pricing against flat channel plans, inbox and listening, approvals, and MCP that publishes or only reads." h1="PostDelegate vs Agorapulse." eyebrow="Compare" lead="Agorapulse charges per user and bundles ten profiles with each seat. PostDelegate charges a flat price for a band of channels, whatever the size of the team. That one difference drives most of the comparison." jsonLd={[crumbs, faqLd]}>
+<Doc title="Agorapulse alternative: PostDelegate vs Agorapulse compared" description="PostDelegate vs Agorapulse: per-user pricing against flat channel plans, inbox and listening, approvals, and what each MCP server can do." h1="PostDelegate vs Agorapulse." eyebrow="Compare" lead="Agorapulse charges per user and bundles ten profiles with each seat. PostDelegate charges a flat price for a band of channels, whatever the size of the team. That one difference drives most of the comparison." jsonLd={[crumbs, faqLd]}>
   <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
   <a slot="actions" href={them.site} class="button button-outline" target="_blank" rel="noreferrer">Visit Agorapulse</a>
 
@@ -107,13 +107,14 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   <p>PostDelegate includes a calendar, per-network previews, approvals and a media library. {analyticsCoverage} If answering your audience is as much of the job as publishing to them, that is a real gap and Agorapulse is the better tool.</p>
   
   <h2>Agents: both have MCP, and they do different things</h2>
-  <p>Agorapulse is one of the few tools in this category to ship an MCP connector on all four of its current plans, so a comparison that says "most schedulers have no MCP" no longer holds. What matters is the verb. Its own help centre describes a connector that reads the inbox, listening, analytics and organisation data, and that can create drafts and calendar notes — and states that it does not publish or schedule posts. It also needs your own paid Claude, ChatGPT or Copilot Studio subscription.</p>
-  <p>The PostDelegate MCP server is on every plan too, and it schedules and publishes. Drafts an assistant creates can be held in an AI review inbox until a person approves them, which is the setting most teams want when an agent has posting rights. If you want an assistant that reads your social data and writes reports, Agorapulse's connector is well suited. If you want one that actually puts the post in the calendar, that is the difference.</p>
+  <p>Agorapulse includes an MCP connector on all four current plans. Its <a href="https://support.agorapulse.com/en/articles/18515709-model-context-protocol-mcp-integration-explained" target="_blank" rel="noopener">help centre</a> says the assistant can read the inbox, listening, analytics and organisation data, reply to inbox items, and create drafts, calendar notes and scheduled posts. It asks you to confirm before it schedules a post or sends a reply. It cannot publish a post immediately, and if your role needs approval before publishing, it can only create drafts. It also needs your own paid Claude, ChatGPT or Copilot Studio subscription.</p>
+  <p>The PostDelegate MCP server is on every plan too. It creates drafts, scheduled posts and immediate posts. New workspaces start with <a href="/docs/approvals">Require approval for AI-created posts</a> turned on, so a post an assistant schedules or publishes waits in Approvals until a person approves it. An admin can turn that off and choose which channels agents can post to. If you want an assistant that also reads your inbox and listening data and replies to messages, Agorapulse's connector does more. If you want one that can publish straight away, only PostDelegate's does that.</p>
 
   <h2>Where Agorapulse is the better pick</h2>
   <ul>
     <li>Your team needs to assign messages, reuse saved replies and manage comments and direct messages in one place.</li>
     <li>You want listening, advocacy or competitive benchmarking alongside scheduling.</li>
+    <li>You want an assistant to read and answer your inbox, not only to work on posts.</li>
     <li>You need LinkedIn Company Pages or Pinterest, or want to use X without setting up a developer app.</li>
     <li>A small number of profiles with several people on them, where per-seat pricing works in your favour.</li>
     <li>You want a 30-day trial rather than 7 days.</li>
@@ -122,7 +123,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   <h2>Where PostDelegate fits</h2>
   <ul>
     <li>Many channels and few people: thirty channels is ${pro.monthly} a month here against $399 there.</li>
-    <li>You want the assistant to schedule and publish, not only read and draft.</li>
+    <li>You want the assistant to be able to publish immediately, or to have the posts it schedules held for approval by default.</li>
     <li>You want team members and client approval links without paying per seat.</li>
     <li>You publish to YouTube, Bluesky, Mastodon, blogs, developer communities or community chats.</li>
   </ul>

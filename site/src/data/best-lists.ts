@@ -122,11 +122,11 @@ const networkRule = (name: string) => `Every tool in our comparison data (${TOOL
 
 export const BEST_LISTS: BestList[] = [
   {
-    slug: 'social-media-mcp-servers', published: '2026-11-08', updated: '2026-12-23',
-    title: 'Best Social Media MCP Servers (2026): 16 Tools, Sourced',
+    slug: 'social-media-mcp-servers', published: '2026-11-08', updated: '2026-12-24',
+    title: 'Best Social Media MCP Servers (2026): 17 Tools, Sourced',
     description: 'Social media schedulers whose vendors document an MCP server for Claude, ChatGPT and other assistants: which plans include it, free options, trials and price.',
     h1: 'Social media MCP servers for AI assistants',
-    shortAnswer: `To try MCP on a free plan, look at Buffer, Metricool or Typefully. If the assistant should draft but never publish, Agorapulse and Planable say their connectors cannot publish. To self-host, Mixpost Pro includes one, and to build posting into your own product, Zernio is an API with an MCP server. Postiz and PostDelegate list MCP on every plan.`,
+    shortAnswer: `To try MCP on a free plan, look at Buffer, Metricool or Typefully. If the assistant should never publish directly, look at Planable; Agorapulse can schedule but not publish immediately. To self-host, Mixpost Pro includes one, and to build posting into your own product, Ayrshare and Zernio are APIs with an MCP server. Postiz and PostDelegate list MCP on every plan.`,
     requires: 'mcp',
     rule: `Every tool in our comparison data (${TOOL_COUNT} tools) whose vendor's own site documents an MCP server or connector for AI assistants, on any plan. Tools whose sites do not mention one are under "Not on this list", with what we found.`,
     order: { by: 'name' },
@@ -137,10 +137,11 @@ export const BEST_LISTS: BestList[] = [
       { label: '10 accounts, per month', key: 'cost.10' },
     ],
     picks: {
-      coschedule: 'you want an assistant to read permitted calendars, tasks and social results; its MCP cannot create or change items.',
+      coschedule: 'your marketing calendar is in CoSchedule and an assistant should plan and schedule on it. It is on every plan, and nothing is scheduled until you approve a preview.',
       recurpost: 'you need assistant access to accounts, libraries, posting and history; official MCP is available on every plan.',
       rella: 'you use Premium or Premium Plus and want workspace drafting, scheduling and tasks; the connector cannot enable auto-posting.',
-      agorapulse: 'you want an assistant to read your inbox, listening and analytics data and leave drafts, but never publish. It needs your own paid assistant subscription.',
+      agorapulse: 'you want an assistant to read your inbox, listening and analytics data, draft and schedule posts, but not publish immediately. It needs your own paid assistant subscription.',
+      ayrshare: 'you are building your own product and want an API with an MCP server, priced per social profile: one customer\'s or brand\'s whole set of accounts, from $149 a month for 1.',
       blotato: 'you want AI images and video as well as posting, and will pay from day one: the MCP server is on paid plans, not the trial.',
       buffer: 'you want to try MCP for free. It is on every plan, including the Free plan for 3 channels.',
       metricool: 'analytics matter most and you want MCP on the Free plan, where limits may apply.',
@@ -157,7 +158,7 @@ export const BEST_LISTS: BestList[] = [
     faq: [
       { q: 'What is a social media MCP server?', a: 'It lets an AI assistant such as Claude or ChatGPT use a scheduler\'s tools, for example to list your channels or create a draft, instead of only writing text for you to paste. Our guide, <a href="/guides/social-media-mcp-server">what is a social media MCP server</a>, explains how they work and how to stay in control.' },
       { q: 'Which social media MCP servers are free?', a: 'Buffer, Metricool and Typefully list MCP on their free plans. Buffer Free covers 3 channels with 10 scheduled posts per channel. Metricool Free covers 1 brand and 20 posts a month, and Metricool says limits may apply. Typefully Free covers 1 social set and 10 posts a month.' },
-      { q: 'Can the assistant publish through these servers?', a: 'It depends on the server. Blotato, Buffer, Metricool, Mixpost, Post Bridge, Postiz, RecurPost, Vista Social and Zernio document tools for posting or scheduling. Rella\'s can schedule but cannot turn on auto-posting. Agorapulse says its connector does not publish or schedule posts, Planable says its connector cannot publish directly, and CoSchedule\'s is read-only. For Publer and Typefully, check the vendor page linked in the MCP row. PostDelegate\'s server can create drafts, scheduled posts or immediate posts; see the <a href="/docs/mcp/tools">MCP tools reference</a>.' },
+      { q: 'Can the assistant publish through these servers?', a: 'It depends on the server. Ayrshare, Blotato, Buffer, Metricool, Mixpost, Post Bridge, Postiz, RecurPost, Vista Social and Zernio document tools for posting or scheduling. CoSchedule schedules or publishes a post only after you approve a preview of it. Agorapulse can schedule posts but cannot publish them immediately. Rella\'s can schedule but cannot turn on auto-posting, and Planable says its connector cannot publish directly. For Publer and Typefully, check the vendor page linked in the MCP row. PostDelegate\'s server can create drafts, scheduled posts or immediate posts; see the <a href="/docs/mcp/tools">MCP tools reference</a>.' },
       { q: 'Why is PostDelegate on this list?', a: `Because it meets the same rule as every other tool: its own docs describe an MCP server. We make PostDelegate, so read its entry with that in mind. ${and(WAITING_NETWORKS)} are waiting on platform approval and cannot be connected yet, and X works only through your own X developer app (X bills you for API use).` },
     ],
     links: [
@@ -169,11 +170,11 @@ export const BEST_LISTS: BestList[] = [
     ],
   },
   {
-    slug: 'social-media-scheduling-apis', published: '2026-11-08', updated: '2026-12-23',
-    title: 'Best Social Media Scheduling APIs (2026): 11 Tools, Sourced',
+    slug: 'social-media-scheduling-apis', published: '2026-11-08', updated: '2026-12-24',
+    title: 'Best Social Media Scheduling APIs (2026): 12 Tools, Sourced',
     description: 'Schedulers and APIs whose vendors document a public API you can switch on yourself: which plans include it, free options, MCP and price at 10 accounts.',
     h1: 'Social media scheduling APIs you can switch on yourself',
-    shortAnswer: `To build posting into your own product, Zernio is an API first, with the first 2 accounts free. For an API inside a scheduler you can start free, Buffer and Typefully include one on their free plans. Postiz and PostDelegate list a public API on every plan, and Metricool and Planable put theirs on higher plans.`,
+    shortAnswer: `To build posting into your own product, Zernio is an API first, with the first 2 accounts free, and Ayrshare is an API billed per social profile, from $149 a month. For an API inside a scheduler you can start free, Buffer and Typefully include one on their free plans. Postiz and PostDelegate list a public API on every plan, and Metricool and Planable put theirs on higher plans.`,
     requires: 'api',
     rule: `Every tool in our comparison data (${TOOL_COUNT} tools) whose vendor documents a public API you can turn on yourself, on a published plan or a free tier. We left out APIs that need a sales call, a request form or an eligibility check, APIs whose price is not published, and APIs that only export reports. Each one is under "Not on this list" with the vendor's wording.`,
     order: { by: 'name' },
@@ -185,6 +186,7 @@ export const BEST_LISTS: BestList[] = [
     ],
     picks: {
       recurpost: 'you need a documented API for accounts, workspaces, libraries, posting and history, using a separate API Password Key.',
+      ayrshare: 'you are building a product for many customers. It bills per social profile, one customer\'s or brand\'s whole set of accounts, so there is no price per account: $149 for 1 profile, $299 for up to 10.',
       blotato: 'you want an API with official n8n and Make nodes and AI-made media, on a paid plan. Creating an API key ends the trial.',
       buffer: 'you want API keys on every plan, Free included, and can work within monthly request limits per channel.',
       metricool: 'you already use Metricool for analytics and are on Advanced or Custom, where the API is.',
@@ -208,13 +210,13 @@ export const BEST_LISTS: BestList[] = [
     ],
   },
   {
-    slug: 'social-media-schedulers-for-multiple-accounts', published: '2026-11-08', updated: '2026-12-23',
+    slug: 'social-media-schedulers-for-multiple-accounts', published: '2026-11-08', updated: '2026-12-24',
     title: 'Best Social Media Schedulers for 30 Accounts (2026)',
     description: 'Compare verified monthly totals for 16 social media tools at 30 accounts, with seats and approvals. Other vendors\' normalized calculations remain pending.',
     h1: 'Social media schedulers for 30 accounts, cheapest first',
     shortAnswer: `Among the 30-account scenarios verified here, the lowest totals are Metricool (from $25, if your accounts fit into 5 brands), PostDelegate ($${at30.monthly} on ${at30.name}) and Postiz ($49 on Pro). If you run an agency, read the team row too: on many tools the 30-account price is for a plan without approvals or extra users. PostDelegate makes this page and sits where the price puts it.`,
     requires: 'cost.30',
-    rule: `This ranking covers only scenarios with a comparable monthly total at 30 connected accounts verified in our comparison data; it is not an exhaustive assessment of published vendor pricing. Normalized calculations remain pending for RecurPost, Post Planner, Rella, CoSchedule and Typefully. Their vendors may publish prices; missing totals here describe our comparison coverage. Prices are for monthly billing, before tax, and each note identifies the plan and assumptions, which may not include team features.`,
+    rule: `This ranking covers only scenarios with a comparable monthly total at 30 connected accounts verified in our comparison data; it is not an exhaustive assessment of published vendor pricing. Normalized calculations remain pending for RecurPost, Post Planner, Rella, CoSchedule and Typefully. Ayrshare bills per social profile, a whole set of accounts, so we give no total for 30 accounts. These vendors may publish prices; missing totals here describe our comparison coverage. Prices are for monthly billing, before tax, and each note identifies the plan and assumptions, which may not include team features.`,
     order: { by: 'lowest', key: 'cost.30' },
     facts: [
       { label: '30 accounts, per month', key: 'cost.30' },
@@ -252,7 +254,7 @@ export const BEST_LISTS: BestList[] = [
     ],
   },
   {
-    slug: 'social-media-schedulers-free-trial-no-credit-card', published: '2026-11-08', updated: '2026-12-23',
+    slug: 'social-media-schedulers-free-trial-no-credit-card', published: '2026-11-08', updated: '2026-12-24',
     title: 'Social Media Schedulers With a Free Trial, No Card (2026)',
     description: 'Social media schedulers whose own sites offer a timed free trial with no credit card, longest trial first, with what happens when it ends and the entry price.',
     h1: 'Social media schedulers with a free trial and no credit card',
@@ -288,11 +290,11 @@ export const BEST_LISTS: BestList[] = [
     ],
   },
   {
-    slug: 'bluesky-schedulers', published: '2026-11-08', updated: '2026-12-23', network: 'bluesky',
-    title: 'Best Bluesky Schedulers (2026): 18 Tools, Sourced',
+    slug: 'bluesky-schedulers', published: '2026-11-08', updated: '2026-12-24', network: 'bluesky',
+    title: 'Best Bluesky Schedulers (2026): 19 Tools, Sourced',
     description: 'Social media schedulers whose own network lists name Bluesky, cheapest first at 3 accounts, with free plans and MCP, each fact linked to the vendor page.',
     h1: 'Bluesky schedulers, cheapest first at 3 accounts',
-    shortAnswer: `To start free, Buffer, Metricool, Publer, Typefully and Zoho Social all list Bluesky and have free plans. To post to Bluesky from your own code, Zernio is an API. PostDelegate, which makes this page, has Bluesky live for posts and threads. Loomly and Planable do not list Bluesky on the pages we read.`,
+    shortAnswer: `To start free, Buffer, Metricool, Publer, Typefully and Zoho Social all list Bluesky and have free plans. To post to Bluesky from your own code, Ayrshare and Zernio are APIs. PostDelegate, which makes this page, has Bluesky live for posts and threads. Loomly and Planable do not list Bluesky on the pages we read.`,
     requires: 'networks',
     rule: networkRule(bluesky.name),
     order: { by: 'lowest', key: 'cost.3' },
@@ -309,6 +311,7 @@ export const BEST_LISTS: BestList[] = [
       metricool: 'you want analytics with your scheduling, and the Free plan\'s 1 brand and 20 posts a month are enough.',
       publer: 'you want a free plan for 3 accounts with 10 scheduled posts each, and bulk scheduling later.',
       'zoho-social': 'you want a forever free plan for 1 brand with 6 channels.',
+      ayrshare: 'you are building a product that posts to Bluesky for many customers. It bills per social profile, a whole set of accounts, from $149 a month for 1.',
       zernio: 'you are a developer posting to Bluesky from your own app through an API.',
       postdelegate: `${bluesky.name} is one of your main networks: it is live on PostDelegate for posts and threads, connected with an app password, from $${at3.monthly} for ${at3.channels} channels.`,
       blotato: 'you want AI to make the posts too: Solo is $29 for 5 accounts.',
@@ -335,7 +338,7 @@ export const BEST_LISTS: BestList[] = [
     ],
   },
   {
-    slug: 'mastodon-schedulers', published: '2026-11-08', updated: '2026-12-23', network: 'mastodon',
+    slug: 'mastodon-schedulers', published: '2026-11-08', updated: '2026-12-24', network: 'mastodon',
     title: 'Best Mastodon Schedulers (2026): 8 Tools, Sourced',
     description: 'Schedulers whose own network lists name Mastodon, cheapest first at 3 accounts, with free and self-hosted options and MCP, each fact linked to its source.',
     h1: 'Mastodon schedulers, cheapest first at 3 accounts',

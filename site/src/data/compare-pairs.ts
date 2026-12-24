@@ -24,7 +24,7 @@ export interface ComparePair {
 
 export const COMPARE_PAIRS: ComparePair[] = [
   {
-    a: 'blotato', b: 'buffer', published: '2026-11-07', updated: '2026-12-23',
+    a: 'blotato', b: 'buffer', published: '2026-11-07', updated: '2026-12-24',
     title: 'Blotato vs Buffer (2026): AI Content, Price, Free Plan',
     description: 'Blotato vs Buffer on AI images and video, monthly cost at 10 and 30 accounts, free plans, trials, API and MCP, now that Blotato’s $29 plan holds 5 accounts.',
     h1: 'Blotato vs Buffer: AI content studio or per-channel scheduler?',
@@ -38,7 +38,7 @@ export const COMPARE_PAIRS: ComparePair[] = [
     ],
   },
   {
-    a: 'blotato', b: 'metricool', published: '2026-11-07', updated: '2026-12-23',
+    a: 'blotato', b: 'metricool', published: '2026-11-07', updated: '2026-12-24',
     title: 'Blotato vs Metricool (2026): AI Content or Analytics',
     description: 'Blotato vs Metricool compared on AI content, per-account versus per-brand pricing, the free plan, the X add-on, API and MCP access, and cost at 30 accounts.',
     h1: 'Blotato vs Metricool: AI-made content or analytics and reports?',
@@ -52,7 +52,7 @@ export const COMPARE_PAIRS: ComparePair[] = [
     ],
   },
   {
-    a: 'blotato', b: 'mixpost', published: '2026-11-07',
+    a: 'blotato', b: 'mixpost', published: '2026-11-07', updated: '2026-12-24',
     title: 'Blotato vs Mixpost (2026): AI Content vs Self-Hosting',
     description: 'Blotato vs Mixpost compared on AI content, hosted versus self-hosted setups, one-time licences against monthly plans, free options, API, MCP and cost.',
     h1: 'Blotato vs Mixpost: AI content in the cloud or a scheduler you host?',
@@ -66,7 +66,7 @@ export const COMPARE_PAIRS: ComparePair[] = [
     ],
   },
   {
-    a: 'blotato', b: 'post-bridge', published: '2026-11-07',
+    a: 'blotato', b: 'post-bridge', published: '2026-11-07', updated: '2026-12-24',
     title: 'Blotato vs Post Bridge (2026): AI, Price, Accounts',
     description: 'Blotato vs Post Bridge compared on AI content, how many accounts each plan holds, trial limits, API and MCP access, networks and the cost at 10 and 30 accounts.',
     h1: 'Blotato vs Post Bridge: AI content or plain cross-posting?',
@@ -80,7 +80,7 @@ export const COMPARE_PAIRS: ComparePair[] = [
     ],
   },
   {
-    a: 'blotato', b: 'publer', published: '2026-11-07',
+    a: 'blotato', b: 'publer', published: '2026-11-07', updated: '2026-12-24',
     title: 'Blotato vs Publer (2026): AI Content, Price, API',
     description: 'Blotato vs Publer compared on AI content, account limits versus per-account pricing, free plans, bulk scheduling, who gets the API and MCP, and 30-account cost.',
     h1: 'Blotato vs Publer: AI-made content or bulk scheduling?',
@@ -94,7 +94,7 @@ export const COMPARE_PAIRS: ComparePair[] = [
     ],
   },
   {
-    a: 'blotato', b: 'zernio', published: '2026-11-07',
+    a: 'blotato', b: 'zernio', published: '2026-11-07', updated: '2026-12-24',
     title: 'Blotato vs Zernio (2026): AI Content App vs Social API',
     description: 'Blotato is an AI content app and Zernio a social media API for developers. Compare free tiers, flat and per-account pricing, MCP and cost at 30 accounts.',
     h1: 'Blotato vs Zernio: AI content app or developer API?',

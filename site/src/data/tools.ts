@@ -90,22 +90,24 @@ export const formatDate = (iso: string) =>
 export const planFor = (channels: number): Plan =>
   PLANS.find((plan) => plan.channels >= channels) ?? PLANS[PLANS.length - 1];
 
-// Schema for a comparison page: breadcrumbs, the FAQ and the article itself.
+// Schema for a comparison page: breadcrumbs, the FAQ when the page has one, and the article itself.
+// Author and publisher are the Organization that Base.astro describes on every page.
 export function comparisonJsonLd(page: { path: string; title: string; description: string; section: { name: string; path: string };
   faq: { q: string; a: string }[]; published: string; modified: string }) {
   const url = new URL(page.path, SITE.url).href;
   const strip = (html: string) => html.replace(/<[^>]+>/g, '');
+  const organization = { '@type': 'Organization', '@id': `${SITE.url}/#organization`, name: 'PostDelegate', url: SITE.url };
   return [
     { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'PostDelegate', item: SITE.url },
       { '@type': 'ListItem', position: 2, name: page.section.name, item: new URL(page.section.path, SITE.url).href },
       { '@type': 'ListItem', position: 3, name: page.title, item: url }] },
-    { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: page.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: strip(f.a) } })) },
+    ...(page.faq.length ? [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: page.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: strip(f.a) } })) }] : []),
     { '@context': 'https://schema.org', '@type': 'Article', headline: page.title, description: page.description, url, mainEntityOfPage: url, inLanguage: 'en',
       // the page's own share card, which carries its headline; /og.png only
       // for the pages that have no card of their own
       image: new URL(ogCardFor(page.path) ?? '/og.png', SITE.url).href, datePublished: page.published, dateModified: page.modified,
-      author: { '@type': 'Person', name: 'Naser Khanjar' },
-      publisher: { '@type': 'Organization', name: SITE.operator, url: SITE.url, logo: { '@type': 'ImageObject', url: new URL('/postdelegate-icon-512.png', SITE.url).href, width: 512, height: 512 } } },
+      author: organization,
+      publisher: { ...organization, logo: { '@type': 'ImageObject', url: new URL('/postdelegate-icon-512.png', SITE.url).href, width: 512, height: 512 } } },
   ];
 }

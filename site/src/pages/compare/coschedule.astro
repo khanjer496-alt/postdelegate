@@ -33,12 +33,12 @@ const rows = [
   {
     "feature": "30 channels",
     "us": `${pro.name}, $${pro.monthly} a month`,
-    "them": "$174 on Starter or $184 on Professional; confirm the X quote because official billing sources conflict"
+    "them": "$174 on Starter with one user, or $184 on Professional with two seats"
   },
   {
     "feature": "X",
     "us": "Only through your own X developer app; X bills you for API use",
-    "them": "Official sources conflict: pricing says included, while plan support says separate paid add-on. Confirm your quote"
+    "them": "Included on paid plans: an X account counts as one of your social profiles, with no separate charge. The Free plan does not include X"
   },
   {
     "feature": "Team and approvals",
@@ -53,7 +53,7 @@ const rows = [
   {
     "feature": "API and MCP",
     "us": "Public REST API, webhooks and an MCP server on every plan",
-    "them": "No public API; an official read-only MCP connection is available on every plan. Webhooks on Suite, Zapier and an ICS feed are other integrations"
+    "them": "No public API. An official MCP server on every plan creates and schedules posts, projects and tasks after you approve a preview. Webhooks on Suite, Zapier and an ICS feed are other integrations"
   }
 ];
 const faq = [
@@ -62,8 +62,12 @@ const faq = [
     "a": "No. Their own support centre answers the question “Does CoSchedule have a public API?” with no, and points to webhooks on the Suite plan, Zapier, and a read-only ICS calendar feed instead. If you want to drive your calendar from your own code, that is decisive. PostDelegate has a REST API and webhooks on every plan."
   },
   {
+    "q": "Can an AI assistant schedule posts in CoSchedule?",
+    "a": "Yes. CoSchedule's MCP server works with Claude, ChatGPT, Perplexity and other assistants on every plan, Free included. It can create, schedule, change and delete posts, projects and tasks. Nothing is scheduled until you approve a preview of that exact post in the chat. PostDelegate's MCP server is also on every plan, and holds AI-created posts for approval in new workspaces until an admin turns that off."
+  },
+  {
     "q": "Is X included in CoSchedule pricing?",
-    "a": "CoSchedule’s official sources conflict: current pricing says X is included, while the plan support article still calls it a separate paid add-on. Confirm your applicable quote before budgeting X. PostDelegate connects X only through your own X developer app, which X bills for API use."
+    "a": "Yes, on paid plans. CoSchedule’s pricing page and its plan support article both say an X account counts as one of your social profiles, with no separate charge. X has a monthly post limit there, and the Free plan does not include X. PostDelegate connects X only through your own X developer app, which X bills for API use."
   },
   {
     "q": "Do I need a card to try CoSchedule?",
@@ -83,7 +87,7 @@ const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', it
   { '@type': 'ListItem', position: 2, name: 'PostDelegate vs CoSchedule', item: `${SITE.url}/compare/coschedule` }] };
 const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) };
 ---
-<Doc title="CoSchedule alternative: PostDelegate vs CoSchedule compared" description="PostDelegate vs CoSchedule: compare channel plans, per-profile add-ons, public API access and read-only MCP, with unresolved X billing clearly explained." h1="PostDelegate vs CoSchedule." eyebrow="Compare" lead="CoSchedule is a marketing calendar with social publishing attached. PostDelegate is a social scheduler with an API attached. Check per-profile add-ons, the unresolved X billing quote, and whether the assistant needs to read or change the calendar." jsonLd={[crumbs, faqLd]}>
+<Doc title="CoSchedule alternative: PostDelegate vs CoSchedule compared" description="PostDelegate vs CoSchedule: compare channel plans, per-profile add-ons, X, approvals, the free plan, public API access and what each MCP server can do." h1="PostDelegate vs CoSchedule." eyebrow="Compare" lead="CoSchedule is a marketing calendar with social publishing attached. PostDelegate is a social scheduler with an API attached. Check per-profile add-ons, whether you need X without your own developer app, and whether you need an API as well as an assistant." jsonLd={[crumbs, faqLd]}>
   <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
   <a slot="actions" href={them.site} class="button button-outline" target="_blank" rel="noreferrer">Visit CoSchedule</a>
 
@@ -98,21 +102,22 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   <h2>Pricing, with the extras counted</h2>
   <p>CoSchedule's published plans are small: Starter at $39 a month on monthly billing includes one seat and three social profiles, and Professional at $59 includes two seats and five. Beyond those, each extra profile is $5 a month and an extra user on Professional is $29. Suite is custom, described as starting from $69.</p>
   <p>That makes the real number depend on your profile count rather than the tier. Ten profiles come to $74 on Starter, which allows a single user, or $84 on Professional with two seats. Thirty come to $174 or $184. The same counts on PostDelegate are ${team.monthly} and ${pro.monthly}, with team members included from Team upward.</p>
-  <p>Two things to check before comparing. CoSchedule’s <a href="https://coschedule.com/pricing">pricing page</a> says X is included, while its <a href="https://coschedule.com/support/account-and-billing/plans/what-each-plan-includes">plan support article</a> still calls it a separate paid add-on. Confirm your quote rather than assuming either inclusion or a fixed surcharge. The pricing page opens on annual billing, where Starter and Professional read $29 and $49; the figures here are monthly.</p>
+  <p>Two things to know before comparing. CoSchedule’s <a href="https://coschedule.com/pricing" target="_blank" rel="noopener">pricing page</a> and its <a href="https://coschedule.com/support/account-and-billing/plans/what-each-plan-includes" target="_blank" rel="noopener">plan support article</a> both count an X account as one of your social profiles, with no separate charge. The support article used to call X a paid add-on. The pricing page opens on annual billing, where Starter and Professional read $29 and $49; the figures here are monthly.</p>
   
   <h2>The trial, and what it asks for</h2>
   <p>Small difference, but it shapes the first impression. CoSchedule's 14-day trial requires a card: you choose a plan at sign-up, enter card details, and are not charged until the trial ends, with the option to cancel to the free plan before then. There is also a genuinely free plan, limited to fifteen scheduled posts on one profile.</p>
   <p>PostDelegate's trial is 7 days and takes no card. Nothing can charge you by accident, and you add a card before the trial ends if you want to keep the plan. Shorter, but with nothing to cancel.</p>
   
-  <h2>Automation is the real dividing line</h2>
-  <p>CoSchedule’s <a href="https://coschedule.com/support/integrations/other-tools/use-webhooks">support documentation</a> explicitly says there is no public API and points to webhooks on Suite, Zapier and an ICS calendar feed. It also now documents an <a href="https://coschedule.com/support/integrations/ai-chat-apps/use-claude-and-chatgpt-with-coschedule">official read-only MCP connection</a> on Free, Starter, Professional and Suite. It reads permitted calendars, tasks and social results but cannot create, move, complete or delete items. These API, MCP and X references were rechecked against official documentation for the November 15, 2026 alternatives batch; the rest of this comparison was not fully re-audited.</p>
-  <p>PostDelegate ships a REST API and webhooks on every plan and an MCP server on every plan, so an assistant such as Claude or ChatGPT can draft and schedule directly, with configurable approval controls for agent-created posts. If your plan is to build on top of the scheduler, or to let an agent run the calendar, these two tools are not interchangeable.</p>
+  <h2>Both have MCP, and only one has a public API</h2>
+  <p>CoSchedule’s <a href="https://coschedule.com/support/integrations/other-tools/use-webhooks">support documentation</a> explicitly says there is no public API and points to webhooks on Suite, Zapier and an ICS calendar feed. Its <a href="https://coschedule.com/support/integrations/ai-chat-apps/use-ai-assistants-with-coschedule" target="_blank" rel="noopener">MCP server</a> is on Free, Starter, Professional and Suite. An assistant can create, schedule, change and delete social posts, projects and tasks with it, and answer questions about your calendar and results. Nothing is scheduled until you approve a preview of that exact post in the chat. If your team uses Social Approvals, the post still waits for your approvers.</p>
+  <p>PostDelegate ships a REST API and webhooks on every plan and an MCP server on every plan, so an assistant such as Claude or ChatGPT can draft, schedule and publish. New workspaces hold AI-created posts for approval, and an admin can turn that off. So both let an assistant work on the calendar. The difference is code: if you want your own scripts or product to create posts, CoSchedule has no API for it, and PostDelegate does.</p>
   <p>Where CoSchedule does something thoughtful is model choice: its AI settings let you pick OpenAI, Anthropic or Microsoft Copilot where your organisation licenses it — for long-form content; social messages and images keep their own model. PostDelegate takes the same idea further by not selling AI at all — it runs on your own key, so you pay the model provider directly and we never mark it up.</p>
 
   <h2>Where CoSchedule is the better pick</h2>
   <ul>
     <li>The marketing calendar is the point: campaigns, projects and social in one plan rather than a social tool alone.</li>
-    <li>You need X without your own X developer app: CoSchedule supports it, while PostDelegate connects X only through your own X app, which X bills for API use. Confirm the X billing quote because CoSchedule’s official sources conflict.</li>
+    <li>You need X without your own X developer app: CoSchedule supports it, while PostDelegate connects X only through your own X app, which X bills for API use.</li>
+    <li>You want an assistant to plan projects and tasks as well as posts: CoSchedule’s MCP server covers all three.</li>
     <li>You publish to LinkedIn Company Pages or Pinterest.</li>
     <li>You want AI included and the choice of which model sits behind it.</li>
   </ul>
@@ -122,7 +127,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
     <li>You want to schedule posts for <a href="/docs/channels/instagram">professional Instagram accounts</a> through Instagram Login and publish to <a href="/docs/channels/threads">Threads</a> from the same calendar.</li>
     <li>Ten or more profiles, where per-profile add-ons at $5 each start to dominate the bill.</li>
     <li>You want a public API — CoSchedule does not have one.</li>
-    <li>You want an assistant to schedule and publish through MCP, with a review step first.</li>
+    <li>You want an assistant to schedule without a preview to approve in the chat each time: on PostDelegate its posts wait in <a href="/docs/approvals">Approvals</a> instead, and an admin can turn that off.</li>
     <li>You would rather start a trial without handing over a card.</li>
   </ul>
 
@@ -132,6 +137,6 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   <h2>Questions</h2>
   <Faq items={faq} />
 
-  <p>More comparisons: <a href="/compare">every scheduler we compare</a>, <a href="/alternatives">scheduler alternatives</a>, <a href="/pricing">PostDelegate pricing</a> and <a href="/mcp">the MCP server</a>.</p>
+  <p>More comparisons: <a href="/compare">every scheduler we compare</a>, <a href="/alternatives/coschedule">CoSchedule alternatives</a>, <a href="/alternatives">scheduler alternatives</a>, <a href="/pricing">PostDelegate pricing</a> and <a href="/mcp">the MCP server</a>.</p>
   <p>PostDelegate is operated independently by {SITE.operator} and is not affiliated with or endorsed by CoSchedule. The CoSchedule name belongs to its owner.</p>
 </Doc>

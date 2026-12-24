@@ -3,7 +3,7 @@
   "slug": "coschedule",
   "site": "https://coschedule.com",
   "pricingUrl": "https://coschedule.com/pricing",
-  "checked": "2026-11-07",
+  "checked": "2026-12-24",
   "kind": {
     "value": "Marketing calendar with social publishing, ReQueue evergreen automation, analytics, an inbox and project coordination",
     "src": "https://coschedule.com/support/account-and-billing/plans/what-each-plan-includes"
@@ -37,10 +37,11 @@
   },
   "networks": {
     "value": "Facebook, Instagram, LinkedIn, Pinterest, TikTok, Threads, Bluesky, Mastodon, Google Business Profile, YouTube and X",
-    "note": "Official pages conflict on X billing: pricing says included; plan support still says separate paid add-on. Confirm the applicable quote before budgeting X.",
+    "note": "CoSchedule's pages used to conflict on X billing. Both now say an X account counts as one of your social profiles, with no separate charge. The Free plan does not include X.",
     "src": [
       "https://coschedule.com/pricing",
-      "https://coschedule.com/support/account-and-billing/plans/what-each-plan-includes"
+      "https://coschedule.com/support/account-and-billing/plans/what-each-plan-includes",
+      "https://coschedule.com/support/account-and-billing/plans/what-the-free-plan-includes"
     ]
   },
   "api": {
@@ -48,11 +49,11 @@
     "src": "https://coschedule.com/support/integrations/other-tools/use-webhooks"
   },
   "mcp": {
-    "value": "Official read-only MCP for Claude and ChatGPT, available on Free, Starter, Professional and Suite",
-    "note": "Reads permitted calendars, tasks and social results; cannot create, move, complete or delete items.",
+    "value": "Official MCP server for Claude, ChatGPT, Perplexity and other assistants, on Free, Starter, Professional and Suite. It creates, schedules, changes and deletes social posts, projects and tasks, and answers questions about your calendar and results",
+    "note": "Nothing is created or scheduled until you approve a preview of that exact post in the chat. Posts still wait for your approvers if the team uses Social Approvals.",
     "src": [
-      "https://coschedule.com/support/integrations/ai-chat-apps/use-claude-and-chatgpt-with-coschedule",
-      "https://coschedule.com/support/integrations/ai-chat-apps/connect-claude-to-coschedule"
+      "https://coschedule.com/support/integrations/ai-chat-apps/use-ai-assistants-with-coschedule",
+      "https://coschedule.com/support/integrations/ai-chat-apps/create-social-posts-from-an-ai-assistant"
     ]
   },
   "teams": {

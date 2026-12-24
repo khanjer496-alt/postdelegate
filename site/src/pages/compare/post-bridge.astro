@@ -1,23 +1,89 @@
 ---
 import Doc from '../../layouts/Doc.astro';
-import { SITE, CTA_LABEL } from '../../data/site';
-import { AVAILABLE_NETWORKS } from '../../data/networks';
-import { PLANS, TRIAL_DAYS } from '../../data/plans';
+import CompareTable from '../../components/CompareTable.astro';
 import AppShot from '../../components/AppShot.astro';
-const [starter] = PLANS;
+import Faq from '../../components/Faq.astro';
+import { SITE, CTA_LABEL } from '../../data/site';
+import { PLANS, TRIAL_DAYS } from '../../data/plans';
+import { analyticsCoverage, AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
+import { tool, comparisonJsonLd, formatDate } from '../../data/tools';
+import { lastmodFor } from '../../data/lastmod';
+const [starter, team, pro, ultimate] = PLANS;
+// Post Bridge facts come from src/data/tools/post-bridge.json (monthly billing, re-checked every 90 days).
+const them = tool('post-bridge');
+const rows = [
+  { feature: 'Pricing model', us: 'A flat monthly price per plan, with a set number of channels', them: them.pricingModel!.value },
+  { feature: 'Monthly plans', us: PLANS.map((p) => `${p.name} $${p.monthly}`).join(', '), them: them.plans!.value },
+  { feature: 'Free trial', us: `A ${TRIAL_DAYS}-day free trial on every plan, no credit card needed`, them: them.trial!.value },
+  { feature: '5 accounts', us: `${starter.name}, $${starter.monthly} a month`, them: `Marketer, ${them.cost!['5']!.value} a month` },
+  { feature: '10 accounts', us: `${team.name}, $${team.monthly} a month`, them: `Marketer, ${them.cost!['10']!.value} a month` },
+  { feature: '15 accounts', us: `${pro.name}, $${pro.monthly} a month`, them: `Marketer, ${them.cost!['10']!.value} a month` },
+  { feature: '30 accounts', us: `${pro.name}, $${pro.monthly} a month`, them: `Operator, ${them.cost!['30']!.value} a month` },
+  { feature: 'Team and approvals', us: 'Team members on Team, Pro and Ultimate; required approvals, client approval links that need no account, and an approvals list for posts from AI assistants', them: `${them.teams!.value}. Its site says it is built for one person rather than a team with approval flows` },
+  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. Connect professional Instagram accounts through Instagram Login and add Threads separately. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app. X bills for API use.`, them: them.networks!.value },
+  { feature: 'API and MCP', us: 'Public REST API, webhooks and an MCP server on every plan', them: 'API and MCP on both plans' },
+  { feature: 'AI approach', us: 'Bring your own: AI writing, the Agent and AI images run on your workspace’s own OpenAI API key, or your own assistant through MCP. PostDelegate never charges for AI', them: 'An assistant you connect through MCP. Its pricing page lists no AI writing allowance' },
+  { feature: 'Analytics', us: analyticsCoverage, them: 'Listed on its pricing page as a beta' },
+];
+const faq = [
+  { q: 'Is PostDelegate cheaper than Post Bridge?', a: `Up to 10 accounts, yes: ${starter.name} is $${starter.monthly} for 5 and ${team.name} is $${team.monthly} for 10, and Post Bridge starts at $39. From 11 to 15 accounts both cost $${pro.monthly}. From 16 accounts Post Bridge needs its $99 Operator plan, while PostDelegate ${pro.name} covers ${pro.channels} for $${pro.monthly} and ${ultimate.name} covers ${ultimate.channels} for $${ultimate.monthly}. These are monthly prices in USD.` },
+  { q: 'Does Post Bridge support X and Pinterest?', a: 'Yes, both are among its 10 networks, and you connect them by signing in. PostDelegate connects X only through your own X developer app, and X bills you for API use. Pinterest is on the PostDelegate waitlist and cannot be connected yet.' },
+  { q: 'Can my team use Post Bridge?', a: `Only on Operator, $99 a month. Marketer is for one person. PostDelegate includes teammates from ${team.name}, $${team.monthly} a month, with approvals and client approval links.` },
+  { q: 'Can Claude or ChatGPT schedule posts in both tools?', a: 'Yes. Both have an MCP server on every plan. In new PostDelegate workspaces, posts an assistant schedules or publishes wait in Approvals until a person approves them. An admin can turn that off.' },
+  { q: 'Do both have a free trial without a card?', a: `Yes, 7 days on each. Post Bridge shows $0.00 due today, and its growth guide says no card is required. Its trial has unlimited posts. A PostDelegate trial also needs no card, and the workspace pauses at the end if you have not added one.` },
+];
+const title = 'Post Bridge alternative: PostDelegate vs Post Bridge compared';
+const description = 'Compare Post Bridge and PostDelegate monthly costs at 5, 10, 15 and 30 accounts, plus networks, team approvals, API access and MCP for AI assistants.';
+const path = '/compare/post-bridge';
+const jsonLd = comparisonJsonLd({ path, title: 'PostDelegate vs Post Bridge', description, section: { name: 'Compare', path: '/compare' }, faq, published: '2026-10-26', modified: lastmodFor(path)! });
 ---
-<Doc title="PostDelegate and Post Bridge — choosing a publishing workflow" description="A high-level look at PostDelegate and Post Bridge, with practical questions about channels, team workflow and automation to help you choose a scheduler." h1="Two ways to organize your social publishing." eyebrow="PostDelegate and Post Bridge" lead="The right choice depends on your channels and how you prefer to work.">
+<Doc title={title} description={description} h1="PostDelegate vs Post Bridge." eyebrow="Compare" lead={`Post Bridge is a cross-posting tool for one person: $39 a month for 15 accounts, with X and Pinterest included. PostDelegate starts at $${starter.monthly} for ${starter.channels} channels and adds teammates and approvals from $${team.monthly}.`} jsonLd={jsonLd}>
   <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
-  <a slot="actions" href="https://www.post-bridge.com/" class="button button-outline" target="_blank" rel="noreferrer">Visit Post Bridge</a>
-  <h2>PostDelegate</h2>
-  <p>PostDelegate is a social media scheduler with a calendar, a composer, approvals and a media library. It connects {AVAILABLE_NETWORKS.length} networks today, and every plan includes the REST API, webhooks and an MCP server for AI assistants. Plans start at ${starter.monthly} a month for {starter.channels} channels, after a {TRIAL_DAYS}-day trial with no card.</p>
-  <h2>Post Bridge</h2>
-  <p>Post Bridge presents its product as a shared dashboard for a person marketing a business. Its public website describes cross-posting, scheduling and content management, with API and agent connection options. Check its own site for current availability and terms.</p>
+  <a slot="actions" href={them.site} class="button button-outline" target="_blank" rel="noreferrer">Visit Post Bridge</a>
+  <h2>At a glance</h2>
+  <CompareTable other="Post Bridge" rows={rows} />
   <AppShot
     shot="calendar"
     caption="PostDelegate's calendar in month view: the connected channels down the side, and what is scheduled, day by day."
   />
-  <h2>Make the comparison with your content</h2>
-  <ul><li>Can you connect the exact account types you manage?</li><li>Can you preview the text and media format you need?</li><li>Does the workflow fit the people who write and review your posts?</li><li>Are the automation access and support arrangements right for you?</li></ul>
-  <p>Use each service’s current website and try a representative post before choosing a workflow. PostDelegate is independently operated and is not affiliated with Post Bridge. For prices and limits side by side, see <a href="/compare/postiz-vs-post-bridge">Postiz vs Post Bridge</a>. PostDelegate is open source (AGPL-3.0). See <a href="/licenses">/licenses</a>.</p>
+  <p>We checked Post Bridge’s <a href={them.pricingUrl} target="_blank" rel="noopener">pricing page</a> and <a href="https://www.post-bridge.com/growth-guide/scaling-system" target="_blank" rel="noopener">growth guide</a> on {formatDate(them.checked)}. Prices are monthly USD list prices before tax or discounts. See <a href="/pricing">PostDelegate plans</a>.</p>
+
+  <h2>Pricing and trial</h2>
+  <p>Post Bridge has two plans. Marketer is $39 a month for 15 connected accounts. Operator is $99 for 99 accounts, then $1 a month for each extra one, and it is the plan with team members. Both have unlimited posts. Yearly billing gives two months free.</p>
+  <p>PostDelegate counts channels in smaller steps: ${starter.monthly} for {starter.channels}, ${team.monthly} for {team.channels}, ${pro.monthly} for {pro.channels} and ${ultimate.monthly} for {ultimate.channels}, also with unlimited posts. So PostDelegate costs less up to 10 accounts, both cost ${pro.monthly} from 11 to 15, and PostDelegate costs less again from 16. Above 100 channels both charge $1 a month for each extra one. Post Bridge states no maximum, while PostDelegate stops at {ultimate.maxChannels!.toLocaleString('en-US')} channels.</p>
+  <p>Both trials last 7 days and need no card. Post Bridge’s trial has unlimited posts. A PostDelegate trial covers any plan, and the workspace pauses if it ends without a payment method.</p>
+
+  <h2>Networks</h2>
+  <p>Post Bridge posts to ten networks: X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest and Google Business. You connect each one by signing in. If X or Pinterest matters to you, that is a clear reason to pick it.</p>
+  <p>PostDelegate includes {AVAILABLE_NETWORKS.length} networks. It connects <a href="/docs/channels/instagram">professional Instagram accounts</a> through Instagram Login, <a href="/docs/channels/threads">Threads</a>, Facebook Pages, LinkedIn personal profiles, YouTube, TikTok and Bluesky. It also publishes to Mastodon, WordPress, Medium, DEV.to and Hashnode, and to Slack, Discord and Telegram. <a href="/docs/channels/coming-soon">LinkedIn Company Pages and Pinterest</a> are on the waitlist. <a href="/docs/channels/x">X</a> and <a href="/docs/channels/reddit">Reddit</a> each require your own developer app. X bills you for API use. Reddit is for personal, non-commercial use. For a public TikTok post through PostDelegate, use the <a href="/docs/channels/tiktok">inbox handoff</a> and finish in TikTok. Direct posts remain private pending TikTok’s audit.</p>
+
+  <h2>Teams and approvals</h2>
+  <p>Post Bridge is open about who it is for. Its pricing page says it is built for one person doing the marketing, and that approval flows, shared inboxes and seats get in the way when it is just you. You can invite team members on Operator.</p>
+  <p>PostDelegate includes teammates on {team.name}, {pro.name} and {ultimate.name}. An admin can require approval before publishing. A client can use a <a href="/docs/approvals#client-approval-links">client approval link</a> to approve a post or request changes without an account.</p>
+
+  <h2>API and AI assistants</h2>
+  <p>Both include an API and an MCP server on every plan, so Claude, ChatGPT or a coding agent can create and schedule posts. <a href="https://www.post-bridge.com/mcp" target="_blank" rel="noopener">Post Bridge’s MCP page</a> lists 16 tools, including analytics and uploads. PostDelegate’s <a href="/mcp">MCP server</a> covers drafts, scheduling, publishing and analytics, and its <a href="/docs/mcp/tools">tools reference</a> lists each one.</p>
+  <p>The difference is what happens before a post goes out. In new PostDelegate workspaces, posts an assistant schedules or publishes wait for a person in <a href="/docs/approvals">Approvals</a>. An admin can turn that off, limit which channels agents can post to and set a daily limit. The Post Bridge pages we read do not describe an approval step.</p>
+
+  <h2>Where Post Bridge is the better pick</h2>
+  <ul>
+    <li>You post on your own and want one simple tool with a flat price for 15 accounts.</li>
+    <li>You need Pinterest, or want to use X without setting up a developer app.</li>
+    <li>You want templates for short marketing videos in the same tool: Post Bridge has a content studio with a video maker.</li>
+  </ul>
+  <h2>Where PostDelegate fits</h2>
+  <ul>
+    <li>You run up to 10 accounts, or 16 and more, and want the lower monthly price.</li>
+    <li>Teammates or clients approve posts before they go out.</li>
+    <li>You want an AI assistant to schedule posts, with a person approving them first.</li>
+    <li>You also publish to Mastodon, blogs, developer communities, or community chats on Slack, Discord or Telegram.</li>
+  </ul>
+
+  <h2>What to check before choosing</h2>
+  <ul><li>Whether the exact accounts you manage can connect and publish today.</li><li>The monthly total for your real number of accounts and people, not the headline price.</li><li>Whether anyone else has to see a post before it goes out.</li><li>How you want to use AI: your own assistant, or your own key inside the app.</li><li>The support, subscription and data-handling terms of each service.</li></ul>
+
+  <h2>Questions</h2>
+  <Faq items={faq} />
+  <p>See also <a href="/compare">every scheduler we compare</a>, including <a href="/compare/buffer">Buffer</a>, <a href="/compare/publer">Publer</a> and <a href="/compare/postiz">Postiz</a>, and the <a href="/alternatives">scheduler alternatives</a>. For Post Bridge against other tools, see <a href="/compare/buffer-vs-post-bridge">Buffer vs Post Bridge</a> and <a href="/compare/metricool-vs-post-bridge">Metricool vs Post Bridge</a>. PostDelegate is open source (AGPL-3.0). See <a href="/licenses">/licenses</a>.</p>
+  <p>PostDelegate is operated independently by {SITE.operator} and is not affiliated with or endorsed by Post Bridge. The Post Bridge name belongs to its owner.</p>
 </Doc>

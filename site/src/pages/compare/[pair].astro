@@ -6,8 +6,9 @@ export function getStaticPaths() { return COMPARE_PAIRS.map((pair) => ({ params:
 const { pair } = Astro.props;
 const name = (slug: string) => TOOLS[slug].name;
 // Related: other head-to-heads with either tool (hand-written first), PostDelegate's own page for
-// either, then the hubs. Page names come from the files, so a removed page is never linked.
+// either, the alternatives page of either, then the hubs. Page names come from the files, so a removed page is never linked.
 const pages = Object.keys(import.meta.glob('./*.astro')).map((path) => path.slice(2, -6));
+const alternatives = Object.keys(import.meta.glob('../alternatives/*.astro')).map((path) => path.split('/').pop()!.replace('.astro', ''));
 const shares = (slug: string) => slug.split('-vs-').some((s) => s === pair.a || s === pair.b);
 const handWritten = pages.filter((page) => page.includes('-vs-') && shares(page)).map((page) => {
   const [a, b] = page.split('-vs-');
@@ -18,6 +19,7 @@ const generated = COMPARE_PAIRS.filter((other) => other !== pair && shares(`${ot
 const links = [
   ...[...handWritten, ...generated].slice(0, 8),
   ...[pair.a, pair.b].filter((slug) => pages.includes(slug)).map((slug) => ({ href: `/compare/${slug}`, label: `PostDelegate vs ${name(slug)}` })),
+  ...[pair.a, pair.b].filter((slug) => alternatives.includes(slug)).map((slug) => ({ href: `/alternatives/${slug}`, label: `${name(slug)} alternatives` })),
   { href: '/compare', label: 'All comparisons' },
   { href: '/alternatives', label: 'All scheduler alternatives' },
   { href: '/pricing', label: 'PostDelegate pricing' },

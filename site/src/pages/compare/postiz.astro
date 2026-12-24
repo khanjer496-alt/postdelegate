@@ -5,6 +5,8 @@ import AppShot from '../../components/AppShot.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
 import { AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
+import { comparisonJsonLd } from '../../data/tools';
+import { lastmodFor } from '../../data/lastmod';
 const rows = [
   { feature: 'Monthly plans', us: PLANS.map((p) => `${p.name} $${p.monthly}`).join(', '), them: 'Standard $29, Team $39, Pro $49, Ultimate $99' },
   { feature: 'Yearly billing', us: `${PLANS.map((p) => `${p.name} $${p.yearly}`).join(', ')} a year, about 20% off`, them: 'About 20% off for annual billing' },
@@ -16,8 +18,9 @@ const rows = [
   { feature: 'REST API and MCP', us: 'Public REST API, MCP server and webhooks on every plan', them: 'MCP server, CLI, API and webhooks on every plan' },
   { feature: 'Support', us: `Email support at ${SITE.email}`, them: 'Contact page and a Discord community' },
 ];
+const jsonLd = comparisonJsonLd({ path: '/compare/postiz', title: 'PostDelegate vs Postiz', description: 'PostDelegate and Postiz side by side: plan prices, free trial, channel limits, AI approach, API and support, so you can pick the scheduler that fits your team.', section: { name: 'Compare', path: '/compare' }, faq: [], published: '2026-10-26', modified: lastmodFor('/compare/postiz')! });
 ---
-<Doc title="PostDelegate vs Postiz — pricing, trial and AI compared" description="PostDelegate and Postiz side by side: plan prices, free trial, channel limits, AI approach, API and support, so you can pick the scheduler that fits your team." h1="PostDelegate vs Postiz." eyebrow="Compare" lead="Both are social media schedulers with a visual calendar, team workspaces and an API. Here is how plans, AI and support differ.">
+<Doc title="PostDelegate vs Postiz — pricing, trial and AI compared" description="PostDelegate and Postiz side by side: plan prices, free trial, channel limits, AI approach, API and support, so you can pick the scheduler that fits your team." h1="PostDelegate vs Postiz." eyebrow="Compare" lead="Both are social media schedulers with a visual calendar, team workspaces and an API. Here is how plans, AI and support differ." jsonLd={jsonLd}>
   <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
   <a slot="actions" href="https://postiz.com" class="button button-outline" target="_blank" rel="noreferrer">Visit Postiz</a>
   <h2>At a glance</h2>
