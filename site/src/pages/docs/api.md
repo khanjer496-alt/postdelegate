@@ -60,7 +60,7 @@ Both are the same file. It covers every endpoint in the [endpoint index](#endpoi
 
 ## Rate limits
 
-Creating posts, that is `POST /posts`, is limited per workspace per hour. PostDelegate's deployment is configured for **30 requests per hour**. When you go over, the API answers `429 Too Many Requests` until the hour window passes.
+Creating posts, that is `POST /posts`, is limited per workspace per hour. PostDelegate's deployment is configured for **30 requests per hour**. When you go over, the API answers `429 Too Many Requests` for one hour. The `Retry-After` header gives the seconds left.
 
 One request can include several channels in its `posts` array, and they all share the request's `date`. Batch the channels of one post into a single request rather than sending one request per channel. Posts on different dates need separate requests.
 

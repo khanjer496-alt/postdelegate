@@ -91,7 +91,7 @@ When the workspace requires approval for API posts, the entry also has `"approva
 
 **Validation**
 
-For `draft` the API only checks that each entry has content or an image. For `schedule` and `now` it applies the same checks as the app, per channel: valid settings, media rules, empty content and length. A failure returns `400` with the offending channel:
+For `draft` the API only checks that each entry has content or an image. For `schedule` and `now` it applies the same checks as the app, per channel: valid settings, media rules, empty content and length. A failure returns `400` with the reason and the channel, or the position of the entry in `posts`, such as `posts.0`:
 
 ```json
 {

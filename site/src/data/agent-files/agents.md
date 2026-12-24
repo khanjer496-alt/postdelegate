@@ -115,7 +115,7 @@ Networks that support follow-ups include {{followup_names}}. Check the connected
 | `406` | Studio needs an active plan, or the trial's Studio videos are used |
 | `429` | `POST /posts` is limited to 30 requests per workspace per hour. Back off and batch. `POST /studio/renders` is limited to 30 requests per workspace per hour, and Studio fair use limits also answer `429` with a readable `message` |
 
-Read `message` or `msg`. Don't retry a `400` unchanged. Retry `429` only after the hour window passes. For publish events, use webhooks ({{site}}/docs/webhooks) instead of polling.
+Read `message` or `msg`. Don't retry a `400` unchanged. Retry `429` only after the seconds in its `Retry-After` header. For publish events, use webhooks ({{site}}/docs/webhooks) instead of polling.
 
 ## Rules for agents
 

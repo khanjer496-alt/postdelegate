@@ -37,5 +37,5 @@ const { title, description, h1, eyebrow, lead, jsonLd = [], cta = true, noindex,
   .doc-copy :global(table:not([class]) thead th) { color: var(--text, #fff); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; border-bottom-color: #3a3a3a; }
   .doc-copy :global(pre code) { padding: 0; background: none; }
   .doc-copy :global(pre) { padding: 20px; margin: 22px 0; border: 1px solid #363636; border-radius: 15px; overflow-x: auto; background: #191919; }
-  @media (max-width: 600px) { .doc-section { padding: 42px 0 56px; } .doc-copy :global(.document-grid) { grid-template-columns: 1fr; } }
+  @media (max-width: 600px) { .doc-section { padding: 42px 0 56px; } .doc-copy :global(.document-grid) { grid-template-columns: 1fr; } .doc-copy :global(table:not([class]) thead th) { white-space: normal; } .doc-copy :global(table:not([class]) th), .doc-copy :global(table:not([class]) td) { padding: 10px 8px; } }
 </style>
