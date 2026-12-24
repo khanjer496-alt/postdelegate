@@ -79,6 +79,42 @@ describe('the committed Caddyfile', () => {
     expect(block).toMatch(/handle @mcpOauth \{\s*rewrite \* \/api\{uri\}\s+reverse_proxy (?:postiz|postdelegate-staging-app-1):5000/);
   });
 
+  describe('sends documentation requests on the app host to the website', () => {
+    const block = (name: string) =>
+      caddyfile
+        .split(/^(?=\S.*\{$)/m)
+        .find((site) => site.startsWith(`${name}.postdelegate.com {`)) as string;
+    const siteDocs = /@siteDocs path ([^\n]+)\n\s*handle @siteDocs \{\n\s*redir \* https:\/\/postdelegate\.com\{uri\} 302\n\s*\}/;
+    const apiRoot = /@apiRoot path \/api\n\s*handle @apiRoot \{\n\s*redir \* https:\/\/postdelegate\.com\/docs\/api 302\n\s*\}/;
+
+    it('redirects only these paths', () => {
+      expect(block('app').match(siteDocs)?.[1].split(/\s+/)).toEqual([
+        '/llms.txt',
+        '/llms-full.txt',
+        '/openapi.json',
+        '/docs',
+        '/docs/*',
+      ]);
+      // the bare path only: /api/ and everything under it is the backend
+      expect(block('app')).toMatch(apiRoot);
+    });
+
+    it('keeps them behind the Cloudflare-only check and before the app', () => {
+      const app = block('app');
+      const order = ['handle @direct {', 'handle @apiRoot {', 'handle @siteDocs {', '\n    handle {'].map(
+        (line) => app.indexOf(line)
+      );
+      expect(order).not.toContain(-1);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    });
+
+    // Staging stays behind its login apart from the machine paths, and it is
+    // not an address anyone looks up documentation on.
+    it('leaves staging alone', () => {
+      expect(block('staging')).not.toMatch(/@siteDocs|@apiRoot/);
+    });
+  });
+
   it('carries no credential', () => {
     // the staging login lives only in the live /opt/postiz/Caddyfile
     expect(caddyfile).not.toMatch(/\$2[aby]\$\d\d\$/);

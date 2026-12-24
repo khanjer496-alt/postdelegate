@@ -145,6 +145,40 @@ describe('proxy (a session cookie is already present)', () => {
   });
 });
 
+describe('proxy (/.well-known/ documents nothing serves)', () => {
+  it.each([
+    ['signed out', undefined],
+    ['signed in', 'auth=token'],
+  ])('answers 404 as JSON instead of a redirect, %s', async (_name, cookie) => {
+    for (const path of [
+      '/.well-known/oauth-authorization-server',
+      '/.well-known/openid-configuration',
+      '/.well-known/ai-catalog.json',
+      '/.well-known/nonexistent?code=google&org=invite',
+    ]) {
+      const response = await proxy(
+        new NextRequest(new URL(path, 'https://app.test'), {
+          headers: cookie ? { cookie } : {},
+        })
+      );
+      expect(response.status).toBe(404);
+      expect(response.headers.get('location')).toBeNull();
+      expect(response.headers.get('content-type')).toContain('application/json');
+      expect(await response.json()).toEqual({
+        message: 'Not Found',
+        statusCode: 404,
+      });
+    }
+  });
+
+  it('keeps the login redirect for a page that only mentions the path', async () => {
+    const location = new URL(
+      (await run('https://app.test/launches?next=/.well-known/mcp.json'))!
+    );
+    expect(location.pathname).toBe('/auth/login');
+  });
+});
+
 describe('proxy (?pd_ui layout links)', () => {
   const previous = process.env.PD_UI_V2;
   afterEach(() => {

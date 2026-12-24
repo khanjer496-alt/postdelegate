@@ -74,6 +74,15 @@ export async function proxy(request: NextRequest) {
   ) {
     return NextResponse.next();
   }
+  // The reverse proxy sends the discovery documents it lists to the backend
+  // (deploy/postdelegate/Caddyfile). Any other path gets a 404 here:
+  // redirected, a client takes the login page for the document.
+  if (pathname.startsWith('/.well-known/')) {
+    return NextResponse.json(
+      { message: 'Not Found', statusCode: 404 },
+      { status: 404 }
+    );
+  }
   const androidTwaLaunch =
     isAndroidTwaQuery(nextUrl.searchParams) ||
     isAndroidTwaReferrer(request.headers.get('referer'));

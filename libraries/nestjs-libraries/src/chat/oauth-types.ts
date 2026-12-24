@@ -135,9 +135,9 @@ export function extractBearerToken(authHeader: string | null | undefined): strin
   return token || undefined;
 }
 
-// The API key MCP route (/mcp) takes "Bearer <token>" and the bare key alike:
-// MCP directories such as Smithery and Glama send the key without the prefix,
-// the same way the public REST API expects it
+// The API key MCP route (/mcp) and the public REST API take "Bearer <token>"
+// and the bare key alike: MCP directories such as Smithery and Glama send the
+// key without the prefix
 export function extractBearerOrBareToken(
   authHeader: string | null | undefined,
 ): string | undefined {
