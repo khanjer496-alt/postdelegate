@@ -33,7 +33,7 @@ Creates a draft, a scheduled post or an immediate post on one or more channels. 
 | `value[].id` | string, optional | Id of an existing post entry, used with `type: "update"`. |
 | `value[].delay` | number, optional | Minutes to wait before this follow-up entry is published. |
 | `settings` | object | Network-specific fields. Required unless the type is `draft`. Use `{}` for networks without extra settings. See the [channel guides](/docs/channels). |
-| `group` | string, optional | Leave it out. A new post always gets its own group, and each channel in the request gets a separate one. Sending the group of existing posts removes the posts still in that group. |
+| `group` | string, optional | Leave it out for new posts: each one gets its own group. When you edit an existing post, always send its `group` from [`GET /posts`](#get-posts) together with the whole post, follow-ups included. Entries of that group that you do not send again are removed. Without it, the old follow-ups stay next to the new ones. |
 
 You do not send a `__type` in `settings`. PostDelegate fills it in from the channel.
 

@@ -50,7 +50,7 @@ Lists your workspace's in-app notifications, such as failed posts.
 
 ### `GET /find-slot/:id`
 
-Suggests the next free time to publish on a channel, based on that channel's time slots and your existing posts.
+Suggests the next free time to publish on a channel, based on that channel's time slots and your existing posts. The time is in UTC without a zone suffix, so add `Z` to it before you use it as the `date` of a new post.
 
 ```json
 { "date": "2026-11-06T09:20:00" }
