@@ -86,6 +86,9 @@ export const networkStatus = (network: Network): NetworkStatus =>
 // never a hardcoded number. Facebook is listed as Pages because personal profiles are not live.
 export const connectName = (network: Network) => network.key === 'facebook' ? 'Facebook Pages' : network.name;
 export const LIVE_NETWORK_COUNT = AVAILABLE_NETWORKS.length;
+// The day the list of live networks last changed. Move it in the same commit as the list: pages and
+// llms.txt show it, so that a reader of an old copy can tell that the copy is old.
+export const NETWORKS_CHANGED = '2026-12-16';
 const andJoin = (items: string[]) => items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 export const liveConnectList = andJoin(AVAILABLE_NETWORKS.map(connectName));
 export const waitingConnectList = andJoin(WAITING_NETWORKS.map((network) => network.name));
