@@ -45,12 +45,16 @@ Calls the social network's API. When the channel's access token has expired, the
           .describe(
             "A helper methodName from the tools that integrationSchema returns for the channel's platform"
           ),
-        dataSchema: z.array(
-          z.object({
-            key: z.string().describe('Name of an input key of the helper'),
-            value: z.string().describe('Value of the key'),
-          })
-        ),
+        dataSchema: z
+          .array(
+            z.object({
+              key: z.string().describe('Name of an input key of the helper'),
+              value: z.string().describe('Value of the key'),
+            })
+          )
+          .describe(
+            'Inputs of the helper as key and value pairs; an empty list when it takes none'
+          ),
       }),
       outputSchema: z.object({
         output: z.union([

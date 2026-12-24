@@ -17,7 +17,7 @@ export class PostUnscheduleTool implements AgentToolInterface {
 Cancels the scheduled publication of a post created through MCP. The post and its comments go back to draft, keeping their content and publication-attempt history. A post that was approved or waiting for review, or any post when the workspace requires approval for agent posts, goes back to review. Unless it went back to review, postResumeTool can queue it again. Nothing is deleted on the social network, and segments already published stay published.
 Input: postId, the id of the main post.
 Returns { status, postId, publishedSegmentIds } with status UNSCHEDULED, PARTIALLY_UNSCHEDULED or ALREADY_PUBLISHED. A post created before publication tracking existed, a post with a publish attempt still in progress, or a post whose state changed during the call returns BLOCKED or OUTCOME_UNKNOWN with a reason, and is not cancelled.
-Requires a credential with the Publisher permission.
+An agent credential needs the Publisher role; any other connection with write access can call it.
 `,
       mcp: {
         annotations: {
@@ -28,7 +28,9 @@ Requires a credential with the Publisher permission.
           openWorldHint: false,
         },
       },
-      inputSchema: z.object({ postId: z.string() }),
+      inputSchema: z.object({
+        postId: z.string().describe('The id of the main post, from postsListTool'),
+      }),
       outputSchema: z.object({ output: z.any() }),
       execute: async (input, context) => {
         checkAuth(input, context);
@@ -54,7 +56,7 @@ Resumes publishing a tracked MCP post whose publication stopped or was cancelled
 Input: postId, the id of the main post.
 Returns { status, reason?, warnings?, completionLabel? }: RESUMED when publishing restarted, ALREADY_PUBLISHED when every segment is confirmed (with any follow-up warnings), ALREADY_ACTIVE when publishing is already running, BLOCKED when the post needs human approval, predates publication tracking or saving is temporarily unavailable, and OUTCOME_UNKNOWN when the outcome of an earlier attempt or the state of the current publishing run cannot be confirmed, in which case no retry is made. Not every network can confirm an earlier attempt's outcome.
 completionLabel, when present, summarizes the outcome: "Sent to TikTok inbox" means the creator can finish the post in TikTok.
-Requires a credential with the Publisher permission.
+An agent credential needs the Publisher role; any other connection with write access can call it.
 `,
       mcp: {
         annotations: {
@@ -65,7 +67,9 @@ Requires a credential with the Publisher permission.
           openWorldHint: true,
         },
       },
-      inputSchema: z.object({ postId: z.string() }),
+      inputSchema: z.object({
+        postId: z.string().describe('The id of the main post, from postsListTool'),
+      }),
       outputSchema: z.object({ output: z.any() }),
       execute: async (input, context) => {
         checkAuth(input, context);

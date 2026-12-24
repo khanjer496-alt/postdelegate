@@ -19,7 +19,7 @@ export class IntegrationValidationTool implements AgentToolInterface {
       id: 'integrationSchema',
       description: `
 Returns the posting requirements of one social platform: its rules, the maximum length of a post or comment, the schema of the settings a post on that platform takes (the socialPost[].settings of integrationSchedulePostTool), and the platform's helper functions ("tools"). Each helper has a description, a methodName and a dataSchema, and runs through triggerTool to look up values that some settings need, such as channel, board or category ids, or the mention format used to tag people or pages in the content.
-An unknown platform returns empty rules, settings and tools.
+An unknown platform returns empty settings and tools.
 `,
       mcp: {
         annotations: {
@@ -90,7 +90,13 @@ An unknown platform returns empty rules, settings and tools.
 
         if (!integration) {
           return {
-            output: { rules: '', maxLength: 0, settings: {}, tools: [] },
+            output: {
+              rules:
+                'Unknown platform. The platform value comes from integrationList.',
+              maxLength: 0,
+              settings: {},
+              tools: [],
+            },
           };
         }
 

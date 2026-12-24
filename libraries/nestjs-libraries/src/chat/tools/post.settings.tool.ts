@@ -24,7 +24,7 @@ export class PostSettingsTool implements AgentToolInterface {
         },
       },
       description: `
-Updates the platform settings of an existing post that is not published yet (scheduled or draft); its content and publish date stay unchanged. The given keys are merged into the current settings, and keys not given keep their values.
+Updates the platform settings of an existing post that is not published yet (scheduled or draft); its content and publish date stay unchanged. The given keys are merged into the current settings, and keys not given keep their values. postUpdateTool changes the text, media and date as well as settings.
 Input: id (a post id as returned by postsListTool) and settings (key/value pairs following the settings schema that integrationSchema returns for the post's platform).
 When the workspace requires approval for agent posts, an edited scheduled post goes to review and publishes only after approval; a post already waiting for review stays there.
 Returns the postId and publishDate, or output.errors with the reason when validation fails or the post cannot be changed.

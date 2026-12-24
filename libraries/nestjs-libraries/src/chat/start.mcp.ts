@@ -257,12 +257,14 @@ export const startMcp = async (app: INestApplication) => {
     selfHostedServer = new MCPServer({
       name: 'PostDelegate MCP',
       version: '1.0.0',
+      instructions: MCP_SERVER_INSTRUCTIONS,
       protocolVersion: mcpProtocolVersion,
       tools: selfHostedTools,
     });
     claudeSelfHostedServer = new MCPServer({
       name: 'PostDelegate MCP',
       version: '1.0.0',
+      instructions: MCP_SERVER_INSTRUCTIONS,
       protocolVersion: mcpProtocolVersion,
       tools: withoutClaudeHidden(selfHostedTools),
     });
