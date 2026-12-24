@@ -270,6 +270,16 @@ describe('startMcp', () => {
       expect(mockHttpServers.at(-1).config.tools).not.toHaveProperty('triggerTool');
     });
 
+    it('refuses a write by a read-only unbound OAuth grant', async () => {
+      const response = await fetch(base + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer pos_readonly' },
+        body: JSON.stringify({ tool: 'deletePostTool' }),
+      });
+      expect(response.status).toBe(403);
+      expect((await response.json()).error).toContain('insufficient_scope');
+    });
+
     it.each(['/mcp', '/mcp-oauth-claude', '/mcp-oauth-dynamic', '/mcp-oauth-chatgpt'])(
       'keeps a directory-bound grant out of %s', async (otherPath) => {
         const response = await mcpPost(otherPath, { Authorization: 'Bearer pdt_valid' });

@@ -651,10 +651,7 @@ export class OAuthService {
     this.assertClientSecret(app, clientSecret);
 
     if (code.startsWith('psc_')) {
-      // a self-hosted psh_ token cannot authenticate at the directory
-      if (isChatgptDirectoryResource(resource)) {
-        throw new HttpException({ error: 'invalid_target' }, HttpStatus.BAD_REQUEST);
-      }
+      this.assertSelfHostedResource(resource);
       return this.exchangeSelfHostedCodeForToken(
         app,
         code,
@@ -725,6 +722,13 @@ export class OAuthService {
       resource != null &&
       !isChatgptDirectoryResource(resource)
     ) {
+      throw new HttpException({ error: 'invalid_target' }, HttpStatus.BAD_REQUEST);
+    }
+  }
+
+  // a self-hosted psh_ token cannot authenticate at the directory
+  private assertSelfHostedResource(resource?: string) {
+    if (isChatgptDirectoryResource(resource)) {
       throw new HttpException({ error: 'invalid_target' }, HttpStatus.BAD_REQUEST);
     }
   }
@@ -959,6 +963,9 @@ export class OAuthService {
       );
     }
 
+    if (refreshToken.startsWith('psh_')) {
+      this.assertSelfHostedResource(resource);
+    }
     this.assertGrantResource(
       refreshToken.startsWith(chatgptDirectoryTokenPrefix),
       resource
