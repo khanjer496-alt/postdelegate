@@ -4,11 +4,12 @@ title: "How to schedule Bluesky posts and threads"
 metaTitle: "How to Schedule Bluesky Posts and Threads | PostDelegate"
 description: "Connect Bluesky with an app password, then schedule posts, threads, images and video from one calendar. Includes time slots, repeats and the API."
 date: "2026-11-01"
+answer: "The Bluesky app has no scheduling of its own as of December 2026, so you need a separate tool. This guide does it with PostDelegate, for single posts and threads."
 shot: "composer"
 shotCaption: "Writing a Bluesky post in PostDelegate: the counter follows the network you picked, here 97 of Bluesky's 300 characters, and the preview beside it is what goes out."
 ---
 
-If you want a Bluesky post to go out at 9am while you are asleep or offline, you need a tool that holds it and publishes it for you. This guide shows how to do that in PostDelegate: connect your account safely, write a post or a thread, attach media, and choose when it goes out.
+The [request for scheduled posts](https://github.com/bluesky-social/social-app/issues/4810) in Bluesky's own project was still open when we checked in December 2026. Until that changes, a post that should go out at 9am while you are asleep or offline needs a tool that holds it and publishes it for you. This guide shows how to do that in PostDelegate: connect your account safely, write a post or a thread, attach media, and choose when it goes out.
 
 ## What you need
 

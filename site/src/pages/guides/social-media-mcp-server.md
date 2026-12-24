@@ -16,13 +16,16 @@ Without MCP, an assistant can write a caption, but you copy it into a scheduler 
 
 ## What a social media MCP server does
 
-A scheduler's MCP server turns its main actions into tools. For PostDelegate those fall into four groups.
+A scheduler's MCP server turns its main actions into tools. For PostDelegate those fall into seven groups.
 
 | Group | What an assistant can do | Examples |
 | --- | --- | --- |
-| Channels and settings | See your channels and customers, and read each channel's post rules, length limit and required settings. | `integrationList`, `groupList`, `integrationSchema` |
-| Posts | Create drafts, scheduled posts or immediate posts, list posts between two dates, update settings and delete posts. | `integrationSchedulePostTool`, `postsListTool`, `postSettingsTool`, `deletePostTool` |
+| Channels and settings | See your channels and customers, and read each network's post rules, length limit and required settings. | `integrationList`, `groupList`, `integrationSchema` |
+| Posts | Create drafts, scheduled posts or immediate posts, list posts between two dates, change a post that has not published, and delete posts. | `integrationSchedulePostTool`, `postsListTool`, `postUpdateTool`, `deletePostTool` |
+| Review | Check a post before it is saved, and send it to a teammate to approve. An assistant cannot approve a post. | `postPreflightTool`, `createPostForReviewTool`, `sendPostForReviewTool` |
+| Analytics | Read your metrics and top posts, and find the times that worked best. | `analyticsMetricsTool`, `analyticsTopPostsTool`, `bestTimeToPostTool` |
 | Media | Add an image or video from a public link, reuse files from the library and check whether an upload is ready. | `uploadFromUrlTool`, `mediaListTool`, `mediaStatusTool` |
+| Studio | Make a vertical video or a carousel from your media library. Claude's directory connection leaves out rendering. | `studioTemplatesTool`, `studioSaveCarouselDraftsTool`, `studioRenderTool` |
 | Helpers | Run lookups a network needs, such as WordPress categories or Listmonk lists. | `triggerTool` |
 
 When an assistant creates a post it runs the same validation as the app and the REST API, and it gets back a post id and a preview link for each post, or a list of errors to fix. The full list, including which tools change data, is in the [MCP tools reference](/docs/mcp/tools).
@@ -37,13 +40,13 @@ It also does not include an AI. The assistant is yours, and so are its costs. An
 
 ## How sign-in works
 
-There are three ways to connect an assistant to PostDelegate's MCP server.
+There are three ways to sign in to PostDelegate's MCP server. All three use the same address, `https://app.postdelegate.com/api/mcp`.
 
-**Sign in with PostDelegate (OAuth).** You add the server address `https://app.postdelegate.com/mcp-oauth-dynamic` to your assistant. It opens a PostDelegate page in your browser, you sign in and approve, and the assistant gets its own token for your workspace. You never copy a key. The client registers itself with dynamic client registration and PKCE, and the scopes are `mcp:read` and `mcp:write`. This is the recommended route for Claude, ChatGPT, Claude Code, Cursor and any client that can register itself.
+**Sign in with PostDelegate (OAuth).** You add the server address to your assistant. It opens a PostDelegate page in your browser, you sign in and approve, and the assistant gets its own token for your workspace. You never copy a key. The client registers itself with dynamic client registration and PKCE, and the scopes are `mcp:read` and `mcp:write`. This is the recommended route for Claude, ChatGPT, Claude Code, Cursor and any client that can register itself.
 
-**API key.** For clients that cannot do OAuth, the workspace API key works at `https://app.postdelegate.com/api/mcp` as `Authorization: Bearer YOUR_API_KEY`, or inside the address for clients that can only take a URL. The key is as powerful as your account, so prefer OAuth where it is supported. Rotating the key invalidates it everywhere.
+**API key.** For clients that cannot do OAuth, the workspace API key works in the header `Authorization: Bearer YOUR_API_KEY`. The key is as powerful as your account, so prefer OAuth where it is supported. Rotating the key invalidates it everywhere.
 
-**Scoped agent credential.** The safer key for an assistant that runs on its own. A workspace admin creates it in **Settings > Global Settings > Agent access** with a role (Analyst reads, Draft-only drafts and submits for review, Publisher also schedules and publishes), an expiry and, if you like, a list of channels, and can revoke it there. It works as `Authorization: Bearer mca_...` at `https://app.postdelegate.com/api/mcp`. See [scoped agent credentials](/docs/mcp#scoped-agent-credentials).
+**Scoped agent credential.** The safer key for an assistant that runs on its own. A workspace admin creates it in **Settings > Global Settings > Agent access** with a role (Analyst reads, Draft-only drafts and submits for review, Publisher also schedules and publishes), an expiry and, if you like, a list of channels, and can revoke it there. It works as `Authorization: Bearer mca_...`. See [scoped agent credentials](/docs/mcp#scoped-agent-credentials).
 
 Approvals show under **Settings > Apps > Approved Apps**, where **Revoke** cuts an assistant off. The API key and MCP setup live in **Settings > Agents / Dev**, and every plan includes the public API and MCP.
 
@@ -51,17 +54,17 @@ Approvals show under **Settings > Apps > Approved Apps**, where **Revoke** cuts 
 
 The shortest setups, with full steps in the docs:
 
-- **Claude.** Add a custom connector under **Settings, Connectors** with the OAuth address. See [Connect Claude](/docs/mcp/claude) or the [Claude walkthrough](/guides/schedule-social-media-posts-with-claude).
-- **ChatGPT.** Create a connector under **Settings, Connectors**, choose OAuth and paste the same address. See [Connect ChatGPT](/docs/mcp/chatgpt) or the [ChatGPT walkthrough](/guides/schedule-social-media-posts-with-chatgpt).
+- **Claude.** Open [PostDelegate in Claude's directory](https://claude.ai/directory/postdelegate) and choose **Connect**, or add a custom connector with the address above. See [Connect Claude](/docs/mcp/claude) or the [Claude walkthrough](/guides/schedule-social-media-posts-with-claude).
+- **ChatGPT.** On ChatGPT web open **Plugins**, choose **+**, then **Add custom MCP server**, paste the same address and choose OAuth. [OpenAI offers this](https://help.openai.com/en/articles/12584461) in Business, Enterprise and Edu workspaces (checked in December 2026). See [Connect ChatGPT](/docs/mcp/chatgpt) or the [ChatGPT walkthrough](/guides/schedule-social-media-posts-with-chatgpt).
 - **Claude Code.** One command registers the server:
 
 ```bash
-claude mcp add postdelegate --transport http "https://app.postdelegate.com/mcp-oauth-dynamic"
+claude mcp add postdelegate --transport http "https://app.postdelegate.com/api/mcp"
 ```
 
 Then run `/mcp` inside Claude Code and authenticate the `postdelegate` server.
 
-- **Cursor.** Add the address to `.cursor/mcp.json`:
+- **Cursor.** Add this to `.cursor/mcp.json`. Cursor uses its own sign-in address:
 
 ```json
 {
@@ -111,6 +114,6 @@ For how other schedulers answer some of these, our list of [social media MCP ser
 
 ## Next steps
 
-Pick one assistant, connect it, and ask for a single draft on a channel you control. The [MCP overview](/docs/mcp) explains the server addresses and sign-in options, and the [MCP page](/mcp) summarizes the setup. For a first channel, the [Bluesky](/bluesky-scheduler) and [WordPress](/wordpress-scheduler) scheduler pages show what each connection needs. Before you let an assistant schedule on its own, read [how to let an AI agent post safely](/guides/ai-social-media-agent-guardrails).
+Pick one assistant, connect it, and ask for a single draft on a channel you control. For a worked example with photos and Reels, see [how to schedule Instagram posts with Claude](/guides/schedule-instagram-posts-with-claude). The [MCP overview](/docs/mcp) explains the server addresses and sign-in options, and the [MCP page](/mcp) summarizes the setup. For a first channel, the [Bluesky](/bluesky-scheduler) and [WordPress](/wordpress-scheduler) scheduler pages show what each connection needs. Before you let an assistant schedule on its own, read [how to let an AI agent post safely](/guides/ai-social-media-agent-guardrails).
 
 Want to try it? [Start your 7-day free trial](https://app.postdelegate.com/auth). No credit card is required.

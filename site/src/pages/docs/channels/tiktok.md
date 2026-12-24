@@ -4,7 +4,7 @@ title: TikTok
 description: Connect a TikTok account to PostDelegate and schedule videos. Posts can go to the TikTok inbox, or publish privately until TikTok finishes its posting audit.
 ---
 
-TikTok is available to connect today. You can schedule a video from the composer and either send it to your TikTok inbox to finish there, or publish it directly. Until TikTok finishes its Direct Post audit, videos published directly go out as **Only me** (private). Inbox upload is the way to finish a public post in the TikTok app today.
+TikTok is available to connect today. You can schedule a video from the composer and either send it to your TikTok inbox to finish there, or publish it directly. Until TikTok finishes its Direct Post audit, direct posts can only be set to **Only me** and the TikTok account has to be private. To publish publicly, send the video to your TikTok inbox and post it from the app.
 
 ## What you need
 
@@ -27,7 +27,7 @@ Every TikTok post has a **Content posting method**:
 
 | Method | What happens |
 | --- | --- |
-| **Post content directly to TikTok** | PostDelegate publishes the post to the connected account. Until TikTok finishes its Direct Post audit, those posts go out as **Only me**. Public, friends and other visibility choices cannot go live through this method until that audit is complete. |
+| **Post content directly to TikTok** | PostDelegate publishes the post to the connected account. Until TikTok finishes its Direct Post audit, you can only choose **Only me**, and the TikTok account has to be private. The composer will not schedule another choice. |
 | **Upload content to TikTok without posting it** | The video is sent to the creator inbox in the TikTok app. You open TikTok, finish the caption and privacy there, and publish it yourself. Inbox items expire after 24 hours, and TikTok limits pending inbox posts to five in any 24-hour period. Privacy, comments, duet, stitch and branded-content settings are not applied in this mode; you set them in TikTok. |
 
 Posts sent through the public API, the CLI, MCP or an AI assistant, bulk upload or CSV import always go to the creator's TikTok inbox to finish in the TikTok app. Posting directly, with your choice of who can see the post, happens only in the PostDelegate composer.
@@ -38,7 +38,7 @@ These settings apply when you post directly to TikTok. They are ignored on inbox
 
 | Setting | Notes |
 | --- | --- |
-| Who can see this post? | Required for a direct post. The options TikTok offers for your account, such as **Everyone**, **Friends** or **Only me**. Until the Direct Post audit is finished, a direct post is published as **Only me** even if another option is selected. |
+| Who can see this post? | Required for a direct post. The options TikTok offers for your account, such as **Everyone**, **Friends** or **Only me**. Until the Direct Post audit is finished, choose **Only me**. The composer shows the other options but will not schedule them. |
 | Title | Optional, for photo posts, up to 90 characters. The PostDelegate video composer accepts up to 2,000 characters for the caption, within TikTok’s 2,200-character limit. |
 | Comments, duet and stitch | Optional toggles, on a direct post only. |
 | Branded content and AI labels | Optional disclosures on a direct post. Branded content cannot be marked **Only me**. |

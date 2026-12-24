@@ -25,13 +25,13 @@ Tool names are exactly as the server reports them.
 | `triggerTool` | Run a helper from `integrationSchema` `tools` to fetch ids (channels, lists, categories, tags). Input: `integrationId`, `methodName`, `dataSchema: [{key, value}]` (required, `[]` when the helper takes no input). May refresh the channel's saved login, and a failed refresh disconnects the channel. | Can refresh credentials |
 | `integrationSchedulePostTool` | Create a draft, scheduled or immediate post on one or more channels. | **Yes** |
 | `postsListTool` | List posts between `startDate` and `endDate` (UTC), optional `customer`. Returns `id`, `publishDate`, `state`, `error`, `content`, `settings`, `platform`. | No |
-| `postUpdateTool` | Edit an unpublished post in place: text, media, `date` (UTC) or settings. Input: `id` and only the fields that change. The post keeps its id. | **Yes** |
+| `postUpdateTool` | Edit an unpublished post in place: text, media, `date` (UTC) or settings. Input: `id` and only the fields that change. The post keeps its id. A draft stays a draft when its date changes. | **Yes** |
 | `postSettingsTool` | Merge new network settings into an unpublished post. Input: `id`, `settings: [{key, value}]`. Content and date stay. | **Yes** |
 | `deletePostTool` | Delete one post (and its comments) by `id`. Without `confirm: true` it deletes nothing and returns the post for confirmation. Cannot be undone. | **Yes** |
 | `postPreflightTool` | Check posts before you save them. Same input as `integrationSchedulePostTool`. Each check returns `VALID`, `INVALID` or `UNKNOWN`. Saves nothing. | No |
 | `createPostForReviewTool` | Save new posts as drafts and send them to the Review inbox. Same input as `integrationSchedulePostTool`. They publish only after a teammate approves. | **Yes** |
 | `sendPostForReviewTool` | Send an existing unpublished post to the Review inbox by `postId`. A scheduled post stops until it is approved. | **Yes** |
-| `draftSpreadTool` | Get a link that spreads chosen drafts (`postIds`) over the next seven days. Nothing changes until the user confirms in PostDelegate. | No |
+| `draftSpreadTool` | Get a link that spreads chosen drafts (`postIds`) over the next seven days. Nothing changes until the user confirms in PostDelegate. Drafts an assistant saved over MCP and repeating drafts are not eligible. | No |
 | `postUnscheduleTool` | Cancel a scheduled post created through MCP, by `postId`. It goes back to draft or to review. Parts already published stay published. | **Yes** |
 | `postResumeTool` | Publish the rest of a post that stopped or was unscheduled, by `postId`. Parts confirmed as published are not sent again. | **Yes** |
 | `analyticsMetricsTool` | Followers, posts, engagement and views for the last 7, 30 or 90 `days` against the period before, from stored history. | No |
@@ -89,7 +89,7 @@ Fair use: one render at a time per workspace with up to 3 waiting, 30 videos a d
     {
       "integrationId": "CHANNEL_ID",
       "isPremium": false,
-      "date": "2026-11-05T14:00:00.000Z",
+      "date": "2027-03-02T14:00:00.000Z",
       "shortLink": false,
       "type": "draft",
       "postsAndComments": [
@@ -101,7 +101,7 @@ Fair use: one render at a time per workspace with up to 3 waiting, 30 videos a d
 }
 ```
 
-- One `socialPost` entry per channel and date. Each entry has its own `date` (UTC ISO 8601) and `type` (`draft`, `schedule` or `now`).
+- One `socialPost` entry per channel and date. Each entry has its own `date` (UTC ISO 8601) and `type` (`draft`, `schedule` or `now`). With `schedule`, a date that has already passed publishes right away.
 - `postsAndComments[0]` is the post. Later items are follow-ups (comments or thread replies), but only on networks that support them (examples below). Ask before you split text into a thread.
 - `attachments` items are an uploaded media `path` string, or `{ "path", "alt"?, "thumbnail"?, "thumbnailTimestamp"? }`. `thumbnail` is the path of an uploaded JPEG or PNG used as a video cover, and `thumbnailTimestamp` is a frame in milliseconds.
 - `settings` is a list of `{ "key", "value" }` taken from the `integrationSchema` settings schema. Use `[]` for networks with no settings.
@@ -111,7 +111,7 @@ Fair use: one render at a time per workspace with up to 3 waiting, 30 videos a d
 
 - `content` is HTML. Wrap each line or paragraph in `<p>`. Allowed tags: `p`, `strong`, `u`, `ul`, `li`, `h1`, `h2`, `h3`. Do not combine `u` and `strong`. Use `<img src="...">` only when the channel's rules say pictures go inside the content. Use `span` only for a mention in the exact format a mention helper returns. PostDelegate converts the HTML to Markdown or plain text for networks that need it.
 - Stay within `maxLength` from `integrationSchema`. The limits below are guides. The schema and the server's checks have the final say.
-- Dates are UTC. Ask for the user's time zone if it is unclear, and show times back to the user in their own time zone.
+- Dates are UTC. Ask for the user's time zone if it is unclear, and show times back to the user in their own time zone. Check that the date is still ahead before you schedule: a post scheduled for a time that has passed publishes at once.
 - To turn an existing draft into a scheduled post, ask the user to schedule it in the app (or use REST `PUT /posts/:id/status` with `{ "status": "schedule" }`, or `{ "status": "draft" }` to move it back). Do not create a second copy.
 
 ## Networks you can connect today
@@ -161,7 +161,7 @@ Base `{{rest_base}}`, header `Authorization: YOUR_API_KEY` (no `Bearer `). Call 
 | `integrationSchedulePostTool` | `POST /posts` |
 | `postsListTool` | `GET /posts?startDate=&endDate=&customer=` |
 | `postSettingsTool` | `PUT /posts/:id/settings` `{ "settings": { ... } }` |
-| `deletePostTool` | `DELETE /posts/:id` (also deletes posts created with it in the same group) |
+| `deletePostTool` | `DELETE /posts/:id` (the post with its comments or thread replies, on that one channel; no `confirm` step) |
 | `uploadFromUrlTool`, `mediaListTool`, `mediaStatusTool` | `POST /upload-from-url`, `GET /media`, `GET /media/:id/status`. Local files: `POST /upload` (multipart `file`) |
 | `studioTemplatesTool`, `studioRenderTool`, `studioRenderStatusTool`, `studioCancelTool` | `GET /studio/templates`, `POST /studio/renders` `{ "template", "spec", "name"? }`, `GET /studio/renders/:id` (no long wait, poll it), `POST /studio/renders/:id/cancel`. Reference: {{site}}/docs/api/studio |
 

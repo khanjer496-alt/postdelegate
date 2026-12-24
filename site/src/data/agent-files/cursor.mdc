@@ -15,7 +15,7 @@ PostDelegate is a social media scheduler. Use its MCP server for interactive wor
 Cursor MCP config (`.cursor/mcp.json`):
 
 ```json
-{ "mcpServers": { "postdelegate": { "url": "{{mcp_oauth}}" } } }
+{ "mcpServers": { "postdelegate": { "url": "{{mcp_cursor}}" } } }
 ```
 
 ## Workflow
@@ -28,7 +28,7 @@ Cursor MCP config (`.cursor/mcp.json`):
 
 6. Studio video: MCP `studioTemplatesTool` → `studioRenderTool` → `studioRenderStatusTool` / REST `GET /studio/templates` → `POST /studio/renders` `{ template, spec, name? }` → poll `GET /studio/renders/:id`. Follow the template's `schema`, media are `mediaId`s from the media library (never URLs). On `completed`, post the returned `path` as a draft with step 4. Rendering never posts. Templates (`identifier`): `hook-over-clip`, `talking-head-captions`, `image-slideshow`, `before-after`, `top-n-list`, `quote-card` and `ai-ugc`. For `ai-ugc`, write `script` (`hook`, `lines`, `cta`) yourself and leave `voiceover` at its default `false`: it renders with no AI key. `voiceover: true` needs the workspace's own OpenAI key, and `stills` need `voiceover: true` (refused otherwise). `music.assetId` must be a music already uploaded in Studio that no other project uses; music used by another project is refused, so the user uploads it again in Studio. There is no music upload or list API yet.
 
-Content is HTML: each line in `<p>`. Dates are UTC ISO 8601. REST `POST /posts` is limited to 30 requests per workspace per hour, so batch channels that share a date into one request.
+Content is HTML: each line in `<p>`. Dates are UTC ISO 8601. A `schedule` post whose date has passed publishes right away, so check the date first. REST `POST /posts` is limited to 30 requests per workspace per hour, so batch channels that share a date into one request.
 
 ## Networks you can connect today
 

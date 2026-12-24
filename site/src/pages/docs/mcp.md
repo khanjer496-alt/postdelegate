@@ -29,7 +29,7 @@ Workspace admins can find the client picker under [Settings → Agents / Dev](ht
 | Assistant | Plans that can add PostDelegate | Fastest way in |
 | --- | --- | --- |
 | Claude (web and desktop) | Free, Pro, Max, Team, Enterprise | [Claude's directory](https://claude.ai/directory/postdelegate) |
-| ChatGPT (web) | Business, Enterprise and Edu with full access; Pro read-only | Custom MCP server |
+| ChatGPT (web) | Business, Enterprise and Edu | Custom MCP server |
 | Claude Code | Claude Pro, Max, Team, Enterprise | One command |
 | Codex | Your ChatGPT plan | [Desktop setup](/docs/mcp/clients#codex) |
 | Grok | A Grok account with custom connectors | [Custom connector](/docs/mcp/clients#grok) |
@@ -57,11 +57,11 @@ To add it by address instead, choose **Add custom connector** and paste `https:/
 
 ### ChatGPT
 
-1. In ChatGPT on the web open **Plugins**, choose **+** and add a custom MCP server. On older versions this is **Settings > Apps & Connectors** with **Developer mode** on.
-2. Name it PostDelegate, paste `https://app.postdelegate.com/api/mcp`, choose **OAuth**, accept the warning and choose **Create**.
+1. In ChatGPT on the web open **Plugins**, choose **+**, then **Add custom MCP server**.
+2. Name it PostDelegate, paste `https://app.postdelegate.com/api/mcp`, choose **OAuth**, accept the warning and choose **Create as a plugin**.
 3. Sign in to PostDelegate and approve access.
 
-OpenAI gives full MCP access, including actions that schedule posts, on Business, Enterprise and Edu, where an admin or owner adds it. Pro can connect with read and fetch access only. OpenAI does not list Plus or Free. See [OpenAI's guide](https://help.openai.com/en/articles/12584461). More detail: [Connect ChatGPT](/docs/mcp/chatgpt).
+Custom MCP servers are for Business, Enterprise and Edu workspaces, on ChatGPT web. On Business, an admin or owner adds it. This comes from [OpenAI's guide](https://help.openai.com/en/articles/12584461), checked in December 2026. More detail: [Connect ChatGPT](/docs/mcp/chatgpt).
 
 ### Claude Code
 
@@ -195,7 +195,7 @@ Send the key as `Authorization: Bearer mca_...` to `https://app.postdelegate.com
 | **Draft-only** | Everything Analyst can do, plus create drafts, edit drafts and their settings, and submit drafts for review. Every post it creates must be a draft, and it can only edit posts that are still drafts. |
 | **Publisher** | Everything Draft-only can do, plus schedule and publish posts, delete, unschedule and recover posts, add media from a public URL, and run a channel's helper lookups. |
 
-Whatever an agent credential creates or changes is held to the workspace rules in **Settings > Approvals**: the channels agents may post to, the daily limit on agent posts, and whether agent posts need approval. No credential can approve a post, so a Publisher whose posts need approval sends them for review. The media library, the upload widget, Studio and customer groups are not available to agent credentials; a Publisher adds media from a public URL instead.
+Whatever an agent credential creates or changes is held to the workspace rules in **Settings > Approvals**: the channels agents may post to, the daily limit on agent posts, and whether agent posts need approval. No credential can approve a post, so a Publisher whose posts need approval sends them for review. The media library, the upload widget, Studio, product briefs from a link, AI images and customer groups are not available to agent credentials; a Publisher adds media from a public URL instead.
 
 A channel restriction applies to reads as well as writes: channel and post lists only show the permitted channels, and workspace-wide totals, which cannot be split by channel, are refused. Live network analytics (`channelAnalyticsTool`) return UNKNOWN for every agent credential, because that path can refresh a channel's login; the stored history tools still work. Posts an agent credential creates are labelled **MCP agent**.
 
@@ -219,8 +219,8 @@ The API key and MCP setup live in **Settings > Agents / Dev** for workspace admi
 ## Troubleshooting
 
 - **`401` or "Invalid API Key or OAuth token".** The key was rotated, mistyped, or sent in the wrong form. `/mcp` takes the key with or without `Bearer `, the REST API only without it.
-- **The browser sign-in window never opens.** Your client may not support OAuth for remote servers. Use the API key address instead.
-- **"redirect_uri host is not a verified domain".** A web client is trying to register a callback outside the allowed list. Use a local client or the API key address.
+- **The browser sign-in window never opens.** Your client may not support OAuth for remote servers. Use the same address with a key in the client's HTTP headers instead.
+- **"redirect_uri host is not a verified domain".** A web client is trying to register a callback outside the allowed list. Use a local client, or a key in the client's HTTP headers.
 - **A tool is missing.** The server lists only the tools your connection address offers. See [MCP tools](/docs/mcp/tools).
 
 ## Weekly drafts from your results
