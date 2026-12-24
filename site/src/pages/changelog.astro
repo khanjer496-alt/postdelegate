@@ -5,9 +5,7 @@ import { SITE } from '../data/site';
 // Add an entry only once the release that contains it is live on app.postdelegate.com.
 const releases: { date: string; items: { title: string; text: string; href?: string }[] }[] = [
   { date: '2026-12-24', items: [
-    { title: 'Fixes', text: 'TikTok channels stay connected through short TikTok outages. Posts made by an AI assistant renew the channel’s access before they publish. Daily statistics no longer skip a channel whose access ran out.' },
-  ] },
-  { date: '2026-12-23', items: [
+    { title: 'Fixes', text: 'TikTok channels stay connected through short TikTok outages. When a channel’s access has expired or is about to, a post made by an AI assistant renews it before it publishes. Daily statistics try to renew expired access before they skip a channel.' },
     { title: 'Plugin for Claude', text: 'Add the PostDelegate connector and a skill with the posting rules in one step from Claude’s plugin directory.', href: '/docs/mcp/claude#add-the-plugin' },
   ] },
   { date: '2026-12-16', items: [

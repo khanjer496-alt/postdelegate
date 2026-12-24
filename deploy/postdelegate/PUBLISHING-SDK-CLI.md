@@ -4,7 +4,7 @@ Two packages live in this repo and are published from `main`:
 
 | Package | Path | Name on npm | Version | License |
 | --- | --- | --- | --- | --- |
-| Node.js SDK | `apps/sdk` | `@postdelegate/node` | 1.0.0 | AGPL-3.0 (kept from the original `apps/sdk`) |
+| Node.js SDK | `apps/sdk` | `@postdelegate/node` | 1.1.0 | AGPL-3.0 (kept from the original `apps/sdk`) |
 | Command-line tool | `apps/cli` | `postdelegate` (bin: `postdelegate`) | 1.0.0 | AGPL-3.0 (same as the app) |
 
 The CLI bundles the SDK at build time, so `postdelegate` has no runtime dependencies and the two packages
@@ -63,7 +63,7 @@ Scoped packages are private by default, `--access public` is required for `@post
 ## Verify after publishing
 
 ```bash
-npm view @postdelegate/node version        # 1.0.0
+npm view @postdelegate/node version        # 1.1.0
 npm view postdelegate version              # 1.0.0
 cd "$(mktemp -d)" && npx --yes postdelegate@1.0.0 --version
 POSTDELEGATE_API_KEY=dummy npx --yes postdelegate@1.0.0 channels   # expect exit 3 "Authentication failed"
