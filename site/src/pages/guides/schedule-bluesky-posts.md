@@ -96,7 +96,7 @@ curl -X POST https://app.postdelegate.com/api/public/v1/posts \
   -H "Content-Type: application/json" \
   -d '{
     "type": "schedule",
-    "date": "2026-11-05T14:00:00.000Z",
+    "date": "2027-11-05T14:00:00.000Z",
     "shortLink": false,
     "tags": [],
     "posts": [

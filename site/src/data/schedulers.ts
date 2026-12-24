@@ -156,7 +156,7 @@ export const SCHEDULERS: Scheduler[] = [
   {
     slug: "tiktok-scheduler", key: "tiktok", name: "TikTok",
     action: "Schedule TikTok Videos",
-    description: "Schedule TikTok videos from one calendar. Send a video to the TikTok inbox, or publish it privately until TikTok finishes its posting audit. 7-day free trial, no card required.",
+    description: "Schedule TikTok videos from one calendar. Send them to the TikTok inbox, or publish privately until TikTok finishes its audit. 7-day free trial, no card.",
     h1: "Schedule TikTok videos from one calendar.",
     intro: "Connect a TikTok account to PostDelegate and schedule videos alongside the rest of your plan. Until TikTok finishes its Direct Post audit, videos published directly can only be set to Only me, and the TikTok account has to be private. To publish publicly, send the video to your TikTok inbox and post it from the TikTok app.",
     about: [

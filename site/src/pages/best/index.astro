@@ -5,7 +5,7 @@ import { BEST_LISTS, bestHref, bestIncluded } from '../../data/best-lists';
 import { SITE } from '../../data/site';
 const list = { '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'PostDelegate best-of lists', url: `${SITE.url}/best`, hasPart: BEST_LISTS.map((l) => ({ '@type': 'Article', headline: l.h1, url: `${SITE.url}${bestHref(l)}` })) };
 ---
-<Doc title="Best Social Media Schedulers, MCP Servers and APIs, Sourced" description="Lists of social media schedulers, MCP servers and APIs that meet one stated rule, with every fact linked to the vendor's own page. PostDelegate makes them and is on them." h1="Best-of lists, with a rule and a source for every fact" eyebrow="Best of" lead="Each list says which tools got on it and why, and in what order. Every fact links to the page it was read from." jsonLd={[list]}>
+<Doc title="Best Social Media Schedulers, MCP Servers and APIs, Sourced" description="Social media schedulers, MCP servers and APIs that meet one stated rule, with facts linked to vendor pages. PostDelegate makes these lists and is on them." h1="Best-of lists, with a rule and a source for every fact" eyebrow="Best of" lead="Each list says which tools got on it and why, and in what order. Every fact links to the page it was read from." jsonLd={[list]}>
   <a slot="actions" href="/compare" class="button button-outline">All comparisons</a>
   <p class="doc-note"><strong>PostDelegate makes these lists, and it appears on them wherever it meets the rule.</strong> It is placed by the same rules as every other tool and marked “Ours”. There are no ratings, scores or reviews, and no vendor paid to be listed.</p>
   <div class="document-grid">

@@ -97,7 +97,7 @@ const tools = scheduler?.guides?.filter((guide) => guide.href.startsWith('/tools
         </table>
         {sizes.note && <p>{sizes.note}</p>}
         <p class="text-sm">Source{sizes.sources.length > 1 ? 's' : ''}, checked {CHECKED}: {sizes.sources.map(([label, link], i) => <>{i > 0 && ', '}<a href={link} rel="noopener">{label}</a></>)}</p>
-        <p>See <a href="/tools/social-image-sizes">image sizes for every network</a>.</p>
+        <p>See <a href="/tools/social-image-sizes">image sizes for other networks</a>.</p>
       </>}
       {otherKind && (kind === 'resizer'
         ? <p>Check your {counter.what} before posting with the <a href={otherKind}>{n} character counter</a>.</p>

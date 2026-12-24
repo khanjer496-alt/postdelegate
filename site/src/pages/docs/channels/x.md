@@ -1,7 +1,7 @@
 ---
 layout: ../../../layouts/DocsLayout.astro
 title: Schedule X (Twitter) posts with your own developer app
-description: Connect X to PostDelegate through an X developer app you create yourself. What you need, the app settings, the four keys to paste, who pays for API use, and fixes for common errors.
+description: Connect X to PostDelegate through your own X developer app. The app settings, the four keys to paste, who pays for API use, and fixes for common errors.
 ---
 
 PostDelegate can schedule posts and threads to X (Twitter) next to your other channels. You need **an X developer app that you create yourself**, and X bills your developer account for API use. PostDelegate doesn't offer a shared X connection. X appears in **Add Channel** as **X (Own app)**.
