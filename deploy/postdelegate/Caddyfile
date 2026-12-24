@@ -86,8 +86,8 @@ app.postdelegate.com {
     # check, served by the backend under /api: the protected-resource
     # metadata of /api/mcp (path-inserted only, the root stays unanswered),
     # the server card and the OpenAI challenge. The bare root is listed too,
-    # so the backend answers it with its own 404 JSON: unrouted it reached the
-    # frontend instead and redirected a discovery client to /auth/login.
+    # so the backend answers it with its own 404 JSON; unrouted, the frontend
+    # would answer it with a 404 of its own.
     @mcpWellKnown path /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/api/mcp /.well-known/mcp.json /.well-known/mcp/server-card.json /.well-known/openai-apps-challenge
     handle @mcpWellKnown {
         rewrite * /api{uri}
@@ -253,8 +253,8 @@ staging.postdelegate.com {
     }
     # MCP discovery documents for directories and the ChatGPT app domain
     # check, served by the backend under /api. The bare root is listed too, so
-    # the backend answers it with its own 404 JSON: unrouted it reached the
-    # frontend instead and redirected a discovery client to /auth/login.
+    # the backend answers it with its own 404 JSON; unrouted, it would ask for
+    # the staging login.
     @mcpWellKnown path /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/api/mcp /.well-known/mcp.json /.well-known/mcp/server-card.json /.well-known/openai-apps-challenge
     handle @mcpWellKnown {
         rewrite * /api{uri}
@@ -267,8 +267,7 @@ staging.postdelegate.com {
 
     # Digital Asset Links for the Android TWA (Play verification). Served as
     # static JSON with no redirect or auth; an unrouted /.well-known/* path
-    # reaches the frontend, which has no such file. Include every active Play
-    # signing key.
+    # would ask for the staging login. Include every active Play signing key.
     # Rollback: restore the Caddyfile backup and this file, then reload.
     @assetLinks path /.well-known/assetlinks.json
     handle @assetLinks {
