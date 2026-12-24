@@ -96,6 +96,15 @@ const safeJson = (value: object) => JSON.stringify(value).replace(/</g, '\\u003c
     <Header lang={lang} />
     <main id="main"><slot /></main>
     <Footer lang={lang} />
+    {/* <details open data-phone-fold> is closed on phones and always open on wider screens, where its
+    summary cannot be used. Without JavaScript it stays open everywhere. */}
+    <script is:inline>
+      (function (phone, folds) {
+        var fold = function () { folds.forEach(function (el) { el.open = !phone.matches; el.querySelector('summary').tabIndex = phone.matches ? 0 : -1; }); };
+        fold();
+        phone.addEventListener('change', fold);
+      })(matchMedia('(max-width: 600px)'), document.querySelectorAll('[data-phone-fold]'));
+    </script>
     <!--/email_off-->
     <script>
       import { SITE } from '../data/site';

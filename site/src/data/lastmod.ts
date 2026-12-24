@@ -22,6 +22,8 @@ const factsRelease = '2026-12-23';
 // The Claude plugin, and what Medium and TikTok posts need.
 const pluginRelease = '2026-12-24';
 const visibilityRelease = '2026-12-24';
+// The home page rewritten around approving what an assistant drafts.
+const homeRelease = '2026-12-25';
 for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
   LASTMOD[lang || '/'] = metaRelease;
   LASTMOD[lang + '/pricing'] = metaRelease;
@@ -100,7 +102,7 @@ LASTMOD['/compare/buffer-vs-metricool'] = auditRelease;
 
 // Facts re-read against the code and vendor pages, a Claude and Instagram guide, and a Blotato page.
 for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
-  LASTMOD[lang || '/'] = visibilityRelease;
+  LASTMOD[lang || '/'] = homeRelease;
   for (const page of [
     '/agents', '/alternatives', '/api', '/claude-cowork', '/codex', '/compare', '/mcp', '/platforms', '/pricing',
   ]) LASTMOD[lang + page] = visibilityRelease;

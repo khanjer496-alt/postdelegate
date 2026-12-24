@@ -1,25 +1,51 @@
 ---
+// The working sample in the home page hero: one request to Claude, the drafts it leaves in
+// PostDelegate, and the day they land on once a person approves. Without JavaScript it stays a
+// picture of the waiting drafts.
+import Icon from './Icon.astro';
+import NetworkBadge from './NetworkBadge.astro';
+import { AVAILABLE_NETWORKS, type Network } from '../data/networks';
+import { TRIAL_DAYS } from '../data/plans';
+import { authHref } from '../data/site';
 import { strings, type Lang } from '../i18n';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
-const h = strings(lang).home;
-const preview = h.preview;
+const t = strings(lang);
+const preview = t.home.preview;
+const drafts = (Object.entries(preview.posts) as [string, string][]).map(([key, text]) => ({ network: AVAILABLE_NETWORKS.find((n) => n.key === key)!, text }))
+  .filter((draft): draft is { network: Network; text: string } => Boolean(draft.network));
+// Wednesday to Sunday of any week, so Friday sits in the middle.
+const days = [7, 8, 9, 10, 11].map((day) => new Date(Date.UTC(2026, 0, day)).toLocaleDateString(t.dateLocale, { weekday: 'short', timeZone: 'UTC' }));
 ---
-<section id="approval-preview" class="hero-visual" tabindex="-1" aria-label={preview.tryApproval}>
-  <img class="workspace" src="/images/postdelegate-workspace.webp" width="1600" height="1000" fetchpriority="high" alt={h.demoAlt} />
+<section id="approval-preview" class="hero-visual" tabindex="-1" aria-label={preview.label}>
+  <div class="ask">
+    <p class="who"><span class="claude"><Icon name="claude" class="size-4" /></span>{preview.asking}<span class="sample">{preview.sample}</span></p>
+    <p class="request">{preview.ask}</p>
+  </div>
   <div class="review">
-    <div class="row">
-      <span class="avatar" aria-hidden="true">LC</span>
-      <div><b>Lumen Coffee</b><small>Bluesky · {preview.time}</small></div>
-      <span class="sample">{preview.sample}</span>
+    <p class="who"><img src="/mark.svg" width="22" height="22" alt="" />{preview.waiting}</p>
+    <ul>
+      {drafts.map(({ network, text }, i) => (
+        <li>
+          <NetworkBadge n={network} size="sm" />
+          <div><b>{network.name}</b><p data-copy={i === 0 ? '' : undefined} data-revised={i === 0 ? preview.revised : undefined}>{text}</p></div>
+          {i === 0 && <img src="/images/sample-tasting.svg" width="56" height="56" alt="" />}
+        </li>
+      ))}
+    </ul>
+    <div class="week" aria-hidden="true">
+      {days.map((day, i) => (
+        <span class:list={['day', { 'is-slot': i === 2 }]}>
+          <small>{day}</small>
+          {i === 2 && <span class="slot"><span class="landed">{drafts.map(({ network }) => <NetworkBadge n={network} size="xs" />)}</span><em dir="ltr">10:00</em></span>}
+        </span>
+      ))}
     </div>
-    <div aria-live="polite" aria-atomic="true">
-      <p data-copy data-revised={preview.revised}>{preview.draft}</p>
-      <strong data-status data-approved={h.cardScheduled} data-edited={preview.edited}>{h.cardDraft}</strong>
-    </div>
+    <p class="status" data-status data-approved={preview.approved} data-edited={preview.edited} aria-live="polite">{preview.draft}</p>
     <div data-preview-actions hidden>
-      <button type="button" data-edit data-pulse-goal="sample_edit">{preview.edit}</button>
       <button type="button" data-approve data-pulse-goal="sample_approve">✓ {preview.approve}</button>
+      <button type="button" data-edit data-pulse-goal="sample_edit">{preview.edit}</button>
+      <a href={authHref(lang, 'trial')} data-trial data-pulse-goal="trial_clicked" data-pulse-goal-location="sample" hidden>{t.home.startTrial(TRIAL_DAYS)}</a>
       <button type="button" data-reset hidden>{preview.reset} ↺</button>
     </div>
   </div>
@@ -32,6 +58,7 @@ const preview = h.preview;
     const edit = demo.querySelector<HTMLButtonElement>('[data-edit]')!;
     const approve = demo.querySelector<HTMLButtonElement>('[data-approve]')!;
     const reset = demo.querySelector<HTMLButtonElement>('[data-reset]')!;
+    const trial = demo.querySelector<HTMLAnchorElement>('[data-trial]')!;
     const original = copy.textContent;
     const draft = status.textContent;
     demo.querySelector<HTMLElement>('[data-preview-actions]')!.hidden = false;
@@ -43,36 +70,71 @@ const preview = h.preview;
       approve.focus({ preventScroll: true });
     });
     approve.addEventListener('click', () => {
-      status.textContent = '✓ ' + status.dataset.approved!;
+      status.textContent = status.dataset.approved!;
+      demo.classList.add('is-approved');
       edit.hidden = approve.hidden = true;
-      reset.hidden = false;
+      reset.hidden = trial.hidden = false;
       reset.focus({ preventScroll: true });
+    });
+    // It appears where Approve was, so the second click of a double click must not follow it.
+    trial.addEventListener('click', (event) => {
+      if (event.detail > 1) event.preventDefault();
     });
     reset.addEventListener('click', () => {
       copy.textContent = original;
       status.textContent = draft;
+      demo.classList.remove('is-approved');
       edit.hidden = approve.hidden = false;
-      reset.hidden = true;
-      edit.focus({ preventScroll: true });
+      reset.hidden = trial.hidden = true;
+      approve.focus({ preventScroll: true });
     });
   }
 </script>
 <style>
-  section{width:min(100%,620px);margin:auto;min-width:0;text-align:start;scroll-margin-top:92px}
-  .workspace{display:block;width:100%;height:auto;border:1px solid #494652;border-radius:16px;box-shadow:0 18px 80px #0004}
-  .review{position:relative;width:min(94%,434px);margin:-12% auto 0;padding:21px 24px;border:1px solid #58555e;background:#19191d;color:#fafafa;border-radius:18px;box-shadow:0 24px 50px #0007}
-  .row,[data-preview-actions]:not([hidden]){display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  .avatar{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:#eee1cc;color:#493027;font-weight:800;font-size:14px}
-  b,small,strong{display:block;line-height:1.5}
-  small,.sample{color:#c3bfcb;font-size:12px}
-  .sample{margin-inline-start:auto;border:1px solid #4b4752;padding:4px 9px;border-radius:8px}
-  p{margin:16px 0 8px;font-size:16px;line-height:1.55;min-height:3.1em;text-wrap:pretty}
-  strong{font-size:13px;color:#c8ff4d}
-  [data-preview-actions]{margin-top:15px}
-  button{padding:9px 15px;min-height:44px;border-radius:11px;border:1px solid #58565f;font-size:14px;color:white;cursor:pointer;font-weight:650;background:#25252b}
+  section{width:min(100%,560px);margin-inline:auto;min-width:0;text-align:start;scroll-margin-top:92px}
+  .who{display:flex;align-items:center;gap:9px;margin:0;color:#d5d0de;font-size:13px;font-weight:650;line-height:1.4}
+  .claude{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:#f7efe9;color:#c15f3c}
+  .sample{margin-inline-start:auto;padding:3px 9px;border:1px solid #4b4752;border-radius:8px;color:#c3bfcb;font-size:12px;font-weight:500}
+  .ask{width:92%;padding:16px 18px 40px;border:1px solid #35313d;border-radius:22px;background:#16151a}
+  .request{margin:10px 0 0;color:#fff;font-size:15px;line-height:1.55;text-wrap:pretty}
+  .review{position:relative;width:96%;margin-block-start:-24px;margin-inline-start:auto;padding:18px;border:1px solid #5b4bb0;border-radius:22px;background:#1b1826;box-shadow:0 30px 70px -20px #000}
+  ul{display:grid;gap:1px;margin:14px 0 0;padding:0;list-style:none}
+  li{display:flex;align-items:flex-start;gap:12px;padding-block:11px;border-top:1px solid #ffffff14}
+  li div{flex:1;min-width:0}
+  li img{flex:none;border-radius:10px}
+  b{display:block;color:#fff;font-size:13px;line-height:1.4}
+  li p{margin:2px 0 0;color:#ddd8e8;font-size:14px;line-height:1.5;text-wrap:pretty}
+  .week{display:grid;grid-template-columns:1fr 1fr 1.9fr 1fr 1fr;gap:6px;margin-top:10px}
+  .day{display:flex;flex-direction:column;gap:6px;min-width:0;height:84px;padding:8px;border-radius:12px;background:#ffffff0a;text-align:center}
+  .day small{color:#a9a3b8;font-size:12px;line-height:1.3;white-space:nowrap}
+  .is-slot small{color:#fff;font-weight:700}
+  .slot{position:relative;display:grid;place-content:center;flex:1;border:1.5px dashed #7357ff;border-radius:9px;color:#c9bfff}
+  .slot em{font-size:13px;font-style:normal;font-weight:700;line-height:1.3}
+  .landed{display:none;justify-content:center;gap:3px;margin-bottom:2px}
+  .is-approved .slot{border:0;background:#c8ff4d;color:#141511}
+  .is-approved .slot em{font-size:12px}
+  .is-approved .landed{display:flex}
+  .status{margin:12px 0 0;color:#c8ff4d;font-size:14px;font-weight:650;line-height:1.5}
+  [data-preview-actions]:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  button,a{padding:9px 16px;min-height:44px;border:1px solid #58565f;border-radius:11px;background:#25232e;color:#fff;font-size:14px;font-weight:650;cursor:pointer}
+  a:not([hidden]){display:inline-grid;place-items:center;text-align:center}
   button:hover{border-color:#c8ff4d}
-  button:focus-visible{outline:2px solid white;outline-offset:3px}
-  [data-approve]{background:#c8ff4d;color:#141511;border-color:#c8ff4d}
-  [data-approve]:hover{background:#deff95}
-  @media(max-width:550px){.review{padding:15px;margin-top:-8%}.row{gap:7px}.sample{border:0;padding:0}.avatar{width:32px;height:32px;font-size:12px}b,p{font-size:14px}button{padding-inline:10px;font-size:13px}}
+  :is(button,a):focus-visible{outline:2px solid white;outline-offset:3px}
+  [data-approve],[data-trial]{border-color:#c8ff4d;background:#c8ff4d;color:#141511}
+  :is([data-approve],[data-trial]):hover{background:#deff95}
+  /* On approval the dot from the logo's orbit carries the drafts into Friday's slot. */
+  @media(prefers-reduced-motion:no-preference){
+    .is-approved .slot{animation:slot-fill .3s ease-out .45s both}
+    .is-approved .slot::after{content:'';position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px;border-radius:50%;background:#c8ff4d;box-shadow:0 0 0 5px #c8ff4d33;animation:orbit-in .5s cubic-bezier(.5,0,.3,1) both}
+    @keyframes slot-fill{from{background:transparent;color:transparent}}
+    @keyframes orbit-in{from{transform:translate(-150px,70px);opacity:0}40%{transform:translate(-120px,-20px);opacity:1}92%{opacity:1}to{transform:none;opacity:0}}
+  }
+  @media(max-width:550px){
+    .ask{width:96%;padding:14px 14px 36px}
+    .review{width:100%;padding:14px}
+    .week{gap:4px}.day{padding:7px 3px;height:80px}
+    .day small{font-size:11px}
+    button,a{flex:1 1 auto;padding-inline:9px;font-size:13px}
+  }
+  @media(max-width:360px){.week{grid-template-columns:1fr 1fr 2.4fr 1fr 1fr}}
 </style>

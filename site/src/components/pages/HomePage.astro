@@ -1,14 +1,13 @@
 ---
-// Show the connected assistants and available destinations alongside
-// the workflow. Counts and links come from the same catalog as pricing.
-import StoreLinks from '../StoreLinks.astro';
-import NetworkBadge from '../NetworkBadge.astro';
+// The home page. Counts, prices and links come from the same catalog as pricing, and the
+// competitor price from the comparison pages' data, so nothing here is typed in twice.
 import Base from '../../layouts/Base.astro';
 import Faq from '../Faq.astro';
 import CtaBand from '../CtaBand.astro';
 import ApprovalPreview from '../ApprovalPreview.astro';
 import { BOT_GUIDES } from '../../data/agent-guides';
 import Icon from '../Icon.astro';
+import LogoStack from '../LogoStack.astro';
 import OrbitAccent from '../OrbitAccent.astro';
 import NetworkGrid from '../NetworkGrid.astro';
 import Testimonials from '../Testimonials.astro';
@@ -16,6 +15,7 @@ import Pricing from '../Pricing.astro';
 import { AVAILABLE_NETWORKS, FEATURED_LIVE_NETWORKS, connectName } from '../../data/networks';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
 import { SITE, authHref } from '../../data/site';
+import { tool, tieredMonthly } from '../../data/tools';
 import { localeHref, localizeLinks, strings, type Lang } from '../../i18n';
 import '../../styles/home.css';
 interface Props { lang: Lang }
@@ -28,153 +28,164 @@ const lowestPrice = Math.min(...PLANS.map((p) => p.monthly));
 const faq = h.faq({ count: liveCount, live: AVAILABLE_NETWORKS.map(connectName).join(', '), days: TRIAL_DAYS, price: lowestPrice });
 const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.replace(/<[^>]+>/g, '') } })) };
 const appLd = { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'PostDelegate', applicationCategory: 'BusinessApplication', operatingSystem: 'Web, iOS, Android', url: SITE.url, description: h.appDescription, featureList: h.appFeatures, inLanguage: lang, image: new URL('/og.png', SITE.url).href, screenshot: { '@type': 'ImageObject', url: new URL('/images/postdelegate-workspace.webp', SITE.url).href, width: 1600, height: 1000, caption: h.demoAlt }, offers: { '@type': 'AggregateOffer', priceCurrency: 'USD', lowPrice: lowestPrice, highPrice: Math.max(...PLANS.map((p) => p.monthly)), offerCount: PLANS.length } };
-// Features: the calendar card carries the real workspace screenshot; the other three get a stroke icon.
-const featureMeta = [
-  { href: '/docs/posts' },
-  { href: '/docs/approvals', icon: 'M4 12.5 9 17.5 20 6.5' },
-  { href: '/docs/studio', icon: 'M7 3h10v18H7zM10 9l4 3-4 3z' },
-  { href: '/docs/bulk-import#bulk-schedule-videos', icon: 'M4 6h12v12H4zM8 3h12v12M8 10l4 2-4 2z' },
+// The other assistants, each with the plans that can connect (the table in /docs/mcp).
+const assistants = [
+  { text: h.aiPlans.chatgpt, links: [{ label: 'ChatGPT', href: href('/docs/mcp/chatgpt') }] },
+  { text: h.aiPlans.codex, links: [{ label: 'Codex', href: href('/codex') }] },
+  { text: h.aiPlans.cursor, links: [{ label: 'Cursor', href: href('/docs/mcp/clients#cursor') }] },
+  { text: h.aiPlans.bots, links: BOT_GUIDES.map(({ name, slug }) => ({ label: name, href: href(`/${slug}`) })) },
+  { text: h.aiPlans.other, links: [{ label: 'MCP', href: href('/mcp') }, { label: 'REST API', href: href('/api') }] },
 ];
-const [calendar, ...features] = h.features.map((f, i) => ({ ...f, ...featureMeta[i], href: href(featureMeta[i].href) }));
-// Bring your own AI: where each assistant connects.
-type AssistantLink = { label: string; href: string; icon?: string; glyph?: string; image?: string };
-const assistants: AssistantLink[] = [
-  { label: 'Claude', href: href('/claude-cowork'), icon: 'claude' },
-  { label: 'ChatGPT', href: href('/docs/mcp/chatgpt'), glyph: '❋' },
-  { label: 'Cursor', href: href('/docs/mcp/clients#cursor'), icon: 'cursor' },
-  ...BOT_GUIDES.map(({ name, slug, image }) => ({ label: name, href: href(`/${slug}`), image })),
-];
-const aiLinks: AssistantLink[] = [
-  ...assistants,
-  { label: 'MCP', href: href('/mcp'), glyph: '↗' },
-  { label: 'REST API', href: href('/api'), glyph: '{ }' },
-];
+// The same comparison as /compare/buffer: Buffer Team is priced per channel, our Team plan is flat.
+const team = PLANS.find((plan) => plan.slug === 'team')!;
+const buffer = tool('buffer');
+const bufferTeam = tieredMonthly(buffer, 'team', team.channels);
+const bufferChecked = new Date(`${buffer.checked}T00:00:00Z`).toLocaleDateString(t.dateLocale, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 ---
 <Base title={h.title} description={h.description(liveCount)} jsonLd={[appLd, faqLd]} lang={lang}>
   <section class="home-hero" aria-labelledby="hero-title">
     <div class="hero-sky" aria-hidden="true"><span class="hero-grid"></span><span class="hero-glow"></span></div>
-    <div class="home-wide hero-layout">
+    <div class="container hero-layout">
       <div class="hero-copy">
-        <div class="hero-assistants" dir="ltr">
-          {assistants.map((link) => (
-            <a href={link.href}>
-              {link.image ? <img src={link.image} width="20" height="20" alt="" /> : link.icon ? <Icon name={link.icon} class="size-5" /> : <span aria-hidden="true">{link.glyph}</span>}
-              {link.label}
-            </a>
-          ))}
-        </div>
-        <h1 id="hero-title">{h.h1}<span class="hero-mark">{h.h1Mark}<OrbitAccent kind="arc" /></span></h1>
+        <h1 id="hero-title">{h.h1}<span class="hero-mark"><OrbitAccent kind="arc" />{h.h1Mark}</span>{h.h1End}</h1>
         <p class="hero-description">{h.lead(liveCount)}</p>
         <div class="hero-actions">
-          <a class="hero-cta" href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked"><span>{h.startTrial(TRIAL_DAYS)}</span><span class="cta-orb" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h9m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
-          <a class="text-link hero-compare" href={lang === 'en' ? '/demo' : '#approval-preview'} data-pulse-goal={lang === 'en' ? 'demo_opened' : 'approval_preview_clicked'} data-pulse-goal-location="home">{h.preview.tryApproval} <span aria-hidden="true">{lang === 'en' ? '→' : '↓'}</span></a>
+          <a class="hero-cta" href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked" data-pulse-goal-location="hero"><span>{h.startTrial(TRIAL_DAYS)}</span><span class="cta-orb" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h9m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
+          <a class="text-link hero-demo" href={lang === 'en' ? '/demo' : '#approval-preview'} data-pulse-goal={lang === 'en' ? 'demo_opened' : 'approval_preview_clicked'} data-pulse-goal-location="home">{h.preview.tryApproval} <span aria-hidden="true">{lang === 'en' ? '→' : '↓'}</span></a>
           <p class="hero-trial-note">{h.trialNote(lowestPrice)}</p>
-          <StoreLinks lang={lang} />
         </div>
-        <div class="hero-availability">
-          <a class="hero-networks" href={href('/platforms')} aria-label={t.launch.available(liveCount)}>
-            {FEATURED_LIVE_NETWORKS.slice(0, 15).map((n) => <span title={connectName(n)}><NetworkBadge n={n} size="sm" /></span>)}
-            {liveCount > 15 && <span class="hero-more">+{liveCount - 15}</span>}
-          </a>
-          <p>{t.launch.examples}</p>
-          <a class="text-link mobile-demo" href={lang === 'en' ? '/demo' : '#approval-preview'} data-pulse-goal={lang === 'en' ? 'demo_opened' : 'approval_preview_clicked'} data-pulse-goal-location="home">{h.preview.tryApproval} <span aria-hidden="true">{lang === 'en' ? '→' : '↓'}</span></a>
-        </div>
+        <a class="hero-networks" href="#channels"><LogoStack networks={FEATURED_LIVE_NETWORKS} max={6} size="sm" decorative lang={lang} /><span>{t.launch.available(liveCount)}</span></a>
       </div>
       <ApprovalPreview lang={lang} />
     </div>
   </section>
 
-  <section class="relay-section" aria-labelledby="steps-title">
-    <div class="container">
-      <h2 class="eyebrow relay-title" id="steps-title">{h.stepsTitle}</h2>
-        <fieldset class="mode-toggle">
-          <legend class="sr-only">{h.modeLabel}</legend>
-          <input type="radio" name="home-mode" id="home-mode-classic" value="classic" />
-          <label for="home-mode-classic">{h.modeClassic}</label>
-          <input type="radio" name="home-mode" id="home-mode-ai" value="ai" checked />
-          <label for="home-mode-ai"><span aria-hidden="true">✦</span> {h.modeAi}</label>
-        </fieldset>
-      <div class="relay-wrap">
-      <span class="relay-track" aria-hidden="true"><span class="relay-comet"></span></span>
-      <ol class="relay">
-        {h.steps.map((step, i) => (
-          <li class="relay-step reveal">
-            <span class:list={['relay-icon', ['is-ai', 'is-you', 'is-pd'][i]]} aria-hidden="true">{i === 0 ? '✦' : i === 1 ? '✓' : <img src="/mark.svg" width="28" height="28" alt="" />}</span>
-            <h3><span class="mode-ai">{step}</span><span class="mode-classic">{h.classicSteps[i]}</span></h3>
-          </li>
-        ))}
-      </ol>
+  <section class="section ai-section" id="ai" aria-labelledby="ai-title">
+    <div class="container ai-layout">
+      <div class="ai-lead">
+        <h2 class="section-heading" id="ai-title">{h.aiTitle}</h2>
+        <p class="section-intro">{h.aiIntro}</p>
+        <div class="ai-claude">
+          <span class="ai-claude-mark" aria-hidden="true"><Icon name="claude" class="size-7" /></span>
+          <div>
+            <h3>Claude</h3>
+            <p>{h.claudeText}</p>
+            <a class="text-link" href={href('/claude-cowork')}>{h.claudeLink} <span aria-hidden="true">→</span></a>
+            <p class="ai-proof" set:html={localizeLinks(lang, h.aiProof)} />
+            <small>{h.claudeNote}</small>
+          </div>
+        </div>
+      </div>
+      <div class="ai-more">
+        <details class="ai-fold" open data-phone-fold>
+          <summary><h3>{h.aiPlansTitle}</h3></summary>
+          <ul class="ai-plans">
+            {assistants.map(({ links, text }) => <li><span class="ai-names">{links.map((link) => <a href={link.href}>{link.label}</a>)}</span><span>{text}</span></li>)}
+          </ul>
+        </details>
+        <p class="ai-hold"><b>{h.aiApprovalTitle}</b> {h.aiApprovalText}</p>
+        <p class="ai-self">{h.aiSelf}</p>
       </div>
     </div>
   </section>
 
-  <section class="section networks-section" id="channels" aria-labelledby="channels-title">
-    <div class="container">
-      <div class="section-head reveal"><span class="eyebrow">{h.channelsEyebrow}</span><h2 class="section-heading" id="channels-title">{h.channelsTitle(liveCount)}</h2></div>
-      <p class="network-limits">{t.launch.examples}</p>
-      <NetworkGrid compact lang={lang} />
-    </div>
-  </section>
-
   <section class="section features-section" id="features" aria-labelledby="features-title">
-    <div class="home-wide">
-      <div class="section-head reveal"><span class="eyebrow">{h.featuresEyebrow}</span><h2 class="section-heading" id="features-title">{h.featuresTitle}</h2></div>
-      <div class="feature-grid">
-        <article class="feature-card feature-calendar reveal">
-          <div class="feature-copy">
-            <h3><a class="feature-link" href={calendar.href}>{calendar.title}</a></h3>
-            <p>{calendar.text}</p>
+    <div class="container">
+      <h2 class="section-heading" id="features-title">{h.featuresTitle}</h2>
+      <article class="feature-approvals">
+        <div class="feature-copy">
+          <h3>{h.features.approvals.title}</h3>
+          <p>{h.features.approvals.text}</p>
+          <a class="text-link" href={href('/docs/approvals')} aria-label={`${h.learnMore}: ${h.features.approvals.title}`}>{h.learnMore} <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="client-page" role="img" aria-label={h.client.alt}>
+          <div class="paper">
+            <p class="paper-from"><span class="paper-avatar">LC</span><b>Lumen Coffee</b></p>
+            <img src="/images/sample-tasting.svg" width="120" height="120" alt="" loading="lazy" />
+            <p>{h.preview.posts.instagram}</p>
+            <p class="paper-actions"><span>{h.client.approve}</span><span>{h.client.changes}</span></p>
           </div>
-          <figure class="demo-frame">
-            <div class="demo-browser" aria-hidden="true"><span></span><span></span><span></span><span class="demo-address">app.postdelegate.com</span></div>
-            <img src="/images/postdelegate-workspace.webp" width="1600" height="1000" alt={h.demoAlt} loading="lazy" decoding="async" />
-          </figure>
+          <p class="client-note"><b>{h.client.from}</b>{h.client.note}</p>
+        </div>
+      </article>
+      <article class="feature-calendar">
+        <div class="feature-copy">
+          <h3>{h.features.calendar.title}</h3>
+          <p>{h.features.calendar.text}</p>
+          <a class="text-link" href={href('/docs/posts')} aria-label={`${h.learnMore}: ${h.features.calendar.title}`}>{h.learnMore} <span aria-hidden="true">→</span></a>
+        </div>
+        <picture>
+          <source media="(max-width:767px)" srcset="/images/postdelegate-calendar-detail-phone.webp" width="386" height="188" />
+          <img src="/images/postdelegate-calendar-detail.webp" width="772" height="342" alt={h.calendarAlt} loading="lazy" decoding="async" />
+        </picture>
+      </article>
+      <div class="feature-pair">
+        <article>
+          <div class="clip" role="img" aria-label={h.studioAlt}><img src="/images/sample-tasting.svg" width="120" height="120" alt="" loading="lazy" /><span>{h.studioCaption}</span></div>
+          <div class="feature-copy">
+            <h3>{h.features.studio.title}</h3>
+            <p>{h.features.studio.text}</p>
+            <a class="text-link" href={href('/docs/studio')} aria-label={`${h.learnMore}: ${h.features.studio.title}`}>{h.learnMore} <span aria-hidden="true">→</span></a>
+          </div>
         </article>
-        {features.map((f) => (
-          <article class="feature-card reveal">
-            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d={f.icon} /></svg></span>
-            <h3><a class="feature-link" href={f.href}>{f.title}</a></h3>
-            <p>{f.text}</p>
-            <span class="feature-arrow" aria-hidden="true">↗</span>
-          </article>
-        ))}
+        <article>
+          <div class="slots" role="img" aria-label={h.bulkAlt}>
+            {[5, 6, 8, 9].map((day) => <span class="slot-day"><small>{new Date(Date.UTC(2026, 0, day)).toLocaleDateString(t.dateLocale, { weekday: 'short', timeZone: 'UTC' })}</small><span class="slot-clip"><svg viewBox="0 0 24 24"><path d="M9 6.5v11l9-5.5z" /></svg></span><small dir="ltr">09:00</small></span>)}
+          </div>
+          <div class="feature-copy">
+            <h3>{h.features.bulk.title}</h3>
+            <p>{h.features.bulk.text}</p>
+            <a class="text-link" href={href('/docs/bulk-import#bulk-schedule-videos')} aria-label={`${h.learnMore}: ${h.features.bulk.title}`}>{h.learnMore} <span aria-hidden="true">→</span></a>
+          </div>
+        </article>
       </div>
     </div>
   </section>
 
   <Testimonials lang={lang} />
 
-  <section class="section ai-section" id="ai" aria-labelledby="ai-title">
-    <div class="container ai-panel reveal">
-      <span class="eyebrow">{h.aiEyebrow}</span>
-      <h2 class="section-heading" id="ai-title">{h.aiTitleA}{' '}<br />{h.aiTitleB}<span class="ink-circle">{h.aiMark}<OrbitAccent kind="ring" /></span></h2>
-      <p class="section-intro">{h.aiIntro}</p>
-      <ul class="ai-links" aria-label={h.aiLinksLabel}>
-        {aiLinks.map((link) => <li><a href={link.href}><span class="ai-glyph" aria-hidden="true">{link.image ? <img src={link.image} width="18" height="18" alt="" /> : link.icon ? <Icon name={link.icon} class="size-4" /> : link.glyph}</span>{link.label}<span class="ai-arrow" aria-hidden="true">↗</span></a></li>)}
-      </ul>
-      <p class="home-pricing-more" set:html={localizeLinks(lang, h.aiProof)} />
+  <section class="section networks-section" id="channels" aria-labelledby="channels-title">
+    <div class="container">
+      <h2 class="section-heading" id="channels-title">{h.channelsTitle(liveCount)}</h2>
+      <NetworkGrid compact lang={lang}>
+        <p set:html={h.instagramNote} />
+        <p set:html={h.tiktokNote} />
+      </NetworkGrid>
+    </div>
+  </section>
+
+  <section class="switch-section" aria-labelledby="switch-title">
+    <div class="container switch-layout">
+      <div>
+        <h2 class="section-heading" id="switch-title">{h.switchTitle({ channels: team.channels, us: team.monthly, them: bufferTeam })}</h2>
+        <p class="section-intro">{h.switchText(team.channels)}</p>
+      </div>
+      <div class="switch-prices">
+        <dl>
+          <div class="switch-us" style={`--share:${team.monthly / bufferTeam}`}><dt>PostDelegate {team.name}</dt><dd dir="ltr">${team.monthly}</dd></div>
+          <div style="--share:1"><dt>Buffer Team</dt><dd dir="ltr">${bufferTeam}</dd></div>
+        </dl>
+        <p class="switch-source" set:html={h.switchSource({ rate: buffer.perChannel!.tiers.team[0][1], url: buffer.pricingUrl, date: bufferChecked })} />
+        <p class="switch-more" set:html={localizeLinks(lang, h.compareLine)} />
+      </div>
     </div>
   </section>
 
   <section class="section home-pricing" id="pricing" aria-labelledby="pricing-title">
     <div class="container">
-      <div class="section-head reveal"><span class="eyebrow">{h.pricingEyebrow}</span><h2 class="section-heading" id="pricing-title">{h.pricingTitle}</h2></div>
-      <Pricing heading={false} lang={lang} />
-      <p class="home-pricing-more"><a class="text-link" href={href('/pricing')}>{h.pricingMore} <span aria-hidden="true">↗</span></a></p>
+      <h2 class="section-heading" id="pricing-title">{h.pricingTitle}</h2>
+      <Pricing heading={false} compact lang={lang} />
+      <p class="home-pricing-more"><a class="text-link" href={href('/pricing')}>{h.pricingMore} <span aria-hidden="true">→</span></a></p>
     </div>
-  </section>
-
-  <section class="switch-band" aria-label={t.header.compare}>
-    <p class="container" set:html={localizeLinks(lang, h.compareLine)} />
   </section>
 
   <section class="section home-faq" id="faq" aria-labelledby="faq-title">
     <div class="container">
-      <h2 class="section-heading reveal" id="faq-title">{h.faqTitle}<span class="ink-underline">{h.faqMark}<OrbitAccent kind="arc" /></span></h2>
+      <h2 class="section-heading" id="faq-title">{h.faqTitle}{h.faqMark}</h2>
       <Faq items={faq.map((f) => ({ q: f.q, a: localizeLinks(lang, f.a) }))} />
     </div>
   </section>
 
-  <CtaBand eyebrow="" title={h.ctaTitle} text={h.ctaText(TRIAL_DAYS, lowestPrice)} trialNote={false} lang={lang} />
+  <CtaBand eyebrow="" title={h.ctaTitle} text={h.ctaText(TRIAL_DAYS, lowestPrice)} trialNote={false} payNow={false} lang={lang} />
   <a class="support-bubble" href={href('/support')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 12a8 8 0 0 1 16 0v6a3 3 0 0 1-3 3h-4M4 12v5H2v-5h2Zm16 0v5h2v-5h-2Z" /></svg>{h.supportBubble}</a>
 </Base>
