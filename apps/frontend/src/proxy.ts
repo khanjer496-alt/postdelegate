@@ -74,6 +74,15 @@ export async function proxy(request: NextRequest) {
   ) {
     return NextResponse.next();
   }
+  // The backend and the reverse proxy answer the discovery documents that
+  // exist before a request gets here. For any other one a client needs a 404:
+  // redirected, it takes the login page for the document.
+  if (pathname.startsWith('/.well-known/')) {
+    return NextResponse.json(
+      { message: 'Not Found', statusCode: 404 },
+      { status: 404 }
+    );
+  }
   const androidTwaLaunch =
     isAndroidTwaQuery(nextUrl.searchParams) ||
     isAndroidTwaReferrer(request.headers.get('referer'));
