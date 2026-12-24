@@ -325,7 +325,8 @@ export const startMcp = async (app: INestApplication) => {
   });
 
   // Each OAuth-protected MCP path has RFC 9728 metadata. The ChatGPT
-  // directory validates grants bound to its RFC 8707 resource identifier.
+  // directory (audienceBound) only takes OAuth grants: those bound to its
+  // RFC 8707 resource identifier and unbound ones, see getOrgByOAuthToken.
   const createResourceMiddleware = (
     mcpPath: string,
     authorizationServer: string,
