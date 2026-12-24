@@ -2,6 +2,8 @@
 import Doc from './Doc.astro';
 import { GUIDES } from '../data/guides';
 import { SITE, CTA_LABEL, pagePath } from '../data/site';
+import { lastmodFor } from '../data/lastmod';
+import { formatDate } from '../data/tools';
 import { ogCardFor } from '../data/og-cards.mjs';
 import AppShot from '../components/AppShot.astro';
 import Faq from '../components/Faq.astro';
@@ -19,6 +21,8 @@ const withLinks = (text: string) => escape(text).replace(/\[([^\]]+)\]\(([^)]+)\
 const plain = (text: string) => text.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
 const path = pagePath(Astro.url);
 const url = new URL(path, SITE.url).href;
+// The same date as the sitemap (src/data/lastmod.ts), or the day the guide was published.
+const modified = [date, lastmodFor(path)].filter((d): d is string => Boolean(d)).sort().at(-1)!;
 const more = GUIDES.filter((guide) => `/guides/${guide.slug}` !== path);
 const card = ogCardFor(path);
 const jsonLd = [
@@ -28,13 +32,14 @@ const jsonLd = [
     { '@type': 'ListItem', position: 3, name: title, item: url }] },
   // Article wants an image; the guide's own share card is the one picture the
   // page is guaranteed to have, and it carries the headline.
-  { '@context': 'https://schema.org', '@type': 'Article', headline: title, description, url, mainEntityOfPage: url, inLanguage: 'en', datePublished: date, dateModified: date,
+  { '@context': 'https://schema.org', '@type': 'Article', headline: title, description, url, mainEntityOfPage: url, inLanguage: 'en', datePublished: date, dateModified: modified,
     ...(card ? { image: { '@type': 'ImageObject', url: new URL(card, SITE.url).href, width: 1200, height: 630 } } : {}),
     author: { '@type': 'Organization', name: 'PostDelegate', url: SITE.url }, publisher: { '@type': 'Organization', name: 'PostDelegate', url: SITE.url } },
   ...(faq.length ? [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((item) => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: plain(item.a) } })) }] : []),
 ];
 ---
 <Doc title={metaTitle ?? `${title} | PostDelegate`} description={description} h1={title} eyebrow="Guide" lead={answer ?? description} jsonLd={jsonLd}>
+  <p slot="actions" class="guide-updated">Updated <time datetime={modified}>{formatDate(modified)}</time></p>
   <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
   <a slot="actions" href="/guides" class="button button-outline">All guides</a>
   <div class="guide-body"><slot /></div>
@@ -46,3 +51,6 @@ const jsonLd = [
   <h2>More guides</h2>
   <ul>{more.map((guide) => <li><a href={`/guides/${guide.slug}`}>{guide.title}</a></li>)}</ul>
 </Doc>
+<style>
+  .guide-updated { flex-basis: 100%; margin: 0; color: var(--muted, #b9b9b9); font-size: 13px; }
+</style>

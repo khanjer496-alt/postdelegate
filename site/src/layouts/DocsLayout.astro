@@ -3,6 +3,8 @@ import Base from './Base.astro';
 import DocsSidebar from '../components/docs/DocsSidebar.astro';
 import DocsToc from '../components/docs/DocsToc.astro';
 import { DOC_PAGES, findDocSection } from '../data/docs';
+import { lastmodFor } from '../data/lastmod';
+import { formatDate } from '../data/tools';
 import { SITE, pagePath } from '../data/site';
 // Markdown pages pass { frontmatter, headings }; .astro pages pass the same props by hand.
 interface Props { frontmatter: { title: string; description: string; eyebrow?: string }; headings?: { depth: number; slug: string; text: string }[] }
@@ -18,6 +20,8 @@ const next = index > -1 && index < DOC_PAGES.length - 1 ? DOC_PAGES[index + 1] :
 const url = new URL(current, SITE.url).href;
 // Every docs page has a Markdown version at its URL plus .md (src/data/docs-markdown.ts).
 const markdown = `${current}.md`;
+// The same date as the sitemap. Nothing is shown for a page whose last real edit is not recorded.
+const modified = lastmodFor(current);
 const crumbs = [
   { name: 'PostDelegate', item: SITE.url },
   { name: 'Docs', item: new URL('/docs', SITE.url).href },
@@ -25,7 +29,7 @@ const crumbs = [
 ];
 const jsonLd = [
   { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: crumbs.map((crumb, position) => ({ '@type': 'ListItem', position: position + 1, name: crumb.name, item: crumb.item })) },
-  ...(isHome ? [] : [{ '@context': 'https://schema.org', '@type': 'TechArticle', headline: title, description, url, inLanguage: 'en', publisher: { '@type': 'Organization', name: 'PostDelegate', url: SITE.url } }]),
+  ...(isHome ? [] : [{ '@context': 'https://schema.org', '@type': 'TechArticle', headline: title, description, url, inLanguage: 'en', ...(modified ? { dateModified: modified } : {}), publisher: { '@type': 'Organization', name: 'PostDelegate', url: SITE.url } }]),
 ];
 ---
 <Base title={isHome ? title : `${title} — PostDelegate Docs`} description={description} jsonLd={jsonLd} markdown={markdown}>
@@ -33,7 +37,7 @@ const jsonLd = [
     <div class="docs-grid">
       <div class="docs-main">
         {/* Visually hidden plain text for agents reading the HTML: no links, so it never takes keyboard focus, and hidden from screen readers. */}
-        <p class="docs-agent-hint" aria-hidden="true">For AI agents: documentation index {SITE.url}/llms.txt · this page as Markdown {SITE.url}{markdown}</p>
+        <p class="docs-agent-hint" aria-hidden="true">For AI agents: product facts {SITE.url}/llms.txt · documentation index {SITE.url}/docs.md · this page as Markdown {SITE.url}{markdown}</p>
         <details class="docs-mobile-nav">
           <summary>Browse the docs<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg></summary>
           <DocsSidebar current={current} />
@@ -42,6 +46,7 @@ const jsonLd = [
           <p class="docs-crumbs"><a href="/docs">Docs</a>{!isHome && <><span aria-hidden="true">/</span><span>{eyebrow}</span></>}</p>
           <h1>{title}</h1>
           <p class="docs-lead">{description}</p>
+          {modified && <p class="docs-updated">Last updated <time datetime={modified}>{formatDate(modified)}</time></p>}
         </header>
         {headings.length > 1 && (
           <details class="docs-toc-inline"><summary>On this page<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg></summary><DocsToc headings={headings} /></details>
@@ -82,6 +87,7 @@ const jsonLd = [
   .docs-crumbs span { color: #8f8f8f; }
   .docs-head h1 { margin: 0; font-size: clamp(32px, 4.4vw, 48px); line-height: 1.1; letter-spacing: -.045em; font-weight: 800; text-wrap: balance; }
   .docs-lead { margin: 18px 0 0; color: var(--muted, #b9b9b9); font-size: 18px; line-height: 1.7; text-wrap: pretty; }
+  .docs-updated { margin: 14px 0 0; color: #8f8f8f; font-size: 13px; }
 
   .docs-mobile-nav, .docs-toc-inline { border: 1px solid #303030; border-radius: 14px; background: #151515; margin-bottom: 22px; }
   .docs-mobile-nav > summary, .docs-toc-inline > summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 16px; font-size: 14px; font-weight: 650; cursor: pointer; }
