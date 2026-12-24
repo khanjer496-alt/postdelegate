@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from 'express';
 import { Organization } from '@prisma/client';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
+import { extractBearerOrBareToken } from '@gitroom/nestjs-libraries/chat/oauth-types';
 import { HttpForbiddenException } from '@gitroom/nestjs-libraries/services/exception.filter';
 import { setSentryUserContext } from '@gitroom/nestjs-libraries/sentry/initialize.sentry';
 
@@ -21,14 +22,18 @@ export class PublicAuthMiddleware implements NestMiddleware {
   }
 
   async use(req: Request, res: Response, next: NextFunction) {
-    const auth = (req.headers.authorization ||
+    const header = (req.headers.authorization ||
       req.headers.Authorization) as string;
-    if (!auth) {
-      res.status(HttpStatus.UNAUTHORIZED).json({ msg: 'No API Key found' });
+    if (header && /^(?:Bearer\s+)?mca_/i.test(header.trim())) {
+      res.status(HttpStatus.UNAUTHORIZED).json({ msg: 'This credential is only valid for MCP.' });
       return;
     }
-    if (/^(?:Bearer\s+)?mca_/i.test(auth.trim())) {
-      res.status(HttpStatus.UNAUTHORIZED).json({ msg: 'This credential is only valid for MCP.' });
+    // "Bearer <key>" and the bare key alike, the same as the MCP address. Every
+    // check below reads the token without the prefix, so an OAuth token (pos_)
+    // is held to the OAuth rules in both forms
+    const auth = extractBearerOrBareToken(header);
+    if (!auth) {
+      res.status(HttpStatus.UNAUTHORIZED).json({ msg: 'No API Key found' });
       return;
     }
     try {
