@@ -1,9 +1,15 @@
-import { INestApplication } from '@nestjs/common';
+// the DTO only needs it to load, the examples have nothing to sanitize
+jest.mock('@gitroom/helpers/utils/sanitize.post.content', () => ({
+  sanitizePostContent: (value: string) => value,
+}));
+
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import type { AddressInfo } from 'node:net';
 import { PublicOpenApiController } from '@gitroom/backend/public-api/routes/v1/public.openapi.controller';
+import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 
 const repoRoot = join(__dirname, '../../../../../..');
 const read = (path: string) => readFileSync(join(repoRoot, path), 'utf8');
@@ -124,6 +130,90 @@ describe('public API OpenAPI document', () => {
         expect(Object.keys(operations.post.responses)).toContain('201');
         expect(Object.keys(operations.post.responses)).not.toContain('200');
       }
+    }
+  });
+
+  // OpenAI's limit for the actions of a custom GPT
+  it('keeps every operation description and summary within 300 characters', () => {
+    for (const [path, operations] of Object.entries<any>(spec.paths)) {
+      for (const [method, operation] of Object.entries<any>(operations)) {
+        for (const text of [operation.summary, operation.description]) {
+          expect([`${method} ${path}`, text.length <= 300]).toEqual([
+            `${method} ${path}`,
+            true,
+          ]);
+        }
+      }
+    }
+  });
+
+  // OpenAI's limit for the parameters of a custom GPT action
+  it('keeps every parameter and field description within 700 characters', () => {
+    const tooLong: string[] = [];
+    const walk = (value: any, path: string) => {
+      if (!value || typeof value !== 'object') return;
+      if (typeof value.description === 'string' && value.description.length > 700)
+        tooLong.push(path);
+      for (const key of Object.keys(value)) walk(value[key], `${path}/${key}`);
+    };
+    walk(spec.paths, 'paths');
+    walk(spec.components, 'components');
+    expect(tooLong).toEqual([]);
+  });
+
+  it('documents the 401 of every operation and the errors of creating a post', () => {
+    for (const operations of Object.values<any>(spec.paths)) {
+      for (const operation of Object.values<any>(operations)) {
+        expect(Object.keys(operation.responses)).toContain('401');
+      }
+    }
+    expect(Object.keys(spec.paths['/posts'].post.responses)).toEqual([
+      '201',
+      '400',
+      '401',
+      '402',
+      '429',
+    ]);
+  });
+
+  // the settings are validated like mapTypeToPost does, with the network of
+  // the channel: every example is named after one, "general" has no settings
+  it('has create examples the API accepts, a draft first and none in the past', async () => {
+    const examples = Object.entries<any>(
+      spec.paths['/posts'].post.requestBody.content['application/json'].examples
+    );
+    const pipe = new ValidationPipe({
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    });
+
+    expect(examples[0][1].value.type).toBe('draft');
+    for (const [name, { value }] of examples) {
+      const type = 'schedule';
+      expect(new Date(value.date).getTime()).toBeGreaterThan(Date.now());
+      const errors = await pipe
+        .transform(
+          {
+            ...value,
+            type,
+            posts: value.posts.map((post: any) => ({
+              ...post,
+              type,
+              settings: {
+                ...post.settings,
+                __type: name === 'general' ? 'bluesky' : name,
+                __validationOperation: type,
+                __validationDate: value.date,
+              },
+            })),
+          },
+          { type: 'body', metatype: CreatePostDto }
+        )
+        .then(
+          () => [],
+          (err) => err.getResponse().message
+        );
+      expect([name, errors]).toEqual([name, []]);
     }
   });
 

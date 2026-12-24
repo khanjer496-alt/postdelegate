@@ -2936,6 +2936,22 @@ describe('no-write post preflight and final preparation', () => {
     expect(result.checks.find((c: any) => c.field === 'shortLink').status).toBe('UNKNOWN');
     expect(writes.convertTextToShortLinks).not.toHaveBeenCalled();
   });
+  it.each([
+    ['schedule', '2020-01-01T09:00:00Z', 'This date has passed, so the post would publish right away, or once it is approved if it needs approval.'],
+    ['schedule', '2100-01-01T09:00:00Z', 'Schedule date checked.'],
+    ['draft', '2020-01-01T09:00:00Z', 'Schedule date checked.'],
+    ['now', '2020-01-01T09:00:00Z', 'Schedule date checked.'],
+  ] as const)('warns about a date that passed without failing it: %s %s', async (operation, date, message) => {
+    const { service, post } = fixture();
+    const [result] = await service.preflightPosts('org', [{ ...post, date }], operation);
+    expect(result.checks.find((c: any) => c.field === 'date')).toEqual({ field: 'date', status: 'VALID', message });
+    expect(result.status).toBe('UNKNOWN');
+  });
+  it('still refuses a date it cannot read', async () => {
+    const { service, post } = fixture();
+    const [result] = await service.preflightPosts('org', [{ ...post, date: 'soon' }], 'schedule');
+    expect(result.checks.find((c: any) => c.field === 'date')).toEqual({ field: 'date', status: 'INVALID', message: 'Schedule date checked.', fix: 'Supply an explicit UTC date.' });
+  });
   it('rejects an empty thread, rather than vacuously passing every check', async () => {
     const { service, post } = fixture();
     const [result] = await service.preflightPosts('org', [{ ...post, value: [] }], 'schedule');

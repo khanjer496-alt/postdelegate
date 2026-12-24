@@ -76,7 +76,11 @@ export const schedulePostInputSchema = z.object({
         isPremium: z
           .boolean()
           .describe('Whether the X account has Premium; false for other platforms'),
-        date: z.string().describe('The publish date in UTC; for type "now", the current date'),
+        date: z
+          .string()
+          .describe(
+            'The publish date in UTC. With type "schedule", a date that has already passed publishes right away, or once approved when the post needs approval; for type "now", the current date'
+          ),
         shortLink: z
           .boolean()
           .describe(

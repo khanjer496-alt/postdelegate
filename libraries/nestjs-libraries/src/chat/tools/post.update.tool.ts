@@ -30,7 +30,7 @@ export class PostUpdateTool implements AgentToolInterface {
 Edits a post that is not published yet (scheduled or draft) in place: its text, media, publish date and platform settings. The post keeps its id and is not duplicated. Published posts cannot be edited.
 Input: id, the id of the main post as returned by postsListTool, and only the fields that change:
 - postsAndComments: the new text and media, one item per entry the post has now (the main post first, then each comment, in order). An item without content or attachments keeps that part as it is. Same content format as integrationSchedulePostTool.
-- date: the new publish date in UTC; it must be in the future for a scheduled post.
+- date: the new publish date in UTC; it must be in the future for a scheduled post. A draft stays a draft when its date changes: it does not publish on the new date until it is scheduled, or approved when it waits in the Review inbox.
 - settings: platform settings keys to change (schema from integrationSchema), merged into the current ones.
 When the workspace requires approval for agent posts, an edited scheduled post goes to review and publishes only after approval; a post already waiting for review stays there.
 Returns postId, publishDate and previewUrl, or output.errors with the reason.

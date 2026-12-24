@@ -76,12 +76,12 @@
                 "example": [
                   {
                     "id": "cm4ean69r0003w8w1cdomox9n",
-                    "name": "Nevo David",
-                    "identifier": "x",
+                    "name": "Acme Studio",
+                    "identifier": "bluesky",
                     "picture": "https://media.postdelegate.com/example/avatar.jpg",
                     "disabled": false,
                     "disabledReason": null,
-                    "profile": "nevodavid",
+                    "profile": "acme.bsky.social",
                     "customer": {
                       "id": "customer-id",
                       "name": "My Company"
@@ -90,6 +90,9 @@
                 ]
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "parameters": [
@@ -132,6 +135,9 @@
                 ]
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -174,6 +180,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Channel not found"
           }
@@ -186,14 +195,14 @@
           "Integrations"
         ],
         "summary": "Get OAuth URL for a channel",
-        "description": "Generate an OAuth authorization URL for a given integration. Use this to connect a new social media channel. Only networks that sign in on the network's own page are supported, such as YouTube, Discord, Mastodon or Google Business Profile (gmb). Networks that take a pasted credential, such as Bluesky, are not. The URL works once and for 1 hour; after signing in on the network, the person opening it is asked to confirm the workspace the channel is added to, and the workspace admins are notified.",
+        "description": "Returns the sign-in URL that connects a new channel, or reconnects one with `refresh`. Only networks that sign in on their own page are supported, such as YouTube, Discord or Google Business Profile (gmb). Networks that take a pasted credential, such as Bluesky, are connected in the app.",
         "operationId": "getIntegrationUrl",
         "parameters": [
           {
             "name": "integration",
             "in": "path",
             "required": true,
-            "description": "The integration identifier (e.g. x, linkedin, facebook, instagram, youtube, tiktok, reddit, etc.)",
+            "description": "The provider identifier, for example youtube, linkedin, threads, tiktok or discord",
             "schema": {
               "type": "string"
             }
@@ -218,18 +227,34 @@
                   "properties": {
                     "url": {
                       "type": "string",
-                      "description": "The OAuth authorization URL to redirect the user to"
+                      "description": "The address to open in a browser. It works once and for 1 hour. After signing in on the network, the person opening it is asked to confirm the workspace the channel is added to, and the workspace admins are notified."
                     }
                   }
                 },
                 "example": {
-                  "url": "https://twitter.com/i/oauth2/authorize?response_type=code&client_id=..."
+                  "url": "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=..."
                 }
               }
             }
           },
           "400": {
-            "description": "Integration not allowed or requires an external URL"
+            "description": "The network is unknown or not available, needs an external URL, or uses your own app keys, which are added in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "msg": "Integration not allowed"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
           }
         }
       }
@@ -330,6 +355,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Integration not found"
           }
@@ -417,7 +445,34 @@
             }
           },
           "401": {
-            "description": "Channel disconnected due to expired token"
+            "description": "The key was not accepted, or the network refused the saved login and the channel was disconnected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "missing": {
+                    "summary": "The key is missing",
+                    "value": {
+                      "msg": "No API Key found"
+                    }
+                  },
+                  "key": {
+                    "summary": "The key is wrong or was rotated",
+                    "value": {
+                      "msg": "Invalid API key"
+                    }
+                  },
+                  "disconnected": {
+                    "summary": "The channel has to be connected again",
+                    "value": {
+                      "msg": "Channel disconnected due to expired token"
+                    }
+                  }
+                }
+              }
+            }
           },
           "404": {
             "description": "Integration or tool not found"
@@ -451,6 +506,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -516,12 +574,15 @@
                   },
                   "user": {
                     "id": "cm4eamz9f0001w8w1k2b7x0ab",
-                    "name": "Nevo David",
+                    "name": "Jane Doe",
                     "picture": "https://media.postdelegate.com/example/avatar.jpg"
                   }
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -555,15 +616,18 @@
                   "properties": {
                     "date": {
                       "type": "string",
-                      "format": "date-time"
+                      "description": "The time in UTC, without a zone suffix. Add `Z` to it before you use it as the `date` of a new post."
                     }
                   }
                 },
                 "example": {
-                  "date": "2025-01-15T10:00:00.000Z"
+                  "date": "2030-01-15T10:00:00"
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -619,6 +683,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       },
@@ -627,7 +694,7 @@
           "Posts"
         ],
         "summary": "Create a post",
-        "description": "Create or schedule a new post. Each social media platform has its own settings schema.",
+        "description": "Creates a draft, a scheduled post or an immediate post on one or more channels. Each social network has its own settings.",
         "operationId": "createPost",
         "requestBody": {
           "required": true,
@@ -638,10 +705,10 @@
               },
               "examples": {
                 "general": {
-                  "summary": "General (Threads, Mastodon, Bluesky, Telegram, Nostr, VK, Kick)",
+                  "summary": "Draft for a network without settings (Threads, Mastodon, Bluesky, Telegram, Nostr, VK, Kick)",
                   "value": {
-                    "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "type": "draft",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -655,9 +722,7 @@
                             "image": []
                           }
                         ],
-                        "settings": {
-                          "__type": "bluesky"
-                        }
+                        "settings": {}
                       }
                     ]
                   }
@@ -666,7 +731,7 @@
                   "summary": "X (Twitter)",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -681,7 +746,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "x",
                           "who_can_reply_post": "everyone",
                           "community": ""
                         }
@@ -693,7 +757,7 @@
                   "summary": "LinkedIn",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -708,7 +772,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "linkedin",
                           "post_as_images_carousel": false
                         }
                       }
@@ -719,7 +782,7 @@
                   "summary": "LinkedIn Page",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -743,7 +806,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "linkedin-page",
                           "post_as_images_carousel": true,
                           "carousel_name": "Product Showcase"
                         }
@@ -755,7 +817,7 @@
                   "summary": "Instagram",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -775,7 +837,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "instagram",
                           "post_type": "post",
                           "is_trial_reel": false,
                           "collaborators": []
@@ -788,7 +849,7 @@
                   "summary": "Instagram Standalone",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -808,7 +869,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "instagram-standalone",
                           "post_type": "story",
                           "is_trial_reel": false,
                           "collaborators": []
@@ -821,7 +881,7 @@
                   "summary": "YouTube",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -841,7 +901,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "youtube",
                           "title": "My Awesome Video",
                           "type": "public",
                           "selfDeclaredMadeForKids": "no",
@@ -860,7 +919,7 @@
                   "summary": "TikTok",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -880,7 +939,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "tiktok",
                           "content_posting_method": "UPLOAD",
                           "duet": false,
                           "stitch": false,
@@ -898,7 +956,7 @@
                   "summary": "Reddit",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -913,16 +971,13 @@
                           }
                         ],
                         "settings": {
-                          "__type": "reddit",
                           "subreddit": [
                             {
                               "value": {
                                 "subreddit": "programming",
                                 "title": "My Post Title",
                                 "type": "self",
-                                "url": "",
-                                "is_flair_required": false,
-                                "flair": null
+                                "is_flair_required": false
                               }
                             }
                           ]
@@ -935,7 +990,7 @@
                   "summary": "Lemmy",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -950,14 +1005,12 @@
                           }
                         ],
                         "settings": {
-                          "__type": "lemmy",
                           "subreddit": [
                             {
                               "value": {
                                 "subreddit": "technology",
                                 "id": "community-id",
-                                "title": "My Post Title",
-                                "url": ""
+                                "title": "My Post Title"
                               }
                             }
                           ]
@@ -970,7 +1023,7 @@
                   "summary": "Pinterest",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -990,8 +1043,7 @@
                           }
                         ],
                         "settings": {
-                          "__type": "pinterest",
-                          "board": "board-id",
+                          "board": "123456789012345678",
                           "title": "My Pin",
                           "link": "https://example.com"
                         }
@@ -1003,7 +1055,7 @@
                   "summary": "Dribbble",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1023,7 +1075,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "dribbble",
                           "title": "My Design Shot"
                         }
                       }
@@ -1034,7 +1085,7 @@
                   "summary": "Discord",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1049,7 +1100,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "discord",
                           "channel": "channel-id"
                         }
                       }
@@ -1060,7 +1110,7 @@
                   "summary": "Slack",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1075,7 +1125,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "slack",
                           "channel": "channel-id"
                         }
                       }
@@ -1086,7 +1135,7 @@
                   "summary": "Twitch",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1101,7 +1150,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "twitch",
                           "messageType": "announcement",
                           "announcementColor": "primary"
                         }
@@ -1113,7 +1161,7 @@
                   "summary": "Medium",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1128,7 +1176,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "medium",
                           "title": "My Amazing Article",
                           "tags": [
                             {
@@ -1145,7 +1192,7 @@
                   "summary": "Dev.to",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1160,16 +1207,15 @@
                           }
                         ],
                         "settings": {
-                          "__type": "devto",
                           "title": "Building APIs with Node.js",
                           "tags": [
                             {
-                              "value": "javascript",
+                              "value": 6,
                               "label": "javascript"
                             },
                             {
-                              "value": "nodejs",
-                              "label": "nodejs"
+                              "value": 8,
+                              "label": "webdev"
                             }
                           ]
                         }
@@ -1181,7 +1227,7 @@
                   "summary": "Hashnode",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1196,7 +1242,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "hashnode",
                           "title": "Getting Started with PostDelegate",
                           "subtitle": "A beginner's guide",
                           "publication": "publication-id",
@@ -1215,7 +1260,7 @@
                   "summary": "WordPress",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1230,9 +1275,34 @@
                           }
                         ],
                         "settings": {
-                          "__type": "wordpress",
                           "title": "My Blog Post",
                           "type": "post"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "tumblr": {
+                  "summary": "Tumblr",
+                  "value": {
+                    "type": "schedule",
+                    "date": "2030-01-15T10:00:00.000Z",
+                    "shortLink": false,
+                    "tags": [],
+                    "posts": [
+                      {
+                        "integration": {
+                          "id": "your-tumblr-integration-id"
+                        },
+                        "value": [
+                          {
+                            "content": "Post content here...",
+                            "image": []
+                          }
+                        ],
+                        "settings": {
+                          "title": "My Tumblr Post",
+                          "tags": "design, launch"
                         }
                       }
                     ]
@@ -1242,7 +1312,7 @@
                   "summary": "Listmonk",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1257,7 +1327,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "listmonk",
                           "subject": "Weekly Newsletter",
                           "preview": "This week's highlights...",
                           "list": "list-id"
@@ -1270,7 +1339,7 @@
                   "summary": "Google Business Profile",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1285,13 +1354,12 @@
                           }
                         ],
                         "settings": {
-                          "__type": "gmb",
                           "topicType": "OFFER",
                           "callToActionType": "GET_OFFER",
                           "callToActionUrl": "https://example.com/offer",
                           "eventTitle": "20% off this week",
-                          "eventStartDate": "2024-12-14",
-                          "eventEndDate": "2024-12-21",
+                          "eventStartDate": "2030-01-15",
+                          "eventEndDate": "2030-01-22",
                           "offerCouponCode": "SAVE20"
                         }
                       }
@@ -1302,7 +1370,7 @@
                   "summary": "Facebook",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1317,18 +1385,17 @@
                           }
                         ],
                         "settings": {
-                          "__type": "facebook",
                           "url": "https://example.com"
                         }
                       }
                     ]
                   }
                 },
-                "warpcast": {
+                "wrapcast": {
                   "summary": "Warpcast (Farcaster)",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1343,7 +1410,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "warpcast",
                           "subreddit": [
                             {
                               "value": {
@@ -1360,7 +1426,7 @@
                   "summary": "Moltbook",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1375,7 +1441,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "moltbook",
                           "submolt": "submolt-id"
                         }
                       }
@@ -1386,7 +1451,7 @@
                   "summary": "Skool",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1401,7 +1466,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "skool",
                           "group": "group-id",
                           "label": "label-id",
                           "title": "My Skool Post"
@@ -1414,7 +1478,7 @@
                   "summary": "Whop",
                   "value": {
                     "type": "schedule",
-                    "date": "2024-12-14T10:00:00.000Z",
+                    "date": "2030-01-15T10:00:00.000Z",
                     "shortLink": false,
                     "tags": [],
                     "posts": [
@@ -1429,7 +1493,6 @@
                           }
                         ],
                         "settings": {
-                          "__type": "whop",
                           "company": "company-id",
                           "experience": "experience-id",
                           "title": "My Whop Post"
@@ -1444,7 +1507,7 @@
         },
         "responses": {
           "201": {
-            "description": "Post created successfully",
+            "description": "The saved posts, one per entry in `posts`, in the same order",
             "content": {
               "application/json": {
                 "schema": {
@@ -1453,22 +1516,58 @@
                     "type": "object",
                     "properties": {
                       "postId": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Id of the main post"
                       },
                       "integration": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Id of the channel"
+                      },
+                      "approvalStatus": {
+                        "type": "string",
+                        "enum": [
+                          "IN_REVIEW"
+                        ],
+                        "description": "Present when the post needs approval: the workspace requires it for API posts, or this post was sent for review before and is not approved yet. The post waits in the Review inbox and is not published until a person approves it."
                       }
                     }
                   }
                 },
-                "example": [
-                  {
-                    "postId": "post-123",
-                    "integration": "integration-456"
+                "examples": {
+                  "saved": {
+                    "summary": "Saved",
+                    "value": [
+                      {
+                        "postId": "post-123",
+                        "integration": "integration-456"
+                      }
+                    ]
+                  },
+                  "review": {
+                    "summary": "Waiting for approval",
+                    "value": [
+                      {
+                        "postId": "post-123",
+                        "integration": "integration-456",
+                        "approvalStatus": "IN_REVIEW"
+                      }
+                    ]
                   }
-                ]
+                }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         }
       }
@@ -1479,7 +1578,7 @@
           "Posts"
         ],
         "summary": "Delete a post by ID",
-        "description": "Delete a post by its ID. The API will look up the post and delete all posts in the same group.",
+        "description": "Deletes the post with this id and its follow-ups on that channel. The same content on other channels has its own post id and is not deleted. A published post is removed from PostDelegate only and stays live on the network.",
         "operationId": "deletePost",
         "parameters": [
           {
@@ -1506,10 +1605,16 @@
                   }
                 },
                 "example": {
-                  "id": "deleted-post-id"
+                  "id": "post-123"
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Post not found"
           }
         }
       }
@@ -1520,7 +1625,7 @@
           "Posts"
         ],
         "summary": "Delete a post by group",
-        "description": "Delete all posts in a group by the group identifier.",
+        "description": "Deletes every post in a group. The `group` value comes from GET /posts.",
         "operationId": "deletePostByGroup",
         "parameters": [
           {
@@ -1547,10 +1652,13 @@
                   }
                 },
                 "example": {
-                  "id": "deleted-group-id"
+                  "id": "post-123"
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -1561,7 +1669,7 @@
           "Posts"
         ],
         "summary": "Get missing content",
-        "description": "When a post has been published but the platform did not return a usable post ID (the `releaseId` is set to `\"missing\"`), this endpoint fetches recent content from the provider so you can match and connect the correct one to the post.\n\nThe provider must implement the optional `missing` method. If the provider does not support it, an empty array is returned.",
+        "description": "For a post that published without a usable post id (its `releaseId` is `missing`), returns recent content from the network so you can pick the right item and link it with PUT /posts/{id}/release-id. Returns an empty array when nothing is missing or the network does not support it.",
         "operationId": "getMissingContent",
         "parameters": [
           {
@@ -1597,6 +1705,9 @@
                 ]
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -1607,7 +1718,7 @@
           "Posts"
         ],
         "summary": "Update release ID",
-        "description": "Updates the `releaseId` of a post that currently has its release ID set to `\"missing\"`. This connects the post to its actual published content on the platform, enabling analytics and statistics tracking.\n\nTypically used after calling the **Get Missing Content** endpoint to retrieve the list of available content items.",
+        "description": "Links a post whose `releaseId` is `missing` to its live post on the network, which enables its analytics. Take the id from GET /posts/{id}/missing.",
         "operationId": "updateReleaseId",
         "parameters": [
           {
@@ -1664,6 +1775,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -1674,14 +1788,14 @@
           "Posts"
         ],
         "summary": "Change post status",
-        "description": "Moves a post between `draft` and `schedule` state.\n\n- `schedule` → sets the post state to `QUEUE` and (re)starts the publishing workflow so it will be published at its stored date.\n- `draft` → sets the post state to `DRAFT` and terminates any currently running publishing workflow for the post, so it will not be published.\n\nThe post keeps its stored date; only the state (and the workflow) changes. A thread's comments move with it.\n\nA post that was already published is refused unless `republish: true` is passed, since changing it can publish it again. Scheduling a post whose time came and is being published right now also needs `republish: true`; moving it to `draft` stops it. Pass the id of the main post, not of a comment.",
+        "description": "Moves a post and its follow-ups between draft and scheduled. The post keeps its stored date. A post that was already published is refused unless `republish` is `true`.",
         "operationId": "changePostStatus",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "Post ID",
+            "description": "Id of the main post, not of a comment",
             "schema": {
               "type": "string"
             }
@@ -1703,7 +1817,7 @@
                       "draft",
                       "schedule"
                     ],
-                    "description": "New status for the post"
+                    "description": "`schedule` queues the post for its stored date, and a date that has already passed publishes right away. `draft` stops a publishing workflow that is running, so the post is not published."
                   },
                   "republish": {
                     "type": "boolean",
@@ -1719,7 +1833,7 @@
         },
         "responses": {
           "200": {
-            "description": "Post status updated successfully",
+            "description": "The new state. A post that needs approval stays a draft and waits in the Review inbox. A post created through MCP answers with `status` instead of `state`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1734,18 +1848,57 @@
                         "DRAFT",
                         "QUEUE"
                       ]
+                    },
+                    "approvalStatus": {
+                      "type": "string",
+                      "enum": [
+                        "IN_REVIEW"
+                      ],
+                      "description": "Present when the post needs approval: the workspace requires it for API posts, or this post was sent for review before and is not approved yet. The post is not scheduled until a person approves it."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Present with `approvalStatus`"
+                    },
+                    "status": {
+                      "type": "string",
+                      "description": "Only for a post created through MCP, for example UNSCHEDULED, RESUMED or BLOCKED"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "Why a post created through MCP could not be changed"
                     }
                   }
                 },
-                "example": {
-                  "id": "post-123",
-                  "state": "QUEUE"
+                "examples": {
+                  "changed": {
+                    "summary": "Changed",
+                    "value": {
+                      "id": "post-123",
+                      "state": "QUEUE"
+                    }
+                  },
+                  "review": {
+                    "summary": "Waiting for approval",
+                    "value": {
+                      "id": "post-123",
+                      "state": "DRAFT",
+                      "approvalStatus": "IN_REVIEW",
+                      "message": "The post is waiting for approval in PostDelegate, it will be scheduled once a teammate approves it."
+                    }
+                  }
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid status or post not found"
+            "description": "Invalid status, post not found, the id of a comment, or a published post without `republish`"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
           }
         }
       }
@@ -1820,6 +1973,9 @@
           "400": {
             "description": "The id belongs to a comment (pass the root post id), the post is already published or its publish time passed, or the merged settings failed validation"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Post not found"
           }
@@ -1847,8 +2003,8 @@
           {
             "name": "date",
             "in": "query",
-            "required": true,
-            "description": "Number of days to look back for analytics data (e.g. 7, 30, 90)",
+            "required": false,
+            "description": "Number of days to look back (e.g. 7, 30, 90). Defaults to 7.",
             "schema": {
               "type": "string"
             },
@@ -1898,6 +2054,9 @@
                 ]
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -1937,10 +2096,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AnalyticsData"
-                  }
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AnalyticsData"
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "description": "The live post is not known yet, see GET /posts/{id}/missing",
+                      "properties": {
+                        "missing": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  ]
                 },
                 "example": [
                   {
@@ -1974,6 +2146,9 @@
                 ]
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -2025,6 +2200,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -2075,6 +2253,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -2137,6 +2318,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
             "description": "Media not found"
@@ -2208,6 +2392,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -2264,6 +2451,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -2289,6 +2479,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -2354,11 +2547,25 @@
           "400": {
             "description": "Unknown template, a spec that does not follow the schema, a media that is not in the media library or not ready, or a video longer than 90 seconds"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "406": {
             "description": "Studio needs an active plan, or the trial videos are used"
           },
           "429": {
-            "description": "Too many requests this hour, 3 videos already waiting, or the daily limit is reached"
+            "description": "Too many requests this hour, 3 videos already waiting, or the daily limit is reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "statusCode": 429,
+                  "message": "ThrottlerException: Too Many Requests"
+                }
+              }
+            }
           },
           "503": {
             "description": "Studio is not available"
@@ -2396,6 +2603,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Render not found, including renders of another workspace"
           }
@@ -2432,6 +2642,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Render not found"
           },
@@ -2451,6 +2664,127 @@
         "description": "Your PostDelegate workspace API key, or an OAuth app access token (starts with pos_), as the bare value with no Bearer prefix"
       }
     },
+    "responses": {
+      "BadRequest": {
+        "description": "The request was refused. Read `message` or `msg` for the reason.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "validation": {
+                "summary": "A post fails the same checks as the app",
+                "value": {
+                  "statusCode": 400,
+                  "provider": "bluesky",
+                  "name": "Bluesky",
+                  "message": "post is too long, please fix it"
+                }
+              },
+              "malformed": {
+                "summary": "The body is malformed",
+                "value": {
+                  "statusCode": 400,
+                  "message": [
+                    "date must be a valid ISO 8601 date string"
+                  ],
+                  "error": "Bad Request"
+                }
+              },
+              "channel": {
+                "summary": "The channel is not in this workspace",
+                "value": {
+                  "statusCode": 400,
+                  "message": "Integration with id your-integration-id not found",
+                  "error": "Bad Request"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "The key or token was not accepted, or the workspace has no active subscription.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "missing": {
+                "summary": "The key is missing",
+                "value": {
+                  "msg": "No API Key found"
+                }
+              },
+              "key": {
+                "summary": "The key is wrong or was rotated",
+                "value": {
+                  "msg": "Invalid API key"
+                }
+              },
+              "token": {
+                "summary": "The OAuth app token is wrong or was revoked",
+                "value": {
+                  "msg": "Invalid OAuth token"
+                }
+              },
+              "subscription": {
+                "summary": "The workspace has no active subscription",
+                "value": {
+                  "msg": "No subscription found"
+                }
+              },
+              "mcp": {
+                "summary": "An agent credential (mca_) was sent, those work only with the MCP server",
+                "value": {
+                  "msg": "This credential is only valid for MCP."
+                }
+              }
+            }
+          }
+        }
+      },
+      "PaymentRequired": {
+        "description": "A plan limit was reached, such as posts or channels.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "statusCode": 402,
+              "message": "You have reached the maximum number of posts for your subscription. Please upgrade your subscription to add more posts.",
+              "section": "posts_per_month",
+              "url": "https://app.postdelegate.com/billing"
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Too many requests this hour. Wait the number of seconds in the `Retry-After` header.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before the next request",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "statusCode": 429,
+              "message": "ThrottlerException: Too Many Requests"
+            }
+          }
+        }
+      }
+    },
     "schemas": {
       "Integration": {
         "type": "object",
@@ -2465,9 +2799,10 @@
           },
           "identifier": {
             "type": "string",
-            "description": "Provider identifier (27 platforms supported)",
+            "description": "Provider identifier. The list includes providers that are not offered on the hosted service, and new ones can be added.",
             "enum": [
               "x",
+              "x-own-key",
               "linkedin",
               "linkedin-page",
               "facebook",
@@ -2476,12 +2811,13 @@
               "threads",
               "bluesky",
               "mastodon",
-              "warpcast",
+              "wrapcast",
               "nostr",
               "vk",
               "youtube",
               "tiktok",
               "reddit",
+              "reddit-own-key",
               "lemmy",
               "discord",
               "slack",
@@ -2498,11 +2834,15 @@
               "listmonk",
               "moltbook",
               "skool",
-              "whop"
+              "whop",
+              "tumblr"
             ]
           },
           "picture": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Profile picture URL"
           },
           "disabled": {
@@ -2522,11 +2862,15 @@
             "description": "Why the integration is disabled: USER (turned off in the app), PLAN_LIMIT (locked because the plan has no room for it, comes back on an upgrade) or null (not disabled, or the reason was not recorded)"
           },
           "profile": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Profile handle/username"
           },
           "customer": {
             "type": "object",
+            "description": "The group (customer) of the channel. Left out when the channel is not in a group.",
             "properties": {
               "id": {
                 "type": "string"
@@ -2644,20 +2988,30 @@
             "type": "string"
           },
           "settings": {
-            "type": "object",
-            "additionalProperties": true,
-            "description": "The post's current provider-specific settings (the same shape used when creating the post). Keys depend on the channel's platform.",
-            "example": {
-              "content_posting_method": "UPLOAD"
-            }
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The post's current provider-specific settings as a JSON string. Keys depend on the channel's platform.",
+            "example": "{\"__type\":\"bluesky\"}"
           },
           "publishDate": {
             "type": "string",
             "format": "date-time"
           },
           "releaseURL": {
-            "type": "string",
-            "description": "URL of the published post"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "URL of the published post, `null` before it is published"
+          },
+          "releaseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Id of the post on the network. `missing` when the network did not return a usable one, see GET /posts/{id}/missing."
           },
           "state": {
             "type": "string",
@@ -2676,6 +3030,43 @@
             "description": "For posts in the ERROR state, the error message reported by the platform when it rejected the post (the same message shown in the calendar tooltip). `null` when the post did not fail or no platform message is available.",
             "example": "Account banned from posting, please check TikTok account status"
           },
+          "intervalInDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Days between repetitions of a repeating post"
+          },
+          "group": {
+            "type": "string",
+            "description": "Group of the post, used by DELETE /posts/group/{group}"
+          },
+          "creationMethod": {
+            "type": "string",
+            "description": "How the post was created, for example WEB, API or MCP"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tag": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "color": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "integration": {
             "type": "object",
             "properties": {
@@ -2689,7 +3080,10 @@
                 "type": "string"
               },
               "picture": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }
@@ -2701,7 +3095,8 @@
           "type",
           "date",
           "shortLink",
-          "tags"
+          "tags",
+          "posts"
         ],
         "properties": {
           "type": {
@@ -2709,14 +3104,15 @@
             "enum": [
               "draft",
               "schedule",
-              "now"
+              "now",
+              "update"
             ],
-            "description": "Post type"
+            "description": "`draft` saves without publishing, `schedule` publishes at `date`, `now` publishes right away and `update` edits the posts whose `value[].id` you pass. A missing or unknown value is treated as `schedule`, so send `draft` to save without publishing."
           },
           "date": {
             "type": "string",
             "format": "date-time",
-            "description": "Publish date in UTC ISO format"
+            "description": "Publish date in UTC ISO format, one for every channel in the request. With `schedule`, a date that has already passed publishes right away, or once approved when the post needs approval. With `now` the current time is used."
           },
           "shortLink": {
             "type": "boolean",
@@ -2728,7 +3124,11 @@
           },
           "inter": {
             "type": "number",
-            "description": "Interval between posts"
+            "description": "Repeat the post every this many days"
+          },
+          "republish": {
+            "type": "boolean",
+            "description": "Set `true` to publish an already published post again. Without it that request is refused."
           },
           "tags": {
             "type": "array",
@@ -2741,7 +3141,8 @@
             "items": {
               "$ref": "#/components/schemas/PostItem"
             },
-            "description": "Required if type is not 'draft'"
+            "description": "One entry per channel, at least one, for every type",
+            "minItems": 1
           }
         }
       },
@@ -2768,14 +3169,16 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PostContent"
-            }
+            },
+            "minItems": 1,
+            "description": "The post, then its follow-ups (comments or thread replies, depending on the network)"
           },
           "group": {
             "type": "string",
-            "description": "Group ID for related posts"
+            "description": "Leave it out for new posts, they always get a new group. When you edit an existing post, always send its `group` from GET /posts together with the whole post, follow-ups included: entries of that group that you do not send again are removed. Without it the old follow-ups stay next to the new ones."
           },
           "settings": {
-            "oneOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/XSettings"
               },
@@ -2828,6 +3231,9 @@
                 "$ref": "#/components/schemas/WordpressSettings"
               },
               {
+                "$ref": "#/components/schemas/TumblrSettings"
+              },
+              {
                 "$ref": "#/components/schemas/ListmonkSettings"
               },
               {
@@ -2849,29 +3255,35 @@
                 "$ref": "#/components/schemas/EmptySettings"
               }
             ],
-            "description": "Provider-specific settings"
+            "description": "Provider-specific settings. The fields the channel's network requires must be present unless `type` is `draft`. Send `{}` for networks without extra settings. PostDelegate fills in `__type` from the channel."
           }
         }
       },
       "PostContent": {
         "type": "object",
         "required": [
-          "content"
+          "content",
+          "image"
         ],
         "properties": {
           "content": {
             "type": "string",
-            "description": "Post text content"
+            "description": "The text as HTML, each line wrapped in `<p>`. Can be empty when the entry has media."
           },
           "id": {
             "type": "string",
-            "description": "Post ID (for updates)"
+            "description": "Id of an existing post entry, used with type `update`"
+          },
+          "delay": {
+            "type": "number",
+            "description": "Minutes to wait before this follow-up entry is published"
           },
           "image": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Media"
-            }
+            },
+            "description": "The media of the entry from the upload endpoints, `[]` for none"
           }
         }
       },
@@ -2887,6 +3299,15 @@
           },
           "path": {
             "type": "string"
+          },
+          "alt": {
+            "type": "string",
+            "description": "Alt text"
+          },
+          "thumbnail": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL of an uploaded image to use as the video cover"
           },
           "thumbnailTimestamp": {
             "type": "number",
@@ -2913,16 +3334,16 @@
         "title": "X (Twitter)",
         "type": "object",
         "required": [
-          "__type",
           "who_can_reply_post"
         ],
         "properties": {
           "__type": {
             "type": "string",
             "enum": [
-              "x"
+              "x",
+              "x-own-key"
             ],
-            "description": "Must be 'x'"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "who_can_reply_post": {
             "type": "string",
@@ -2939,14 +3360,12 @@
             "type": "string",
             "description": "X Community URL (format: https://x.com/i/communities/123)"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "LinkedInSettings": {
         "title": "LinkedIn",
         "type": "object",
-        "required": [
-          "__type"
-        ],
         "properties": {
           "__type": {
             "type": "string",
@@ -2954,7 +3373,7 @@
               "linkedin",
               "linkedin-page"
             ],
-            "description": "Use 'linkedin' for profiles, 'linkedin-page' for company pages"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "post_as_images_carousel": {
             "type": "boolean",
@@ -2964,13 +3383,13 @@
             "type": "string",
             "description": "Name for the carousel document"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "InstagramSettings": {
         "title": "Instagram",
         "type": "object",
         "required": [
-          "__type",
           "post_type"
         ],
         "properties": {
@@ -2980,7 +3399,7 @@
               "instagram",
               "instagram-standalone"
             ],
-            "description": "Use 'instagram' for FB-linked, 'instagram-standalone' for standalone"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "post_type": {
             "type": "string",
@@ -3014,13 +3433,13 @@
               }
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "YouTubeSettings": {
         "title": "YouTube",
         "type": "object",
         "required": [
-          "__type",
           "title",
           "type"
         ],
@@ -3029,7 +3448,8 @@
             "type": "string",
             "enum": [
               "youtube"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3064,26 +3484,28 @@
               "$ref": "#/components/schemas/Tag"
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "TikTokSettings": {
         "title": "TikTok",
         "type": "object",
         "required": [
-          "__type",
           "duet",
           "stitch",
           "comment",
           "autoAddMusic",
           "brand_content_toggle",
-          "brand_organic_toggle"
+          "brand_organic_toggle",
+          "content_posting_method"
         ],
         "properties": {
           "__type": {
             "type": "string",
             "enum": [
               "tiktok"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3138,23 +3560,25 @@
               "DIRECT_POST",
               "UPLOAD"
             ],
-            "description": "\"UPLOAD\" sends the media to the user's TikTok app inbox, where they finish and publish it within 24 hours or it is discarded; it does not publish and TikTok ignores every other setting here except the title (photo posts). Posts created or changed through the public API, the CLI or MCP always use \"UPLOAD\": leave this out or send \"UPLOAD\". \"DIRECT_POST\" (publish straight to the profile) is only available in the PostDelegate composer, where TikTok requires the user to confirm the account, who can see the post and the Music Usage Confirmation; an API request with \"DIRECT_POST\" is refused with a 400, and so is a change through the API to a post that was set up as a Direct Post in the composer."
+            "description": "\"UPLOAD\" sends the media to the user's TikTok app inbox, where they finish and publish it within 24 hours or it is discarded. TikTok then ignores every other setting here except the title of a photo post. Always send \"UPLOAD\": the public API, the CLI and MCP only support this value, and without it a post that is not a draft is refused. \"DIRECT_POST\" is only available in the PostDelegate composer. An API request with it gets a 400, and so does an API change to a post set up as a Direct Post in the composer."
           }
-        }
+        },
+        "additionalProperties": true
       },
       "RedditSettings": {
         "title": "Reddit",
         "type": "object",
         "required": [
-          "__type",
           "subreddit"
         ],
         "properties": {
           "__type": {
             "type": "string",
             "enum": [
-              "reddit"
-            ]
+              "reddit",
+              "reddit-own-key"
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "subreddit": {
             "type": "array",
@@ -3174,7 +3598,7 @@
                     "subreddit": {
                       "type": "string",
                       "minLength": 2,
-                      "description": "Subreddit name without r/"
+                      "description": "Subreddit name, with or without /r/"
                     },
                     "title": {
                       "type": "string",
@@ -3186,10 +3610,9 @@
                       "enum": [
                         "self",
                         "link",
-                        "image",
-                        "video"
+                        "media"
                       ],
-                      "description": "Post type"
+                      "description": "self is a text post, link needs `url`, media uploads the post's first image or mp4 video"
                     },
                     "url": {
                       "type": "string",
@@ -3207,20 +3630,23 @@
                         "name": {
                           "type": "string"
                         }
-                      }
+                      },
+                      "description": "Required when is_flair_required is true"
                     }
                   }
                 }
               }
-            }
+            },
+            "maxItems": 1,
+            "description": "A Reddit post goes to one subreddit"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "LemmySettings": {
         "title": "Lemmy",
         "type": "object",
         "required": [
-          "__type",
           "subreddit"
         ],
         "description": "Lemmy uses 'subreddit' for communities (historical naming)",
@@ -3229,7 +3655,8 @@
             "type": "string",
             "enum": [
               "lemmy"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "subreddit": {
             "type": "array",
@@ -3269,13 +3696,13 @@
               }
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "PinterestSettings": {
         "title": "Pinterest",
         "type": "object",
         "required": [
-          "__type",
           "board"
         ],
         "properties": {
@@ -3283,12 +3710,13 @@
             "type": "string",
             "enum": [
               "pinterest"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "board": {
             "type": "string",
-            "minLength": 1,
-            "description": "Board ID"
+            "description": "The numeric id of the board, not its name",
+            "pattern": "^\\d+$"
           },
           "title": {
             "type": "string",
@@ -3301,13 +3729,13 @@
           "dominant_color": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "DiscordSettings": {
         "title": "Discord",
         "type": "object",
         "required": [
-          "__type",
           "channel"
         ],
         "properties": {
@@ -3315,20 +3743,21 @@
             "type": "string",
             "enum": [
               "discord"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "channel": {
             "type": "string",
             "minLength": 1,
             "description": "Discord channel ID"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "SlackSettings": {
         "title": "Slack",
         "type": "object",
         "required": [
-          "__type",
           "channel"
         ],
         "properties": {
@@ -3336,20 +3765,21 @@
             "type": "string",
             "enum": [
               "slack"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "channel": {
             "type": "string",
             "minLength": 1,
             "description": "Slack channel ID"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "DribbbleSettings": {
         "title": "Dribbble",
         "type": "object",
         "required": [
-          "__type",
           "title"
         ],
         "properties": {
@@ -3357,7 +3787,8 @@
             "type": "string",
             "enum": [
               "dribbble"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3366,16 +3797,16 @@
           },
           "team": {
             "type": "string",
-            "format": "uri",
-            "description": "Team URL"
+            "pattern": "^\\d+$",
+            "description": "The numeric id of the Dribbble team. Leave it out for your own account."
           }
-        }
+        },
+        "additionalProperties": true
       },
       "MediumSettings": {
         "title": "Medium",
         "type": "object",
         "required": [
-          "__type",
           "title"
         ],
         "properties": {
@@ -3383,7 +3814,8 @@
             "type": "string",
             "enum": [
               "medium"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3406,13 +3838,13 @@
               "$ref": "#/components/schemas/Tag"
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "DevToSettings": {
         "title": "Dev.to",
         "type": "object",
         "required": [
-          "__type",
           "title"
         ],
         "properties": {
@@ -3420,7 +3852,8 @@
             "type": "string",
             "enum": [
               "devto"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3444,16 +3877,29 @@
             "type": "array",
             "maxItems": 4,
             "items": {
-              "$ref": "#/components/schemas/Tag"
+              "type": "object",
+              "required": [
+                "value",
+                "label"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "description": "Id of the tag, from the `tags` helper of the channel"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "HashnodeSettings": {
         "title": "Hashnode",
         "type": "object",
         "required": [
-          "__type",
           "title",
           "publication",
           "tags"
@@ -3463,7 +3909,8 @@
             "type": "string",
             "enum": [
               "hashnode"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3495,13 +3942,13 @@
               "$ref": "#/components/schemas/Tag"
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "WordpressSettings": {
         "title": "WordPress",
         "type": "object",
         "required": [
-          "__type",
           "title",
           "type"
         ],
@@ -3510,7 +3957,8 @@
             "type": "string",
             "enum": [
               "wordpress"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "title": {
             "type": "string",
@@ -3525,13 +3973,48 @@
             "type": "string",
             "description": "Post type (depends on WordPress setup)"
           }
-        }
+        },
+        "additionalProperties": true
+      },
+      "TumblrSettings": {
+        "title": "Tumblr",
+        "type": "object",
+        "description": "Tumblr post settings",
+        "properties": {
+          "__type": {
+            "type": "string",
+            "enum": [
+              "tumblr"
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Shown as a heading at the top of the post"
+          },
+          "link": {
+            "type": "string",
+            "format": "uri",
+            "description": "Added to the post as a link"
+          },
+          "sourceUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Credits where the content came from"
+          },
+          "tags": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Tags separated by commas"
+          }
+        },
+        "additionalProperties": true
       },
       "ListmonkSettings": {
         "title": "Listmonk",
         "type": "object",
         "required": [
-          "__type",
           "subject",
           "preview",
           "list"
@@ -3541,7 +4024,8 @@
             "type": "string",
             "enum": [
               "listmonk"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "subject": {
             "type": "string",
@@ -3560,21 +4044,20 @@
             "type": "string",
             "description": "Template ID (optional)"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "GmbSettings": {
         "title": "Google Business Profile",
         "type": "object",
-        "required": [
-          "__type"
-        ],
         "description": "Google Business Profile post settings. A post is up to 1,500 characters with one optional image. Videos are not supported. Dates are YYYY-MM-DD; event dates default to the day the post is published, and event times are HH:mm. The CALL button dials the phone number on the Business Profile and takes no URL.",
         "properties": {
           "__type": {
             "type": "string",
             "enum": [
               "gmb"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "topicType": {
             "type": "string",
@@ -3637,42 +4120,40 @@
             "type": "string",
             "description": "Offer terms and conditions"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "FacebookSettings": {
         "title": "Facebook",
         "type": "object",
-        "required": [
-          "__type"
-        ],
         "description": "Facebook post settings",
         "properties": {
           "__type": {
             "type": "string",
             "enum": [
               "facebook"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "url": {
             "type": "string",
             "format": "uri",
             "description": "Optional link URL to include in the post"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "WarpcastSettings": {
         "title": "Warpcast",
         "type": "object",
-        "required": [
-          "__type"
-        ],
         "description": "Warpcast (Farcaster) post settings",
         "properties": {
           "__type": {
             "type": "string",
             "enum": [
-              "warpcast"
-            ]
+              "wrapcast"
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "subreddit": {
             "type": "array",
@@ -3695,14 +4176,12 @@
               }
             }
           }
-        }
+        },
+        "additionalProperties": true
       },
       "EmptySettings": {
         "title": "Other Platforms (Threads, Mastodon, Bluesky, etc.)",
         "type": "object",
-        "required": [
-          "__type"
-        ],
         "description": "For platforms that don't require additional settings",
         "properties": {
           "__type": {
@@ -3716,9 +4195,10 @@
               "vk",
               "kick"
             ],
-            "description": "Platform identifier"
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           }
-        }
+        },
+        "additionalProperties": true
       },
       "NotificationsResponse": {
         "type": "object",
@@ -3817,16 +4297,14 @@
       "TwitchSettings": {
         "title": "Twitch",
         "type": "object",
-        "required": [
-          "__type"
-        ],
         "description": "Twitch post settings",
         "properties": {
           "__type": {
             "type": "string",
             "enum": [
               "twitch"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "messageType": {
             "type": "string",
@@ -3847,34 +4325,33 @@
             ],
             "description": "Announcement color (only for announcement type)"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "MoltbookSettings": {
         "title": "Moltbook",
         "type": "object",
-        "required": [
-          "__type"
-        ],
         "description": "Moltbook post settings",
         "properties": {
           "__type": {
             "type": "string",
             "enum": [
               "moltbook"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "submolt": {
             "type": "string",
             "minLength": 1,
             "description": "Submolt (community) to post to. Defaults to general"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "SkoolSettings": {
         "title": "Skool",
         "type": "object",
         "required": [
-          "__type",
           "group",
           "label",
           "title"
@@ -3885,7 +4362,8 @@
             "type": "string",
             "enum": [
               "skool"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "group": {
             "type": "string",
@@ -3902,13 +4380,13 @@
             "minLength": 1,
             "description": "Post title"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "WhopSettings": {
         "title": "Whop",
         "type": "object",
         "required": [
-          "__type",
           "company",
           "experience"
         ],
@@ -3918,7 +4396,8 @@
             "type": "string",
             "enum": [
               "whop"
-            ]
+            ],
+            "description": "Optional, filled in from the channel. Send it if your client picks a schema by it."
           },
           "company": {
             "type": "string",
@@ -3934,7 +4413,8 @@
             "type": "string",
             "description": "Post title"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "StudioTemplate": {
         "type": "object",
@@ -4058,6 +4538,50 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "description": "Read `message` or `msg` for the reason. Which fields are present depends on where the error came from.",
+        "properties": {
+          "statusCode": {
+            "type": "integer"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "msg": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "description": "Identifier of the network whose post failed the checks"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the channel whose post failed the checks"
+          },
+          "section": {
+            "type": "string",
+            "description": "The plan limit that was reached"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where to change the plan"
           }
         }
       }

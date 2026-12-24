@@ -20,7 +20,7 @@ export class IntegrationListTool implements AgentToolInterface {
     return createTool({
       id: 'integrationList',
       description: `
-Lists the channels (integrations) connected to the workspace that posts can be created on. Optional input group, a group (customer) id as returned by groupList, limits the list to that group's channels.
+Lists the channels (integrations) connected to the workspace that take posts. A channel that was turned off in PostDelegate is still listed: a draft can be saved on it, but nothing publishes on it until it is turned on again. Optional input group, a group (customer) id as returned by groupList, limits the list to that group's channels.
 Returns, per channel, its id, name, picture and platform identifier.
 `,
       inputSchema: z.object({

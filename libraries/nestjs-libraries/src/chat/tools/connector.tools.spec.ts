@@ -45,6 +45,7 @@ import {
 import { requiredMcpScope } from '@gitroom/nestjs-libraries/chat/mcp.scopes';
 import { IntegrationListTool } from '@gitroom/nestjs-libraries/chat/tools/integration.list.tool';
 import { IntegrationTriggerTool } from '@gitroom/nestjs-libraries/chat/tools/integration.trigger.tool';
+import { IntegrationValidationTool } from '@gitroom/nestjs-libraries/chat/tools/integration.validation.tool';
 import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
@@ -602,6 +603,23 @@ describe('integrationList', () => {
     );
     const result: any = await call(tool, {});
     expect(result.output.map((p: any) => p.id)).toEqual(['int-1']);
+  });
+});
+
+describe('integrationSchema', () => {
+  it('says that a platform is unknown and where its value comes from', async () => {
+    const tool = new IntegrationValidationTool({} as any);
+
+    await expect(
+      call(tool, { platform: 'farcaster', isPremium: false })
+    ).resolves.toEqual({
+      output: {
+        rules: 'Unknown platform. The platform value comes from integrationList.',
+        maxLength: 0,
+        settings: {},
+        tools: [],
+      },
+    });
   });
 });
 

@@ -81,7 +81,7 @@ import { runWithContext } from './async.storage';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { AgentCredentialService } from './agent-credential.service';
-import { startMcp } from '@gitroom/nestjs-libraries/chat/start.mcp';
+import { MCP_SERVER_INSTRUCTIONS, startMcp } from '@gitroom/nestjs-libraries/chat/start.mcp';
 import { MastraService } from '@gitroom/nestjs-libraries/chat/mastra.service';
 import { LoadToolsService } from '@gitroom/nestjs-libraries/chat/load.tools.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
@@ -670,6 +670,13 @@ describe('canonical /mcp OAuth relay compatibility', () => {
     expect(response.status).toBe(200);
     expect(mockRelays[mockRelays.length - 1]).toEqual({ id: 'relay-fixture' });
     expect(mockHttpServers[mockHttpServers.length - 1].config.tools.relayMarker).toBeDefined();
+  });
+  it('gives every server the same usage instructions, the self-hosted ones too', () => {
+    // API key, OAuth, ChatGPT directory, Claude directory and the two relay servers
+    expect(mockServers).toHaveLength(6);
+    for (const mcpServer of mockServers) {
+      expect(mcpServer.config.instructions).toContain(MCP_SERVER_INSTRUCTIONS);
+    }
   });
   it.each(['integrationList', 'deletePostTool'])('allows a validated psh_ token to execute %s on /mcp', async tool => {
     mockRelayExecute.mockClear();

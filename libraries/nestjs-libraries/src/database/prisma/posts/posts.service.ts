@@ -2312,7 +2312,9 @@ export class PostsService {
       add('settings', validation.valid, validation.settingsError || 'Settings checked.', 'Read integrationSchema and correct the channel settings.');
       add('media', validation.errors === true, validation.errors === true ? 'Provider media rules checked.' : String(validation.errors), 'Correct the attachments and channel media settings.');
       add('integration', !validation.disabled, 'Channel enabled state checked.', 'Enable this channel or choose another.');
-      add('date', operation === 'draft' || Number.isFinite(Date.parse(post.date || date || '')), 'Schedule date checked.', 'Supply an explicit UTC date.');
+      // a warning only: a date that passed publishes now (publishAt), it is not refused
+      const datePassed = operation === 'schedule' && dayjs(post.date || date || '').isBefore(dayjs());
+      add('date', operation === 'draft' || Number.isFinite(Date.parse(post.date || date || '')), datePassed ? 'This date has passed, so the post would publish right away, or once it is approved if it needs approval.' : 'Schedule date checked.', 'Supply an explicit UTC date.');
       const provider = this._integrationManager.getSocialIntegration(integration.providerIdentifier);
       for (const [entry, value] of (post.value || []).entries()) {
         // the same visible-text count the save enforces (validatePosts tooLong)

@@ -37,7 +37,8 @@ export class DraftSpreadTool implements AgentToolInterface {
           .array(z.string().min(1).max(100))
           .min(1)
           .max(DRAFT_SPREAD_LIMIT)
-          .refine((ids) => new Set(ids).size === ids.length, 'Use each draft ID once.'),
+          .refine((ids) => new Set(ids).size === ids.length, 'Use each draft ID once.')
+          .describe('Ids of the main posts of saved drafts, from postsListTool'),
       }),
       outputSchema: z.object({
         output: z.object({
