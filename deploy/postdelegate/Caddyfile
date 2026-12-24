@@ -34,6 +34,13 @@ app.postdelegate.com {
     handle @swagger {
         respond 404
     }
+    # nginx in the image answers a bare /api with a redirect to its own port,
+    # which nobody can reach. Send it to the public API documentation. /api/
+    # and everything below it do not match and still reach the backend.
+    @apiRoot path /api
+    handle @apiRoot {
+        redir * https://postdelegate.com/docs/api 302
+    }
     # The AGPL source offer. postdelegate-latest.tar.gz is a symlink the
     # release updates to that release's tarball, so this file never needs an
     # edit (and caddy never needs a restart) to publish a new one. Every
@@ -122,8 +129,9 @@ app.postdelegate.com {
     }
 
     # Digital Asset Links for the Android TWA (Play verification). Served as
-    # static JSON with no redirect or auth; unrouted /.well-known/* would
-    # otherwise 307 to /auth/login. Include every active Play signing key.
+    # static JSON with no redirect or auth; an unrouted /.well-known/* path
+    # reaches the frontend, which has no such file. Include every active Play
+    # signing key.
     # Rollback: restore the Caddyfile backup and this file, then reload.
     @assetLinks path /.well-known/assetlinks.json
     handle @assetLinks {
@@ -132,6 +140,14 @@ app.postdelegate.com {
         root * /legal-public
         rewrite * /assetlinks.json
         file_server
+    }
+    # The documentation and the files written for AI agents live on the website.
+    # A client that only knows this host is sent to the same path there. The app
+    # has no page at any of these paths. Not done on staging, which stays behind
+    # its login.
+    @siteDocs path /llms.txt /llms-full.txt /openapi.json /docs /docs/*
+    handle @siteDocs {
+        redir * https://postdelegate.com{uri} 302
     }
     handle {
         reverse_proxy postiz:5000
@@ -250,8 +266,9 @@ staging.postdelegate.com {
     }
 
     # Digital Asset Links for the Android TWA (Play verification). Served as
-    # static JSON with no redirect or auth; unrouted /.well-known/* would
-    # otherwise 307 to /auth/login. Include every active Play signing key.
+    # static JSON with no redirect or auth; an unrouted /.well-known/* path
+    # reaches the frontend, which has no such file. Include every active Play
+    # signing key.
     # Rollback: restore the Caddyfile backup and this file, then reload.
     @assetLinks path /.well-known/assetlinks.json
     handle @assetLinks {
