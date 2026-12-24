@@ -46,7 +46,7 @@ describe('LinkedIn deletes a published post', () => {
       expect(calls[0].method).toBe('DELETE');
       expect(calls[0].url).toBe(`https://api.linkedin.com/rest/posts/${encodeURIComponent(urn)}`);
       expect(calls[0].headers).toMatchObject({
-        'LinkedIn-Version': '202601',
+        'LinkedIn-Version': '202611',
         'X-Restli-Protocol-Version': '2.0.0',
         'X-RestLi-Method': 'DELETE',
         Authorization: 'Bearer token',
