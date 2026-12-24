@@ -212,15 +212,19 @@ export class SubscriptionRepository {
     });
   }
 
-  updateCustomerId(organizationId: string, customerId: string) {
-    return this._organization.model.organization.update({
-      where: {
-        id: organizationId,
-      },
-      data: {
-        paymentId: customerId,
-      },
+  // Two first checkouts can both observe an unlinked workspace. Only the
+  // first may attach a customer. Both must bill the one stored on the org.
+  async claimCustomerId(
+    organizationId: string,
+    previousPaymentId: string | null,
+    customerId: string
+  ) {
+    const { count } = await this._organization.model.organization.updateMany({
+      where: { id: organizationId, paymentId: previousPaymentId ?? null },
+      data: { paymentId: customerId },
     });
+    if (count) return customerId;
+    return (await this.getCustomerIdByOrgId(organizationId))?.paymentId;
   }
 
   updateCancelAt(organizationId: string, cancelAt: number | null) {

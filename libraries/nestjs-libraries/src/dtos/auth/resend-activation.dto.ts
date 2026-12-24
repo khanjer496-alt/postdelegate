@@ -1,6 +1,8 @@
 import { IsDefined, IsEmail, IsString } from 'class-validator';
 
-export class ResendActivationDto {
+import { ActivationContext } from './create.org.user.dto';
+
+export class ResendActivationDto extends ActivationContext {
   @IsString()
   @IsDefined()
   @IsEmail()

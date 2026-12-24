@@ -21,11 +21,12 @@ const application = {
   title={`${name} | PostDelegate`}
   description={description}
   h1={name}
-  lead="Choose photos, add text, and put your slides in order. Preview your TikTok slideshow with a PostDelegate watermark. No account needed to start."
+  lead="Arrange photos and text, then preview your slideshow free with a PostDelegate watermark. No account needed. Studio import, watermark-free export and inbox scheduling require an active paid plan."
   jsonLd={[application]}
   cta={false}
 >
-  <a slot="actions" href={editor} class="button">Make a slideshow</a>
+  <a slot="actions" href={editor} class="button">Create a free preview</a>
+  <a slot="actions" href="/pricing" class="button button-outline">See paid plans</a>
 
   <h2>From your camera roll to TikTok</h2>
   <ol>
@@ -35,13 +36,13 @@ const application = {
       Your photos stay in your browser until you import the draft into Studio.
     </li>
     <li>
-      <strong>Continue in Studio.</strong>
-      With an <a href="/pricing">active paid plan</a>, import the same draft into PostDelegate Studio with your photos, text, and slide order intact.
+      <strong>Import with a paid plan.</strong>
+      Open <a href="/docs/studio">PostDelegate Studio</a> from the editor in the same browser to keep your photos, text and slide order intact.
       Export it without a watermark or schedule it from Studio.
     </li>
     <li>
       <strong>Finish in TikTok.</strong>
-      Schedule delivery to your connected TikTok inbox, then open TikTok to select a sound and publish.
+      Schedule delivery to your <a href="/docs/channels/tiktok">TikTok inbox</a>, then open TikTok within 24 hours to select a sound and publish.
     </li>
   </ol>
 </Doc>

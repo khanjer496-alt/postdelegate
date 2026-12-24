@@ -29,6 +29,7 @@ jest.mock('@gitroom/nestjs-libraries/services/payment/payment.service', () => ({
 }));
 
 import { ErasureRefusal, ErasureService } from './erasure.service';
+import { IosErasureQueue } from './ios-request';
 
 const EMAIL = 'person@example.com';
 const BUCKET = 'https://media.test';
@@ -143,6 +144,7 @@ const setup = (
       pending: scenario.workflowsStopped === false ? 2 : 0,
     }),
     purgeAnalytics: jest.fn().mockResolvedValue(undefined),
+    pauseBoosts: jest.fn().mockResolvedValue({ paused: 0, failed: [] }),
     requestOrganizationDeletion: jest.fn().mockResolvedValue(['int-1']),
   };
   const manager = {
@@ -192,6 +194,61 @@ describe('ErasureService', () => {
   afterEach(() => {
     process.env = { ...env };
     logSpy.mockRestore();
+  });
+
+  describe('verified iPhone requests', () => {
+    const id = '8af440bc-7698-476b-86bc-d413c8c31dd1';
+    const request = {
+      id, userId: 'u1', email: EMAIL, pictureId: 'avatar', workspaceId: 'org-sole',
+      requestedAt: '2026-01-01T00:00:00Z', ownedIds: ['org-sole'],
+    };
+    const closed = membership('u1', 'org-sole', 'SUPERADMIN', { deletedAt: new Date() });
+    const owner = { userId: 'u1', organizationId: 'org-sole', role: 'SUPERADMIN' };
+    const scenario = (members = [owner], memberships = [closed]) => {
+      const s = setup({ members, memberships });
+      jest.spyOn(IosErasureQueue.prototype, 'read').mockResolvedValue(request);
+      s.repository.iosTarget = jest.fn().mockResolvedValue(user('u1', { deletedAt: new Date() }));
+      s.repository.remainingIosOrganizations = jest.fn().mockResolvedValue([{ id: 'org-sole' }]);
+      return s;
+    };
+    afterEach(() => jest.restoreAllMocks());
+
+    it('prevents a pending iPhone request from being consumed by a broad email run', async () => {
+      const s = setup({ users: [user('u1', {
+        email: 'deleted_' + sha(EMAIL, 'md5') + '_ios_' + id, deletedAt: new Date(),
+      })] });
+      await expect(s.service.run({ email: EMAIL })).rejects.toMatchObject({ code: 'BLOCKED' });
+      expect(s.repository.getMemberships).not.toHaveBeenCalled();
+    });
+
+    it('uses only the confirmed user and private scope, never email or a later membership', async () => {
+      const s = scenario([owner], [closed, membership('u1', 'different')]);
+      const options = { iosRequestId: id, receiptDir: s.receiptDir };
+      const dryRun = await s.service.run(options);
+      expect(dryRun.organizations.map(o => o.id)).toEqual(['org-sole']);
+      for (const mock of writeMocks(s)) expect(mock).not.toHaveBeenCalled();
+      const report = await s.service.run({ ...options, confirm: id });
+      expect(report).toMatchObject({ iosRequestId: id, status: 'completed', scope: 'ios-account' });
+      expect(s.repository.findUsers).not.toHaveBeenCalled();
+      expect(s.repository.planWaitlist).not.toHaveBeenCalled();
+      expect(s.repository.eraseWaitlist).not.toHaveBeenCalled();
+      expect(s.repository.eraseOrganization).toHaveBeenCalledWith('org-sole', request);
+      expect(s.repository.eraseUser).toHaveBeenCalledWith('u1', request);
+      expect(readFileSync(report.receiptPath!, 'utf8')).not.toContain(EMAIL);
+    });
+
+    it('refuses an active, transferred, shared or missing target before destructive work', async () => {
+      for (const s of [
+        scenario([owner], [membership('u1', 'org-sole')]),
+        scenario([{ ...owner, role: 'ADMIN' }]),
+        scenario([owner, { ...owner, userId: 'other' }]),
+        scenario([], []),
+      ]) {
+        await expect(s.service.run({ iosRequestId: id, confirm: id, receiptDir: s.receiptDir }))
+          .rejects.toMatchObject({ code: 'BLOCKED' });
+        for (const mock of writeMocks(s)) expect(mock).not.toHaveBeenCalled();
+      }
+    });
   });
 
   describe('dry run', () => {
@@ -353,6 +410,11 @@ describe('ErasureService', () => {
 
       expect(s.repository.eraseOrganization).toHaveBeenCalledTimes(1);
       expect(s.repository.eraseOrganization).toHaveBeenCalledWith('org-sole');
+      // its boosts are paused while the ad tokens still exist
+      expect(s.lifecycle.pauseBoosts).toHaveBeenCalledWith('org-sole');
+      expect(s.lifecycle.pauseBoosts.mock.invocationCallOrder[0]).toBeLessThan(
+        s.repository.eraseOrganization.mock.invocationCallOrder[0]
+      );
       expect(s.repository.leaveSharedOrganization).not.toHaveBeenCalled();
       // the person leaves the shared workspace through the user erasure
       expect(s.repository.eraseUser).toHaveBeenCalledWith('u1');

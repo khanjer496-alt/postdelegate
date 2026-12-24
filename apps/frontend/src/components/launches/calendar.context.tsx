@@ -30,7 +30,7 @@ import type { ChannelState } from '@gitroom/nestjs-libraries/database/prisma/int
 extend(isoWeek);
 extend(weekOfYear);
 
-export type ListStateFilter = 'all' | 'scheduled' | 'draft' | 'published';
+export type ListStateFilter = 'all' | 'scheduled' | 'draft' | 'published' | 'failed' | 'review';
 
 export const CalendarContext = createContext({
   startDate: newDayjs().startOf('isoWeek').format('YYYY-MM-DD'),
@@ -83,6 +83,7 @@ export const CalendarContext = createContext({
     }
   >,
   listPage: 0,
+  listTotal: 0,
   listTotalPages: 0,
   setListPage: (page: number) => {
     /** empty **/
@@ -110,6 +111,8 @@ export interface Integrations {
   dataDeletionNotice?: string;
   // the provider's word up front, shown in the composer while it is picked
   composerNotice?: string;
+  // a channel only the Messages inbox uses (WhatsApp): never offered to post
+  messagingOnly?: boolean;
   originalName?: string;
   id: string;
   disabled?: boolean;
@@ -129,6 +132,11 @@ export interface Integrations {
   additionalSettings: string;
   changeNickName: boolean;
   recentPosts?: boolean;
+  // a published post can be deleted on the network too (PD_FF_ENGAGEMENT)
+  deleteOnPlatform?: boolean;
+  deleteOnPlatformNotice?: string;
+  deleteOnPlatformLabel?: string;
+  deleteOnPlatformHint?: string;
   time: {
     time: number;
   }[];
@@ -387,6 +395,11 @@ export const CalendarWeekProvider: FC<{
   const listPosts = useMemo(() => listData?.posts || [], [listData?.posts]);
   const listTotal = listData?.total || 0;
   const listTotalPages = Math.ceil(listTotal / 100);
+  useEffect(() => {
+    if (listData && listPage > 0 && listPage >= listTotalPages) {
+      setListPage(Math.max(0, listTotalPages - 1));
+    }
+  }, [listPage, listData, listTotalPages]);
 
   const changeDate = useCallback(
     (id: string, date: dayjs.Dayjs) => {
@@ -452,6 +465,7 @@ export const CalendarWeekProvider: FC<{
         listPosts,
         listPage,
         listTotalPages,
+        listTotal,
         setListPage,
         listState,
         setListState,

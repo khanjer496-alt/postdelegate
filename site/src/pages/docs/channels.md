@@ -14,6 +14,8 @@ You can connect {{LIVE_NETWORK_COUNT}} networks today.
 | --- | --- | --- |
 | [LinkedIn personal profiles](/docs/channels/linkedin) | LinkedIn sign-in | Public profile posts |
 | [YouTube](/docs/channels/youtube) | Google sign-in, then choose a channel | Videos |
+| [Instagram](/docs/channels/instagram) | Instagram Login with a Business or Creator account | Photos, carousels and Reels |
+| [Threads](/docs/channels/threads) | Threads sign-in | Text, photos, videos and follow-up replies |
 | [Facebook Pages](/docs/channels/facebook) | Facebook sign-in, then choose a Page | Text, photo and video posts, and stories |
 | [TikTok](/docs/channels/tiktok) | TikTok sign-in | Videos, sent to the TikTok inbox or published privately until TikTok finishes its posting audit |
 | [Bluesky](/docs/channels/bluesky) | Service address, identifier and app password | Posts and threads, up to 4 images or 1 video |
@@ -47,13 +49,13 @@ Reddit and X are not in the list above and are not counted in the networks avail
 
 ## Waiting on approval
 
-Instagram, Threads, LinkedIn company Pages, and Pinterest are waiting on approval from each network. We do not give dates. See [Waiting on approval](/docs/channels/coming-soon). A network that is not in the tables above does not work today.
+{{WAITING_NETWORK_LIST}} are [waiting on platform approval](/docs/channels/coming-soon). Only the destinations in the tables above can connect today.
 
 ## How connections work
 
 There are four kinds of connection.
 
-**Sign in with the network.** You are sent to the network's own page, approve PostDelegate, and come back. PostDelegate never sees your network password. LinkedIn personal profiles, YouTube, Facebook Pages, TikTok, Kick, Twitch, Tumblr, Dribbble, Slack, Discord, Mastodon and Google Business Profile work this way. For Discord, approving also adds the PostDelegate bot to the server you choose.
+**Sign in with the network.** You are sent to the network's own page, approve PostDelegate, and come back. PostDelegate never sees your network password. Instagram professional accounts, Threads, LinkedIn personal profiles, YouTube, Facebook Pages, TikTok, Kick, Twitch, Tumblr, Dribbble, Slack, Discord, Mastodon and Google Business Profile work this way. For Discord, approving also adds the PostDelegate bot to the server you choose.
 
 **Paste a credential.** You enter an app password, API key or site address into PostDelegate. Bluesky, DEV.to, Hashnode, Lemmy, Listmonk, Medium, Nostr and WordPress work this way. Credentials you type are encrypted before they are stored. Use the narrowest credential the network offers, such as an app password or a dedicated API key, so you can revoke it from the network without changing your main password.
 
@@ -71,7 +73,7 @@ You can connect several accounts from the same network, such as two YouTube chan
 
 **Connecting the same account twice updates it.** If you connect an account that is already in the workspace, PostDelegate refreshes the existing channel instead of adding a copy.
 
-**Networks you sign in to remember who you are.** LinkedIn personal profiles, YouTube, Facebook Pages, TikTok, Kick, Twitch, Tumblr, Dribbble, Slack, Discord, Mastodon and Google Business Profile send you to the network's own page. If you are already signed in there, the network usually approves the account you are signed in to, without asking. To add a different account:
+**Networks you sign in to remember who you are.** Instagram professional accounts, Threads, LinkedIn personal profiles, YouTube, Facebook Pages, TikTok, Kick, Twitch, Tumblr, Dribbble, Slack, Discord, Mastodon and Google Business Profile send you to the network's own page. If you are already signed in there, the network usually approves the account you are signed in to, without asking. To add a different account:
 
 1. Open the network's website in the same browser and sign out, or switch to the other account.
 2. Back in PostDelegate, choose **Add Channel** and the network again.

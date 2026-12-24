@@ -32,9 +32,10 @@ import {
   DataFastScript,
 } from '@gitroom/frontend/components/layout/analytics.scripts';
 import { CookieConsent } from '@gitroom/frontend/components/layout/cookie.consent';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import {
   cookieName,
+  headerName,
   normalizeLanguage,
 } from '@gitroom/react/translation/i18n.config';
 import { HtmlComponent } from '@gitroom/frontend/components/layout/html.component';
@@ -43,7 +44,9 @@ import { ChangeDirClient } from '@gitroom/frontend/components/new-layout/change.
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const cookieStore = await cookies();
-  const language = normalizeLanguage(cookieStore.get(cookieName)?.value);
+  const language = normalizeLanguage(
+    (await headers()).get(headerName) || cookieStore.get(cookieName)?.value
+  );
   // analytics are opt-in with their own switch, never implied by billing
   const Plausible = process.env.PLAUSIBLE_ENABLED === 'true'
     ? ConsentPlausible

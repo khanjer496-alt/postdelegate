@@ -31,7 +31,7 @@ const pending = WAITING_NETWORKS.filter((n) => n.key !== exclude);
     <p class="ng-pending-title" set:html={g.pendingTitle} />
     <ul class="ng-pending-list" aria-label={g.pendingLabel}>
       {pending.map((n) => <li>{n.scheduler
-        ? <a class="ng-chip" href={`/${n.scheduler}`}><NetworkBadge n={n} size="xs" /><span>{connectName(n)}</span></a>
+        ? <a class="ng-chip" href={localeHref(lang, n.pendingIdentifier ? '/platforms#waitlist-platforms-title' : `/${n.scheduler}`)}><NetworkBadge n={n} size="xs" /><span>{connectName(n)}</span></a>
         : <span class="ng-chip"><NetworkBadge n={n} size="xs" /><span>{connectName(n)}</span></span>}</li>)}
     </ul>
     <a class="ng-pending-link" href={localeHref(lang, '/platforms')}>{g.status} <span aria-hidden="true">↗</span></a>

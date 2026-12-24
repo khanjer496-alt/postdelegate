@@ -542,3 +542,65 @@ describe('V114 known published follow-up failures', () => {
     expect(legacyRelease).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('V114 when the network refuses the token', () => {
+  const refused = new RefreshToken('fixture', '{}', '{}', 'Access token invalid, connect again');
+
+  const make = (err: unknown, segment = 'root') => {
+    const integration: any = { id: 'c', organizationId: 'org', providerIdentifier: 'fixture', token: 'expired' };
+    // the real one keeps the attempt around the send
+    const posts = {
+      runMcpSegment: jest.fn((org, root, id, generation, hash, send) =>
+        send(integration, { id }, id === root ? {} : { parent: 'live', previous: 'live' }, 'attempt')
+      ),
+    };
+    const integrations = { getIntegrationById: jest.fn().mockResolvedValue({ ...integration, token: 'stored' }) };
+    const refresher = {
+      refresh: jest.fn().mockResolvedValue({ accessToken: 'new' }),
+      setBetweenSteps: jest.fn().mockResolvedValue(undefined),
+    };
+    const activity = new PostActivity(posts as any, {} as any, { getSocialIntegration: () => ({}) } as any, integrations as any, refresher as any, {} as any, {} as any, {} as any);
+    const send = jest
+      .spyOn(activity as any, segment === 'root' ? 'postSocialInternal' : 'postCommentInternal')
+      .mockRejectedValue(err);
+    return { run: () => activity.mcpPublishSegment('org', 'root', segment, 0, 'hash'), send, refresher };
+  };
+
+  // the network can already have the post: sending it again could publish twice
+  it.each(['root', 'comment'])('refreshes the token, and never sends the %s again', async (segment) => {
+    const { run, send, refresher } = make(refused, segment);
+    // the network asks to connect again, the channel first needs a look: the
+    // post can still appear there, and only a second refusal needs a reconnect
+    await expect(run()).rejects.toMatchObject({
+      type: 'bad_body',
+      message: expect.stringMatching(
+        /is renewed now.*wait a few minutes.*create it again.*reconnect the channel/i
+      ),
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(refresher.refresh).toHaveBeenCalledTimes(1);
+    expect(refresher.refresh).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'stored' }),
+      'Access token invalid, connect again'
+    );
+  });
+
+  it('reports what the network said when the token cannot be refreshed', async () => {
+    const { run, refresher } = make(refused);
+    refresher.refresh.mockResolvedValue(false);
+    await expect(run()).rejects.toBe(refused);
+  });
+
+  it('reports what the network said when the database is unavailable', async () => {
+    const { run, refresher } = make(refused);
+    refresher.refresh.mockRejectedValue(new Error('database unavailable'));
+    refresher.setBetweenSteps.mockRejectedValue(new Error('database unavailable'));
+    await expect(run()).rejects.toBe(refused);
+  });
+
+  it('leaves the channel alone after any other failure', async () => {
+    const { run, refresher } = make(new BadBody('fixture', '{}', '{}', 'Too long'));
+    await expect(run()).rejects.toThrow('Too long');
+    expect(refresher.refresh).not.toHaveBeenCalled();
+  });
+});

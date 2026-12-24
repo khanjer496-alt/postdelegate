@@ -1,5 +1,11 @@
 import type { Prisma } from '@prisma/client';
 
+// Avoid loading every social SDK in consumers such as auth, billing and
+// activation that only need to know which channels cannot publish.
+export abstract class PublishingChannelCatalog {
+  abstract getMessagingOnlyIntegrations(): string[];
+}
+
 // A channel's state is spread over five columns - deletedAt, disabled,
 // inBetweenSteps, refreshNeeded and the tombstone the three of them form - and
 // every caller used to spell out its own combination. They did not agree: the
@@ -69,6 +75,11 @@ export const channelState = (channel: ChannelFlags): ChannelState => {
   }
   return 'ready';
 };
+
+// A messaging connection still counts toward the plan and can receive
+// messages, but is never a destination for posts or drafts.
+export const isPostingChannel = (channel: { messagingOnly?: boolean }) =>
+  !channel.messagingOnly;
 
 export const isChannelConnected = (channel: ChannelFlags) =>
   ['ready', 'reconnect'].includes(channelState(channel));

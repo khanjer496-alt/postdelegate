@@ -41,7 +41,8 @@ export default defineConfig({
     i18n: { defaultLocale: 'en', locales: { en: 'en', es: 'es', pt: 'pt', de: 'de', fr: 'fr', ar: 'ar', it: 'it' } },
     serialize(item) {
       const pathname = new URL(item.url).pathname.replace(/\/+$/, '') || '/';
-      return { ...item, lastmod: lastmodFor(pathname) };
+      const lastmod = lastmodFor(pathname);
+      return lastmod ? { ...item, lastmod } : item;
     },
   })],
   vite: { plugins: [expandNetworkCopyPlugin(), tailwindcss()] },

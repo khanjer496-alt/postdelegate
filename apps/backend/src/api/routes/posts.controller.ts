@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpException,
+  NotFoundException,
   Param,
   Post,
   Put,
@@ -12,8 +13,10 @@ import {
   Res,
 } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { engagementEnabled } from '@gitroom/nestjs-libraries/database/prisma/comments/comments.service';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization, User } from '@prisma/client';
+import { ChangePostDateDto, DeletePublishedPostDto } from '@gitroom/nestjs-libraries/dtos/posts/change.post.status.dto';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { GetPostsListDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.list.dto';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
@@ -345,24 +348,39 @@ export class PostsController {
     return this._postsService.deletePost(org.id, group, true);
   }
 
+  // deletes the post here and the published post on the network too
+  // (PD_FF_ENGAGEMENT); it speaks for the brand, so admins only, like
+  // replying to and deleting comments
+  @Delete('/:group/on-platform')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  deletePostOnPlatform(
+    @GetOrgFromRequest() org: Organization,
+    @Param('group') group: string,
+    @Body() expected: DeletePublishedPostDto
+  ) {
+    if (!engagementEnabled()) {
+      throw new NotFoundException();
+    }
+    return this._postsService.deletePost(org.id, group, true, true, expected);
+  }
+
   @Put('/:id/date')
   changeDate(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
     @Param('id') id: string,
-    @Body('date') date: string,
-    // 'update' is the safe default: clients that don't send an action must
-    // never requeue (and thereby republish) a post by accident
-    @Body('action') action: 'schedule' | 'update' = 'update',
-    @Body('republish') republish = false
+    @Body() body: ChangePostDateDto
   ) {
+    // Older calendars set republish on every move. Only a confirmation
+    // tied to a specific version can authorize another publication.
     return this._postsService.changeDate(
       org.id,
       id,
-      date,
-      action,
-      republish,
-      userActor(user, org as any)
+      body.date,
+      body.action ?? 'update',
+      body.republish === true && !!body.expectedUpdatedAt,
+      userActor(user, org as any),
+      body.expectedUpdatedAt
     );
   }
 

@@ -81,6 +81,8 @@ const makeStore = (initial: any[]) => {
     plugs: { updateMany: jest.fn() },
     commentReplyRule: { deleteMany: jest.fn() },
     commentAutoReply: { deleteMany: jest.fn() },
+    directMessage: { deleteMany: jest.fn() },
+    adAccountLink: { deleteMany: jest.fn() },
   };
   const repo = new IntegrationRepository(
     { model: { integration } } as any,
@@ -90,6 +92,7 @@ const makeStore = (initial: any[]) => {
     {} as any,
     {} as any,
     { model: { $transaction: async (fn: any) => fn(tx) } } as any,
+    {} as any,
     {} as any
   );
   return { repo, rows, integration, post, tx };
@@ -481,6 +484,13 @@ describe('IntegrationRepository token encryption', () => {
       expect(tx.commentAutoReply.deleteMany).toHaveBeenCalledWith({
         where: { integrationId: 'int-1', organizationId: 'org-1' },
       });
+      // and the ad account it boosted posts with
+      expect(tx.adAccountLink.deleteMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: 'org-1',
+          OR: [{ integrationId: 'int-1' }, { adsIntegrationId: 'int-1' }],
+        },
+      });
     });
 
     it('the history wait touch still matches the erased row', async () => {
@@ -528,6 +538,73 @@ describe('IntegrationRepository channel lifecycle on (re)connect', () => {
     expect(post.updateMany).not.toHaveBeenCalled();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ internalId: 'p', deletedAt: null });
+  });
+
+  const connectInbox = (repo: IntegrationRepository, account = 'business') =>
+    repo.createOrUpdateIntegration(
+      undefined, false, 'org-1', 'N', undefined, 'social', 'number', 'inbox',
+      'credential', '', undefined, undefined, false, undefined, undefined,
+      undefined, false, account, true
+    );
+
+  it('renews the ownership marker on a live reconnect without losing history or re-enabling a channel', async () => {
+    const { repo, rows, tx } = makeStore([]);
+    const first = await connectInbox(repo);
+    expect(first.messagingGeneration).toBeTruthy();
+    expect(first.messagingConnectedAt).toBeInstanceOf(Date);
+    expect(TokenEncryption.isEncrypted(rows[0].token)).toBe(true);
+    rows[0].disabled = true;
+    const current = await connectInbox(repo);
+    expect(current.id).toBe(first.id);
+    expect(current.messagingGeneration).not.toEqual(first.messagingGeneration);
+    expect(rows[0].disabled).toBe(true);
+    expect(tx.directMessage.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('requires disconnection for a different account and creates a clean inbox on transfer', async () => {
+    const { repo, rows, tx } = makeStore([]);
+    const first = await connectInbox(repo);
+    await expect(connectInbox(repo, 'different')).rejects.toThrow(/Remove this channel/);
+    expect(tx.directMessage.deleteMany).not.toHaveBeenCalled();
+    await repo.deleteChannel('org-1', first.id, true);
+    const current = await connectInbox(repo, 'different');
+    expect(current.id).not.toEqual(first.id);
+    expect(current.messagingGeneration).not.toEqual(first.messagingGeneration);
+    expect(rows[0]).toMatchObject({ messagingGeneration: null, token: '' });
+    expect(rows[0].internalId).not.toBe('number');
+    expect(tx.directMessage.deleteMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', integrationId: first.id },
+    });
+  });
+
+  it('repairs only a live grant and never marks a newer reconnect that reused its token', async () => {
+    const { repo, rows } = makeStore([]);
+    const first = await connectInbox(repo);
+    expect(await repo.getLiveSubscriptionOwner('business', 'inbox', [first.id])).toBeNull();
+    expect(await repo.getLiveSubscriptionOwner('other', 'inbox', [])).toBeNull();
+    const owner = await repo.getLiveSubscriptionOwner('business', 'inbox', []);
+    expect(owner?.token).toBe('credential');
+    expect(rows[0].refreshNeeded).toBe(true);
+    const next = await connectInbox(repo);
+    expect(await repo.getLiveSubscriptionOwner('business', 'inbox', [], first.messagingGeneration!)).toBeNull();
+    expect(await repo.confirmMessagingSetup('org-1', first.id, first.messagingGeneration!, 'credential')).toEqual({ count: 0 });
+    expect(await repo.confirmMessagingSetup('org-1', first.id, next.messagingGeneration!, 'wrong')).toEqual({ count: 0 });
+    expect(rows[0].refreshNeeded).toBe(true);
+    expect(await repo.confirmMessagingSetup('org-1', first.id, next.messagingGeneration!, 'credential')).toEqual({ count: 1 });
+    expect(await repo.refreshNeeded('org-1', first.id, 'credential', owner!.messagingGeneration!)).toEqual({ count: 0 });
+    expect(rows[0].refreshNeeded).toBe(false);
+    rows[0].messagingConnectedAt = null;
+    expect(await repo.getLiveSubscriptionOwner('business', 'inbox', [])).toBeNull();
+    await repo.deleteChannel('org-1', first.id, true);
+    expect(await repo.getLiveSubscriptionOwner('business', 'inbox', [])).toBeNull();
+  });
+
+  it('rechecks exclusive ownership at write time, including disabled channels', async () => {
+    const { repo, rows } = makeStore([
+      row({ internalId: 'number', providerIdentifier: 'inbox', organizationId: 'org-2', disabled: true }),
+    ]);
+    await expect(connectInbox(repo)).rejects.toThrow(/another workspace/);
+    expect(rows).toHaveLength(1);
   });
 
   it('a reconnected deleted channel comes back on, also from a revoked tombstone', async () => {

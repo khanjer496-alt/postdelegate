@@ -1,13 +1,16 @@
 ---
 import Doc from '../../layouts/Doc.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
+import { AVAILABLE_NETWORKS } from '../../data/networks';
+import { PLANS, TRIAL_DAYS } from '../../data/plans';
 import AppShot from '../../components/AppShot.astro';
+const [starter] = PLANS;
 ---
 <Doc title="PostDelegate and Post Bridge — choosing a publishing workflow" description="A high-level look at PostDelegate and Post Bridge, with practical questions about channels, team workflow and automation to help you choose a scheduler." h1="Two ways to organize your social publishing." eyebrow="PostDelegate and Post Bridge" lead="The right choice depends on your channels and how you prefer to work.">
   <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
   <a slot="actions" href="https://www.post-bridge.com/" class="button button-outline" target="_blank" rel="noreferrer">Visit Post Bridge</a>
   <h2>PostDelegate</h2>
-  <p>PostDelegate is an early-access social media scheduler. It brings a calendar, composer and media library together while more channel connections and hosted integrations are rolled out.</p>
+  <p>PostDelegate is a social media scheduler with a calendar, a composer, approvals and a media library. It connects {AVAILABLE_NETWORKS.length} networks today, and every plan includes the REST API, webhooks and an MCP server for AI assistants. Plans start at ${starter.monthly} a month for {starter.channels} channels, after a {TRIAL_DAYS}-day trial with no card.</p>
   <h2>Post Bridge</h2>
   <p>Post Bridge presents its product as a shared dashboard for a person marketing a business. Its public website describes cross-posting, scheduling and content management, with API and agent connection options. Check its own site for current availability and terms.</p>
   <AppShot

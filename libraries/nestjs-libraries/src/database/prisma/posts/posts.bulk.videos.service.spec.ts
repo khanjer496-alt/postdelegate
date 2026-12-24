@@ -853,4 +853,28 @@ describe('PostsBulkVideosService.channels', () => {
     const channels = await service.channels('org-1');
     expect(channels.map((c: any) => c.id)).toEqual(['ready']);
   });
+
+  it('leaves out a channel only the Messages inbox uses', async () => {
+    const service = new PostsBulkVideosService(
+      {} as any,
+      {} as any,
+      {
+        getIntegrationsList: jest
+          .fn()
+          .mockResolvedValue([
+            channel('ready'),
+            channel('inbox', { providerIdentifier: 'messages-only' }),
+          ]),
+      } as any,
+      {
+        getSocialIntegration: jest.fn((identifier: string) => ({
+          editor: 'normal',
+          messagingOnly: identifier === 'messages-only',
+        })),
+      } as any,
+      {} as any
+    );
+    const channels = await service.channels('org-1');
+    expect(channels.map((c: any) => c.id)).toEqual(['ready']);
+  });
 });

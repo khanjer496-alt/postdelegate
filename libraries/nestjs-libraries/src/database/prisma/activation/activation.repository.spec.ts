@@ -29,7 +29,7 @@ describe('ActivationRepository', () => {
     integration.findFirst.mockResolvedValue({ id: 'i1' });
     userOrganization.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }]);
 
-    expect(await repo.hasChannel('org-A')).toBe(true);
+    expect(await repo.hasChannel('org-A', ['inbox'])).toBe(true);
     expect(await repo.hasPost('org-A')).toBe(false);
     expect(await repo.hasScheduledPost('org-A')).toBe(false);
     expect(await repo.hasPublishedPost('org-A')).toBe(false);
@@ -39,6 +39,9 @@ describe('ActivationRepository', () => {
     expect(integration.findFirst.mock.calls[0][0].where).toEqual({
       organizationId: 'org-A',
       deletedAt: null,
+      disabled: false,
+      inBetweenSteps: false,
+      providerIdentifier: { notIn: ['inbox'] },
     });
     expect(post.findFirst.mock.calls[0][0].where).toEqual({
       organizationId: 'org-A',

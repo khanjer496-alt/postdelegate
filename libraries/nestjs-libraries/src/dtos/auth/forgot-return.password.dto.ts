@@ -5,12 +5,11 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
+import { NewPassword } from './create.org.user.dto';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 
 export class ForgotReturnPasswordDto {
-  @IsString()
-  @IsDefined()
-  @MinLength(3)
+  @NewPassword()
   password: string;
 
   @IsString()

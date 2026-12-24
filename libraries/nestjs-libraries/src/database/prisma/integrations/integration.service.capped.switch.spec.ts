@@ -427,6 +427,42 @@ describe('IntegrationService.createOrUpdateIntegration comment rules', () => {
     return { saved, comments };
   };
 
+  it.each(['confirmed', 'unconfirmed', 'reconnected'])('activates a committed inbox only after confirmation (%s)', async (state) => {
+    const provider = { ensureGrantSubscription: jest.fn(), messagesByWebhook: true };
+    const lifecycle = { ensureLiveGrantSubscription: jest.fn().mockResolvedValue(state !== 'unconfirmed') };
+    const pending = { id: 'new', rootInternalId: 'business', messagingGeneration: 'generation', refreshNeeded: true, token: 'token' };
+    const repository = {
+      createOrUpdateIntegration: jest.fn().mockResolvedValue(pending),
+      confirmMessagingSetup: jest.fn().mockResolvedValue({ count: state === 'reconnected' ? 0 : 1 }),
+    };
+    const service = new IntegrationService(
+      repository as any, {} as any, { getSocialIntegration: () => provider } as any,
+      {} as any, {} as any, {} as any, lifecycle as any,
+      { restartPollers: jest.fn().mockResolvedValue(undefined) } as any, measurement as any
+    );
+    const result = service.createOrUpdateIntegration(
+      undefined, false, 'org', 'Shop', undefined, 'social', 'number', 'inbox', 'token'
+    );
+    if (state === 'confirmed') {
+      await expect(result).resolves.toMatchObject({ refreshNeeded: false });
+    } else {
+      await expect(result).rejects.toMatchObject({ status: 409 });
+      expect(pending.refreshNeeded).toBe(true);
+    }
+    if (state === 'unconfirmed') {
+      expect(repository.confirmMessagingSetup).not.toHaveBeenCalled();
+    } else {
+      expect(repository.confirmMessagingSetup).toHaveBeenCalledWith('org', 'new', 'generation', 'token');
+      expect(lifecycle.ensureLiveGrantSubscription.mock.invocationCallOrder[0]).toBeLessThan(
+        repository.confirmMessagingSetup.mock.invocationCallOrder[0]
+      );
+    }
+    expect(lifecycle.ensureLiveGrantSubscription).toHaveBeenCalledWith(provider, 'business', [], 'generation');
+    expect(repository.createOrUpdateIntegration.mock.invocationCallOrder[0]).toBeLessThan(
+      lifecycle.ensureLiveGrantSubscription.mock.invocationCallOrder[0]
+    );
+  });
+
   it('starts the comment rules of a reconnected channel', async () => {
     const { saved, comments } = await connect(false);
     expect(saved).toEqual({ id: 'int-1', organizationId: 'org' });
@@ -441,5 +477,64 @@ describe('IntegrationService.createOrUpdateIntegration comment rules', () => {
   it('never waits for Temporal to finish a connect', async () => {
     const { saved } = await connect(false, new Promise(() => undefined));
     expect(saved).toEqual({ id: 'int-1', organizationId: 'org' });
+  });
+});
+
+describe('IntegrationService.checkExclusiveChannel', () => {
+  const exclusive = (elsewhere: unknown) => {
+    const repository = {
+      getChannelElsewhere: jest.fn().mockResolvedValue(elsewhere),
+      deleteChannel: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new IntegrationService(
+      repository as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      measurement as any
+    );
+    return { service, repository };
+  };
+
+  it('refuses an account that is live in another workspace', async () => {
+    const { service, repository } = exclusive({ id: 'int-other' });
+    // NotEnoughScopes is what the connect shows the person
+    await expect(service.checkExclusiveChannel('org-A', 'whatsapp', '901')).rejects.toMatchObject({
+      message: expect.stringContaining('already connected in another workspace'),
+    });
+    expect(repository.getChannelElsewhere).toHaveBeenCalledWith('org-A', 'whatsapp', '901');
+  });
+
+  it('lets it connect when no other workspace has it live', async () => {
+    const { service } = exclusive(null);
+    await expect(service.checkExclusiveChannel('org-A', 'whatsapp', '901')).resolves.toBeUndefined();
+  });
+
+  // two workspaces connecting the same number at once both pass the check
+  it('removes the channel it just created when another workspace connected the account meanwhile', async () => {
+    const { service, repository } = exclusive({ id: 'int-other' });
+    await expect(
+      service.keepExclusiveChannel('org-A', 'whatsapp', '901', 'int-new', false)
+    ).rejects.toMatchObject({
+      message: expect.stringContaining('already connected in another workspace'),
+    });
+    expect(repository.deleteChannel).toHaveBeenCalledWith('org-A', 'int-new', true);
+  });
+
+  it('never removes a channel the workspace already had, or one alone', async () => {
+    const { service, repository } = exclusive({ id: 'int-other' });
+    await expect(
+      service.keepExclusiveChannel('org-A', 'whatsapp', '901', 'int-kept', true)
+    ).resolves.toBeUndefined();
+    const alone = exclusive(null);
+    await expect(
+      alone.service.keepExclusiveChannel('org-A', 'whatsapp', '901', 'int-new', false)
+    ).resolves.toBeUndefined();
+    expect(repository.deleteChannel).not.toHaveBeenCalled();
+    expect(alone.repository.deleteChannel).not.toHaveBeenCalled();
   });
 });

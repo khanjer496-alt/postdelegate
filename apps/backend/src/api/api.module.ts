@@ -1,7 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { AuthController } from '@gitroom/backend/api/routes/auth.controller';
-import { AndroidAuthController } from '@gitroom/backend/api/routes/android-auth.controller';
-import { AndroidAuthHandoffService } from '@gitroom/backend/services/auth/android-auth-handoff.service';
+import { AndroidAuthController, IOSAuthController } from '@gitroom/backend/api/routes/native-auth.controller';
+import { NativeAuthHandoffService } from '@gitroom/backend/services/auth/native-auth-handoff.service';
 import { AuthService } from '@gitroom/backend/services/auth/auth.service';
 import { UsersController } from '@gitroom/backend/api/routes/users.controller';
 import { AuthMiddleware } from '@gitroom/backend/services/auth/auth.middleware';
@@ -80,6 +80,9 @@ import { StudioController } from '@gitroom/backend/api/routes/studio.controller'
 import { SmartLinksController } from '@gitroom/backend/api/routes/smartlinks.controller';
 import { PublicSmartLinksController } from '@gitroom/backend/api/routes/public.smartlinks.controller';
 import { CommentsController } from '@gitroom/backend/api/routes/comments.controller';
+import { messagesControllers } from '@gitroom/backend/api/routes/messages.controller';
+import { PublicMessagesWebhookController } from '@gitroom/backend/api/routes/public.messages.webhook.controller';
+import { AdsController } from '@gitroom/backend/api/routes/ads.controller';
 import { ContentReportsController } from '@gitroom/backend/api/routes/content.reports.controller';
 import { AdminContentReportsController } from '@gitroom/backend/api/routes/admin.content.reports.controller';
 import { PublicContentReportsController } from '@gitroom/backend/api/routes/public.content.reports.controller';
@@ -122,6 +125,10 @@ const authenticatedController = [
   StudioController,
   SmartLinksController,
   CommentsController,
+  // the Messages inbox exists only while its flag is on, so with the flag
+  // off every one of its routes is a 404, before any permission check
+  ...messagesControllers(),
+  AdsController,
   ContentReportsController,
   AdminContentReportsController,
 ];
@@ -140,12 +147,14 @@ const authenticatedController = [
         StripeController,
         AuthController,
         AndroidAuthController,
+        IOSAuthController,
         PublicController,
         PublicContentReportsController,
         PublicReviewsController,
         PublicWaitlistController,
         PublicApprovalsController,
         PublicSmartLinksController,
+        PublicMessagesWebhookController,
         MonitorController,
         EnterpriseController,
         NoAuthIntegrationsController,
@@ -156,7 +165,7 @@ const authenticatedController = [
       ],
   providers: [
     AuthService,
-    AndroidAuthHandoffService,
+    NativeAuthHandoffService,
     StripeService,
     PaymentService,
     PaymentProviderManager,

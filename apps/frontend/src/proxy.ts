@@ -1,3 +1,9 @@
+import {
+  IOS_ACTIVATE_PATH,
+  IOS_SIGN_IN_PATH,
+  iosOAuthCallback,
+  isIOSOAuthState,
+} from '@gitroom/helpers/utils/native.auth';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.management';
@@ -14,6 +20,7 @@ import {
   isAndroidTwaReferrer,
 } from '@gitroom/helpers/utils/android.twa';
 import acceptLanguage from 'accept-language';
+import { billingChoice } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import {
   cookieName,
   headerName,
@@ -37,6 +44,28 @@ acceptLanguage.languages(languages);
 // This function can be marked `async` if using `await` inside
 export async function proxy(request: NextRequest) {
   const nextUrl = request.nextUrl;
+  // Keep the system browser out of the website's onboarding and checkout
+  // redirect logic, including when the provider returns a cancellation.
+  const { pathname, searchParams } = nextUrl;
+  const state = searchParams.get('state');
+  const googleCallback =
+    pathname === '/integrations/social/youtube' &&
+    isIOSOAuthState('google', state);
+  if (pathname === IOS_SIGN_IN_PATH || pathname === IOS_ACTIVATE_PATH || googleCallback) {
+    const code =
+      searchParams.getAll('state').length === 1 &&
+      searchParams.getAll('code').length === 1 &&
+      !searchParams.has('error')
+        ? searchParams.get('code')
+        : null;
+    const result = googleCallback
+      ? NextResponse.redirect(new URL(iosOAuthCallback('google', state, code), nextUrl.href))
+      : NextResponse.next();
+    result.headers.set('Cache-Control', 'private, no-store');
+    result.headers.set('Referrer-Policy', 'no-referrer');
+    result.headers.set('X-Frame-Options', 'DENY');
+    return result;
+  }
   // The Android sign-in page checks the browser session and its own parameters.
   // The App Link fallback page is public and only displays return instructions.
   if (
@@ -67,8 +96,12 @@ export async function proxy(request: NextRequest) {
     request.headers.get('auth') ||
     nextUrl.searchParams.get('loggedAuth');
   const savedLanguage = request.cookies.get(cookieName)?.value;
+  const selected =
+    /^\/auth(?:\/login|\/activate\/[^/]+)?\/?$/.test(nextUrl.pathname) &&
+    nextUrl.searchParams.get('lang');
   const lng = normalizeLanguage(
-    savedLanguage ||
+    (selected && languages.includes(selected) && selected) ||
+      savedLanguage ||
       acceptLanguage.get(
         request.headers.get('Accept-Language') ||
           request.headers.get('accept-language')
@@ -89,7 +122,7 @@ export async function proxy(request: NextRequest) {
   if (lng) {
     topResponse.headers.set(cookieName, lng);
   }
-  if (savedLanguage && savedLanguage !== lng) {
+  if (savedLanguage !== lng) {
     topResponse.cookies.set(cookieName, lng, { path: '/' });
   }
 
@@ -125,7 +158,9 @@ export async function proxy(request: NextRequest) {
   if (nextUrl.href.indexOf('/auth/logout') > -1) {
     const login = new URL('/auth/login', nextUrl.href);
     if (nextUrl.pathname === '/auth/logout' && nextUrl.searchParams.getAll('returnUrl').length === 1) {
-      const returnUrl = validatedAndroidSignInReturnPath(nextUrl.searchParams.get('returnUrl'));
+      const target = nextUrl.searchParams.get('returnUrl');
+      const returnUrl = validatedAndroidSignInReturnPath(target) ||
+        (!androidTwaLaunch && billingChoice(target)?.path);
       if (returnUrl) login.searchParams.set('returnUrl', returnUrl);
     }
     const response = redirectTo(login);
@@ -204,7 +239,17 @@ export async function proxy(request: NextRequest) {
 
   // If the url is /auth and the cookie exists, redirect to /
   if (nextUrl.pathname.startsWith('/auth') && authCookie) {
-    return redirectTo(new URL(`/${url}`, nextUrl.href));
+    const choice =
+      /^\/auth(?:\/login)?\/?$/.test(nextUrl.pathname) &&
+      nextUrl.searchParams.getAll('returnUrl').length === 1 &&
+      !androidTwaLaunch
+      ? billingChoice(nextUrl.searchParams.get('returnUrl'))
+      : undefined;
+    const redirect = redirectTo(new URL(choice?.path || `/${url}`, nextUrl.href));
+    if (selected && languages.includes(selected)) {
+      redirect.cookies.set(cookieName, lng, { path: '/' });
+    }
+    return redirect;
   }
   if (nextUrl.pathname.startsWith('/auth') && !authCookie) {
     if (org) {

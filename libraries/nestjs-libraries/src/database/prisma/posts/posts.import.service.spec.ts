@@ -11,6 +11,9 @@ jest.mock(
   '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service',
   () => ({ IntegrationService: class {} })
 );
+jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
+  IntegrationManager: class {},
+}));
 
 import {
   IMPORT_ROW_LIMIT,
@@ -191,13 +194,17 @@ describe('PostsImportService', () => {
         .fn()
         .mockResolvedValue({ id: 'm-1', path: 'https://uploads.example.com/m.png' }),
     };
+    const integrationManager = {
+      getSocialIntegration: jest.fn().mockReturnValue({}),
+    };
     const service = new PostsImportService(
       postsService as any,
       repo as any,
       integrations as any,
-      media as any
+      media as any,
+      integrationManager as any
     );
-    return { service, postsService, repo, integrations, media };
+    return { service, postsService, repo, integrations, media, integrationManager };
   };
 
   beforeAll(() => {
@@ -296,6 +303,25 @@ describe('PostsImportService', () => {
       actor
     );
     expect(postsService.createPost.mock.calls[0][4]).toBe(actor);
+  });
+
+  it('does not offer a channel only the Messages inbox uses', async () => {
+    const { service, postsService, integrations, integrationManager } = make();
+    integrations.getIntegrationsList.mockResolvedValueOnce([
+      ...channels,
+      { id: 'int-inbox', name: 'Acme Inbox', providerIdentifier: 'messages-only' },
+    ]);
+    integrationManager.getSocialIntegration.mockImplementation(
+      (identifier: string) => ({ messagingOnly: identifier === 'messages-only' })
+    );
+    const preview = await service.preview('org-1', {
+      csv: csv(['2026-11-03 09:30,Acme Inbox,Hello,']),
+    });
+    expect(preview.valid).toBe(0);
+    expect(preview.rows[0].errors[0].message).toContain(
+      `couldn't find a channel called "Acme Inbox"`
+    );
+    expect(postsService.validatePosts).not.toHaveBeenCalled();
   });
 
   it('returns the first result when the same file comes again', async () => {

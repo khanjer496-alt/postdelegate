@@ -356,6 +356,16 @@ export const fromUtc = (config?: ConfigType) =>
     ? zoned(dayjs.utc(config).valueOf(), userTimezone)
     : dayjs.utc(config).local();
 
+// A month cell supplies a day, not an hour. Build the wall time in the
+// selected timezone from scratch so a DST change keeps a 09:15 post at
+// 09:15. A nonexistent local time needs the user to choose another slot.
+export const moveToCalendarDay = (day: Dayjs, original: ConfigType) => {
+  const clock = fromUtc(original).format('HH:mm:ss');
+  const wall = day.format('YYYY-MM-DD') + 'T' + clock;
+  const moved = newDayjs(wall);
+  return moved.format('YYYY-MM-DDTHH:mm:ss') === wall ? moved : null;
+};
+
 // Mantine's pickers only take native dates in the machine's timezone, so they
 // get the wall clock as one
 export const toPickerDate = (date: Dayjs) =>

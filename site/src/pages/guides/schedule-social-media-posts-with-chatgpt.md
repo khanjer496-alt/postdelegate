@@ -93,7 +93,9 @@ Posts only accept `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp` or `.mp4` files, and 
 
 ## Limits to know about
 
-ChatGPT can only work with channels that are connected in PostDelegate. Instagram, LinkedIn company Pages and other networks are waiting on each network's approval, so ChatGPT cannot publish to them. X works once you connect it through [your own X developer app](/docs/channels/x); X bills that developer account for API use. It can draft the text, and you can bring it into PostDelegate later.
+ChatGPT can schedule posts only for accounts you connect in PostDelegate. Connect an [Instagram professional account](/docs/channels/instagram) through Instagram Login and add [Threads](/docs/channels/threads) separately. Ask ChatGPT to list your connected accounts before drafting a post.
+
+[LinkedIn Company Pages and Pinterest](/docs/channels/coming-soon) are on the waitlist. [X](/docs/channels/x) and [Reddit](/docs/channels/reddit) each require your own developer app. X bills you for API use. Reddit is for personal, non-commercial use.
 
 The connector depends on your ChatGPT plan and settings, and PostDelegate cannot change those. If the connector option is missing, ask your workspace admin or check OpenAI's help pages for the current requirements.
 

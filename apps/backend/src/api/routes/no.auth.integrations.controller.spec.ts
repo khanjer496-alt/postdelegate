@@ -54,6 +54,8 @@ const make = (
     createOrUpdateIntegration: jest.fn(async () => ({ id: 'int-1', name: 'x' })),
     migrateIntegrationOnConnect: jest.fn(),
     checkCappedProviderSwitch: jest.fn(),
+    checkExclusiveChannel: jest.fn(),
+    keepExclusiveChannel: jest.fn(),
     checkProviderAvailable: jest.fn(),
     saveProviderPage: jest.fn(async () => ({ saved: true })),
     informAboutLinkConnect: jest.fn(async () => undefined),
@@ -239,6 +241,33 @@ describe('NoAuthIntegrationsController channel limit', () => {
     redis.data.clear();
     redis.data.set('login:s1', 'verifier');
     redis.data.set('organization:s1', 'org-1');
+  });
+
+  it.each(['ownership', 'limit'])('does not register a provider number rejected by %s', async (reason) => {
+    const beforeConnect = jest.fn();
+    const { controller, integrationService } = make({
+      ...authenticated, exclusiveChannel: true,
+      authenticate: async () => ({ ...(await authenticated.authenticate()), beforeConnect }),
+    }, { canAdd: reason !== 'limit' });
+    if (reason === 'ownership') integrationService.checkExclusiveChannel.mockRejectedValue(new Error('Taken'));
+    await expect(controller.connectSocialMedia('demo', { state: 's1', code: 'c', timezone: 0 } as any))
+      .rejects.toBeDefined();
+    expect(integrationService.checkExclusiveChannel).toHaveBeenCalled();
+    expect(beforeConnect).not.toHaveBeenCalled();
+    expect(integrationService.createOrUpdateIntegration).not.toHaveBeenCalled();
+  });
+
+  it('runs deferred setup once after the plan check and stops before saving if registration fails', async () => {
+    const beforeConnect = jest.fn().mockResolvedValue('Registration was refused');
+    const { controller, permissions, integrationService, measurement } = make({
+      ...authenticated, authenticate: async () => ({ ...(await authenticated.authenticate()), beforeConnect }),
+    });
+    await expect(controller.connectSocialMedia('demo', { state: 's1', code: 'c', timezone: 0 } as any))
+      .rejects.toThrow('Registration was refused');
+    expect(beforeConnect).toHaveBeenCalledTimes(1);
+    expect(permissions.canAddChannel.mock.invocationCallOrder[0]).toBeLessThan(beforeConnect.mock.invocationCallOrder[0]);
+    expect(integrationService.createOrUpdateIntegration).not.toHaveBeenCalled();
+    expect(measurement.channelConnectFailed).toHaveBeenCalledWith('org-1', 'demo', 'provider_error', 's1');
   });
 
   it('refuses a new channel over the plan limit', async () => {

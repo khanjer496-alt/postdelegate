@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import dayjs from 'dayjs';
 import { Integration, Prisma } from '@prisma/client';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
@@ -16,6 +16,7 @@ import { NotificationsRepository } from '@gitroom/nestjs-libraries/database/pris
 import {
   CHANNEL_CONNECTED,
   CHANNEL_DISCONNECTED,
+  CHANNEL_READY,
   CHANNEL_LOCKED_BY_PLAN,
   DISABLED_BY_PLAN,
   DISABLED_BY_USER,
@@ -70,7 +71,8 @@ export class IntegrationRepository {
     private _customers: PrismaRepository<'customer'>,
     private _mentions: PrismaRepository<'mentions'>,
     private _transaction: PrismaTransaction,
-    private _notificationsRepository: NotificationsRepository
+    private _notificationsRepository: NotificationsRepository,
+    private _directMessages: PrismaRepository<'directMessage'>
   ) {
     // throws on a malformed key, warns once when tokens stay plaintext
     TokenEncryption.warnIfDisabled();
@@ -455,6 +457,48 @@ export class IntegrationRepository {
     });
   }
 
+  // Two matches suffice to detect ambiguous ownership. The service rejects
+  // ambiguity and the writer pins the connection again in its transaction.
+  getMessagingChannelsByInternalId(
+    providerIdentifier: string,
+    internalId: string,
+    accountId?: string
+  ) {
+    return this._integration.model.integration.findMany({
+      where: {
+        deletedAt: null,
+        providerIdentifier,
+        internalId,
+        ...(accountId ? { rootInternalId: accountId } : {}),
+      },
+      take: 2,
+      select: {
+        id: true,
+        organizationId: true,
+        providerIdentifier: true,
+        internalId: true,
+        rootInternalId: true,
+        messagingGeneration: true,
+        messagingConnectedAt: true,
+      },
+    });
+  }
+
+  // a channel of this platform account in another workspace that is not
+  // deleted (also one that is off or waits for a reconnect: its webhooks are
+  // still stored there, see getMessagingChannelsByInternalId)
+  getChannelElsewhere(org: string, providerIdentifier: string, internalId: string) {
+    return this._integration.model.integration.findFirst({
+      where: {
+        deletedAt: null,
+        providerIdentifier,
+        internalId,
+        organizationId: { not: org },
+      },
+      select: { id: true },
+    });
+  }
+
   async getIntegrationByInternalId(org: string, internalId: string) {
     return this.decryptRow(
       await this._integration.model.integration.findFirst({
@@ -543,7 +587,9 @@ export class IntegrationRepository {
     refresh?: string,
     timezone?: number,
     customInstanceDetails?: string,
-    newDeletedGeneration = false
+    newDeletedGeneration = false,
+    rootInternalId?: string,
+    messagesByWebhook = false
   ) {
     const postTimes = timezone
       ? {
@@ -579,7 +625,7 @@ export class IntegrationRepository {
         ...postTimes,
         organizationId: org,
         refreshNeeded: false,
-        rootInternalId: internalId,
+        rootInternalId: rootInternalId || internalId,
         ...(customInstanceDetails ? { customInstanceDetails } : {}),
         additionalSettings: additionalSettings
           ? JSON.stringify(additionalSettings)
@@ -605,6 +651,7 @@ export class IntegrationRepository {
           ? { tokenExpiration: new Date(Date.now() + expiresIn * 1000) }
           : {}),
         internalId,
+        ...(rootInternalId ? { rootInternalId } : {}),
         organizationId: org,
         deletedAt: null,
         refreshNeeded: false,
@@ -618,7 +665,65 @@ export class IntegrationRepository {
     // page pick (writeIntegration) and the transaction path (a fresh row)
     // do. Before, a revoked channel, whose tombstone is also disabled, stayed
     // off after it was reconnected.
-    const upsert = newDeletedGeneration
+    // A webhook account has one owner across workspaces. Serialize the
+    // absence check with the insert too: there may be no row to lock yet.
+    const upsert = messagesByWebhook
+      ? await this._transaction.model.$transaction(async (tx) => {
+          if (!rootInternalId) throw new ConflictException('The channel account is missing. Reconnect the channel.');
+          if (newDeletedGeneration) {
+            await this.lockAuthorizationGrant(tx, provider, rootInternalId);
+            await this.assertNoPendingAuthorizationDeletion(tx.integration, provider, rootInternalId);
+          }
+          const elsewhere = await tx.integration.findFirst({
+            where: {
+              providerIdentifier: provider,
+              internalId,
+              organizationId: { not: org },
+              deletedAt: null,
+            },
+            select: { id: true },
+          });
+          if (elsewhere) throw new ConflictException('This channel is already connected to another workspace.');
+          const previous = await tx.integration.findUnique({
+            where: write.where,
+            select: { id: true, providerIdentifier: true, rootInternalId: true, deletedAt: true },
+          });
+          if (previous && !previous.deletedAt && previous.providerIdentifier !== provider) {
+            throw new ConflictException('This channel identifier is already in use.');
+          }
+          // A new account must not inherit conversations or skip the old
+          // grant's removal. Allow a transfer only after disconnection.
+          if (previous && !previous.deletedAt && previous.rootInternalId !== rootInternalId) {
+            throw new ConflictException('Remove this channel before connecting it to a different account.');
+          }
+          if (previous?.deletedAt) {
+            await tx.integration.update({
+              where: { id: previous.id, organizationId: org, deletedAt: { not: null } },
+              data: {
+                internalId: `retired_${previous.id}_${makeId(10)}`,
+                messagingGeneration: null,
+                messagingConnectedAt: null,
+              },
+              select: { id: true },
+            });
+            await tx.directMessage.deleteMany({ where: { organizationId: org, integrationId: previous.id } });
+          }
+          // A crash after commit must leave a reconnect prompt, never a
+          // ready inbox without a confirmed platform subscription.
+          const connection = { messagingGeneration: randomUUID(), messagingConnectedAt: new Date(), refreshNeeded: true };
+          return previous && !previous.deletedAt
+            ? tx.integration.update({
+                where: { id: previous.id, organizationId: org, deletedAt: null },
+                data: { ...write.update, ...connection },
+              })
+            : tx.integration.create({ data: { ...write.create, ...connection } });
+        }, { isolationLevel: 'Serializable' }).catch((err) => {
+          if (err?.code === 'P2034' || err?.code === 'P2002') {
+            throw new ConflictException('This channel connection changed. Refresh and try again.');
+          }
+          throw err;
+        })
+      : newDeletedGeneration
       ? await this._transaction.model.$transaction(async (tx) => {
           await this.lockAuthorizationGrant(tx, provider, internalId);
           await this.assertNoPendingAuthorizationDeletion(tx.integration, provider, internalId);
@@ -703,10 +808,30 @@ export class IntegrationRepository {
     );
   }
 
-  refreshNeeded(org: string, id: string, expectedToken?: string) {
+  // the next token check of a channel, moved to `until` (a check that could
+  // not reach the platform tries again then)
+  postponeRefresh(org: string, id: string, expectedToken: string, until: Date) {
     return this.updateManyIfTokenMatches(
       this._integration.model.integration,
       { id, organizationId: org, deletedAt: null, refreshNeeded: false },
+      expectedToken,
+      { tokenExpiration: until }
+    );
+  }
+
+  confirmMessagingSetup(org: string, id: string, generation: string, expectedToken: string) {
+    return this.updateManyIfTokenMatches(
+      this._integration.model.integration,
+      { id, organizationId: org, deletedAt: null, messagingGeneration: generation, refreshNeeded: true },
+      expectedToken,
+      { refreshNeeded: false }
+    );
+  }
+
+  refreshNeeded(org: string, id: string, expectedToken?: string, messagingGeneration?: string) {
+    return this.updateManyIfTokenMatches(
+      this._integration.model.integration,
+      { id, organizationId: org, deletedAt: null, refreshNeeded: false, ...(messagingGeneration ? { messagingGeneration } : {}) },
       expectedToken,
       { refreshNeeded: true }
     );
@@ -1103,79 +1228,98 @@ export class IntegrationRepository {
     const credentials = clearCredentials
       ? { token: '', refreshToken: null, tokenExpiration: null }
       : {};
-    const { count } = await this._integration.model.integration.updateMany({
-      where: {
-        id,
-        organizationId: org,
-        deletedAt: null,
-      },
-      data: {
-        deletedAt: new Date(),
-        ...credentials,
-      },
-    });
-
-    if (!count && clearCredentials) {
-      await this._integration.model.integration.updateMany({
+    await this._transaction.model.$transaction(async (tx) => {
+      const { count } = await tx.integration.updateMany({
         where: {
           id,
           organizationId: org,
+          deletedAt: null,
         },
-        data: credentials,
+        data: {
+          deletedAt: new Date(),
+          ...credentials,
+        },
       });
-    }
 
+      // the stored direct messages of the channel (Messages inbox) go with it
+      await tx.directMessage.deleteMany({
+        where: { integrationId: id, organizationId: org },
+      });
+
+      if (!count && clearCredentials) {
+        await tx.integration.updateMany({
+          where: {
+            id,
+            organizationId: org,
+            deletedAt: { not: null },
+          },
+          data: credentials,
+        });
+      }
+    });
     return { id };
   }
 
-  async deleteIntegrationsForAccount(org: string, lifecycleOwnedIds: string[] = []) {
+  async deleteIntegrationsForAccount(org: string, lifecycleOwnedIds: string[] = [], transaction?: Prisma.TransactionClient) {
     const hash = (value: string) =>
       createHash('md5').update(value).digest('hex');
 
-    await this._posts.model.post.updateMany({
-      where: {
-        organizationId: org,
-        deletedAt: null,
-      },
-      data: {
-        deletedAt: new Date(),
-      },
-    });
-
-    const integrations = await this._integration.model.integration.findMany({
-      where: {
-        organizationId: org,
-        id: { notIn: lifecycleOwnedIds },
-      },
-    });
-
-    // md5 is deterministic, so a hashed rootInternalId can still be matched
-    // by checkPreviousConnections when the same channel is connected again
-    // from a new account.
-    for (const integration of integrations) {
-      await this._integration.model.integration.update({
+    const retire = async (tx: Prisma.TransactionClient) => {
+      await tx.post.updateMany({
         where: {
-          id: integration.id,
+          organizationId: org,
+          deletedAt: null,
         },
         data: {
-          name: hash(integration.name),
-          internalId: hash(integration.internalId),
-          rootInternalId: integration.rootInternalId
-            ? hash(integration.rootInternalId)
-            : null,
-          token: hash(integration.token),
-          refreshToken: integration.refreshToken
-            ? hash(integration.refreshToken)
-            : null,
-          profile: integration.profile ? hash(integration.profile) : null,
-          customInstanceDetails: integration.customInstanceDetails
-            ? hash(integration.customInstanceDetails)
-            : null,
-          picture: null,
-          deletedAt: integration.deletedAt || new Date(),
+          deletedAt: new Date(),
         },
       });
-    }
+
+      // Retire the owner before purging, including channels whose credentials
+      // the authorization lifecycle is still cleaning up separately.
+      await tx.integration.updateMany({
+        where: { organizationId: org, messagingGeneration: { not: null } },
+        data: { messagingGeneration: null, messagingConnectedAt: null },
+      });
+      await tx.directMessage.deleteMany({ where: { organizationId: org } });
+
+      const integrations = await tx.integration.findMany({
+        where: {
+          organizationId: org,
+          id: { notIn: lifecycleOwnedIds },
+        },
+      });
+
+      // md5 is deterministic, so a hashed rootInternalId can still be matched
+      // by checkPreviousConnections when the same channel is connected again
+      // from a new account.
+      for (const integration of integrations) {
+        await tx.integration.update({
+          where: {
+            id: integration.id,
+          },
+          data: {
+            name: hash(integration.name),
+            internalId: hash(integration.internalId),
+            rootInternalId: integration.rootInternalId
+              ? hash(integration.rootInternalId)
+              : null,
+            token: hash(integration.token),
+            refreshToken: integration.refreshToken
+              ? hash(integration.refreshToken)
+              : null,
+            profile: integration.profile ? hash(integration.profile) : null,
+            customInstanceDetails: integration.customInstanceDetails
+              ? hash(integration.customInstanceDetails)
+              : null,
+            picture: null,
+            deletedAt: integration.deletedAt || new Date(),
+          },
+        });
+      }
+    };
+    if (transaction) return retire(transaction);
+    await this._transaction.model.$transaction(retire, { timeout: 30_000 });
   }
 
   // Private lifecycle reads deliberately include deleted connections. Never
@@ -1216,6 +1360,23 @@ export class IntegrationRepository {
     });
   }
 
+  // Only for restoring a shared subscription. Re-read a live channel
+  // after the platform call, never reuse credentials from a deleted row.
+  async getLiveSubscriptionOwner(
+    rootInternalId: string, providerIdentifier: string, excludeIds: string[], generation?: string
+  ) {
+    return this.decryptRow(await this._integration.model.integration.findFirst({
+      where: {
+        rootInternalId, providerIdentifier, deletedAt: null,
+        organization: { deletedAt: null }, id: { notIn: excludeIds },
+        messagingGeneration: generation || { not: null }, messagingConnectedAt: { not: null }, token: { not: '' },
+      },
+      // Recovery prefers a healthy sibling over a pending reconnect.
+      orderBy: [{ refreshNeeded: 'asc' }, { messagingConnectedAt: 'desc' }, { id: 'asc' }],
+      select: { ...authorizationSelect, messagingGeneration: true },
+    }));
+  }
+
   async findAuthorizationGrantCandidates(subject: string) {
     return this.decryptRows(
       await this._integration.model.integration.findMany({ where: { rootInternalId: subject }, select: authorizationSelect }),
@@ -1237,6 +1398,9 @@ export class IntegrationRepository {
       if (!row) return { matched: false };
       if (isChannelDisconnected(row)) return { matched: true };
       const changed = await tx.integration.updateMany({ where, data: { deletedAt: row.deletedAt || new Date(), disabled: true, refreshNeeded: true } });
+      if (changed.count) {
+        await tx.directMessage.deleteMany({ where: { organizationId: org, integrationId: id } });
+      }
       return { matched: changed.count > 0 };
     });
   }
@@ -1317,6 +1481,12 @@ export class IntegrationRepository {
       await tx.commentReplyRule.deleteMany({ where: { integrationId: id, organizationId: org } });
       // claims outlive their rule (so a comment is answered once), so they go separately
       await tx.commentAutoReply.deleteMany({ where: { integrationId: id, organizationId: org } });
+      // the stored WhatsApp conversations of the channel (Messages inbox)
+      await tx.directMessage.deleteMany({ where: { integrationId: id, organizationId: org } });
+      // the ad accounts picked for this channel or run through it; boosts keep their ad ids
+      await tx.adAccountLink.deleteMany({
+        where: { organizationId: org, OR: [{ integrationId: id }, { adsIntegrationId: id }] },
+      });
       return tx.integration.updateMany({
         where: { id, organizationId: org, ...CHANNEL_DISCONNECTED },
         data: { token: '', refreshToken: null, tokenExpiration: null, name: 'Disconnected channel', internalId: `erased_${id}`, rootInternalId: null, profile: null, picture: null, additionalSettings: '[]', customInstanceDetails: null },

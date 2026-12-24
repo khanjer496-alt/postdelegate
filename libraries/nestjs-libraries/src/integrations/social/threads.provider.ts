@@ -3,6 +3,8 @@ import {
   AccountStats,
   AuthTokenDetails,
   PendingCheckResponse,
+  PlatformPost,
+  PlatformSearch,
   PostDetails,
   PostResponse,
   SocialProvider,
@@ -13,18 +15,36 @@ import dayjs from 'dayjs';
 import {
   BadBody,
   SocialAbstract,
+  ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { capitalize, chunk } from 'lodash';
 import { Plug } from '@gitroom/helpers/decorators/plug.decorator';
 import { Integration } from '@prisma/client';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import { uniqueLinks } from '@gitroom/helpers/utils/strip.links';
+import {
+  metaGraphCall,
+  metaRefreshToken,
+} from '@gitroom/nestjs-libraries/integrations/social/meta.graph.call';
+
+// Threads refuses a post with more different links than this
+const THREADS_MAX_LINKS = 5;
+const TOO_MANY_LINKS = `A Threads post can have at most ${THREADS_MAX_LINKS} different links. Remove some, or move them to another post in the thread.`;
 
 export class ThreadsProvider extends SocialAbstract implements SocialProvider {
   identifier = 'threads';
   name = 'Threads';
   isBetweenSteps = false;
-  optionalScopes = ['threads_manage_replies', 'threads_manage_insights'];
+  // requested only when THREADS_OPTIONAL_SCOPES lists them (never by
+  // default: a connect flow under App Review must not change)
+  optionalScopes = [
+    'threads_manage_replies',
+    'threads_manage_insights',
+    'threads_delete',
+    'threads_manage_mentions',
+    'threads_keyword_search',
+  ];
   override get analyticsAvailable() {
     return ['threads_manage_insights'].every((scope) =>
       this.scopes.includes(scope)
@@ -33,6 +53,21 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
   override get plugsAvailable() {
     return this.scopes.includes('threads_manage_replies');
   }
+  // the engagement features (PD_FF_ENGAGEMENT), each behind its permission
+  override get mentionsAvailable() {
+    return this.scopes.includes('threads_manage_mentions');
+  }
+  override get searchAvailable() {
+    return this.scopes.includes('threads_keyword_search');
+  }
+  override get replyToPostAvailable() {
+    return this.scopes.includes('threads_manage_replies');
+  }
+  override get deletePublishedAvailable() {
+    return this.scopes.includes('threads_delete');
+  }
+  searchLimitHint =
+    'Threads allows 2,200 searches a day per account, across all apps. A search with no results does not count.';
   get scopes() {
     return this.requestedScopes(['threads_basic', 'threads_content_publish']);
   }
@@ -51,6 +86,19 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
 
   maxLength() {
     return 500;
+  }
+
+  override async checkValidity(
+    posts: Array<ValidityMedia[]>,
+    settings: any,
+    additionalSettings: any[],
+    texts: string[] = []
+  ): Promise<string | true> {
+    if (texts.some((text) => uniqueLinks(text).length > THREADS_MAX_LINKS)) {
+      return TOO_MANY_LINKS;
+    }
+
+    return true;
   }
 
   override handleErrors(body: string):
@@ -98,28 +146,28 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
         value: 'Post text exceeds 500 characters limit',
       };
     }
+    if (body.includes('THREADS_API__LINK_LIMIT_EXCEEDED')) {
+      return {
+        type: 'bad-body',
+        value: TOO_MANY_LINKS,
+      };
+    }
 
     return undefined;
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {
-    const { access_token } = await (
-      await this.fetch(
-        `https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=${refresh_token}`
-      )
-    ).json();
-
-    const { id, name, username, picture } = await this.fetchUserInfo(
-      access_token
+    const access_token = await metaRefreshToken(
+      `https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=${refresh_token}`
     );
 
     return {
-      id,
-      name,
+      id: '',
+      name: '',
       accessToken: access_token,
       refreshToken: access_token,
       expiresIn: dayjs().add(58, 'days').unix() - dayjs().unix(),
-      picture: picture || '',
+      picture: '',
       username: '',
     };
   }
@@ -222,11 +270,13 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
 
   private async checkLoaded(
     mediaContainerId: string,
-    accessToken: string
+    accessToken: string,
+    attempts = 150,
+    tooLong = 'Threads took too long to process the media, please try again'
   ): Promise<boolean> {
     // Bounded (the old version recursed forever and could hang the activity
-    // into a timeout): ~5.5 minutes at 2.2s intervals.
-    for (let i = 0; i < 150; i++) {
+    // into a timeout): ~5.5 minutes at 2.2s intervals by default.
+    for (let i = 0; i < attempts; i++) {
       const status = await this.checkContainerStatus(
         mediaContainerId,
         accessToken
@@ -240,12 +290,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       await timer(2200);
     }
 
-    throw new BadBody(
-      this.identifier,
-      '{}',
-      '{}',
-      'Threads took too long to process the media, please try again'
-    );
+    throw new BadBody(this.identifier, '{}', '{}', tooLong);
   }
 
   private async fetchUserInfo(accessToken: string) {
@@ -779,7 +824,6 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
     return (
       data?.map((d: any) => ({
         label: capitalize(d.name),
-        percentageChange: 5,
         data: d.total_value
           ? [{ total: d.total_value.value, date: dayjs().format('YYYY-MM-DD') }]
           : d.values.map((v: any) => ({
@@ -922,6 +966,156 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       );
       return [];
     }
+  }
+
+  // the shared Meta engagement call (facebook.provider.ts)
+  private engagementCall(
+    url: string,
+    init: RequestInit,
+    allow: string,
+    limit: string,
+    // a delete: the URL that reads the object, to confirm it is gone
+    goneUrl?: string
+  ) {
+    return metaGraphCall(
+      { identifier: this.identifier, network: 'Threads' },
+      url,
+      init,
+      allow,
+      limit,
+      goneUrl
+    );
+  }
+
+  private toPlatformPost(post: any): PlatformPost {
+    return {
+      id: post.id,
+      text: post.text || '',
+      username: post.username || '',
+      createdAt: post.timestamp,
+      permalink: post.permalink,
+      mediaType: post.media_type,
+    };
+  }
+
+  // threads_manage_mentions: public posts where another profile tagged the
+  // channel (only a tester's mentions until the permission is approved)
+  async mentionPosts(
+    id: string,
+    accessToken: string,
+    limit: number
+  ): Promise<PlatformPost[]> {
+    const params = new URLSearchParams({
+      fields: 'id,text,username,permalink,timestamp,media_type',
+      limit: String(limit),
+      access_token: accessToken,
+    });
+    const { data = [] } = await this.engagementCall(
+      `https://graph.threads.net/v1.0/${id}/mentions?${params.toString()}`,
+      {},
+      'PostDelegate to read your mentions',
+      'Threads is limiting how often mentions can be read. Try again in a few minutes.'
+    );
+    return data.map((post: any) => this.toPlatformPost(post));
+  }
+
+  // threads_keyword_search: public posts by keyword or topic tag (only the
+  // channel's own posts until the permission is approved). 2,200 queries a
+  // day per account, see searchLimitHint
+  async searchPublicPosts(
+    id: string,
+    accessToken: string,
+    search: PlatformSearch,
+    limit: number
+  ): Promise<PlatformPost[]> {
+    const params = new URLSearchParams({
+      q: search.query,
+      search_type: search.recent ? 'RECENT' : 'TOP',
+      search_mode: search.topic ? 'TAG' : 'KEYWORD',
+      fields: 'id,text,username,permalink,timestamp,media_type',
+      limit: String(limit),
+      access_token: accessToken,
+    });
+    const { data = [] } = await this.engagementCall(
+      `https://graph.threads.net/v1.0/keyword_search?${params.toString()}`,
+      {},
+      'PostDelegate to search public posts',
+      'Threads allows 2,200 searches a day per account and this account reached it. Try again later.'
+    );
+    return data.map((post: any) => this.toPlatformPost(post));
+  }
+
+  // threads_manage_replies (with threads_manage_mentions or
+  // threads_keyword_search for a post of another account): a text reply
+  // from the channel. The container is invisible until threads_publish,
+  // which is sent once (no automatic retry). The person waits ~30 s at
+  // most; trying again after a timeout makes a new container, so the
+  // message says to check Threads first.
+  async replyToPost(
+    id: string,
+    accessToken: string,
+    postId: string,
+    message: string
+  ) {
+    const form = new FormData();
+    form.append('media_type', 'TEXT');
+    form.append('text', message);
+    form.append('reply_to_id', postId);
+    form.append('access_token', accessToken);
+    const { id: containerId } = await this.engagementCall(
+      `https://graph.threads.net/v1.0/${id}/threads`,
+      { method: 'POST', body: form },
+      'PostDelegate to reply to posts',
+      'Threads is limiting replies from this account right now. Try again later.'
+    );
+    if (typeof containerId !== 'string' || !containerId.trim()) {
+      throw new Error('Could not confirm creation of the reply container.');
+    }
+    await this.checkLoaded(
+      containerId,
+      accessToken,
+      12,
+      'Threads is still processing the reply. Check the post on Threads before trying again, so it is not posted twice.'
+    );
+    const { id: threadId } = await this.engagementCall(
+      `https://graph.threads.net/v1.0/${id}/threads_publish?creation_id=${encodeURIComponent(
+        containerId
+      )}&access_token=${encodeURIComponent(accessToken)}`,
+      { method: 'POST' },
+      'PostDelegate to reply to posts',
+      'Threads is limiting replies from this account right now. Try again later.'
+    );
+    if (typeof threadId !== 'string' || !threadId.trim()) {
+      throw new Error('Could not confirm the reply. Check Threads before trying again.');
+    }
+    // the reply is out: its link is a nice-to-have
+    const permalink = await this.engagementCall(
+      `https://graph.threads.net/v1.0/${threadId}?fields=id,permalink&access_token=${encodeURIComponent(
+        accessToken
+      )}`,
+      {},
+      'PostDelegate to read posts',
+      ''
+    )
+      .then((post) => post?.permalink as string | undefined)
+      .catch(() => undefined);
+    return { id: threadId, url: permalink };
+  }
+
+  // threads_delete: deletes one of the channel's own posts (100 a day per
+  // account). An inaccessible post is not evidence of a successful delete.
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const post = `https://graph.threads.net/v1.0/${encodeURIComponent(
+      postId
+    )}`;
+    const token = `access_token=${encodeURIComponent(accessToken)}`;
+    await this.engagementCall(
+      `${post}?${token}`,
+      { method: 'DELETE' },
+      'PostDelegate to delete posts',
+      'This account reached the Threads limit of 100 deletes a day. Check the thread on Threads before removing any remaining posts.',
+      `${post}?fields=id&${token}`
+    );
   }
 
   // override async mention(

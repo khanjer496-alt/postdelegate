@@ -6,11 +6,13 @@ jest.mock('@gitroom/nestjs-libraries/services/email.service', () => ({
   emailButton: (href: string, label: string) => `<a href="${href}">${label}</a>`,
 }));
 jest.mock('@gitroom/backend/services/auth/providers/providers.manager', () => ({ AuthProviderManager: class {} }));
+jest.mock('./providers/apple.grant', () => ({ rememberAppleGrant: jest.fn() }));
 jest.mock('@gitroom/nestjs-libraries/newsletter/newsletter.service', () => ({
   NewsletterService: { register: jest.fn().mockResolvedValue(undefined) },
 }));
 
 import { AuthService } from './auth.service';
+import { rememberAppleGrant } from './providers/apple.grant';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { LoginUserDto } from '@gitroom/nestjs-libraries/dtos/auth/login.user.dto';
 import { AuthService as Tokens } from '@gitroom/helpers/auth/auth.service';
@@ -161,6 +163,33 @@ describe('AuthService tokens', () => {
   });
 
   describe('activation', () => {
+    it('keeps iPhone activation out of checkout and the token out of the HTTP URL', async () => {
+      const { service, emails } = setup(localUser({ activated: false }));
+      await service.resendActivationEmail('a@example.com', {
+        iosNative: true, billingReturn: '/billing?intent=pay&plan=pro&period=yearly', language: 'ar',
+      });
+      const html = (emails.sendEmailSync.mock.calls[0] as any[])[2];
+      const url = new URL(html.match(/href="([^"]+)"/)[1]);
+      expect(url.origin + url.pathname + url.search).toBe('https://app.example.com/ios/activate');
+      const code = new URLSearchParams(url.hash.slice(1)).get('code')!;
+      expect(Tokens.verifyTypedJWT(code, 'activation').id).toBe('u1');
+      expect(() => Tokens.verifyTypedJWT(code, 'session')).toThrow();
+    });
+
+    it('includes only a validated plan review and locale in the activation link', async () => {
+      const { service, emails } = setup(localUser({ activated: false }));
+      const target = '/billing?intent=pay&plan=pro&period=yearly';
+      for (const billingReturn of [target, '/billing?finishTrial=true', 'https://example.org/']) {
+        emails.sendEmailSync.mockClear();
+        await service.resendActivationEmail('a@example.com', { language: 'ar', billingReturn });
+        const html = (emails.sendEmailSync.mock.calls[0] as any[])[2];
+        const url = new URL(html.match(/href="([^"]+)"/)[1]);
+        expect(url.searchParams.get('lang')).toBe('ar');
+        expect(url.searchParams.get('returnUrl')).toBe(billingReturn === target ? target : null);
+        expect(Tokens.verifyTypedJWT(url.pathname.split('/').pop()!, 'activation').id).toBe('u1');
+      }
+    });
+
     it('sends a token that carries only the id and email', async () => {
       const { service, emails } = setup(localUser({ activated: false }));
       expect(await service.resendActivationEmail('a@example.com')).toBe(true);
@@ -299,6 +328,18 @@ describe('AuthService affiliate attribution at registration', () => {
     );
     return { service, affiliates };
   };
+
+  it('retains an Apple grant only after account creation', async () => {
+    const { service } = setupRegistration();
+    (rememberAppleGrant as jest.Mock).mockClear();
+    await service.routeAuth(
+      'APPLE',
+      { provider: 'APPLE', providerToken: 'verified-token', company: 'Team' } as any,
+      '203.0.113.1',
+      'agent'
+    );
+    expect(rememberAppleGrant).toHaveBeenCalledWith('verified-token', 'g-1');
+  });
 
   it('attributes an email registration with the referral cookie', async () => {
     const { service, affiliates } = setupRegistration();
@@ -582,6 +623,16 @@ describe('AuthService invites and provider accounts', () => {
 
     expect(organizations.addUserToOrg).toHaveBeenCalledWith('u1', 'i1', 'o1', 'USER', 'a@example.com');
     expect(result.addedOrg).toEqual({ organizationId: 'o1' });
+  });
+
+  it('associates a grant to the verified Apple subject on sign-in, never a pending signup', async () => {
+    (rememberAppleGrant as jest.Mock).mockClear();
+    const pending = setupInvites();
+    await expect(pending.service.checkExists('APPLE', 'code')).resolves.toEqual({ token: 'access' });
+    expect(rememberAppleGrant).not.toHaveBeenCalled();
+    const existing = setupInvites({ providerUser: { id: 'account', password: '' } });
+    await existing.service.checkExists('APPLE', 'code');
+    expect(rememberAppleGrant).toHaveBeenCalledWith('access', 'g-1');
   });
 
   it('accepts the invite when an existing user signs in with Google', async () => {

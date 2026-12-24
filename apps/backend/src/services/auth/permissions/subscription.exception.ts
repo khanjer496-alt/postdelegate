@@ -1,3 +1,4 @@
+import { isIOSAppRequest } from '@gitroom/helpers/utils/native.auth';
 import {
   ArgumentsHost,
   Catch,
@@ -41,6 +42,20 @@ export class SubscriptionExceptionFilter implements ExceptionFilter {
         statusCode: 403,
         message: ASK_ADMIN,
         section: error.section,
+      });
+      return;
+    }
+
+    // Never forward an offer, an upgrade message or a web link to the app.
+    // Keep the same denial and section so the app can handle the limit.
+    if (isIOSAppRequest(request)) {
+      response.status(status).json({
+        statusCode: status,
+        section: error.section,
+        message:
+          error.section === Sections.AI
+            ? getErrorMessage(error, isMember)
+            : 'This action is unavailable for this workspace.',
       });
       return;
     }

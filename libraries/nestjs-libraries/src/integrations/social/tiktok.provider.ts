@@ -15,6 +15,7 @@ import {
   BadBody,
   Disconnect,
   RefreshToken,
+  RefreshTransient,
   SocialAbstract,
   ValidityMedia,
   rangeReadFailure,
@@ -122,6 +123,9 @@ export const TIKTOK_ONLY_ME_UNTIL_APPROVED_MESSAGE =
 export const TIKTOK_DAILY_APP_LIMIT_MESSAGE =
   "TikTok's daily posting limit for this app has been reached. Try again later.";
 
+// a token lasts two hours, even if TikTok still answers with a day
+const TOKEN_SECONDS = 2 * 60 * 60;
+
 @Rules(
   [
     'TikTok can have one video or one picture or multiple pictures, it cannot be without an attachment.',
@@ -131,6 +135,8 @@ export const TIKTOK_DAILY_APP_LIMIT_MESSAGE =
   ].join(' ')
 )
 
+// No deletePublishedPost: TikTok's Content Posting API has no endpoint to
+// delete a published video, so the network delete is never offered.
 export class TiktokProvider extends SocialAbstract implements SocialProvider {
   identifier = 'tiktok';
   observesPublicationProgress = true;
@@ -428,6 +434,10 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     return undefined;
   }
 
+  // Only TikTok saying the refresh token is no longer valid asks for a
+  // reconnect; without an answer the next use of the channel tries again. The
+  // request is never cut short: TikTok may have replaced the refresh token
+  // already, and the new one would be lost
   async refreshToken(refreshToken: string): Promise<AuthTokenDetails> {
     const value = {
       client_key: process.env.TIKTOK_CLIENT_ID!,
@@ -436,39 +446,41 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       refresh_token: refreshToken,
     };
 
-    const { access_token, refresh_token, ...all } = await (
-      await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
+    const response = await fetch(
+      'https://open.tiktokapis.com/v2/oauth/token/',
+      {
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         method: 'POST',
         body: new URLSearchParams(value).toString(),
-      })
-    ).json();
+      }
+    ).catch(() => undefined);
+    const body = await response?.json().catch(() => ({}));
+    if (body?.error === 'invalid_grant') {
+      throw new Error('The refresh token is no longer valid');
+    }
+    if (!body?.access_token) {
+      console.error(
+        'tiktok: could not refresh a token',
+        response?.status,
+        body?.error
+      );
+      throw new RefreshTransient();
+    }
 
-    const {
-      data: {
-        user: { avatar_url, display_name, open_id },
-      },
-    } = await (
-      await fetch(
-        'https://open.tiktokapis.com/v2/user/info/?fields=open_id,avatar_url,display_name,union_id',
-        {
-          method: 'GET',
-          headers: {
-            Authorization: `Bearer ${access_token}`,
-          },
-        }
-      )
-    ).json();
-
+    // the refresh token we sent has stopped working: the new one is returned
+    // right away, a failed profile request would lose it
     return {
-      refreshToken: refresh_token,
-      expiresIn: dayjs().add(23, 'hours').unix() - dayjs().unix(),
-      accessToken: access_token,
-      id: open_id.replace(/-/g, ''),
-      name: display_name,
-      picture: avatar_url || '',
+      refreshToken: body.refresh_token,
+      expiresIn: Math.min(
+        Number(body.expires_in) || TOKEN_SECONDS,
+        TOKEN_SECONDS
+      ),
+      accessToken: body.access_token,
+      id: '',
+      name: '',
+      picture: '',
       username: '',
     };
   }
@@ -516,7 +528,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       }${process?.env?.FRONTEND_URL}/integrations/social/tiktok`,
     };
 
-    const { access_token, refresh_token, scope } = await (
+    const { access_token, refresh_token, scope, expires_in } = await (
       await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
@@ -554,7 +566,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       name: display_name,
       accessToken: access_token,
       refreshToken: refresh_token,
-      expiresIn: dayjs().add(23, 'hours').unix() - dayjs().unix(),
+      expiresIn: Math.min(Number(expires_in) || TOKEN_SECONDS, TOKEN_SECONDS),
       picture: avatar_url,
       username,
     };
@@ -1481,7 +1493,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
   async analytics(
     id: string,
     accessToken: string,
-    date: number
+    _date: number
   ): Promise<AnalyticsData[]> {
     const today = dayjs().format('YYYY-MM-DD');
 
@@ -1506,7 +1518,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         if (userStats.follower_count !== undefined) {
           result.push({
             label: 'Followers',
-            percentageChange: 0,
+            snapshot: { date: today },
             data: [{ total: String(userStats.follower_count), date: today }],
           });
         }
@@ -1514,7 +1526,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         if (userStats.following_count !== undefined) {
           result.push({
             label: 'Following',
-            percentageChange: 0,
+            snapshot: { date: today },
             data: [{ total: String(userStats.following_count), date: today }],
           });
         }
@@ -1522,7 +1534,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         if (userStats.likes_count !== undefined) {
           result.push({
             label: 'Total Likes',
-            percentageChange: 0,
+            snapshot: { date: today },
             data: [{ total: String(userStats.likes_count), date: today }],
           });
         }
@@ -1530,7 +1542,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         if (userStats.video_count !== undefined) {
           result.push({
             label: 'Videos',
-            percentageChange: 0,
+            snapshot: { date: today },
             data: [{ total: String(userStats.video_count), date: today }],
           });
         }
@@ -1574,41 +1586,22 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         const videoDetails = videoQueryData?.data?.videos;
 
         if (videoDetails && videoDetails.length > 0) {
-          let totalViews = 0;
-          let totalLikes = 0;
-          let totalComments = 0;
-          let totalShares = 0;
-
-          for (const video of videoDetails) {
-            totalViews += video.view_count || 0;
-            totalLikes += video.like_count || 0;
-            totalComments += video.comment_count || 0;
-            totalShares += video.share_count || 0;
-          }
-
-          result.push({
-            label: 'Views',
-            percentageChange: 0,
-            data: [{ total: String(totalViews), date: today }],
-          });
-
-          result.push({
-            label: 'Recent Likes',
-            percentageChange: 0,
-            data: [{ total: String(totalLikes), date: today }],
-          });
-
-          result.push({
-            label: 'Recent Comments',
-            percentageChange: 0,
-            data: [{ total: String(totalComments), date: today }],
-          });
-
-          result.push({
-            label: 'Recent Shares',
-            percentageChange: 0,
-            data: [{ total: String(totalShares), date: today }],
-          });
+          // This endpoint returns lifetime counters, never gains for a range.
+          // Keep the sampled scope with each card and omit unreported metrics.
+          const addTotal = (key: string, label: string) => {
+            const counts = videoDetails.map((video: Record<string, number>) => video[key]);
+            if (!counts.every(Number.isFinite)) return;
+            const total = counts.reduce((sum: number, value: number) => sum + value, 0);
+            result.push({
+              label,
+              snapshot: { date: today, posts: counts.length },
+              data: [{ total: String(total), date: today }],
+            });
+          };
+          addTotal('view_count', 'Views');
+          addTotal('like_count', 'Recent Likes');
+          addTotal('comment_count', 'Recent Comments');
+          addTotal('share_count', 'Recent Shares');
         }
       }
 

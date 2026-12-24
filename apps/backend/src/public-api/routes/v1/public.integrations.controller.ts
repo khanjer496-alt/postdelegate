@@ -383,6 +383,14 @@ export class PublicIntegrationsController {
     Sentry.metrics.count('public_api-request', 1);
     return (await this._integrationService.getIntegrationsList(org.id))
       .filter((integration) => !group || integration.customer?.id === group)
+      // a channel only the Messages inbox uses (messagingOnly) takes no
+      // posts, it is not listed
+      .filter(
+        (integration) =>
+          !this._integrationManager.getSocialIntegration(
+            integration.providerIdentifier
+          )?.messagingOnly
+      )
       .map((integration) => ({
         id: integration.id,
         name: integration.customName || integration.name,
@@ -870,13 +878,23 @@ export class PublicIntegrationsController {
           );
 
           if (!data) {
-            await this._integrationService.disconnectChannel(
+            // a refused refresh has flagged the channel by now; without a flag
+            // the network could not be asked, the channel is kept
+            const after = await this._integrationService.getIntegrationById(
               org.id,
-              getIntegration
+              id
             );
+            if (after?.refreshNeeded) {
+              throw new HttpException(
+                { msg: 'Channel disconnected due to expired token' },
+                401
+              );
+            }
             throw new HttpException(
-              { msg: 'Channel disconnected due to expired token' },
-              401
+              {
+                msg: 'The token of the channel could not be refreshed right now, try again later',
+              },
+              503
             );
           }
 

@@ -195,3 +195,44 @@ describe('proxy (?pd_ui layout links)', () => {
     expect(response.headers.get('set-cookie') || '').not.toContain('pd_ui=');
   });
 });
+
+describe('marketing handoff', () => {
+  it.each(['ar', 'de', 'es', 'fr', 'it', 'pt', 'en'])('sets %s on first render and saves it for callbacks', async (lang) => {
+    for (const path of ['/auth', '/auth/login', '/auth/activate/token']) {
+      const response = await proxy(new NextRequest(`https://app.test${path}?lang=${lang}`, {
+        headers: { 'accept-language': 'ja', cookie: 'i18next=ru' },
+      }));
+      expect(response.headers.get('x-middleware-request-x-i18next-current-language')).toBe(lang);
+      expect(response.cookies.get('i18next')?.value).toBe(lang);
+    }
+  });
+
+  it('ignores unsupported choices and falls back to the saved preference or browser', async () => {
+    for (const cookie of ['', 'i18next=ar']) {
+      const response = await proxy(new NextRequest('https://app.test/auth?lang=unknown', {
+        headers: { 'accept-language': 'de-DE', cookie },
+      }));
+      expect(response.headers.get('x-middleware-request-x-i18next-current-language')).toBe(cookie ? 'ar' : 'de');
+    }
+  });
+
+  it.each(['/auth', '/auth/login'])('routes a signed-in visitor on %s only to a validated plan review', async (path) => {
+    const target = '/billing?intent=pay&plan=pro&period=yearly';
+    const url = 'https://app.test' + path + '?lang=ar&returnUrl=';
+    expect(await run(url + encodeURIComponent(target), 'auth=session')).toBe('https://app.test' + target);
+    const duplicate = url + encodeURIComponent(target) + '&returnUrl=' + encodeURIComponent(target);
+    expect(new URL((await run(duplicate, 'auth=session'))!).pathname).toBe('/');
+    for (const bad of ['https://example.org', '/billing?finishTrial=true', target + '&foo=bar']) {
+      expect(new URL((await run(url + encodeURIComponent(bad), 'auth=session'))!).pathname).toBe('/');
+    }
+  });
+
+  it('keeps only a validated plan when changing accounts after activation', async () => {
+    const target = '/billing?intent=pay&plan=team&period=monthly';
+    const url = 'https://app.test/auth/logout?returnUrl=';
+    const destination = new URL((await run(url + encodeURIComponent(target), 'auth=session'))!);
+    expect(destination.pathname).toBe('/auth/login');
+    expect(destination.searchParams.get('returnUrl')).toBe(target);
+    expect(await run(url + encodeURIComponent('https://example.org'), 'auth=session')).toBe('https://app.test/auth/login');
+  });
+});

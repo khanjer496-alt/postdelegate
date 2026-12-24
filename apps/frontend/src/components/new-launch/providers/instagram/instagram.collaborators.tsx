@@ -70,14 +70,13 @@ const InstagramCollaborators: FC<{
         />
       )}
 
-      {postCurrentType === 'post' && (
+      {postCurrentType === 'post' && supportsAudio && (
         <div className="mt-[18px]">
           <InstagramAudioSelector
             label={t(
               'instagram_audio_label',
               'Audio (Reels only - single video)'
             )}
-            disabled={!supportsAudio}
             {...register('audio')}
           />
         </div>

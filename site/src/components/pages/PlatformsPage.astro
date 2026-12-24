@@ -6,7 +6,7 @@ import CtaBand from '../CtaBand.astro';
 import NetworkWaitlist from '../NetworkWaitlist.astro';
 import { AVAILABLE_NETWORKS, OWN_APP_NETWORKS, WAITING_NETWORKS, connectName, type Network } from '../../data/networks';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { SITE, PAY_HREF } from '../../data/site';
+import { authHref } from '../../data/site';
 import { localeHref, localizeLinks, strings, type Lang } from '../../i18n';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
@@ -20,13 +20,18 @@ const sections = [
   { id: 'own-app', title: p.ownAppTitle, text: p.ownAppText(AVAILABLE_NETWORKS.length), networks: OWN_APP_NETWORKS, live: true, ownApp: true },
   { id: 'waiting', title: p.waitingTitle(WAITING_NETWORKS.length), text: p.waitingText, networks: WAITING_NETWORKS, live: false },
 ];
-// An own-app network links to its setup guide at /docs/channels/<key>.
-const href = (network: Network, ownApp?: boolean) => localeHref(lang, ownApp ? `/docs/channels/${network.key}` : network.scheduler ? `/${network.scheduler}` : network.available ? `/docs/channels/${network.key}` : '/docs/channels/coming-soon');
+// A pending account type can share its network key with a live scheduler.
+// Channel guides use public keys, not the API identifiers for those accounts.
+const href = (network: Network, ownApp?: boolean) => {
+  if (!network.available && network.pendingIdentifier) return '#waitlist-platforms-title';
+  if (!ownApp && network.scheduler) return localeHref(lang, `/${network.scheduler}`);
+  return ownApp || network.available ? `/docs/channels/${network.key}` : '/docs/channels/coming-soon';
+};
 ---
 <Base title={p.title(AVAILABLE_NETWORKS.length)} description={p.description(AVAILABLE_NETWORKS.length)} lang={lang}>
   <PageHero eyebrow={p.eyebrow} title={p.h1(AVAILABLE_NETWORKS.length)} lead={p.lead}>
-    <a href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{t.common.ctaLabel}</a>
-    <a href={PAY_HREF} data-pulse-goal="pay_clicked" class="button button-outline">{t.launch.payNow}</a>
+    <a href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked" class="button">{t.common.ctaLabel}</a>
+    <a href={authHref(lang, 'pay')} data-pulse-goal="pay_clicked" class="button button-outline">{t.launch.payNow}</a>
     <a href={localeHref(lang, '/support')} class="button button-outline">{p.ask}</a>
     <p class="platform-trial">{t.launch.trial(TRIAL_DAYS, lowestPrice)}</p>
   </PageHero>
@@ -40,7 +45,7 @@ const href = (network: Network, ownApp?: boolean) => localeHref(lang, ownApp ? `
           {section.networks.map((network) => (
             <li><a href={href(network, section.ownApp)} class="network-card">
               <NetworkBadge n={network} size="lg" />
-              <span class="network-copy"><strong>{connectName(network)}</strong><span>{section.ownApp ? p.ownAppCard : section.live ? p.connectIt : p.notYet}</span></span>
+              <span class="network-copy"><strong>{connectName(network)}</strong><span>{section.ownApp ? p.ownAppCard : section.live ? (t.networkBlurbs[network.key] || p.connectIt) : p.notYet}</span></span>
               <span class={section.live && !section.ownApp ? 'rollout-label is-available' : 'rollout-label'}>{section.ownApp ? p.ownAppLabel : section.live ? p.available : p.waiting}</span>
             </a></li>
           ))}

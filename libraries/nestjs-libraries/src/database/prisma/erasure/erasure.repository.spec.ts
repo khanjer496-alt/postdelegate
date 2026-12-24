@@ -48,6 +48,30 @@ const writes = (calls: Call[]) =>
   );
 
 describe('ErasureRepository.eraseOrganization', () => {
+  it('takes locks and refuses an iOS workspace that is no longer exclusively owned', async () => {
+    const request = {
+      id: '8af440bc-7698-476b-86bc-d413c8c31dd1', userId: 'user', email: 'me@example.com',
+      workspaceId: 'org-1', ownedIds: ['org-1'], requestedAt: new Date().toISOString(), pictureId: null,
+    };
+    const tx = {
+      $queryRaw: jest.fn(),
+      userOrganization: { findFirst: jest.fn().mockResolvedValue(null) },
+      post: { updateMany: jest.fn() },
+    };
+    const repo = new ErasureRepository({} as any, {
+      model: { $transaction: (fn: any) => fn(tx) },
+    } as any);
+    await expect(repo.eraseOrganization('org-1', request)).rejects.toThrow('ownership changed');
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(tx.userOrganization.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        userId: request.userId, organizationId: 'org-1', role: 'SUPERADMIN',
+        organization: { deletedAt: { not: null }, users: { none: { userId: { not: 'user' } } } },
+      }),
+    }));
+    expect(tx.post.updateMany).not.toHaveBeenCalled();
+  });
+
   it('deletes children before parents and the organization row last', async () => {
     const { repo, calls } = makeDb();
 

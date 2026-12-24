@@ -74,7 +74,7 @@ const ToolsSlot: FC<{ children: ReactNode }> = ({ children }) => {
 };
 
 export const LaunchesComponentV2: FC = () => {
-  // the 4-step v2 card replaces the classic checklist (PD_FF_ONBOARDING_V2)
+  // the v2 card replaces the classic checklist (PD_FF_ONBOARDING_V2)
   const onboardingV2 = useFeature('onboarding_v2');
   const {
     isLoading,
@@ -120,12 +120,19 @@ export const LaunchesComponentV2: FC = () => {
                 ) : null
               }
             />
-            <div className="empty:hidden px-[20px] [&>*]:mt-[12px] mobile:px-[12px]">
+            <div className="empty:hidden max-h-[45dvh] shrink-0 overflow-y-auto px-[20px] [&>*]:mt-[12px] mobile:px-[12px]">
               <NeedsAttention
                 refreshChannel={refreshChannel}
                 continueIntegration={continueIntegration}
               />
-              {onboardingV2 ? <OnboardingCardV2 /> : <FirstRunChecklist />}
+              {onboardingV2 ? (
+                <OnboardingCardV2
+                  continueIntegration={continueIntegration}
+                  refreshChannel={refreshChannel}
+                />
+              ) : (
+                <FirstRunChecklist />
+              )}
             </div>
             <CalendarFiltersV2>
               <CalendarV2 />

@@ -18,6 +18,14 @@ export const textSlicer = (
     };
   }
 
+  // Threads' limit is in code points
+  if (network(integrationType) === 'threads') {
+    return {
+      start: 0,
+      end: Array.from(text).slice(0, end).join('').length,
+    };
+  }
+
   if (network(integrationType) !== 'x') {
     return {
       start: 0,
@@ -87,8 +95,10 @@ export const countLength = (integrationType: string, text: string): number => {
     return weightedLength(text);
   }
 
+  // Threads counts code points, an emoji like a letter: its documentation
+  // counts emoji in UTF-8 bytes, its API does not
   if (network(integrationType) === 'threads') {
-    return new TextEncoder().encode(text).length;
+    return Array.from(text).length;
   }
 
   // Bluesky counts graphemes: an emoji with its modifiers or a flag is one

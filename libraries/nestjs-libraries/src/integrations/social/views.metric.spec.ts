@@ -74,7 +74,36 @@ describe('YouTube viewsMetric', () => {
       { total: 120, date: '2026-10-01' },
       { total: 80, date: '2026-10-02' },
     ]);
-    expect(reportsQuery.mock.calls[0][0]).toMatchObject({ dimensions: 'day' });
+    expect(metricOf(data, 'Average View Duration')).toMatchObject({
+      unit: 'seconds', average: true, rangeAverage: 39.2,
+    });
+    expect(metricOf(data, 'Average View Percentage')).toMatchObject({
+      unit: 'percent', average: true, rangeAverage: 50.2,
+    });
+    const { startDate, endDate } = reportsQuery.mock.calls[0][0];
+    expect(Date.parse(endDate) - Date.parse(startDate)).toBe(6 * 86400000);
+  });
+
+  it.each([undefined, []])('returns no cards for a successful report with rows %j', async (rows) => {
+    reportsQuery.mockResolvedValue({ data: { columnHeaders: [{ name: 'day' }], rows } });
+    expect(await provider.analytics('channel', 'token', 7)).toEqual([]);
+  });
+
+  it('distinguishes a report failure from an empty range', async () => {
+    reportsQuery.mockRejectedValue(new Error('synthetic error'));
+    await expect(provider.analytics('channel', 'token', 7)).rejects.toThrow(
+      'Analytics are temporarily unavailable'
+    );
+  });
+
+  it('keeps measured zeros and omits averages without views', async () => {
+    reportsQuery.mockResolvedValue({ data: {
+      columnHeaders: [{ name: 'day' }, { name: 'views' }, { name: 'averageViewDuration' }],
+      rows: [['2026-10-01', 0, 0]],
+    } });
+    const data = await provider.analytics('channel', 'token', 7);
+    expect(labels(data)).toEqual(['Views']);
+    expect(data[0].data).toEqual([{ total: 0, date: '2026-10-01' }]);
   });
 
   it('names the views label of postAnalytics()', async () => {
@@ -149,6 +178,18 @@ describe('YouTube viewsMetric', () => {
 });
 
 describe('TikTok viewsMetric', () => {
+  it.each([7, 30])('labels current totals separately from the %i-day range', async (days) => {
+    fetchMock
+      .mockResolvedValueOnce(json({ data: { user: { follower_count: 15 } } }))
+      .mockResolvedValueOnce(json({ data: { videos: [{ id: 'v' }] } }))
+      .mockResolvedValueOnce(json({ data: { videos: [{ id: 'v', view_count: 77, like_count: 0 }] } }));
+    const data = await new TiktokProvider().analytics('id', 'token', days);
+    expect(metricOf(data, 'Followers')?.snapshot).toEqual({ date: expect.any(String) });
+    expect(metricOf(data, 'Views')?.snapshot).toEqual({ date: expect.any(String), posts: 1 });
+    expect(metricOf(data, 'Recent Likes')?.data[0].total).toEqual('0');
+    expect(labels(data)).not.toContain('Recent Shares');
+  });
+
   it('names the views label of postAnalytics(), no daily channel series', async () => {
     const provider = new TiktokProvider();
     fetchMock.mockResolvedValue(
@@ -160,6 +201,27 @@ describe('TikTok viewsMetric', () => {
     expect(provider.viewsMetric.channel).toBeUndefined();
     expect(labels(data)).toContain(provider.viewsMetric.post![0]);
     expect(metricOf(data, provider.viewsMetric.post![0])?.data[0].total).toBe('77');
+  });
+
+  it.each([7, 30])('marks Business account and video totals separately from the %i-day range', async (days) => {
+    const provider = new TiktokBusinessProvider();
+    provider.fetch = jest.fn()
+      .mockResolvedValueOnce(json({ code: 0, data: {
+        followers_count: 15, following_count: 0, total_likes: '9', videos_count: null,
+      } }))
+      .mockResolvedValueOnce(json({ code: 0, data: { videos: [
+        { item_id: 'a', video_views: '41', likes: 0, comments: 2, shares: '' },
+        { item_id: 'b', video_views: 8, likes: 0, shares: 4 },
+      ] } }));
+
+    const data = await provider.analytics('id', 'token', days);
+    expect(labels(data)).toEqual(['Followers', 'Following', 'Total Likes', 'Views', 'Recent Likes']);
+    expect(metricOf(data, 'Following')?.data[0].total).toBe('0');
+    expect(metricOf(data, 'Followers')?.snapshot).toEqual({ date: expect.any(String) });
+    expect(metricOf(data, 'Views')?.snapshot).toEqual({ date: expect.any(String), posts: 2 });
+    expect(metricOf(data, 'Views')?.data[0].total).toBe('49');
+    expect(metricOf(data, 'Recent Likes')?.data[0].total).toBe('0');
+    expect(data.every((metric) => metric.snapshot && metric.percentageChange === undefined)).toBe(true);
   });
 
   it('does the same for TikTok Business', async () => {
@@ -198,6 +260,21 @@ describe('Instagram viewsMetric', () => {
 
 describe('Facebook viewsMetric', () => {
   const provider = new FacebookProvider();
+
+  it.each([[100, 0], [0, 20], [5, 5], [3, 9]])(
+    'does not invent a change without a comparison period (%i, %i)',
+    async (first, second) => {
+      fetchMock.mockResolvedValue(json({ data: [{
+        name: 'page_media_view',
+        values: [
+          { value: first, end_time: '2026-10-02' },
+          { value: second, end_time: '2026-10-03' },
+        ],
+      }] }));
+      const data = await provider.analytics('page', 'token', 7);
+      expect(data[0].percentageChange).toBeUndefined();
+    }
+  );
 
   it('names the daily media views series of analytics()', async () => {
     fetchMock.mockResolvedValue(

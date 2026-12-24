@@ -6,11 +6,15 @@ description: "PostDelegate API reference for channels: list channels and custome
 
 All paths are relative to `https://app.postdelegate.com/api/public/v1`.
 
-Each channel has an `identifier` that names its network. For the networks you can connect today the identifiers are {{LIVE_IDENTIFIERS}}.
+Each channel has an `identifier` that names its provider. The {{LIVE_NETWORK_COUNT}} networks included with PostDelegate use {{LIVE_IDENTIFIERS}}.
+
+Two more providers require your own developer app. [X](/docs/channels/x) uses `x-own-key` and bills your developer account for API use. [Reddit](/docs/channels/reddit) uses `reddit-own-key` for personal, non-commercial posting.
+
+[Instagram professional accounts](/docs/channels/instagram) use `instagram-standalone` through Instagram Login. [Threads](/docs/channels/threads) uses `threads`. Connect each profile separately and use its own channel ID when creating a post.
 
 ### `GET /integrations`
 
-Lists the channels in your workspace.
+Lists the publishing channels connected to your workspace. The [OpenAPI schema](/openapi.json) also covers provider variants outside the hosted service. Use the `identifier` and `id` returned for your connection.
 
 | Parameter | Notes |
 | --- | --- |
@@ -90,7 +94,7 @@ Use the ids and labels these return in a post's `settings`. A `404` with `Tool n
 
 ### `GET /social/:integration`
 
-Starts a connection for a network that signs in on the network's own page, which today means `youtube`, `kick`, `twitch`, `tumblr`, `dribbble`, `slack`, `discord`, `mastodon` and `gmb`. It returns the address to open.
+Starts a connection for a network that signs in on its own page and returns the address to open. Examples include `youtube`, `slack`, `discord` and `gmb`. Check the [channel guide](/docs/channels) for each network’s sign-in method and use its API identifier. Networks that require an external instance URL cannot start a connection through this endpoint.
 
 ```bash
 curl https://app.postdelegate.com/api/public/v1/social/youtube \

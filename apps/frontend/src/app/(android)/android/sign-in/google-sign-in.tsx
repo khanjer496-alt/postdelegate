@@ -1,27 +1,11 @@
 'use client';
 
+import { googleAuthorizationDestination } from '@gitroom/frontend/components/auth/provider.destination';
+export { googleAuthorizationDestination } from '@gitroom/frontend/components/auth/provider.destination';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const buttonClassName =
   'min-h-[44px] rounded-[8px] bg-btnCta px-4 py-2 text-center font-semibold text-btnCtaText hover:bg-btnCtaHover focus-visible:ring-2 focus-visible:ring-btnPrimary disabled:opacity-50';
-
-export function googleAuthorizationDestination(value: string) {
-  try {
-    const url = new URL(value);
-    if (
-      url.origin === 'https://accounts.google.com' &&
-      url.pathname === '/o/oauth2/v2/auth' &&
-      !url.username &&
-      !url.password &&
-      !url.hash
-    ) {
-      return url.href;
-    }
-  } catch {
-    // A backend error body is not an OAuth destination.
-  }
-  return null;
-}
 
 export function AndroidGoogleSignIn({
   returnPath,

@@ -8,7 +8,7 @@ const faq = [
   { q: 'Can I self-host Post Bridge?', a: 'Not that we could find. Its pricing page sells hosted plans only. Postiz publishes its code under AGPL-3.0, so you can run it on your own server or pay for Postiz Cloud.' },
   { q: 'Which supports more networks?', a: 'Postiz. Post Bridge lists 10: X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest and Google Business. Postiz lists 30, including those ten plus chat, forum and blogging destinations such as Reddit, Discord, Telegram, Mastodon and WordPress.' },
   { q: 'Can a team share Post Bridge?', a: 'Only on Operator, $99 a month for 99 accounts, which adds team member invites. Marketer is built for one person. Postiz includes unlimited team members from its Team plan, $39 a month for 10 channels.' },
-  { q: 'Do both have a free trial?', a: 'Both offer 7 days. Post Bridge shows $0 due today when you start, and free users can make 5 posts. Postiz asks for a payment method to start its trial and has no free cloud plan, though its self-hosted code is free to run.' },
+  { q: 'Do both have a free trial?', a: 'Both offer 7 days. Post Bridge shows $0 due today when you start and includes unlimited posts during the trial. Postiz asks for a payment method to start. Neither has a free cloud plan, though the Postiz code is free to self-host.' },
 ];
 const links = [
   { href: '/alternatives/postiz', label: 'Postiz alternatives' },
@@ -26,13 +26,13 @@ const links = [
 ];
 ---
 <CompareTool
-  a="postiz" b="post-bridge" published="2026-11-02"
+  a="postiz" b="post-bridge" published="2026-11-02" updated="2026-12-23"
   title="Postiz vs Post Bridge (2026): Price, Channels, API"
   description="Postiz vs Post Bridge compared on account limits, monthly cost at 3, 10 and 30 accounts, networks, API, MCP and self-hosting. Every price links to its source."
   h1="Postiz vs Post Bridge: features, price and channels"
   shortAnswer="Pick Post Bridge if you are one person posting to the big feeds and want up to 15 accounts for $39. Pick Postiz if you need team members without a $99 plan, 16 to 30 accounts for less, chat and blog networks, or code you can self-host. At 30 accounts, Postiz costs $49 a month and Post Bridge $99."
   costIntro="Both sell flat plans sized by connected accounts, so totals move in steps rather than per account. Post Bridge has two steps, at 15 and 99 accounts. Postiz has four, at 5, 10, 30 and 100 channels. The gap is widest between 16 and 30 accounts."
-  fitIntro={`PostDelegate is a hosted, open-source service run by Nasida Apps LLC, with flat plans from $${starter.monthly} a month and a ${TRIAL_DAYS}-day trial that needs no card. Next to Post Bridge, the honest gap is the big feeds: Instagram, Threads, LinkedIn company Pages and Pinterest are still waiting for platform approval and X works only through your own X developer app (X bills you for API use), so today it suits YouTube, Facebook Pages, Bluesky, chat communities and blogs.`}
+  fitIntro={`PostDelegate is a hosted, open-source service run by Nasida Apps LLC, with flat plans from $${starter.monthly} a month and a ${TRIAL_DAYS}-day trial that needs no card. The calendar covers YouTube, Facebook Pages, Bluesky, chat communities and blogs. You can add a professional Instagram account through Instagram Login and plan Threads posts alongside it.`}
   faq={faq} links={links}
 >
   <h3>The 11 to 15 account band</h3>
@@ -65,7 +65,7 @@ const links = [
     <li>Team members from the $39 plan instead of the $99 one.</li>
     <li>Three times as many networks, including chats, forums, blogs and newsletters.</li>
     <li>Open-source code under AGPL-3.0, with the option to self-host.</li>
-    <li>An AI copilot plus monthly AI image, video and clipping allowances. Post Bridge's pricing page lists no AI writing or media tools.</li>
+    <li>An AI copilot plus monthly AI video and clipping allowances, and AI images from the Team plan up. Post Bridge's plans list no AI writing or media tools.</li>
   </ul>
 
   <h2>What to check before you switch</h2>

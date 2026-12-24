@@ -26,7 +26,7 @@ const useSets = () => {
 
 export const Onboarding: FC = () => {
   const query = useSearchParams();
-  const modal = useModals();
+  const { openModal, closeById } = useModals();
   const router = useRouter();
   const modalOpen = useRef(false);
   const t = useT();
@@ -37,22 +37,36 @@ export const Onboarding: FC = () => {
   const { data: sets } = useSets();
   const { mutate } = useSWRConfig();
   const reloadCalendarView = useCallback(() => {
-    mutate((key: string) => typeof key === 'string' && key.startsWith('/posts-'));
+    mutate(
+      (key: string) => typeof key === 'string' && key.startsWith('/posts-')
+    );
   }, [mutate]);
-  const createPost = useCreatePost({
-    integrations: integrations || [],
-    sets: sets || [],
-    reloadCalendarView,
-  });
+  const createPost = useCreatePost(
+    {
+      integrations: integrations || [],
+      sets: sets || [],
+      reloadCalendarView,
+    },
+    true
+  );
   const latestCreatePost = useRef(createPost);
   latestCreatePost.current = createPost;
   // "Write your first post" opens the composer once the onboarding is closed
   const writeAfterClose = useRef(false);
 
   const handleClose = useCallback(() => {
-    modal.closeAll();
-    router.push('/launches');
-  }, [modal, router]);
+    closeById('welcome');
+    router.replace('/launches');
+  }, [closeById, router]);
+
+  const finishSetup = useCallback(
+    (identifier: string, id: string) => {
+      closeById('welcome');
+      const params = new URLSearchParams({ added: identifier, continue: id });
+      router.replace('/launches?' + params.toString());
+    },
+    [closeById, router]
+  );
 
   const writeFirstPost = useCallback(() => {
     writeAfterClose.current = true;
@@ -64,7 +78,7 @@ export const Onboarding: FC = () => {
     if (!onboarding) {
       if (modalOpen.current) {
         modalOpen.current = false;
-        modal.closeAll();
+        closeById('welcome');
       }
       if (writeAfterClose.current) {
         writeAfterClose.current = false;
@@ -76,19 +90,30 @@ export const Onboarding: FC = () => {
       return;
     }
     modalOpen.current = true;
-    modal.openModal({
-      // title: t('onboarding', 'Welcome to PostDelegate'),
+    openModal({
+      id: 'welcome',
+      title: t('onboarding', 'Welcome to PostDelegate'),
       withCloseButton: true,
-      closeOnEscape: false,
       removeLayout: true,
-      askClose: true,
       fullScreen: true,
       onClose: handleClose,
       children: (
-        <OnboardingModal onClose={handleClose} onWritePost={writeFirstPost} />
+        <OnboardingModal
+          onClose={handleClose}
+          onWritePost={writeFirstPost}
+          onFinishSetup={finishSetup}
+        />
       ),
     });
-  }, [query, handleClose, writeFirstPost, t]);
-  
+  }, [
+    query,
+    handleClose,
+    writeFirstPost,
+    finishSetup,
+    closeById,
+    openModal,
+    t,
+  ]);
+
   return null;
 };

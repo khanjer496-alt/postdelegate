@@ -5,7 +5,7 @@ import { AVAILABLE_NETWORKS } from '../../data/networks';
 const faq = [
   { q: 'What is the best Postiz alternative?', a: 'It depends on why you are leaving. To stop running your own server, use a hosted scheduler such as PostDelegate. To self-host on PHP, try Mixpost. To build posting into your own product, use a social media API such as Zernio. For a simple hosted scheduler, Buffer suits a few channels and Post Bridge suits one person with up to 15 accounts.' },
   { q: 'Is there a hosted version of Postiz?', a: 'Yes, two kinds. Postiz Cloud is run by the Postiz team, from $29 a month. PostDelegate is a separate hosted, open-source scheduler (AGPL-3.0) run by Nasida Apps LLC, from $19 a month after a 7-day free trial with no card. PostDelegate connects fewer networks today.' },
-  { q: 'Which Postiz alternative is open source?', a: 'Mixpost Lite is MIT-licensed, but limited to Facebook Pages, X and Mastodon. Mixpost Pro and Enterprise are source-available under a paid license rather than open source. PostDelegate is open source under AGPL-3.0, though it is offered as a hosted service.' },
+  { q: 'Which Postiz alternative is open source?', a: 'Mixpost Lite is open source under AGPL-3.0, for one user and five networks: Facebook Pages, X, Mastodon, Bluesky and Pixelfed. Mixpost Pro and Enterprise come with their source code under a paid commercial license. PostDelegate is open source under AGPL-3.0, though it is offered as a hosted service.' },
   { q: 'Can I move my posts from Postiz?', a: 'We could not verify a one-click import from Postiz into any tool on this page. Plan to reconnect your channels and re-create upcoming posts. PostDelegate can import up to 200 posts at a time from a CSV file; see <a href="/docs/bulk-import">bulk import</a>.' },
 ];
 const links = [
@@ -25,7 +25,7 @@ const links = [
 ];
 ---
 <Alternatives
-  subject="postiz" alternatives={['mixpost', 'zernio', 'buffer', 'post-bridge']} published="2026-11-02"
+  subject="postiz" alternatives={['mixpost', 'zernio', 'buffer', 'post-bridge']} published="2026-11-02" updated="2026-12-23"
   title="Postiz Alternatives (2026): Hosted, Self-Hosted and API"
   description="Looking past Postiz? Compare hosted schedulers, self-hosted options and social media APIs by price, networks and MCP support, with honest notes on when to stay."
   h1="Postiz alternatives: hosted, self-hosted and API options"
@@ -45,7 +45,7 @@ const links = [
     <h2>Quick picks by need</h2>
     <ul>
       <li><strong>Postiz, but hosted for you:</strong> Postiz Cloud, or PostDelegate.</li>
-      <li><strong>Self-host on a PHP stack:</strong> Mixpost (Lite is free and MIT-licensed; Pro is $299 once).</li>
+      <li><strong>Self-host on a PHP stack:</strong> Mixpost (Lite is free and open source; Pro is $299 once).</li>
       <li><strong>An API for your own product:</strong> Zernio, priced per connected account with two free.</li>
       <li><strong>One to three channels on a budget:</strong> Buffer, which has a free plan.</li>
       <li><strong>One person, up to 15 accounts:</strong> Post Bridge Marketer at $39 a month.</li>
@@ -54,10 +54,11 @@ const links = [
 
   <h2>Hosted option: PostDelegate</h2>
   <p>We should be plain about this one, because it is ours. PostDelegate is open source under AGPL-3.0. What you gain over self-hosting is that we run the servers and backups, we hold the network developer apps, and you email us for support instead of debugging Temporal. What you give up is control: you do not choose the server, the code version or when upgrades land.</p>
-  <p>It is not a drop-in replacement for everything Postiz Cloud does today. {AVAILABLE_NETWORKS.length} networks connect now; Instagram, Threads and LinkedIn company Pages are waiting for each platform's approval, and X works only through your own X developer app (X bills you for API use). AI runs on your own OpenAI key rather than included credits, and there is no AI video generation.</p>
+  <p>PostDelegate includes {AVAILABLE_NETWORKS.length} networks. You can connect <a href="/docs/channels/instagram">professional Instagram accounts</a> through Instagram Login and schedule posts for <a href="/docs/channels/threads">Threads</a>.</p>
+  <p><a href="/docs/channels/coming-soon">LinkedIn Company Pages and Pinterest</a> are on the waitlist. <a href="/docs/channels/x">X</a> and <a href="/docs/channels/reddit">Reddit</a> each require your own developer app. X bills you for API use. Reddit is for personal, non-commercial use. AI runs on your own OpenAI key. PostDelegate does not include AI video generation.</p>
 
   <h2>Self-hosted: Mixpost</h2>
-  <p>Mixpost is the main self-hosted alternative with a different stack: PHP, MySQL and Redis. Lite is free under MIT but covers only Facebook Pages, X and Mastodon. Pro costs $299 once for a year of updates and adds the other networks, an API, webhooks, an MCP server and unlimited workspaces. See <a href="/compare/postiz-vs-mixpost">Postiz vs Mixpost</a> for the full breakdown.</p>
+  <p>Mixpost is the main self-hosted alternative with a different stack: PHP, MySQL and Redis. Lite is free under AGPL-3.0, for one user, and covers Facebook Pages, X, Mastodon, Bluesky and Pixelfed. Pro costs $299 once for a year of updates and adds seven more networks, an API, webhooks, an MCP server and unlimited workspaces. See <a href="/compare/postiz-vs-mixpost">Postiz vs Mixpost</a> for the full breakdown.</p>
 
   <h2>Social media API: Zernio</h2>
   <p>Zernio is a different kind of tool: an API for developers who want to add posting, messaging or analytics to their own product. It charges per connected account (the first two are free, then $6 each up to 10 and $3 each up to 100) and lists an MCP server. If you used Postiz mainly through its API, it is worth a look; if you want a calendar for your team, it is not the same thing. See <a href="/compare/postiz-vs-zernio">Postiz vs Zernio</a>.</p>

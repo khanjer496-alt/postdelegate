@@ -25,7 +25,7 @@ i18next
     fallbackNS: defaultNS,
     defaultNS,
     detection: {
-      order: ['cookie', 'header'],
+      order: ['cookie', 'htmlTag'],
       convertDetectedLanguage: normalizeLanguage,
     },
     preload: runsOnServerSide ? languages : [],

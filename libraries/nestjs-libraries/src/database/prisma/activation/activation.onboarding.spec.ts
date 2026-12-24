@@ -1,3 +1,8 @@
+jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
+  IntegrationManager: class {},
+}));
+const manager = { getMessagingOnlyIntegrations: () => ['inbox'] };
+
 import { ActivationService } from './activation.service';
 
 const makeRepository = () => ({
@@ -14,27 +19,31 @@ describe('ActivationService v2 onboarding', () => {
     const repository = makeRepository();
     repository.hasChannel.mockResolvedValue(true);
     repository.hasAiConnection.mockResolvedValue(true);
-    const service = new ActivationService(repository as any);
+    const service = new ActivationService(repository as any, manager as any);
     expect(await service.getOnboarding('u1', 'org1')).toEqual({
       dismissed: false,
       steps: { channel: true, ai: true, scheduled: false, approver: false },
     });
     for (const fact of ['hasChannel', 'hasAiConnection', 'hasScheduledPost', 'hasApprover', 'hasTeammate'] as const) {
-      expect(repository[fact]).toHaveBeenCalledWith('org1');
+      if (fact === 'hasChannel') {
+        expect(repository.hasChannel).toHaveBeenCalledWith('org1', ['inbox']);
+      } else {
+        expect(repository[fact]).toHaveBeenCalledWith('org1');
+      }
     }
   });
 
   it('counts an invited teammate as an approver', async () => {
     const repository = makeRepository();
     repository.hasTeammate.mockResolvedValue(true);
-    const service = new ActivationService(repository as any);
+    const service = new ActivationService(repository as any, manager as any);
     expect((await service.getOnboarding('u1', 'org1')).steps.approver).toBe(true);
   });
 
   it('stays hidden once dismissed, without reading the steps', async () => {
     const repository = makeRepository();
     repository.getChecklistDismissedAt.mockResolvedValue(new Date());
-    const service = new ActivationService(repository as any);
+    const service = new ActivationService(repository as any, manager as any);
     const state = await service.getOnboarding('u1', 'org1');
     expect(state.dismissed).toBe(true);
     expect(repository.hasChannel).not.toHaveBeenCalled();

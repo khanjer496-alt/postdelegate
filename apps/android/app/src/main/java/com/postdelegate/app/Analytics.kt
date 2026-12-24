@@ -218,16 +218,31 @@ internal fun parseTopPosts(json: JSONObject): List<TopPost> = json.optJSONArray(
 }.distinctBy { it.id }
 
 // One metric of a channel or a post over the range (GET /analytics/:channel, /analytics/post/:post)
-internal data class AnalyticsSeries(val label: String, val points: List<Double>, val average: Boolean) {
-    val total: Double get() = if (average) points.takeIf { it.isNotEmpty() }?.average() ?: 0.0 else points.sum()
+internal data class AnalyticsSeries(
+    val label: String,
+    val points: List<Double>,
+    val average: Boolean,
+    val unit: String?,
+    val rangeAverage: Double?,
+    val snapshotDate: String?,
+    val snapshotPosts: Int?,
+) {
+    val total: Double get() = if (average) rangeAverage ?: points.average() else points.sum()
 }
 
-// null when the answer is not a list: an error, or a post the network can't match
-internal fun parseSeries(value: Any?): List<AnalyticsSeries>? = (value as? JSONArray)?.objects()?.map { item ->
+// Keep measured zeroes. Empty series have no card and do not imply a reconnect.
+internal fun parseSeries(value: Any?): List<AnalyticsSeries>? = (value as? JSONArray)?.objects()?.mapNotNull { item ->
+    val points = item.optJSONArray("data").objects().mapNotNull { it.numberOrNull("total") }
+    if (points.isEmpty()) return@mapNotNull null
+    val snapshot = item.optJSONObject("snapshot")
     AnalyticsSeries(
         label = item.valueOrNull("label") ?: "Metric",
-        points = item.optJSONArray("data").objects().map { it.opt("total").numberValue() ?: 0.0 },
+        points = points,
         average = item.optBoolean("average"),
+        unit = item.valueOrNull("unit"),
+        rangeAverage = item.numberOrNull("rangeAverage"),
+        snapshotDate = snapshot?.valueOrNull("date"),
+        snapshotPosts = snapshot?.optInt("posts")?.takeIf { it > 0 },
     )
 }
 
@@ -252,8 +267,22 @@ internal fun parseShortLinks(json: JSONObject): List<ShortLinkClicks> = json.opt
 internal fun metricText(value: Double?): String =
     value?.let { NumberFormat.getIntegerInstance().format(Math.round(it)) } ?: "–"
 
-internal fun seriesTotalText(series: AnalyticsSeries): String =
-    if (series.average) String.format(Locale.getDefault(), "%.2f%%", series.total) else metricText(series.total)
+internal fun seriesTotalText(series: AnalyticsSeries): String = when {
+    series.unit == "seconds" -> {
+        val seconds = Math.round(series.total)
+        String.format(Locale.getDefault(), "%d:%02d", seconds / 60, seconds % 60)
+    }
+    series.unit == "percent" || series.average -> String.format(Locale.getDefault(), "%.2f%%", series.total)
+    else -> metricText(series.total)
+}
+
+internal fun snapshotText(series: AnalyticsSeries): String? = series.snapshotDate?.let { date ->
+    when (val posts = series.snapshotPosts) {
+        null -> "Account total as of $date"
+        1 -> "Lifetime total for the latest public video as of $date"
+        else -> "Lifetime total for the latest $posts public videos as of $date"
+    }
+}
 
 internal fun changeText(change: Double?): String? = change?.let {
     val sign = if (it > 0) "+" else if (it < 0) "−" else ""
@@ -584,6 +613,7 @@ private fun RangeChips(days: Int, onChange: (Int) -> Unit) {
 private fun SeriesCard(series: AnalyticsSeries) {
     ActivitySurface {
         Text(series.label, style = MaterialTheme.typography.titleSmall)
+        snapshotText(series)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (series.points.size >= 2) {
             LineChart(series.points, Modifier.fillMaxWidth().height(72.dp), series.label)
         }
@@ -648,7 +678,7 @@ internal fun ChannelAnalyticsPage(api: PostDelegateApi, channel: AnalyticsChanne
                     ActivityState(
                         Icons.Filled.DateRange,
                         "No analytics for this channel",
-                        "The network hasn’t reported analytics for this range. If the channel needs reconnecting, do it from Channels.",
+                        "The network hasn’t reported measurements for the last $days days.",
                     )
                 }
             } else {

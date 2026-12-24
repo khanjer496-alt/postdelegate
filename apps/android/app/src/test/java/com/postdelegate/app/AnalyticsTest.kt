@@ -149,6 +149,27 @@ class AnalyticsTest {
     }
 
     @Test
+    fun formatsWeightedRangeValuesAndSkipsMissingMeasurements() {
+        val series = parseSeries(JSONArray("""
+            [
+              {"label":"No rows"},
+              {"label":"Empty", "data":[]},
+              {"label":"Missing", "data":[{"total":null}]},
+              {"label":"Duration","unit":"seconds","average":true,"rangeAverage":90,"data":[{"total":100},{"total":50}]},
+              {"label":"Percentage","unit":"percent","average":true,"rangeAverage":45,"data":[{"total":50},{"total":25}]},
+              {"label":"Views","snapshot":{"date":"2026-12-01","posts":2},"data":[{"total":0}]}
+            ]
+        """.trimIndent()))!!
+        assertEquals(3, series.size)
+        assertEquals(90.0, series[0].total, 0.0)
+        assertEquals(String.format("%d:%02d", 1, 30), seriesTotalText(series[0]))
+        assertEquals(String.format("%.2f%%", 45.0), seriesTotalText(series[1]))
+        assertEquals(0.0, series[2].total, 0.0)
+        assertEquals("Lifetime total for the latest 2 public videos as of 2026-12-01", snapshotText(series[2]))
+        assertNull(snapshotText(series[0]))
+    }
+
+    @Test
     fun readsShortLinkClicks() {
         val clicks = parseShortLinks(JSONObject("""
             {"clicks": [{"short": "https://pd.link/a", "original": "https://shop.example/a", "clicks": "7"}, {"original": "x"}]}

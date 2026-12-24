@@ -17,7 +17,7 @@ export type CostPoint = (typeof COST_POINTS)[number] | (typeof EXTRA_COST_POINTS
 export interface Tool {
   name: string; slug: string; site: string; pricingUrl: string; checked: string;
   kind?: Fact; hosting?: Fact; license?: Fact; pricingModel?: Fact; freeOption?: Fact; trial?: Fact;
-  entryPaid?: Fact; plans?: Fact; perChannel?: TieredFact; cost?: Partial<Record<CostPoint, Fact>>; networks?: Fact; api?: Fact;
+  entryPaid?: Fact; plans?: Fact; changes?: Fact; perChannel?: TieredFact; cost?: Partial<Record<CostPoint, Fact>>; networks?: Fact; api?: Fact;
   mcp?: Fact; ai?: Fact; teams?: Fact; selfHostStack?: Fact; selfHostApps?: Fact;
 }
 

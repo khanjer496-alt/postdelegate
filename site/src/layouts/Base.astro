@@ -49,6 +49,7 @@ const safeJson = (value: object) => JSON.stringify(value).replace(/</g, '\\u003c
     <!-- Toolradar's claim check reads this public token; it keeps our listing on
          their Buffer and Publer alternatives pages. -->
     <meta name="toolradar-verify" content="toolradar-verify-1lCvvc8aA5UVlE6CAObc3M" />
+    {lang === 'ar' && <link rel="preload" href="/fonts/noto-sans-arabic.woff2" as="font" type="font/woff2" crossorigin />}
     <link rel="preload" href="/fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/postdelegate.svg?v=brand-20261110" type="image/svg+xml" />
     <link rel="icon" href="/favicon.ico?v=brand-20261110" sizes="16x16 32x32 48x48" />

@@ -183,6 +183,7 @@ export const ContinueIntegration: FC<{
       gmb: 'Google Business',
       tumblr: 'Tumblr',
       'tiktok-business': 'TikTok Business',
+      whatsapp: 'WhatsApp',
     };
     return names[provider] || provider;
   }, [provider]);

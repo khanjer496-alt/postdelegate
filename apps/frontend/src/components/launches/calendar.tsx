@@ -41,6 +41,7 @@ import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import { ExistingDataContextProvider } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import { useDrag, useDrop } from 'react-dnd';
 import { Integration, Post, State, Tags } from '@prisma/client';
+import { isPostingChannel, isChannelConnected } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import { useAddProvider } from '@gitroom/frontend/components/launches/add.provider.component';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -59,11 +60,21 @@ import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.m
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
 import { ApprovalMark } from '@gitroom/frontend/components/approvals/approval.status.badge';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
+import {
+  deletePostPath,
+  publicationReceipt,
+  deleteConfirmed,
+  UNKNOWN_DELETE,
+  offersDeleteOnPlatform,
+  useConfirmDeletePublished,
+} from '@gitroom/frontend/components/launches/delete.published.post';
+import { useFeature } from '@gitroom/frontend/components/features/feature.flags.client';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import copy from 'copy-to-clipboard';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import {
   fromUtc,
+  moveToCalendarDay,
   newDayjs,
 } from '@gitroom/frontend/components/layout/set.timezone';
 import { Button } from '@gitroom/react/form/button';
@@ -190,6 +201,9 @@ export const usePostActions = (onMutate?: () => void) => {
   const modal = useModals();
   const toaster = useToaster();
   const { integrations, reloadCalendarView } = useCalendar();
+  const engagementOn = useFeature('engagement');
+  // deleting on the network speaks for the brand: admins only
+  const user = useUser();
 
   const mutate = useCallback(() => {
     reloadCalendarView();
@@ -241,12 +255,12 @@ export const usePostActions = (onMutate?: () => void) => {
                     ),
                   }
                 : {})}
-              allIntegrations={integrations.map((p) => ({ ...p }))}
+              allIntegrations={integrations.filter(isPostingChannel).map((p) => ({ ...p }))}
               reopenModal={editPost(post)}
               mutate={mutate}
               integrations={
                 isDuplicate
-                  ? integrations
+                  ? integrations.filter(isPostingChannel)
                   : integrations
                       .slice(0)
                       .filter((f) => f.id === data.integration)
@@ -282,9 +296,31 @@ export const usePostActions = (onMutate?: () => void) => {
     [modal, t]
   );
 
+  // a published post whose channel can delete it on the network too
+  // (PD_FF_ENGAGEMENT) asks whether to, unticked by default
+  const confirmDeletePublished = useConfirmDeletePublished();
+
   const deletePost = useCallback(
     (post: any) => async () => {
+      const channel = integrations.find((i) => i.id === post.integration?.id);
+      const receipt = publicationReceipt(post);
+      let onPlatform = false;
       if (
+        channel &&
+        offersDeleteOnPlatform({
+          engagementOn,
+          role: user?.role,
+          state: post.state,
+          channel,
+          repeats: !!post.intervalInDays,
+        })
+      ) {
+        const answer = await confirmDeletePublished(channel);
+        if (!answer) {
+          return;
+        }
+        onPlatform = answer.onPlatform;
+      } else if (
         !(await deleteDialog(
           t(
             'are_you_sure_you_want_to_delete_post',
@@ -299,27 +335,41 @@ export const usePostActions = (onMutate?: () => void) => {
         return;
       }
 
-      const response = await fetch(`/posts/${post.group}`, {
-        method: 'DELETE',
-      });
-      mutate();
-
-      if (!response.ok) {
-        const { message } = await response.json().catch(() => ({}));
+      try {
+        const response = await fetch(deletePostPath(post.group, onPlatform), {
+          method: 'DELETE',
+          ...(onPlatform ? { body: receipt } : {}),
+        });
+        const result = await response.json().catch(() => null);
+        if (onPlatform && (response.status >= 500 || (response.ok && !deleteConfirmed(result, post.id)))) {
+          toaster.show(t('delete_uncertain', UNKNOWN_DELETE), 'warning');
+          return;
+        }
+        if (!response.ok) {
+          toaster.show(
+            (typeof result?.message === 'string' && result.message) ||
+              t('post_delete_failed', 'Could not delete the post'),
+            'warning'
+          );
+          return;
+        }
         toaster.show(
-          (typeof message === 'string' && message) ||
-            t('post_delete_failed', 'Could not delete the post'),
-          'warning'
+          (onPlatform && typeof result?.message === 'string' && result.message) ||
+            t('post_deleted_successfully', 'Post deleted successfully'),
+          'success'
         );
-        return;
+      } catch (error) {
+        if (!(error instanceof HandledResponseError)) {
+          toaster.show(
+            onPlatform ? t('delete_uncertain', UNKNOWN_DELETE) : t('post_delete_failed', 'Could not delete the post'),
+            'warning'
+          );
+        }
+      } finally {
+        mutate();
       }
-
-      toaster.show(
-        t('post_deleted_successfully', 'Post deleted successfully'),
-        'success'
-      );
     },
-    [toaster, t, fetch, mutate]
+    [toaster, t, fetch, mutate, integrations, confirmDeletePublished, engagementOn, user]
   );
 
   const openStatistics = useCallback(
@@ -723,8 +773,11 @@ export const ListView = () => {
       }
       groups[dateKey].push(post);
     });
-    return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
-  }, [listPosts]);
+    const newestFirst = listState === 'published' || listState === 'failed';
+    return Object.entries(groups).sort(([a], [b]) =>
+      newestFirst ? b.localeCompare(a) : a.localeCompare(b)
+    );
+  }, [listPosts, listState]);
 
   if (loading) {
     return (
@@ -869,15 +922,37 @@ export const CalendarColumn: FC<{
     drop: async (item: any) => {
       if (isBeforeNow) return;
 
-      // Find the post to check its state
+      // Use the revision from drag start even if SWR refreshed meanwhile.
       const post = posts.find((p) => p.id === item.id);
+      if (!post || !item.updatedAt || post.updatedAt !== item.updatedAt) {
+        reloadCalendarView();
+        toaster.show(t('calendar_post_changed', 'This post changed. Refresh the calendar and try again.'), 'warning');
+        return;
+      }
+      const target = display === 'month'
+        ? moveToCalendarDay(getDate, item.publishDate)
+        : getDate;
+      if (!target) {
+        toaster.show(
+          t('calendar_time_skipped', 'That time does not exist on this day. Choose a different time.'),
+          'warning'
+        );
+        return;
+      }
+      const validTarget = () => {
+        if (target.isAfter(newDayjs())) return true;
+        toaster.show(t('calendar_choose_future', 'Choose a future date and time.'), 'warning');
+        return false;
+      };
+      if (!validTarget()) return;
+
       let action: 'schedule' | 'update' = 'schedule';
+      let republish = false;
 
       // Check if post is already published or queued in the past
       if (
-        post &&
-        (post.state === 'PUBLISHED' ||
-          (post.state === 'QUEUE' && dayjs().isAfter(dayjs.utc(post.publishDate))))
+        post.state === 'PUBLISHED' ||
+        (post.state === 'QUEUE' && dayjs().isAfter(dayjs.utc(post.publishDate)))
       ) {
         const whatToDo = await new Promise<'schedule' | 'update' | 'cancel'>(
           (resolve) => {
@@ -892,7 +967,7 @@ export const CalendarColumn: FC<{
                       'This post was already published. Republishing will publish it again to'
                     )}{' '}
                     {post.integration?.name}{' '}
-                    {t('republish_at', 'at')} {getDate.format('DD/MM/YYYY HH:mm')}.
+                    {t('republish_at', 'at')} {target.format('DD/MM/YYYY HH:mm')}.
                     {(!!item.interval || !!post.intervalInDays) && (
                       <div className="mt-[10px]">
                         {t(
@@ -938,11 +1013,13 @@ export const CalendarColumn: FC<{
         if (whatToDo === 'cancel') {
           return;
         }
+        if (!validTarget()) return;
         action = whatToDo;
+        republish = whatToDo === 'schedule';
       }
 
       if (!item.interval) {
-        changeDate(item.id, getDate);
+        changeDate(item.id, target);
       }
       // a move that fails puts the post back where it was
       const rollback = () => {
@@ -955,11 +1032,10 @@ export const CalendarColumn: FC<{
         const response = await fetch(`/posts/${item.id}/date`, {
           method: 'PUT',
           body: JSON.stringify({
-            date: getDate.utc().format('YYYY-MM-DDTHH:mm:ss'),
+            date: target.toISOString(),
             action,
-            // published posts always confirm via the modal before reaching here;
-            // for QUEUE posts the flag is a no-op on the server
-            ...(action === 'schedule' ? { republish: true } : {}),
+            expectedUpdatedAt: item.updatedAt,
+            ...(republish ? { republish: true } : {}),
           }),
         });
         if (!response.ok) {
@@ -986,15 +1062,15 @@ export const CalendarColumn: FC<{
         }
         return;
       }
-      if (item.interval || action === 'schedule') {
-        reloadCalendarView();
-      }
+      // A date-only edit also changes the revision used by the next drag.
+      reloadCalendarView();
     },
     collect: (monitor) => ({
       canDrop: isBeforeNow ? false : !!monitor.canDrop() && !!monitor.isOver(),
     }),
-  }), [posts, isBeforeNow]);
+  }), [posts, isBeforeNow, getDate, display, reloadCalendarView, changeDate, modal, fetch, toaster, t]);
 
+  const postingChannels = useMemo(() => integrations.filter(isPostingChannel), [integrations]);
   const addModal = useCallback(async () => {
     const set: any = !sets.length
       ? undefined
@@ -1037,10 +1113,10 @@ export const CalendarColumn: FC<{
       },
       children: (
         <AddEditModal
-          allIntegrations={integrations.map((p) => ({
+          allIntegrations={postingChannels.map((p) => ({
             ...p,
           }))}
-          integrations={integrations.slice(0).map((p) => ({
+          integrations={postingChannels.map((p) => ({
             ...p,
           }))}
           mutate={reloadCalendarView}
@@ -1067,7 +1143,7 @@ export const CalendarColumn: FC<{
       ),
       size: '80%',
     });
-  }, [integrations, getDate, sets, signature]);
+  }, [postingChannels, getDate, sets, signature]);
 
   const addProvider = useAddProvider();
   return (
@@ -1186,7 +1262,7 @@ export const CalendarColumn: FC<{
         {!isBeforeNow && (
           <div
             className="pb-[2.5px] px-[5px] flex-1 flex"
-            onClick={integrations.length ? addModal : addProvider}
+            onClick={postingChannels.some(isChannelConnected) ? addModal : addProvider}
           >
             <div
               className={clsx(
@@ -1289,7 +1365,6 @@ const CalendarItem: FC<{
     duplicatePost,
     copyDebugJson,
     post,
-    date,
     isBeforeNow,
     state,
     display,
@@ -1313,13 +1388,14 @@ const CalendarItem: FC<{
       item: {
         id: post.id,
         interval: !!post.intervalInDays,
-        date,
+        publishDate: post.publishDate,
+        updatedAt: post.updatedAt,
       },
       collect: (monitor) => ({
         opacity: monitor.isDragging() ? 0 : 1,
       }),
     }),
-    []
+    [post.id, post.intervalInDays, post.publishDate, post.updatedAt]
   );
   // the card shows the first line of the post, the preview the full text
   const text = useMemo(

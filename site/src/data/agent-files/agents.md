@@ -27,7 +27,7 @@ curl {{rest_base}}/integrations \
 | Cursor | `.cursor/mcp.json`: `{ "mcpServers": { "postdelegate": { "url": "{{mcp_oauth}}" } } }` |
 | Other clients | {{site}}/docs/mcp/clients |
 
-MCP tool names: `integrationList`, `groupList`, `integrationSchema`, `triggerTool`, `integrationSchedulePostTool`, `postsListTool`, `postSettingsTool`, `deletePostTool`, `uploadFromUrlTool`, `mediaListTool`, `mediaStatusTool`, `uploadWidgetTool`, `uploadWidgetStatusTool`, `studioTemplatesTool`, `studioRenderTool`, `studioRenderStatusTool`, `studioCancelTool`. The tools that change data are `integrationSchedulePostTool`, `postSettingsTool`, `deletePostTool`, `triggerTool` (may refresh a channel's login; a failed refresh disconnects the channel; pass `dataSchema: []` when the helper takes no input) the upload tools, `studioRenderTool` and `studioCancelTool` (they make or stop a video in the media library, never a post). Reference: {{site}}/docs/mcp/tools.
+MCP tool names: `integrationList`, `groupList`, `integrationSchema`, `triggerTool`, `integrationSchedulePostTool`, `postsListTool`, `postUpdateTool`, `postSettingsTool`, `deletePostTool`, `postPreflightTool`, `createPostForReviewTool`, `sendPostForReviewTool`, `draftSpreadTool`, `postUnscheduleTool`, `postResumeTool`, `analyticsMetricsTool`, `analyticsTopPostsTool`, `bestTimeToPostTool`, `channelAnalyticsTool`, `resultsToReviewedDraftsTool`, `productBriefFromLinkTool`, `uploadFromUrlTool`, `mediaListTool`, `mediaStatusTool`, `uploadWidgetTool`, `uploadWidgetStatusTool`, `studioTemplatesTool`, `studioSaveCarouselDraftsTool`, `studioRenderTool`, `studioRenderStatusTool`, `studioCancelTool`. The tools that change data are `integrationSchedulePostTool`, `postUpdateTool`, `postSettingsTool`, `deletePostTool` (only with `confirm: true`), `createPostForReviewTool`, `sendPostForReviewTool`, `postUnscheduleTool`, `postResumeTool`, `studioSaveCarouselDraftsTool`, `triggerTool` (may refresh a channel's login; a failed refresh disconnects the channel; pass `dataSchema: []` when the helper takes no input), the upload tools, `studioRenderTool` and `studioCancelTool` (they make or stop a video in the media library, never a post). Reference: {{site}}/docs/mcp/tools.
 
 ## REST endpoints
 
@@ -82,7 +82,7 @@ All paths are relative to `{{rest_base}}`.
 2. Media are ids from `GET /media` or an upload, never URLs. A `path` in the spec is replaced with the stored one.
 3. `POST /studio/renders` with `{ "template", "spec", "name"? }` returns `{ "id", "projectId" }`. For a template with `"captions": true`, send `captions.script` and leave `captions.words` out.
 
-Templates (`identifier`): `hook-over-clip`, `talking-head-captions`, `image-slideshow`, `before-after`, `top-n-list`, `quote-card` and `ai-ugc`. For `ai-ugc`, write `script` (`hook`, `lines`, `cta`) yourself and leave `voiceover` at its default `false`: it renders with no AI key. `voiceover: true` needs the workspace's own OpenAI key, and `stills` need `voiceover: true` (refused otherwise). `music.assetId` must be a music already uploaded in Studio that no other project uses; music used by another project is refused, so the user uploads it again in Studio. There is no music upload or list API yet.
+Video templates (`identifier`): `hook-over-clip`, `talking-head-captions`, `image-slideshow`, `before-after`, `top-n-list`, `quote-card` and `ai-ugc`. `carousel` makes 2 to 10 pictures instead, returned in order in `images`. For `ai-ugc`, write `script` (`hook`, `lines`, `cta`) yourself and leave `voiceover` at its default `false`: it renders with no AI key. `voiceover: true` needs the workspace's own OpenAI key, and `stills` need `voiceover: true` (refused otherwise). `music.assetId` must be a music already uploaded in Studio that no other project uses; music used by another project is refused, so the user uploads it again in Studio. There is no music upload or list API yet.
 4. Poll `GET /studio/renders/:id` every few seconds until `status` is `completed`, `failed` or `cancelled`. On `completed`, `mediaId` and `path` are the new video. Post it with `POST /posts` (`image: [{ "id": mediaId, "path": path }]`), as a draft unless the user asked otherwise.
 
 ```bash
@@ -98,7 +98,9 @@ A render only creates media, never a post. Fair use: one render at a time per wo
 
 {{networks}}
 
-Follow-up entries are published on: {{followup_names}}. Only YouTube and Google Business Profile channels return analytics today. Google Business Profile reports per location, not per post. Other networks cannot be connected.
+{{own_apps}} require your own developer apps. Reddit is for personal, non-commercial use. X bills your developer account for API use. Check the connected channels before offering to post.
+
+Networks that support follow-ups include {{followup_names}}. Check the connected channel’s settings and permissions first. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range.
 
 ## Errors and limits
 

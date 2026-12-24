@@ -7,6 +7,8 @@ export interface Scheduler {
   slug: string; key: string; name: string; h1: string; intro: string;
   /** Not-live pages only: what the connection waits on, for example "Meta approves PostDelegate". */
   pending?: string;
+  /** Optional example in the English sandbox. */
+  demo?: { href: string; label: string };
   plan: string[]; limits: string[]; docs: string;
   /** Verb phrase used in the title and headings, for example "Schedule Tumblr Posts". */
   action?: string;
@@ -32,7 +34,39 @@ export interface Scheduler {
 }
 export interface NativeHowTo { title: string; intro: string; sections: { heading: string; steps: string[] }[]; sources: { label: string; href: string }[]; sourcesLabel: string }
 export const SCHEDULERS: Scheduler[] = [
-  {"slug": "instagram-scheduler", "key": "instagram", "pending": "Meta approves PostDelegate", "name": "Instagram", "h1": "Instagram content, ready to plan.", "intro": "Instagram publishing on PostDelegate is waiting on approval. It opens once Meta approves PostDelegate for publishing.", "plan": ["Instagram is planned through Facebook and as a standalone Instagram connection.", "Prepare captions and media in the post composer.", "Use a channel preview to review the post before scheduling."], "limits": ["The supported account type and permissions must be confirmed when connecting.", "Available media formats depend on the connection and account."], "docs": "/docs/channels/coming-soon"},
+  {
+    slug: "instagram-scheduler", key: "instagram", name: "Instagram",
+    action: "Schedule Instagram posts and Reels",
+    title: "Instagram Scheduler for Posts and Reels | PostDelegate",
+    description: "Schedule Instagram photos, carousels and Reels for Business or Creator accounts. Connect with Instagram Login, no Facebook Page needed. Try free for 7 days.",
+    h1: "Schedule Instagram posts and Reels.",
+    intro: "Sign in with Instagram to plan photos, carousels and Reels for a Business or Creator account. Pick a time on your calendar and PostDelegate publishes for you.",
+    steps: [
+      { name: "Connect Instagram", text: "Choose Add Channel and select Instagram (Standalone). Sign in with your professional Instagram account and grant publishing access." },
+      { name: "Choose your format", text: "Select Create Post and choose the Instagram channel. For Post / Reel, attach a photo, a single video for a Reel or several items for a carousel." },
+      { name: "Review the post", text: "Write the caption, check the order of the attachments and review the preview for this account." },
+      { name: "Schedule it", text: "Pick a date and time and choose Add to Calendar. Use Save as draft if the post still needs approval." },
+    ],
+    plan: [
+      "Share a photo with a caption of up to 2,200 characters.",
+      "Arrange several photos or videos in a carousel.",
+      "Upload a single video as a Reel with the audio already in the file.",
+    ],
+    limits: [
+      "Instagram Login requires a professional account. Personal accounts cannot connect.",
+      "Every Instagram post needs an image or video. For a text-only version, choose a channel such as Threads.",
+    ],
+    docs: "/docs/channels/instagram",
+    faq: [
+      { q: "Do I need a Facebook Page to schedule Instagram posts?", a: "No. Use Instagram Login with an Instagram Business or Creator account. Connect a [Facebook Page](/docs/channels/facebook) separately if you also want to publish there." },
+      { q: "How do I schedule an Instagram Reel?", a: "Choose Post / Reel and attach one video. Include the sound in your upload because Instagram’s audio library is unavailable through this connection. Check the preview, pick a time and choose Add to Calendar." },
+    ],
+    guides: [
+      { href: "/tools/instagram-image-resizer", label: "Resize an Instagram image or Reel cover" },
+      { href: "/tools/instagram-character-counter", label: "Check the length of an Instagram caption" },
+      { href: "/threads-scheduler", label: "Schedule posts on Threads" },
+    ],
+  },
   {"slug": "linkedin-scheduler", "key": "linkedin", "name": "LinkedIn", "h1": "Keep your LinkedIn content in view.", "intro": "LinkedIn personal-profile publishing is available on PostDelegate. Keep drafts and scheduled posts in one calendar; company Pages are still waiting on approval.", "plan": ["Connect your LinkedIn personal profile through LinkedIn sign-in.", "Prepare a post with its text and media, then review it on the calendar.", "Choose Post now or schedule the post for later."], "limits": ["Posts to personal profiles use public visibility.", "Company Pages remain unavailable while their separate app review is pending."], "docs": "/docs/channels/linkedin"},
   {
     slug: "facebook-scheduler", key: "facebook", name: "Facebook",
@@ -64,7 +98,7 @@ export const SCHEDULERS: Scheduler[] = [
     limits: [
       "PostDelegate posts to Facebook Pages you manage. Personal profiles and groups are not supported.",
       "A story needs at least one photo or video.",
-      "Instagram and Threads are separate connections and are still waiting on approval.",
+      "Connect Instagram professional accounts and Threads profiles separately from Facebook Pages.",
     ],
     docs: "/docs/channels/facebook",
     faq: [
@@ -97,7 +131,7 @@ export const SCHEDULERS: Scheduler[] = [
     settings: [
       { label: "Content posting method", note: "Required. Post directly to TikTok, or upload to the TikTok inbox and finish the post in the TikTok app within 24 hours." },
       { label: "Who can see this post?", note: "Required for a direct post. Until the Direct Post audit is finished, a direct post is published as Only me." },
-      { label: "Title", note: "Optional, for photo posts, up to 90 characters. On a video, the post text is the caption, up to 2,200 characters." },
+      { label: "Title", note: "Optional, for photo posts, up to 90 characters. For videos, the PostDelegate composer accepts captions up to 2,000 characters." },
     ],
     limits: [
       "Until TikTok finishes its Direct Post audit, videos published directly go out as Only me.",
@@ -105,12 +139,44 @@ export const SCHEDULERS: Scheduler[] = [
       "TikTok Business is not offered on PostDelegate today.",
     ],
     docs: "/docs/channels/tiktok",
+    guides: [{ href: "/tools/tiktok-slideshow-maker", label: "Make a TikTok slideshow with a free watermarked preview" }],
     faq: [
       { q: "Can I publish a public TikTok post from PostDelegate today?", a: "You can connect TikTok and schedule videos now. Until TikTok finishes its Direct Post audit, a post sent straight to TikTok goes out as Only me (private). To publish publicly, send the video to your TikTok inbox and finish the post in the TikTok app." },
       { q: "What is an inbox upload?", a: "It sends the video to the creator inbox in the TikTok app. You open TikTok, finish the caption and privacy there, and publish it yourself. Inbox items expire after 24 hours." },
     ],
   },
-  {"slug": "threads-scheduler", "key": "threads", "pending": "Meta approves PostDelegate", "name": "Threads", "h1": "Keep your Threads ideas moving.", "intro": "Threads publishing on PostDelegate is waiting on approval. It opens once Meta approves PostDelegate for publishing.", "plan": ["Keep captions and media together while planning.", "Customize the content for its destination before scheduling.", "See Threads posts on the same calendar as your other channels."], "limits": ["Account permissions affect connection and publishing options.", "The platform validates the final post and media."], "docs": "/docs/channels/coming-soon"},
+  {
+    slug: "threads-scheduler", key: "threads", name: "Threads",
+    action: "Schedule posts on Threads",
+    title: "Threads Scheduler for Text, Photos and Video | PostDelegate",
+    description: "Schedule posts on Threads with text, photos or video. Plan a sequence of replies, review the order and publish from one calendar. Try free for 7 days.",
+    h1: "Schedule posts on Threads.",
+    intro: "Connect your Threads profile and schedule a single post or a series of replies. Keep the text, media and timing together on your PostDelegate calendar.",
+    steps: [
+      { name: "Connect your profile", text: "Choose Add Channel, then Threads. Sign in, approve access and check the profile name when you return." },
+      { name: "Write the first post", text: "Select Create Post and choose your Threads channel. Write the opening post and add a photo or video if you want one." },
+      { name: "Add replies if needed", text: "Choose Add post in a thread for each follow-up. Review the order and check the character count for each entry." },
+      { name: "Choose a time", text: "Pick the date and time for the first post and choose Add to Calendar. Save as draft keeps it on your calendar for editing." },
+    ],
+    plan: [
+      "Start a conversation with a text-only post.",
+      "Attach a photo or video, or group several items into a carousel.",
+      "Turn a longer update into a series of replies to your own post.",
+    ],
+    limits: [
+      "Allow up to 500 characters per entry. Emoji can take up more than one character in the counter.",
+      "Connect Threads separately, even if you already use Instagram in PostDelegate.",
+    ],
+    docs: "/docs/channels/threads",
+    faq: [
+      { q: "Can I schedule a whole thread?", a: "Yes. Add the opening post and use Add post in a thread for each reply. PostDelegate publishes the replies in order, with each one responding to the previous entry." },
+      { q: "Can I schedule a Threads post without an image?", a: "Yes. Select your Threads profile and write the text. You can leave the media section empty." },
+    ],
+    guides: [
+      { href: "/tools/threads-character-counter", label: "Check the length of a Threads post" },
+      { href: "/instagram-scheduler", label: "Schedule Instagram posts and Reels" },
+    ],
+  },
   {"slug": "pinterest-scheduler", "key": "pinterest", "pending": "Pinterest approves PostDelegate", "name": "Pinterest", "h1": "Put your next Pin in the plan.", "intro": "Pinterest publishing on PostDelegate is waiting on Pinterest's approval.", "plan": ["Prepare the caption, media and destination link together.", "Review board and post settings when the connection is available.", "Plan Pins alongside the rest of your content."], "limits": ["Board access depends on the connected Pinterest account.", "App access and publishing permissions must be confirmed."], "docs": "/docs/channels/coming-soon"},
   {
     slug: "youtube-scheduler", key: "youtube", name: "YouTube",
@@ -145,6 +211,7 @@ export const SCHEDULERS: Scheduler[] = [
     guides: [{ href: "/guides/schedule-youtube-videos", label: "How to schedule YouTube videos" }],
   },
   {
+    demo: { href: "/demo#bluesky", label: "Try a Bluesky post" },
     slug: "bluesky-scheduler", key: "bluesky", name: "Bluesky",
     action: "Schedule Bluesky Posts",
     description: "Schedule Bluesky posts and threads with images or video from one calendar, connected with an app password. 7-day free trial, no card required.",
@@ -412,6 +479,7 @@ export const SCHEDULERS: Scheduler[] = [
     ],
   },
   {
+    demo: { href: "/demo#slack", label: "Try a Slack announcement" },
     slug: "slack-scheduler", key: "slack", name: "Slack",
     action: "Schedule Slack Messages",
     title: "How to Schedule a Message in Slack | PostDelegate",
@@ -681,6 +749,7 @@ export const SCHEDULERS: Scheduler[] = [
     ],
   },
   {
+    demo: { href: "/demo#google-business", label: "Try a Google Business update" },
     slug: "google-business-scheduler", key: "google_business", name: "Google Business Profile",
     action: "Schedule Google Business Profile Posts",
     title: "Google My Business Post Scheduler (GMB) | PostDelegate",

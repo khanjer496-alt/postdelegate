@@ -36,7 +36,6 @@ const formatDuration = (ms: number) => {
 export const InstagramAudioSelector: FC<{
   name: string;
   label: string;
-  disabled?: boolean;
   onChange: (event: {
     target: {
       value: SelectedAudio | undefined;
@@ -44,7 +43,7 @@ export const InstagramAudioSelector: FC<{
     };
   }) => void;
 }> = (props) => {
-  const { onChange, name, label, disabled } = props;
+  const { onChange, name, label } = props;
   const t = useT();
   const { getValues } = useSettings();
   const customFunc = useCustomProviderFunction();
@@ -169,26 +168,6 @@ export const InstagramAudioSelector: FC<{
     },
     [emit, value]
   );
-
-  if (disabled) {
-    return (
-      <div className="flex flex-col gap-[6px]">
-        <div className="text-[14px]">{label}</div>
-        <div>
-          <div
-            data-tooltip-id="tooltip"
-            data-tooltip-content={t(
-              'instagram_audio_facebook_login_only',
-              'Only available on Instagram with Facebook Login'
-            )}
-            className="h-[42px] px-[16px] inline-flex items-center cursor-not-allowed opacity-50 bg-newBgColorInner border-newTableBorder border rounded-[8px] text-[14px]"
-          >
-            {t('instagram_add_audio', 'Add audio')}
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="flex flex-col gap-[6px]">

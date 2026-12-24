@@ -8,6 +8,7 @@ jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
   IntegrationManager: class {},
 }));
 
+const manager = { getMessagingOnlyIntegrations: () => ['inbox'] };
 const make = (repository: object = {}, watches = true) => {
   const repo = {
     acquisition: jest.fn(async () => ({
@@ -34,7 +35,7 @@ const make = (repository: object = {}, watches = true) => {
     funnelEvent: jest.fn(async () => undefined),
   };
   return {
-    service: new MeasurementService(repo as never, alerts as never),
+    service: new MeasurementService(repo as never, alerts as never, manager as never),
     repo,
     alerts,
   };
@@ -88,6 +89,22 @@ describe('MeasurementService owner alerts', () => {
       service.record('org', 'registration', 'first')
     ).resolves.toBeUndefined();
     expect(repo.save).toHaveBeenCalled();
+  });
+
+  it('reserves the first publishing milestone for a channel that accepts posts', async () => {
+    const { service, repo, alerts } = make();
+    repo.channel.mockResolvedValueOnce({
+      providerIdentifier: 'inbox', disabled: false, inBetweenSteps: false,
+      deletedAt: null, refreshNeeded: false,
+    });
+    await service.channelConnected('org', 'inbox-id');
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(alerts.funnelEvent).not.toHaveBeenCalled();
+    await service.channelConnected('org', 'publishing-id');
+    expect(repo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'channel_connected', provider: 'linkedin' }),
+      false
+    );
   });
 
   it('stores the network of the first connected channel', async () => {

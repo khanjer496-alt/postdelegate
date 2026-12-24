@@ -1,6 +1,6 @@
 ---
 name: postdelegate
-description: "Draft, schedule and manage social media posts in PostDelegate through its MCP server (or REST API). Use when the user wants to create a draft, schedule or publish a post, list or check posts on their PostDelegate calendar, change a post's network settings, delete a post, or upload images or video for a post, or make a vertical Studio video from their media library, on their connected channels ({{network_names}}). Covers connecting, the channel, schema, media, draft workflow, per-network rules, approvals and safety rules."
+description: "Draft, schedule and manage social media posts in PostDelegate through its MCP server (or REST API). Use when the user wants to create a draft, schedule or publish a post, list or check posts on their PostDelegate calendar, edit a post's text, media, date or network settings, delete a post, or upload images or video for a post, or make a vertical Studio video from their media library, on their connected channels ({{network_names}}). Covers connecting, the channel, schema, media, draft workflow, per-network rules, approvals and safety rules."
 ---
 
 # PostDelegate
@@ -25,14 +25,28 @@ Tool names are exactly as the server reports them.
 | `triggerTool` | Run a helper from `integrationSchema` `tools` to fetch ids (channels, lists, categories, tags). Input: `integrationId`, `methodName`, `dataSchema: [{key, value}]` (required, `[]` when the helper takes no input). May refresh the channel's saved login, and a failed refresh disconnects the channel. | Can refresh credentials |
 | `integrationSchedulePostTool` | Create a draft, scheduled or immediate post on one or more channels. | **Yes** |
 | `postsListTool` | List posts between `startDate` and `endDate` (UTC), optional `customer`. Returns `id`, `publishDate`, `state`, `error`, `content`, `settings`, `platform`. | No |
+| `postUpdateTool` | Edit an unpublished post in place: text, media, `date` (UTC) or settings. Input: `id` and only the fields that change. The post keeps its id. | **Yes** |
 | `postSettingsTool` | Merge new network settings into an unpublished post. Input: `id`, `settings: [{key, value}]`. Content and date stay. | **Yes** |
-| `deletePostTool` | Delete one post (and its comments) by `id`. Cannot be undone. | **Yes** |
+| `deletePostTool` | Delete one post (and its comments) by `id`. Without `confirm: true` it deletes nothing and returns the post for confirmation. Cannot be undone. | **Yes** |
+| `postPreflightTool` | Check posts before you save them. Same input as `integrationSchedulePostTool`. Each check returns `VALID`, `INVALID` or `UNKNOWN`. Saves nothing. | No |
+| `createPostForReviewTool` | Save new posts as drafts and send them to the Review inbox. Same input as `integrationSchedulePostTool`. They publish only after a teammate approves. | **Yes** |
+| `sendPostForReviewTool` | Send an existing unpublished post to the Review inbox by `postId`. A scheduled post stops until it is approved. | **Yes** |
+| `draftSpreadTool` | Get a link that spreads chosen drafts (`postIds`) over the next seven days. Nothing changes until the user confirms in PostDelegate. | No |
+| `postUnscheduleTool` | Cancel a scheduled post created through MCP, by `postId`. It goes back to draft or to review. Parts already published stay published. | **Yes** |
+| `postResumeTool` | Publish the rest of a post that stopped or was unscheduled, by `postId`. Parts confirmed as published are not sent again. | **Yes** |
+| `analyticsMetricsTool` | Followers, posts, engagement and views for the last 7, 30 or 90 `days` against the period before, from stored history. | No |
+| `analyticsTopPostsTool` | Published posts ranked by engagement, views, likes, comments, shares or date. | No |
+| `bestTimeToPostTool` | Best weekdays and hours, from the workspace's own posts. Pass the user's `timezone`. | No |
+| `channelAnalyticsTool` | Live metrics for one channel (`integrationId`) or one published post (`postId`). Up to 60 reads per workspace per hour. | No |
+| `resultsToReviewedDraftsTool` | Get the steps for turning past results into drafts for review (see the last section). | No |
+| `productBriefFromLinkTool` | Read the product description from a public website or App Store `url`, as source text. | No |
 | `uploadFromUrlTool` | Add an image or video from a public `url` to the media library. Optional `adjust: true` resizes and re-encodes. Returns `{ id, path, status }`. | Yes |
 | `mediaListTool` | Reuse uploaded media: newest first, 18 per page, optional `search` by file name, `page`. | No |
 | `mediaStatusTool` | Check an adjusted upload by `id`: `processing` or `ready`. | No |
 | `uploadWidgetTool` | Show an upload widget for files on the user's device. Only in hosts that support MCP Apps. Returns a `sessionId`. | Yes |
 | `uploadWidgetStatusTool` | List files uploaded through the widget, by `sessionId`. | No |
-| `studioTemplatesTool` | List the 7 Studio templates: `identifier`, `title`, `description`, `captions`, `ai` and `schema` (JSON schema of the `spec`). | No |
+| `studioTemplatesTool` | List the Studio templates: `identifier`, `title`, `description`, `captions`, `ai` and `schema` (JSON schema of the `spec`). | No |
+| `studioSaveCarouselDraftsTool` | Save 1 to 10 editable carousels from slide text you prepared (`drafts`: `name`, `spec`). Returns Studio links and project ids. Renders and posts nothing. | Yes |
 | `studioRenderTool` | Render a vertical 1080×1920 video. Input: `template`, `spec` (follows the schema, media as `mediaId` from the media library), optional `name`. Returns `renderId`, or `error` with the reason. Only saves a video to the media library, never posts. | Yes |
 | `studioRenderStatusTool` | Wait up to 25 s for a render by `renderId`. Returns `status` (`pending`, `completed`, `failed`, `cancelled`), `progress`, and on `completed` the video's `mediaId` and `path`. | No |
 | `studioCancelTool` | Stop a waiting or running render by `renderId`. It still counts toward the daily and trial limits. | Yes |
@@ -63,7 +77,7 @@ Studio turns videos already in the media library into vertical videos. Follow th
 4. **Wait.** Call `studioRenderStatusTool` with the `renderId`. Each call waits up to 25 seconds. Call it again while `status` is `pending`.
 5. **Schedule.** On `completed`, attach the returned `path` to `integrationSchedulePostTool` and follow the post workflow above: draft by default, the user's yes before scheduling, approvals still apply.
 
-Templates (`identifier`): `hook-over-clip`, `talking-head-captions`, `image-slideshow`, `before-after`, `top-n-list`, `quote-card` and `ai-ugc`. For `ai-ugc`, write `script` (`hook`, `lines`, `cta`) yourself and leave `voiceover` at its default `false`: it renders with no AI key. `voiceover: true` needs the workspace's own OpenAI key, and `stills` need `voiceover: true` (refused otherwise). `music.assetId` must be a music already uploaded in Studio that no other project uses; music used by another project is refused, so the user uploads it again in Studio. There is no music upload or list API yet.
+Video templates (`identifier`): `hook-over-clip`, `talking-head-captions`, `image-slideshow`, `before-after`, `top-n-list`, `quote-card` and `ai-ugc`. `carousel` makes 2 to 10 pictures instead: save it with `studioSaveCarouselDraftsTool`, let the user check it, then pass its `projectId` alone to `studioRenderTool`. The finished pictures come back in order in `images`. For `ai-ugc`, write `script` (`hook`, `lines`, `cta`) yourself and leave `voiceover` at its default `false`: it renders with no AI key. `voiceover: true` needs the workspace's own OpenAI key, and `stills` need `voiceover: true` (refused otherwise). `music.assetId` must be a music already uploaded in Studio that no other project uses; music used by another project is refused, so the user uploads it again in Studio. There is no music upload or list API yet.
 
 Fair use: one render at a time per workspace with up to 3 waiting, 30 videos a day, 10 videos in total on the trial, and a paid plan is needed. A render that failed is not counted.
 
@@ -88,7 +102,7 @@ Fair use: one render at a time per workspace with up to 3 waiting, 30 videos a d
 ```
 
 - One `socialPost` entry per channel and date. Each entry has its own `date` (UTC ISO 8601) and `type` (`draft`, `schedule` or `now`).
-- `postsAndComments[0]` is the post. Later items are follow-ups (comments or thread replies), but only on networks that support them (listed below). Ask before you split text into a thread.
+- `postsAndComments[0]` is the post. Later items are follow-ups (comments or thread replies), but only on networks that support them (examples below). Ask before you split text into a thread.
 - `attachments` items are an uploaded media `path` string, or `{ "path", "alt"?, "thumbnail"?, "thumbnailTimestamp"? }`. `thumbnail` is the path of an uploaded JPEG or PNG used as a video cover, and `thumbnailTimestamp` is a frame in milliseconds.
 - `settings` is a list of `{ "key", "value" }` taken from the `integrationSchema` settings schema. Use `[]` for networks with no settings.
 - Drafts are only checked for empty content. `schedule` and `now` get the full checks: settings, media rules, length. So a draft can still need fixes before it is scheduled.
@@ -104,7 +118,9 @@ Fair use: one render at a time per workspace with up to 3 waiting, 30 videos a d
 
 {{networks}}
 
-Only these networks can be connected today. No other network can be connected. Do not offer to post to them. Follow-ups (`postsAndComments[1..]`) are published on: {{followup_names}}. Only YouTube and Google Business Profile channels return analytics today. Google Business Profile reports per location, not per post.
+{{own_apps}} require your own developer apps. Reddit is for personal, non-commercial use. X bills your developer account for API use. Check the connected channels before offering to post.
+
+Networks that support follow-ups include {{followup_names}}. Check the connected channel’s settings and permissions first. {{analytics_coverage}} Report a lifetime snapshot separately from gains in a date range.
 
 ## Safety rules
 
@@ -113,7 +129,8 @@ Only these networks can be connected today. No other network can be connected. D
 ## Changing or deleting posts
 
 - **Find first.** Call `postsListTool` with a UTC window. For "all upcoming", use now to a year ahead. `state` is `QUEUE` (scheduled), `DRAFT`, `PUBLISHED` or `ERROR`. Errored posts carry a readable `error`.
-- **Settings only.** `postSettingsTool` changes network settings of a scheduled or draft post that has not published. Only the keys you pass change. You cannot change content or date with it, so for those send the user to the app. Follow the "Confirm settings changes" safety rule first.
+- **Edit.** `postUpdateTool` changes the text, media, date or settings of a scheduled or draft post in place. Follow the "Confirm every edit" safety rule first. Published posts cannot be edited.
+- **Settings only.** `postSettingsTool` changes network settings of a scheduled or draft post. Only the keys you pass change. The same safety rule applies.
 - **Delete.** `deletePostTool` removes the post on that one channel. A post made for several channels has a separate id on each, so ask which channels. A repeating post is listed once per repetition with the same id, and deleting it deletes every repetition.
 - Never use `integrationSchedulePostTool` to edit an existing post. It always creates a new one.
 
@@ -167,7 +184,7 @@ In REST `POST /posts`, `type` and `date` apply to the whole request, `posts[]` h
 2. Confirm the video, the trim and the hook. On a yes, `studioRenderTool` with `{ "template": "hook-over-clip", "spec": { "input": { "mediaId": "MEDIA_ID" }, "trim": { "start": 4, "end": 19 }, "hook": { "text": "We shipped exports" } } }`.
 3. `studioRenderStatusTool` with the `renderId` until `completed`. Then draft the post with `integrationSchedulePostTool` and `attachments: ["PATH"]`, as in the draft example.
 
-**Delete.** User: "Remove tomorrow's Discord post." Call `postsListTool` for tomorrow, show the matching post, get a yes, then `deletePostTool` with its `id`.
+**Delete.** User: "Remove tomorrow's Discord post." Call `postsListTool` for tomorrow, show the matching post, get a yes, then `deletePostTool` with its `id` and `confirm: true`.
 
 
 ## Results to reviewed drafts

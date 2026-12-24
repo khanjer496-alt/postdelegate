@@ -12,12 +12,15 @@ import { useAndroidTwa } from '@gitroom/frontend/components/layout/android.twa';
 
 export const useRenewal = () => {
   const fetch = useFetch();
+  const user = useUser();
+  // Lifetime grants never renew. Keep the hook mounted without a request
+  // or a cached trial reminder from a previously active workspace.
   return useSWR<{
     renewsAt: number | null;
     trialing: boolean;
     needsPaymentMethod: boolean;
   }>(
-    '/billing/renewal',
+    user?.orgId && !user.isLifetime ? '/billing/renewal' : null,
     async () => {
       const response = await fetch('/billing/renewal');
       if (!response.ok) {
@@ -53,10 +56,11 @@ export const useAddPaymentMethod = () => {
         ),
         'warning'
       );
-      return;
+      return false;
     }
     window.location.href = portal;
-  }, []);
+    return true;
+  }, [fetch, t, toaster]);
 };
 
 // Whole days left, rounded up like the trial emails, never negative
@@ -85,7 +89,7 @@ const TrialCountdownInner: FC<{ orgId: string }> = ({ orgId }) => {
     setLoading(true);
     try {
       await addPaymentMethod();
-    } catch (err) {
+    } finally {
       setLoading(false);
     }
   }, [addPaymentMethod]);

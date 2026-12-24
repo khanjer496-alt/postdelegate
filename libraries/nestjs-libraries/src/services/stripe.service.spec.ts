@@ -9,7 +9,7 @@ const mockStripe = {
     retrieve: jest.fn(),
   },
   promotionCodes: { list: jest.fn() },
-  customers: { retrieve: jest.fn(), update: jest.fn() },
+  customers: { create: jest.fn(), retrieve: jest.fn(), update: jest.fn() },
   paymentMethods: { list: jest.fn(), detach: jest.fn() },
   paymentIntents: { create: jest.fn(), cancel: jest.fn() },
   billingPortal: { sessions: { create: jest.fn() } },
@@ -72,6 +72,13 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+const planPrice = (id: string, unit_amount: number, interval = 'month') => ({
+  id,
+  unit_amount,
+  currency: 'usd',
+  recurring: { interval, interval_count: 1, usage_type: 'licensed' },
+});
+
 describe('resolveTierPrice', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -80,7 +87,7 @@ describe('resolveTierPrice', () => {
 
   it('uses the price found by lookup key when the amount matches', async () => {
     mockStripe.prices.list.mockResolvedValueOnce({
-      data: [{ id: 'price_starter_month', unit_amount: 1900 }],
+      data: [planPrice('price_starter_month', 1900)],
     });
 
     const price = await resolveTierPrice(
@@ -100,7 +107,7 @@ describe('resolveTierPrice', () => {
 
   it('builds the yearly lookup key and amount', async () => {
     mockStripe.prices.list.mockResolvedValueOnce({
-      data: [{ id: 'price_ultimate_year', unit_amount: 75600 }],
+      data: [planPrice('price_ultimate_year', 75600, 'year')],
     });
 
     const price = await resolveTierPrice(
@@ -122,11 +129,7 @@ describe('resolveTierPrice', () => {
       })
       .mockResolvedValueOnce({
         data: [
-          {
-            id: 'price_by_name',
-            unit_amount: 1900,
-            recurring: { interval: 'month' },
-          },
+          planPrice('price_by_name', 1900),
         ],
       });
     mockStripe.products.list.mockResolvedValueOnce({
@@ -141,6 +144,39 @@ describe('resolveTierPrice', () => {
 
     expect(price.id).toBe('price_by_name');
     expect(console.warn).toHaveBeenCalled();
+    expect(mockStripe.prices.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { currency: 'eur' },
+    { recurring: null },
+    { recurring: { interval: 'year', interval_count: 1 } },
+    { recurring: { interval: 'month', interval_count: 3 } },
+    {
+      recurring: {
+        interval: 'month',
+        interval_count: 1,
+        usage_type: 'metered',
+      },
+    },
+    { transform_quantity: { divide_by: 2, round: 'down' } },
+  ])('skips an incompatible lookup and fallback price (%j)', async (fields) => {
+    const wrong = { ...planPrice('price_wrong', 1900), ...fields };
+    const expected = planPrice('price_valid', 1900);
+    mockStripe.prices.list
+      .mockResolvedValueOnce({ data: [wrong] })
+      .mockResolvedValueOnce({ data: [wrong, expected] });
+    mockStripe.products.list.mockResolvedValueOnce({
+      data: [{ id: 'prod_1', name: 'standard' }],
+    });
+
+    await expect(
+      resolveTierPrice(mockStripe as any, 'STANDARD', 'MONTHLY')
+    ).resolves.toEqual(expected);
+    expect(mockStripe.products.list).toHaveBeenCalledWith({
+      active: true,
+      limit: 100,
+    });
     expect(mockStripe.prices.create).not.toHaveBeenCalled();
   });
 
@@ -1022,11 +1058,13 @@ describe('StripeService refundCharges', () => {
 
 describe('StripeService cardless trial', () => {
   const subscriptionService = {
+    claimCustomerId: jest.fn(),
     createOrUpdateSubscription: jest.fn(),
     getSubscription: jest.fn(),
     deleteSubscription: jest.fn(),
   };
   const organizationService = {
+    getTeam: jest.fn(),
     getOrgById: jest.fn(),
     getOrgByCustomerId: jest.fn(),
   };
@@ -1084,13 +1122,236 @@ describe('StripeService cardless trial', () => {
     });
   });
 
+  it('charges the customer that won a concurrent first checkout', async () => {
+    organizationService.getOrgById.mockResolvedValueOnce({
+      id: 'org_1',
+      name: 'Workspace',
+      paymentId: null,
+    });
+    organizationService.getTeam.mockResolvedValueOnce({
+      users: [
+        {
+          role: 'SUPERADMIN',
+          disabled: true,
+          user: { email: 'old@example.com' },
+        },
+        { role: 'USER', user: { email: 'member@example.com' } },
+        { role: 'SUPERADMIN', user: { email: 'owner@example.com' } },
+      ],
+    });
+    mockStripe.customers.create.mockResolvedValueOnce({ id: 'cus_second' });
+    subscriptionService.claimCustomerId.mockResolvedValueOnce('cus_first');
+    mockStripe.prices.list.mockResolvedValueOnce({
+      data: [planPrice('price_team_month', 2900)],
+    });
+    mockStripe.checkout.sessions.create.mockResolvedValueOnce({
+      client_secret: 'secret',
+    });
+
+    await service.embedded(
+      'cookie',
+      'org_1',
+      'user_1',
+      { billing: 'TEAM', period: 'MONTHLY' } as any,
+      false
+    );
+    expect(mockStripe.customers.create).toHaveBeenCalledWith(
+      { email: 'owner@example.com', name: 'Workspace' },
+      { idempotencyKey: 'postdelegate:customer:org_1' }
+    );
+    expect(subscriptionService.claimCustomerId).toHaveBeenCalledWith(
+      'org_1',
+      null,
+      'cus_second'
+    );
+    expect(mockStripe.checkout.sessions.create).toHaveBeenCalledWith(
+      expect.objectContaining({ customer: 'cus_first' })
+    );
+    expect(
+      mockStripe.checkout.sessions.create.mock.calls[0][0].subscription_data
+    ).not.toHaveProperty('trial_period_days');
+  });
+
+  it('stops if another provider changed the billing contact during checkout', async () => {
+    organizationService.getTeam.mockResolvedValueOnce({
+      users: [{ role: 'ADMIN', user: { email: 'admin@example.com' } }],
+    });
+    mockStripe.customers.create.mockResolvedValueOnce({ id: 'cus_unlinked' });
+    subscriptionService.claimCustomerId.mockResolvedValueOnce('other_provider');
+    await expect(
+      service.createOrGetCustomer({
+        id: 'org_1',
+        name: 'Workspace',
+        paymentId: 'admin_1',
+      } as any)
+    ).rejects.toThrow('Billing changed');
+    expect(subscriptionService.claimCustomerId).toHaveBeenCalledWith(
+      'org_1',
+      'admin_1',
+      'cus_unlinked'
+    );
+  });
+
+  it.each(['trialing', 'active', 'past_due'])(
+    'blocks hosted checkout for a %s subscription awaiting its webhook',
+    async (status) => {
+      organizationService.getOrgById.mockResolvedValueOnce({
+        id: 'org_1',
+        paymentId: 'cus_1',
+      });
+      subscriptionService.getSubscription.mockResolvedValueOnce(null);
+      mockStripe.subscriptions.list.mockResolvedValueOnce({
+        data: [{ id: 'sub_live', status }],
+      });
+
+      await expect(
+        service.subscribe(
+          'cookie',
+          'org_1',
+          'user_1',
+          { billing: 'TEAM', period: 'MONTHLY' } as any,
+          false
+        )
+      ).resolves.toEqual({
+        error: expect.stringContaining('already has a subscription'),
+      });
+      expect(mockStripe.checkout.sessions.create).not.toHaveBeenCalled();
+      expect(mockStripe.prices.list).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['customer.subscription.created', 'customer.subscription.updated'])(
+    'retries a transient customer default payment method lookup failure on %s',
+    async (type) => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const event = subscriptionEvent(type, {
+        status: 'trialing',
+      });
+      mockStripe.customers.retrieve
+        .mockRejectedValueOnce(new Error('Unavailable'))
+        .mockResolvedValueOnce({
+          invoice_settings: { default_payment_method: 'pm_default' },
+        });
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({
+        id: 'pi_default',
+        status: 'requires_capture',
+      });
+
+      await expect(service.dispatchWebhook(event)).resolves.toEqual({
+        retry: true,
+      });
+      expect(
+        subscriptionService.createOrUpdateSubscription
+      ).not.toHaveBeenCalled();
+      expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
+      await service.dispatchWebhook(event);
+      expect(mockStripe.paymentIntents.create).toHaveBeenCalledWith(
+        expect.objectContaining({ payment_method: 'pm_default' }),
+        expect.anything()
+      );
+      expect(
+        subscriptionService.createOrUpdateSubscription
+      ).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  describe.each(['customer.subscription.created', 'customer.subscription.updated'])(
+    'replaying %s',
+    (type) => {
+      it.each(['active', 'canceled'])(
+        'does not check or detach a card when the trial is now %s',
+        async (status) => {
+          const event = subscriptionEvent(type, {
+            status: 'trialing',
+            default_payment_method: 'pm_old',
+          });
+          mockStripe.subscriptions.retrieve.mockResolvedValueOnce({
+            ...event.data.object,
+            status,
+            default_payment_method: 'pm_replacement',
+          });
+          mockStripe.paymentMethods.list.mockResolvedValue({
+            data: [{ id: 'pm_replacement', created: 1 }],
+          });
+
+          await service.dispatchWebhook(event);
+          expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
+          expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
+          expect(mockStripe.paymentMethods.detach).not.toHaveBeenCalled();
+          expect(
+            subscriptionService.createOrUpdateSubscription
+          ).toHaveBeenCalledTimes(status === 'active' ? 1 : 0);
+        }
+      );
+
+      it('retries an unreadable trial before checking a card or granting access', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        const event = subscriptionEvent(type, {
+          status: 'trialing',
+          default_payment_method: 'pm_old',
+        });
+        mockStripe.subscriptions.retrieve.mockRejectedValueOnce(
+          new Error('down')
+        );
+        await expect(service.dispatchWebhook(event)).resolves.toEqual({
+          retry: true,
+        });
+        expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
+        expect(
+          subscriptionService.createOrUpdateSubscription
+        ).not.toHaveBeenCalled();
+      });
+
+      it('leaves unrelated saved cards alone on a cardless trial', async () => {
+        const event = subscriptionEvent(type, {
+          status: 'trialing',
+          ...cardless,
+        });
+        mockStripe.paymentMethods.list.mockResolvedValue({
+          data: [{ id: 'pm_unrelated', created: 1 }],
+        });
+        await service.dispatchWebhook(event);
+        expect(mockStripe.paymentMethods.list).not.toHaveBeenCalled();
+        expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
+        expect(
+          subscriptionService.createOrUpdateSubscription
+        ).toHaveBeenCalledTimes(1);
+      });
+    }
+  );
+
+  it('keeps the iPhone trial fixed, non-renewing and safe to retry', async () => {
+    organizationService.getOrgById.mockResolvedValue({ id: 'org_1', paymentId: 'cus_1' });
+    mockStripe.prices.list.mockResolvedValueOnce({ data: [planPrice('price_starter', 1900)] });
+    await expect(service.startIosTrial('org_1', 'user_1')).resolves.toEqual({ started: true });
+    expect(mockStripe.subscriptions.create).toHaveBeenCalledWith({
+      customer: 'cus_1',
+      items: [{ price: 'price_starter', quantity: 1 }],
+      trial_period_days: 7,
+      cancel_at_period_end: true,
+      trial_settings: { end_behavior: { missing_payment_method: 'cancel' } },
+      metadata: {
+        service: 'gitroom', origin: 'ios', billing: 'STANDARD', period: 'MONTHLY',
+        userId: 'user_1', uniqueId: 'ios-org_1',
+      },
+    }, { idempotencyKey: 'postdelegate:ios-trial:org_1' });
+    expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
+  });
+
+  it('leaves an existing live subscription alone on iPhone', async () => {
+    organizationService.getOrgById.mockResolvedValue({ id: 'org_1', paymentId: 'cus_1' });
+    mockStripe.subscriptions.list.mockResolvedValueOnce({ data: [{ status: 'trialing' }] });
+    await expect(service.startIosTrial('org_1', 'user_1')).resolves.toEqual({ subscribed: true });
+    expect(mockStripe.subscriptions.create).not.toHaveBeenCalled();
+  });
+
   it('starts the trial without a card and cancels it when no card was added', async () => {
     organizationService.getOrgById.mockResolvedValue({
       id: 'org_1',
       paymentId: 'cus_1',
     });
     mockStripe.prices.list.mockResolvedValueOnce({
-      data: [{ id: 'price_team_month', unit_amount: 2900 }],
+      data: [planPrice('price_team_month', 2900)],
     });
 
     const result = await service.startTrial('cookie', 'org_1', 'user_1', {
@@ -1124,7 +1385,7 @@ describe('StripeService cardless trial', () => {
       paymentId: 'cus_1',
     });
     mockStripe.prices.list.mockResolvedValueOnce({
-      data: [{ id: 'price_team_month', unit_amount: 2900 }],
+      data: [planPrice('price_team_month', 2900)],
     });
 
     await service.startTrial('cookie', 'org_1', 'user_1', {
@@ -1149,7 +1410,7 @@ describe('StripeService cardless trial', () => {
         paymentId: 'cus_1',
       });
       mockStripe.prices.list.mockResolvedValueOnce({
-        data: [{ id: 'price_team_month', unit_amount: 2900 }],
+        data: [planPrice('price_team_month', 2900)],
       });
       mockStripe.checkout.sessions.create.mockResolvedValue({
         client_secret: 'secret',
@@ -1210,7 +1471,7 @@ describe('StripeService cardless trial', () => {
       });
       subscriptionService.getSubscription.mockResolvedValue(null);
       mockStripe.prices.list.mockResolvedValueOnce({
-        data: [{ id: 'price_team_month', unit_amount: 2900 }],
+        data: [planPrice('price_team_month', 2900)],
       });
       mockStripe.checkout.sessions.create.mockResolvedValue({
         url: 'https://checkout.stripe.test/session',
@@ -1310,7 +1571,7 @@ describe('StripeService cardless trial', () => {
     expect(trackService.track).toHaveBeenCalledTimes(sent ? 1 : 0);
   });
 
-  it('detaches the card it just failed to authorize, not the first one listed', async () => {
+  it('checks only the current subscription default even when another card is newer', async () => {
     mockStripe.paymentMethods.list.mockResolvedValue({
       data: [
         { id: 'pm_old', created: 1 },
@@ -1323,19 +1584,150 @@ describe('StripeService cardless trial', () => {
     });
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    await service.dispatchWebhook(
-      subscriptionEvent('customer.subscription.created', {
-        status: 'trialing',
-      })
-    );
+    const event = subscriptionEvent('customer.subscription.created', {
+      status: 'trialing',
+      default_payment_method: 'pm_previous',
+    });
+    latest = { ...event.data.object, default_payment_method: { id: 'pm_old' } };
+    await service.dispatchWebhook(event);
 
     expect(mockStripe.paymentIntents.create).toHaveBeenCalledWith(
-      expect.objectContaining({ payment_method: 'pm_new' })
+      expect.objectContaining({ payment_method: 'pm_old' }),
+      { idempotencyKey: 'postdelegate:trial:sub_1:pm_old' }
     );
-    expect(mockStripe.paymentMethods.detach).toHaveBeenCalledWith('pm_new');
+    expect(mockStripe.paymentMethods.detach).toHaveBeenCalledWith('pm_old');
     expect(
       subscriptionService.createOrUpdateSubscription
     ).not.toHaveBeenCalled();
+  });
+
+  it.each(['authorize', 'release'])(
+    'retries a temporary failure to %s a trial card without canceling it',
+    async (stage) => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const event = subscriptionEvent('customer.subscription.created', {
+        status: 'trialing',
+        default_payment_method: 'pm_trial',
+      });
+      if (stage === 'authorize') {
+        mockStripe.paymentIntents.create.mockRejectedValueOnce(
+          new Error('timeout')
+        );
+      } else {
+        mockStripe.paymentIntents.cancel.mockRejectedValueOnce(
+          new Error('timeout')
+        );
+      }
+      mockStripe.paymentIntents.create.mockResolvedValue({
+        id: 'pi_trial',
+        status: 'requires_capture',
+      });
+
+      await expect(service.dispatchWebhook(event)).resolves.toEqual({
+        retry: true,
+      });
+      expect(mockStripe.paymentMethods.detach).not.toHaveBeenCalled();
+      expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
+      expect(
+        subscriptionService.createOrUpdateSubscription
+      ).not.toHaveBeenCalled();
+
+      await service.dispatchWebhook(event);
+      const key = 'postdelegate:trial:sub_1:pm_trial';
+      for (const [, options] of mockStripe.paymentIntents.create.mock.calls) {
+        expect(options).toEqual({ idempotencyKey: key });
+      }
+      expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith(
+        'pi_trial',
+        {
+          idempotencyKey: `${key}:release`,
+        }
+      );
+      expect(
+        subscriptionService.createOrUpdateSubscription
+      ).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('still cancels a trial for an explicit card decline', async () => {
+    mockStripe.paymentIntents.create.mockRejectedValueOnce({
+      type: 'StripeCardError',
+    });
+    const event = subscriptionEvent('customer.subscription.created', {
+      status: 'trialing',
+      default_payment_method: 'pm_declined',
+    });
+    await expect(service.dispatchWebhook(event)).resolves.toEqual({
+      ok: false,
+    });
+    expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_1');
+    expect(mockStripe.paymentMethods.detach).toHaveBeenCalledWith(
+      'pm_declined'
+    );
+    expect(
+      subscriptionService.createOrUpdateSubscription
+    ).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { status: 'active' },
+    { default_payment_method: 'pm_replacement' },
+  ])(
+    'avoids cancellation when the trial changes during authorization (%j)',
+    async (change) => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const event = subscriptionEvent('customer.subscription.updated', {
+        status: 'trialing',
+        default_payment_method: 'pm_trial',
+      });
+      mockStripe.paymentIntents.create.mockImplementationOnce(async () => {
+        latest = { ...latest, ...change };
+        throw { type: 'StripeCardError' };
+      });
+      await expect(service.dispatchWebhook(event)).resolves.toEqual({
+        retry: true,
+      });
+      expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
+      expect(mockStripe.paymentMethods.detach).not.toHaveBeenCalled();
+      expect(
+        subscriptionService.createOrUpdateSubscription
+      ).not.toHaveBeenCalled();
+    }
+  );
+
+  it('does not check a second card after cancellation succeeded but detach failed', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const event = subscriptionEvent('customer.subscription.created', {
+      status: 'trialing',
+      default_payment_method: 'pm_declined',
+    });
+    mockStripe.paymentIntents.create.mockRejectedValueOnce({
+      type: 'StripeCardError',
+    });
+    mockStripe.paymentMethods.detach.mockRejectedValueOnce(new Error('timeout'));
+    await expect(service.dispatchWebhook(event)).resolves.toEqual({
+      retry: true,
+    });
+    latest = { ...latest, status: 'canceled', default_payment_method: 'pm_other' };
+    await expect(service.dispatchWebhook(event)).resolves.toEqual({ ok: true });
+    expect(mockStripe.paymentIntents.create).toHaveBeenCalledTimes(1);
+    expect(mockStripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
+    expect(mockStripe.paymentMethods.detach).toHaveBeenCalledTimes(1);
+    expect(mockStripe.paymentMethods.detach).toHaveBeenCalledWith('pm_declined');
+    expect(
+      subscriptionService.createOrUpdateSubscription
+    ).not.toHaveBeenCalled();
+  });
+
+  it('does not announce a cardless trial that converted before delivery', async () => {
+    const event = subscriptionEvent('customer.subscription.created', {
+      status: 'trialing',
+      ...cardless,
+    });
+    latest = { ...latest, status: 'active' };
+    await service.dispatchWebhook(event);
+    expect(notificationService.inAppNotification).not.toHaveBeenCalled();
+    expect(subscriptionService.createOrUpdateSubscription.mock.calls[0][1]).toBe(false);
   });
 
   it('still rejects a card trial that has no card', async () => {
@@ -1644,7 +2036,7 @@ describe('StripeService cardless trial', () => {
         notificationService as any
       );
       mockStripe.prices.list.mockResolvedValueOnce({
-        data: [{ id: 'price_team_year', unit_amount: 27600 }],
+        data: [planPrice('price_team_year', 27600, 'year')],
       });
       mockStripe.subscriptions.list.mockResolvedValue({
         data: [
@@ -3203,7 +3595,7 @@ describe('extra channels', () => {
         stripeSubscription({ items: { data: [extraItem(12), planItem()] } })
       );
       mockStripe.prices.list.mockResolvedValueOnce({
-        data: [{ id: 'price_pro_month', unit_amount: 3900 }],
+        data: [planPrice('price_pro_month', 3900)],
       });
 
       await subscribe('PRO', 'MONTHLY');
@@ -3225,7 +3617,7 @@ describe('extra channels', () => {
       );
       mockStripe.prices.list
         .mockResolvedValueOnce({
-          data: [{ id: 'price_ultimate_year', unit_amount: 75600 }],
+          data: [planPrice('price_ultimate_year', 75600, 'year')],
         })
         .mockResolvedValueOnce({
           data: [
@@ -3255,7 +3647,7 @@ describe('extra channels', () => {
       );
       mockStripe.prices.list
         .mockResolvedValueOnce({
-          data: [{ id: 'price_ultimate_year', unit_amount: 75600 }],
+          data: [planPrice('price_ultimate_year', 75600, 'year')],
         })
         .mockResolvedValueOnce({ data: [] });
 
@@ -3288,7 +3680,7 @@ describe('extra channels', () => {
         });
       const ultimatePrice = () =>
         mockStripe.prices.list.mockResolvedValueOnce({
-          data: [{ id: 'price_ultimate_month', unit_amount: 7900 }],
+          data: [planPrice('price_ultimate_month', 7900)],
         });
 
       it('asks a trial without a card for one before a bigger plan', async () => {
@@ -3325,7 +3717,7 @@ describe('extra channels', () => {
         live(trial('ULTIMATE', cardless));
         noCard();
         mockStripe.prices.list.mockResolvedValueOnce({
-          data: [{ id: 'price_starter_month', unit_amount: 1900 }],
+          data: [planPrice('price_starter_month', 1900)],
         });
 
         await subscribe('STANDARD', 'MONTHLY');
@@ -3356,7 +3748,7 @@ describe('extra channels', () => {
           live(trial('ULTIMATE', cardless));
           noCard();
           mockStripe.prices.list.mockResolvedValueOnce({
-            data: [{ id: 'price_starter_year', unit_amount: 18000 }],
+            data: [planPrice('price_starter_year', 18000, 'year')],
           });
 
           expect(await prorate('STANDARD', 'YEARLY')).toEqual({
@@ -3395,7 +3787,7 @@ describe('extra channels', () => {
     it('leaves a subscription without extra channels as it was', async () => {
       live(stripeSubscription());
       mockStripe.prices.list.mockResolvedValueOnce({
-        data: [{ id: 'price_pro_month', unit_amount: 3900 }],
+        data: [planPrice('price_pro_month', 3900)],
       });
 
       await subscribe('PRO', 'MONTHLY');
@@ -3928,7 +4320,7 @@ describe('Stripe webhook security boundaries', () => {
   const service = new StripeService({} as any, {} as any, {} as any, {} as any);
   const subscription = () => ({ metadata: { billing: 'STANDARD', period: 'MONTHLY', uniqueId: 'u1' },
     items: { data: [{ quantity: 1, price: { id: 'price_starter' } }] } }) as any;
-  const price = { id: 'price_starter', product: 'prod_starter', unit_amount: 1900, currency: 'usd', recurring: { interval: 'month' } };
+  const price = { ...planPrice('price_starter', 1900), product: 'prod_starter' };
   beforeEach(() => {
     jest.restoreAllMocks();
     mockStripe.prices.list.mockReset().mockImplementation(async params => ({ data: params.lookup_keys?.[0] === 'postdelegate_starter_month' ? [price] : [] }));
@@ -3936,6 +4328,80 @@ describe('Stripe webhook security boundaries', () => {
     mockStripe.products.list.mockResolvedValue({ data: [] });
     (Sentry.captureMessage as jest.Mock).mockClear();
   });
+  it('unlocks the paid plan from the hosted session even if referral tracking fails', async () => {
+    const save = jest.fn();
+    const writes = {
+      getSubscription: jest.fn().mockResolvedValue(null),
+      processPaymentEvent: jest.fn(async (_provider, _id, handle) => handle()),
+      createOrUpdateSubscription: save,
+    };
+    const org = { id: 'org_1', paymentId: 'cus_1' };
+    const svc = new StripeService(
+      writes as any,
+      { getOrgById: jest.fn().mockResolvedValue(org) } as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any
+    );
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockStripe.customers.update.mockRejectedValueOnce(new Error('Unavailable'));
+    mockStripe.subscriptions.list.mockResolvedValueOnce({ data: [] });
+    mockStripe.checkout.sessions.create.mockClear().mockResolvedValueOnce({
+      url: 'https://checkout.stripe.test/session',
+    });
+
+    await svc.subscribe(
+      'visit_1',
+      org.id,
+      'user_1',
+      { billing: 'STANDARD', period: 'MONTHLY', dub: 'referral' } as any,
+      false
+    );
+    const [session] = mockStripe.checkout.sessions.create.mock.calls[0];
+    expect(session.subscription_data).not.toHaveProperty('trial_period_days');
+    expect(save).not.toHaveBeenCalled();
+
+    const sub = {
+      id: 'sub_1',
+      status: 'active',
+      cancel_at: null,
+      customer: session.customer,
+      metadata: session.subscription_data.metadata,
+      items: {
+        data: session.line_items.map(({ price, quantity }) => ({
+          price: { id: price },
+          quantity,
+        })),
+      },
+    };
+    mockStripe.subscriptions.list.mockResolvedValueOnce({ data: [sub] });
+    mockStripe.subscriptions.retrieve.mockResolvedValueOnce(sub);
+    await svc.processWebhook({
+      id: 'evt_paid',
+      type: 'customer.subscription.created',
+      data: { object: sub },
+    } as any);
+
+    expect(save).toHaveBeenCalledWith(
+      'stripe',
+      false,
+      sub.metadata.uniqueId,
+      'cus_1',
+      expect.any(Number),
+      'STANDARD',
+      'MONTHLY',
+      null,
+      undefined,
+      undefined,
+      expect.objectContaining({
+        status: 'active',
+        measurementSubscriptionId: 'sub_1',
+      })
+    );
+  });
+
   it('accepts catalog-backed metadata', async () => {
     await expect(service.validatedPlan(subscription())).resolves.toMatchObject({ billing: 'STANDARD' });
   });

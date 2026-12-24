@@ -23,7 +23,7 @@ The [server card](https://app.postdelegate.com/.well-known/mcp/server-card.json)
 | `postsListTool` | Lists your posts between two dates, with their state, errors, content, channel and settings. | No |
 | `draftSpreadTool` | Prepares a PostDelegate confirmation link for spreading selected saved drafts over the next seven days. Nothing changes until a workspace member confirms in PostDelegate. | No |
 | `postSettingsTool` | Updates the network settings of a scheduled post or draft that has not published. Content and date stay as they are. | Yes |
-| `deletePostTool` | Deletes a post and its comments on that channel. A deleted scheduled post does not publish. Deleting a published post only removes it from PostDelegate. It cannot be undone. | Yes |
+| `deletePostTool` | Deletes a post and its comments on that channel. Without `confirm: true` nothing is deleted and the post is shown for you to confirm. A deleted scheduled post does not publish. Deleting a published post only removes it from PostDelegate. It cannot be undone. | Yes |
 
 ## Media
 

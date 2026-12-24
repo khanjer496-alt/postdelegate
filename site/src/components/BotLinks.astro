@@ -1,0 +1,29 @@
+---
+import { BOT_GUIDES } from '../data/agent-guides';
+import { localeHref, strings, type Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const p = strings(lang).botPage;
+---
+<nav aria-label={p.title}>
+  <h2>{p.title}</h2>
+  <div class="bot-links">
+    {BOT_GUIDES.map(({ name, slug, image }) => (
+      <a href={localeHref(lang, `/${slug}`)}>
+        <strong><img src={image} width="20" height="20" alt="" />{name}</strong>
+        <small>{p[slug].label}</small>
+        <span aria-hidden="true">↗</span>
+      </a>
+    ))}
+  </div>
+</nav>
+<style>
+  nav { margin-bottom: 36px; }
+  .bot-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .bot-links a { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 19px; border-radius: 16px; background: #1c1927; border: 1px solid #403456; line-height: 1.45; text-decoration: none !important; }
+  .bot-links a:hover { border-color: #bca9ff; }
+  strong { display: flex; gap: 8px; align-items: center; }
+  small { color: #d6ceea; grid-column: 1 / -1; }
+  span { color: #c8ff4d; grid-row: 1; grid-column: 2; }
+  @media (max-width: 660px) { .bot-links { grid-template-columns: 1fr; gap: 10px; } }
+</style>

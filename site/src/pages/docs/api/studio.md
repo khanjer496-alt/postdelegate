@@ -37,7 +37,7 @@ curl https://app.postdelegate.com/api/public/v1/studio/templates \
 ]
 ```
 
-The schema above is shortened. Times are seconds on the source video. Today there are seven templates:
+The schema above is shortened. Times are seconds on the source video. Today there are eight templates:
 
 | `identifier` | What it makes | Media it reads |
 | --- | --- | --- |
@@ -48,6 +48,7 @@ The schema above is shortened. Times are seconds on the source video. Today ther
 | `top-n-list` | A title over 3 to 7 numbered pictures or clips | pictures or videos |
 | `quote-card` | A quote appearing word by word over a colour, picture or video | optional background |
 | `ai-ugc` | A spoken script over your footage with word-by-word captions | 1 or more videos |
+| `carousel` | 2 to 10 text slides, saved as one picture per slide instead of a video | optional pictures |
 
 
 ### `POST /studio/renders`
@@ -110,7 +111,7 @@ Returns a render. Poll it every few seconds until `status` is `completed`, `fail
 }
 ```
 
-`status` goes from `queued` to `rendering` and `uploading`, then ends as `completed`, `failed` or `cancelled`. On `completed`, `mediaId` and `path` are the new video in your media library. On `failed`, `error` says why, and the render is not counted.
+`status` goes from `queued` to `rendering` and `uploading`, then ends as `completed`, `failed` or `cancelled`. On `completed`, `mediaId` and `path` are the new video in your media library. For a carousel, `images` lists every picture in slide order with its `id` and `path`, and `mediaId` and `path` are the first one. On `failed`, `error` says why, and the render is not counted.
 
 ### `POST /studio/renders/:id/cancel`
 

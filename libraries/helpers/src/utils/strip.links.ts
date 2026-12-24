@@ -23,6 +23,13 @@ export function hasLinks(text?: string | null): boolean {
   return !!(text || '').match(urlRegex());
 }
 
+// every different link of a text: the punctuation or slash after a repeated
+// link does not make it another one
+export function uniqueLinks(text?: string | null): string[] {
+  const links = (text || '').match(urlRegex()) || [];
+  return [...new Set(links.map((link) => link.replace(/[/.?:)]+$/, '')))];
+}
+
 export function stripLinks(text?: string | null): string {
   return (text || '')
     .replace(urlRegex(), '')

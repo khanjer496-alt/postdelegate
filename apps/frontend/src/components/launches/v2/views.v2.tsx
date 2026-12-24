@@ -19,6 +19,9 @@ import { fromUtc, newDayjs } from '@gitroom/frontend/components/layout/set.timez
 import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { useRouter } from 'next/navigation';
+import { useFeature } from '@gitroom/frontend/components/features/feature.flags.client';
+import { useAdsChannels } from '@gitroom/frontend/components/features/ads/ads.hooks';
 import { ChannelAvatarV2, IconButton, Pill, PdStatus, statusPill } from './ui.v2';
 import {
   DraftSpreadCheckbox,
@@ -155,10 +158,11 @@ export const WeekViewV2: FC = () => {
                 const cellDate = day.hour(hour).startOf('hour');
                 const isNowCell = day.isSame(now, 'day') && hour === now.hour();
                 const slotMinute = slots.get(hour);
-                const showSlot =
-                  slotMinute !== undefined &&
-                  cellDate.add(slotMinute, 'minute').isAfter(now) &&
-                  !taken.has(cellDate.format('YYYY-MM-DD-HH'));
+                const slot =
+                  slotMinute !== undefined && !taken.has(cellDate.format('YYYY-MM-DD-HH'))
+                    ? cellDate.minute(slotMinute)
+                    : undefined;
+                const openSlot = slot?.isAfter(now) ? slot : undefined;
                 const bestSlot = cellDate.add(59, 'minute').isAfter(now)
                   ? bestTimes.at(day.day(), hour)
                   : undefined;
@@ -172,19 +176,19 @@ export const WeekViewV2: FC = () => {
                     )}
                     style={{ minHeight: HOUR }}
                   >
-                    {showSlot && (
+                    {openSlot && (
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-[5px] rounded-[8px] border border-dashed border-pdLine2 text-[11px] text-pdInk3 flex items-center justify-center whitespace-nowrap overflow-hidden"
                       >
                         {t('open_slot', 'Open slot')}{' '}
-                        {cellDate.minute(slotMinute).format('HH:mm')}
+                        {openSlot.format('HH:mm')}
                       </div>
                     )}
                     {bestSlot && (
                       <BestTimeBadge slot={bestSlot} time={cellDate.format('ddd HH:mm')} />
                     )}
-                    <CalendarColumn getDate={cellDate} />
+                    <CalendarColumn getDate={openSlot ?? cellDate} />
                     {isNowCell && (
                       <div
                         aria-hidden="true"
@@ -307,9 +311,14 @@ export const ListViewV2: FC = () => {
     setListState,
     listPage,
     listTotalPages,
+    listTotal,
     setListPage,
   } = useCalendar();
   const { editPost, deletePost, openStatistics } = usePostActions();
+  const router = useRouter();
+  // channels that can boost a published post (PD_FF_ADS)
+  const adsOn = useFeature('ads');
+  const { data: adsChannels } = useAdsChannels(adsOn);
 
   const grouped = useMemo(() => {
     const groups: Record<string, any[]> = {};
@@ -317,14 +326,17 @@ export const ListViewV2: FC = () => {
       const key = fromUtc(post.publishDate).format('YYYY-MM-DD');
       (groups[key] = groups[key] || []).push(post);
     }
-    return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
-  }, [listPosts]);
+    const newestFirst = listState === 'published' || listState === 'failed';
+    return Object.entries(groups).sort(([a], [b]) => newestFirst ? b.localeCompare(a) : a.localeCompare(b));
+  }, [listPosts, listState]);
 
   const tabs: { key: typeof listState; label: string }[] = [
-    { key: 'all', label: t('all', 'All') },
+    { key: 'all', label: t('upcoming', 'Upcoming') },
     { key: 'scheduled', label: t('scheduled', 'Scheduled') },
     { key: 'draft', label: t('drafts', 'Drafts') },
     { key: 'published', label: t('published', 'Published') },
+    { key: 'review', label: t('needs_approval', 'Needs approval') },
+    { key: 'failed', label: t('status_failed', 'Failed') },
   ];
   const cols =
     '[grid-template-columns:84px_minmax(150px,1.1fr)_minmax(240px,2.6fr)_minmax(120px,1fr)_110px_130px_112px]';
@@ -350,6 +362,9 @@ export const ListViewV2: FC = () => {
             )}
           >
             {tab.label}
+            {listState === tab.key && !loading && (
+              <span className="ms-2 tabular-nums">{listTotal}</span>
+            )}
           </button>
         ))}
       </div>
@@ -464,6 +479,19 @@ export const ListViewV2: FC = () => {
                               <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 3v18h18M7 15l4-4 3 3 5-6" /></svg>
                             </IconButton>
                           )}
+                          {post.state === 'PUBLISHED' &&
+                            adsChannels?.some((channel) => channel.id === post.integration?.id) && (
+                              <IconButton
+                                label={t('ads_boost', 'Boost')}
+                                onClick={() =>
+                                  router.push(
+                                    `/ads?channel=${encodeURIComponent(post.integration.id)}&post=${encodeURIComponent(post.id)}`
+                                  )
+                                }
+                              >
+                                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" /></svg>
+                              </IconButton>
+                            )}
                           <IconButton label={t('delete', 'Delete')} onClick={deletePost(post)} className="hover:!text-[#ff5a5f]">
                             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" /></svg>
                           </IconButton>

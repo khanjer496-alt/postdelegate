@@ -16,6 +16,8 @@ import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { Post } from '@prisma/client';
+import Link from 'next/link';
+import { isPostingChannel } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 
 export interface AddEditModalProps {
   dummy?: boolean;
@@ -42,6 +44,31 @@ export interface AddEditModalProps {
   }>;
 }
 
+// Standalone editors and saved sets can open without going through the
+// calendar. These dialogs have no default close button.
+const NoPostingDestination: FC<Pick<AddEditModalProps, 'customClose'>> = ({
+  customClose,
+}) => {
+  const t = useT();
+  const { closeAll } = useModals();
+  const close = customClose || closeAll;
+  return (
+    <div className="mx-auto flex max-w-[420px] flex-col gap-[16px] p-[24px] text-textColor">
+      <p role="alert">{t('checklist_needs_channel', 'Connect a channel first')}</p>
+      <Link
+        href="/channels"
+        onClick={() => close()}
+        className="inline-flex min-h-[44px] items-center justify-center rounded-[8px] bg-btnCta font-[600] text-btnCtaText"
+      >
+        {t('channels', 'Channels')}
+      </Link>
+      <button type="button" onClick={() => close()} className="min-h-[44px]">
+        {t('close', 'Close')}
+      </button>
+    </div>
+  );
+};
+
 export const AddEditModal: FC<AddEditModalProps> = (props) => {
   const { setAllIntegrations, setDate, setIsCreateSet, setDummy } =
     useLaunchStore(
@@ -67,6 +94,10 @@ export const AddEditModal: FC<AddEditModalProps> = (props) => {
       document.querySelector('body')?.classList.remove('hideChatbase');
     };
   }, []);
+
+  if (props.allIntegrations?.length && !props.allIntegrations.some(isPostingChannel)) {
+    return <NoPostingDestination customClose={props.customClose} />;
+  }
 
   if (!integrations.length) {
     return null;

@@ -15,9 +15,11 @@ import { IntegrationAuthorizationLifecycleService } from '@gitroom/nestjs-librar
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
+import { IosErasureQueue, IosErasureRequest, validIosRequestId } from './ios-request';
 
 export interface ErasureOptions {
-  email: string;
+  email?: string;
+  iosRequestId?: string;
   orgId?: string;
   // repeats the target: the email, or the organization id when --org is used
   confirm?: string;
@@ -83,7 +85,8 @@ export interface UserReport {
 export interface ErasureReport {
   mode: 'dry-run' | 'erase';
   emailHash: string;
-  scope: 'person' | 'organization';
+  scope: 'person' | 'organization' | 'ios-account';
+  iosRequestId?: string;
   startedAt: string;
   finishedAt?: string;
   users: UserReport[];
@@ -118,31 +121,38 @@ export class ErasureService {
   ) {}
 
   async run(options: ErasureOptions): Promise<ErasureReport> {
+    const id = options.iosRequestId;
+    if (id !== undefined && (!validIosRequestId(id) || options.email || options.orgId ||
+        options.allowSuperAdmin || options.allowOwnerlessOrgs || options.skipProviderRevocation)) {
+      throw new ErasureRefusal('BLOCKED', 'iOS requests cannot change scope or override safeguards.');
+    }
     const email = (options.email || '').trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+$/.test(email)) {
+    if (!id && !/^[^\s@]+@[^\s@]+$/.test(email)) {
       throw new ErasureRefusal('INVALID_EMAIL', 'A valid --email is required.');
     }
 
     // The confirmation repeats the target and is checked before anything is
     // read. Without it, or with --dry-run, nothing is ever written.
-    const expected = options.orgId ? options.orgId : email;
+    const expected = id || options.orgId || email;
     if (
       options.confirm !== undefined &&
-      options.confirm.trim().toLowerCase() !== expected.trim().toLowerCase()
+      (id ? options.confirm !== id : options.confirm.trim().toLowerCase() !== expected.trim().toLowerCase())
     ) {
       throw new ErasureRefusal(
         'CONFIRM_MISMATCH',
         `--confirm must repeat the target exactly (${
-          options.orgId ? 'the --org id' : 'the --email'
+          id ? 'the --ios-request id' : options.orgId ? 'the --org id' : 'the --email'
         }). Nothing was changed.`
       );
     }
     const execute = options.confirm !== undefined && !options.dryRun;
+    const request = id ? await new IosErasureQueue().read(id) : undefined;
 
     const report: ErasureReport = {
       mode: execute ? 'erase' : 'dry-run',
-      emailHash: hash('sha256', email),
-      scope: options.orgId ? 'organization' : 'person',
+      emailHash: hash('sha256', request ? request.email.toLowerCase() : email),
+      scope: request ? 'ios-account' : options.orgId ? 'organization' : 'person',
+      ...(request && { iosRequestId: request.id }),
       startedAt: new Date().toISOString(),
       users: [],
       organizations: [],
@@ -152,7 +162,7 @@ export class ErasureService {
       status: 'planned',
     };
 
-    const users = await this.resolveUsers(email);
+    const users = request ? [await this._repository.iosTarget(request)] : await this.resolveUsers(email);
     if (users.some((user) => user.isSuperAdmin) && !options.allowSuperAdmin) {
       throw new ErasureRefusal(
         'SUPERADMIN',
@@ -164,7 +174,19 @@ export class ErasureService {
       users.map((user) => user.id)
     );
     const targetIds = new Set(users.map((user) => user.id));
-    const orgs = this.classify(memberships, members, targetIds, options);
+    const orgs = this.classify(
+      request ? memberships.filter(m => request.ownedIds.includes(m.organizationId)) : memberships,
+      members, targetIds, options
+    );
+    if (request) {
+      const remaining = await this._repository.remainingIosOrganizations(request);
+      if (remaining.some(org => !orgs.some(o => o.id === org.id)) ||
+          orgs.some(org => !org.sole || !org.organization.deletedAt ||
+            !members.some(m => m.organizationId === org.id && m.userId === request.userId && m.role === 'SUPERADMIN'))) {
+        throw new ErasureRefusal('BLOCKED', 'The iOS request no longer matches exclusively owned, closed workspaces.');
+      }
+      report.notes.push(`iOS request ${request.id}, confirmed ${request.requestedAt}. Only this account and its verified private workspaces.`);
+    }
 
     const storageNote = this.storageNote();
     if (storageNote) {
@@ -190,7 +212,7 @@ export class ErasureService {
       );
     }
     await this.planUsers(report, users, options);
-    if (!options.orgId) {
+    if (!options.orgId && !request) {
       report.waitlist = await this._repository.planWaitlist(email);
     }
 
@@ -219,8 +241,8 @@ export class ErasureService {
     await this.saveReceipt(report, options);
 
     try {
-      await this.execute(report, orgs, users, options);
-      if (!options.orgId) {
+      await this.execute(report, orgs, users, options, request);
+      if (!options.orgId && !request) {
         report.waitlist = await this._repository.eraseWaitlist(email);
       }
       report.status = 'completed';
@@ -245,6 +267,9 @@ export class ErasureService {
     const users = rows.filter(
       (row) => row.email.toLowerCase() === email || row.email.startsWith(prefix)
     );
+    if (users.some(row => row.deletedAt && row.email.startsWith(prefix + 'ios_'))) {
+      throw new ErasureRefusal('BLOCKED', 'Process the pending iOS request by id before an email-wide request.');
+    }
     // someone who only joined the site's waitlist has no account to match
     if (
       !users.length &&
@@ -422,13 +447,14 @@ export class ErasureService {
     report: ErasureReport,
     orgs: ReturnType<ErasureService['classify']>,
     users: ErasureUserRow[],
-    options: ErasureOptions
+    options: ErasureOptions,
+    request?: IosErasureRequest
   ) {
     for (const org of orgs) {
       const item = report.organizations.find((o) => o.id === org.id)!;
       try {
         if (item.action === 'ERASE') {
-          await this.eraseOrganization(report, org, item, options);
+          await this.eraseOrganization(report, org, item, options, request);
           item.status = 'erased';
         } else if (options.orgId) {
           for (const userId of org.targetUserIds) {
@@ -446,7 +472,9 @@ export class ErasureService {
 
     for (const user of report.users) {
       try {
-        const outcome = await this._repository.eraseUser(user.id);
+        const outcome = request
+          ? await this._repository.eraseUser(user.id, request)
+          : await this._repository.eraseUser(user.id);
         user.tables = outcome.tables;
         user.affiliate = outcome.affiliate;
         user.tombstone = outcome.tombstone;
@@ -470,7 +498,8 @@ export class ErasureService {
     report: ErasureReport,
     org: ReturnType<ErasureService['classify']>[number],
     item: OrganizationReport,
-    options: ErasureOptions
+    options: ErasureOptions,
+    request?: IosErasureRequest
   ) {
     // billing first: nothing has changed yet if it fails, and an erased
     // organization must not keep being charged
@@ -484,6 +513,9 @@ export class ErasureService {
     }
 
     await this._repository.suspendOrganization(org.id);
+    // the organization's boosts would keep spending once its ad tokens and
+    // boost rows are gone: paused first, a failure is logged with its campaign
+    await this._lifecycle.pauseBoosts(org.id);
 
     const targets = await this._repository.getOrganizationWorkflowTargets(
       org.id
@@ -515,7 +547,9 @@ export class ErasureService {
     };
     await this.saveReceipt(report, options);
 
-    item.tables = await this._repository.eraseOrganization(org.id);
+    item.tables = request
+      ? await this._repository.eraseOrganization(org.id, request)
+      : await this._repository.eraseOrganization(org.id);
 
     item.aiMemory = await this._repository.runOrganizationAiMemory(
       org.id,
@@ -626,9 +660,9 @@ export class ErasureService {
     )}-${report.startedAt.replace(/[:.]/g, '-')}.json`;
     const dirs = [
       options.receiptDir,
-      process.env.ERASURE_RECEIPT_DIR,
+      !report.iosRequestId && process.env.ERASURE_RECEIPT_DIR,
       '/config/erasure-receipts',
-      join(tmpdir(), 'erasure-receipts'),
+      !report.iosRequestId && join(tmpdir(), 'erasure-receipts'),
     ].filter(Boolean) as string[];
 
     for (const dir of dirs) {

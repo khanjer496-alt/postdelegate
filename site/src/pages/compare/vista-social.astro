@@ -1,4 +1,5 @@
 ---
+import { analyticsCoverage } from '../../data/networks';
 import Doc from '../../layouts/Doc.astro';
 import CompareTable from '../../components/CompareTable.astro';
 import Faq from '../../components/Faq.astro';
@@ -100,7 +101,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   <p>PostDelegate starts at ${starter.monthly} for five channels and reaches thirty at ${pro.monthly}. Against Vista Social's thirty-profile tier at $199, that is the headline difference. Two adjustments make the comparison fair in both directions: Vista Social's prices above are the monthly-billing figures, since its toggle opens on yearly where the same plans work out at $79, $159 and $359 a month; and X is a $29 a month add-on there rather than part of any plan.</p>
   
   <h2>What the extra money buys</h2>
-  <p>A fair comparison has to say what $99 includes that ${team.monthly} does not. Vista Social is a management suite: engagement with DM automations, review management across the Apple and Google app stores, OpenTable, TripAdvisor, Trustpilot and Yelp, listening as a $75 add-on, employee advocacy as a $199 add-on, a link-in-bio tool, and reporting built for client delivery. PostDelegate has none of those. It publishes, it approves, and it reports on the networks that share statistics — today YouTube and Google Business Profile.</p>
+  <p>A fair comparison has to say what $99 includes that ${team.monthly} does not. Vista Social is a management suite: engagement with DM automations, review management across the Apple and Google app stores, OpenTable, TripAdvisor, Trustpilot and Yelp, listening as a $75 add-on, employee advocacy as a $199 add-on, a link-in-bio tool, and reporting built for client delivery. PostDelegate focuses on planning, approving and publishing posts. {analyticsCoverage}</p>
   <p>For a business whose reputation lives in reviews, or an agency delivering branded reports, that list is the product and the price difference is not really a price difference at all.</p>
   
   <h2>Two MCP servers, compared honestly</h2>
@@ -114,11 +115,12 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
     <li>Reviews are part of your job — the app stores, TripAdvisor, Trustpilot and Yelp in one place.</li>
     <li>You want an assistant that can read analytics, the inbox and reporting over MCP, not only schedule.</li>
     <li>You want listening, DM automations or employee advocacy alongside publishing.</li>
-    <li>You publish to Instagram, LinkedIn, Threads, Pinterest or Snapchat today.</li>
+    <li>You publish to LinkedIn Company Pages, Pinterest or Snapchat.</li>
   </ul>
 
   <h2>Where PostDelegate fits</h2>
   <ul>
+    <li>You want to schedule posts for <a href="/docs/channels/instagram">professional Instagram accounts</a> through Instagram Login and publish to <a href="/docs/channels/threads">Threads</a> from the same calendar.</li>
     <li>Thirty channels for ${pro.monthly} a month against $199, when you do not need the suite around it.</li>
     <li>You would rather pay OpenAI directly for AI than buy a monthly credit allowance.</li>
     <li>You want a REST API and webhooks on the cheapest plan rather than on Enterprise.</li>

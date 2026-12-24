@@ -1,12 +1,15 @@
+import { IOS_ACTIVATE_PATH } from '@gitroom/helpers/utils/native.auth';
 import { MeasurementService } from '@gitroom/nestjs-libraries/database/prisma/measurement/measurement.service';
 import { HttpException, Injectable } from '@nestjs/common';
 import { Provider, User } from '@prisma/client';
-import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
+import { billingChoice } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import { ActivationContext, CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { LoginUserDto } from '@gitroom/nestjs-libraries/dtos/auth/login.user.dto';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { AuthService as AuthChecker } from '@gitroom/helpers/auth/auth.service';
 import { AuthProviderManager } from '@gitroom/backend/services/auth/providers/providers.manager';
+import { rememberAppleGrant } from './providers/apple.grant';
 import dayjs from 'dayjs';
 import { ForgotReturnPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot-return.password.dto';
 import {
@@ -119,7 +122,7 @@ export class AuthService {
         await this._emailService.sendEmailSync(
           body.email,
           'Activate your account',
-          this.activationEmail(create.users[0].user)
+          this.activationEmail(create.users[0].user, body)
         );
         return obj;
       }
@@ -243,6 +246,9 @@ export class AuthService {
       provider
     );
     if (user) {
+      if (provider === Provider.APPLE) {
+        await rememberAppleGrant(body.providerToken, providerUser.id);
+      }
       return user;
     }
 
@@ -265,6 +271,9 @@ export class AuthService {
       ip,
       userAgent
     );
+    if (provider === Provider.APPLE) {
+      await rememberAppleGrant(body.providerToken, providerUser.id);
+    }
 
     if (affiliateReferral) {
       await this._affiliateService.attributeOrganization({
@@ -326,13 +335,23 @@ export class AuthService {
     });
   }
 
-  private activationEmail(user: Pick<User, 'id' | 'email'>) {
+  private activationEmail(user: Pick<User, 'id' | 'email'>, context?: ActivationContext) {
+    // Opening the email on a different device must keep the review screen.
+    // Carry no arbitrary return targets, tracking parameters or payment instructions.
+    const query = new URLSearchParams();
+    const choice = billingChoice(context?.billingReturn);
+    if (choice) query.set('returnUrl', choice.path);
+    if (context?.language && /^[a-z]{2}$/.test(context.language)) {
+      query.set('lang', context.language);
+    }
     const token = AuthChecker.signTypedJWT('activation', {
       id: user.id,
       email: user.email,
     });
     return `Welcome to PostDelegate! Confirm your email address to activate your account.${emailButton(
-      `${process.env.FRONTEND_URL}/auth/activate/${token}`,
+      context?.iosNative
+        ? `${process.env.FRONTEND_URL}${IOS_ACTIVATE_PATH}#code=${token}`
+        : `${process.env.FRONTEND_URL}/auth/activate/${token}${query.size ? '?' + query : ''}`,
       'Activate my account'
     )}The link expires in 2 days. If you did not create this account, you can ignore this email.`;
   }
@@ -439,7 +458,7 @@ export class AuthService {
     return { jwt: await this.jwt(user), userId: user.id };
   }
 
-  async resendActivationEmail(email: string) {
+  async resendActivationEmail(email: string, context?: ActivationContext) {
     const user = await this._userService.getUserByEmail(email);
 
     if (!user || user.activated) {
@@ -449,7 +468,7 @@ export class AuthService {
     this.sendInBackground(
       user.email,
       'Activate your account',
-      this.activationEmail(user)
+      this.activationEmail(user, context)
     );
 
     return true;
@@ -489,6 +508,9 @@ export class AuthService {
       provider as Provider
     );
     if (checkExists) {
+      if (provider === Provider.APPLE) {
+        await rememberAppleGrant(token, user.id);
+      }
       return {
         jwt: await this.jwt(checkExists),
         // an existing account that follows an invite joins on sign in

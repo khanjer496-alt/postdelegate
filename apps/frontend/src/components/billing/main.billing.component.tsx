@@ -19,10 +19,12 @@ import clsx from 'clsx';
 import { capitalize } from 'lodash';
 import {
   allowsExtraChannels,
+  billingChoice,
   pricing,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { FAQComponent } from '@gitroom/frontend/components/billing/faq.component';
 import {
+  FirstPayment,
   useBillingFeatures,
   useStartTrial,
 } from '@gitroom/frontend/components/billing/first.billing.component';
@@ -286,6 +288,7 @@ const PlanCard: FC<{
   price: number;
   yearly: boolean;
   current: boolean;
+  selected?: boolean;
   action: PlanAction;
   loading: boolean;
   disabled: boolean;
@@ -300,6 +303,7 @@ const PlanCard: FC<{
     <div
       className={clsx(
         'relative flex flex-col gap-[20px] rounded-[12px] border p-[24px] mobile:p-[20px]',
+        props.selected && 'ring-2 ring-btnPrimary',
         current
           ? 'border-transparent bg-gradient-to-b from-seventh to-btnPrimary text-white shadow-lg shadow-purple-500/25'
           : 'border-newTableBorder bg-newBgColorInner shadow-previewShadow'
@@ -628,13 +632,17 @@ export const MainBillingComponent: FC<{
   // one plan change at a time: set before any dialog, so a second click
   // while the confirm, discount or feedback dialog is open does nothing
   const busy = useRef(false);
+  const choice = !sub && !slideshowMakerFlow
+    ? billingChoice('/billing?' + queryParams.toString())
+    : undefined;
   const [period, setPeriod] = useState<'MONTHLY' | 'YEARLY'>(
-    subscription?.period || 'MONTHLY'
+    subscription?.period || (choice?.yearly ? 'YEARLY' : 'MONTHLY')
   );
   // Someone entitled to the 7-day trial who would rather start paying today.
   // Only offered while a trial is actually on offer; the server treats it as a
   // one-way opt-out and can never be talked into granting a trial.
-  const [skipTrial, setSkipTrial] = useState(false);
+  const [skipTrial, setSkipTrial] = useState(!!choice?.pay);
+  const startFree = !subscription && user?.allowTrial && !slideshowMakerFlow && !skipTrial;
   const [monthlyOrYearly, setMonthlyOrYearly] = useState<'on' | 'off'>(
     period === 'MONTHLY' ? 'off' : 'on'
   );
@@ -645,7 +653,7 @@ export const MainBillingComponent: FC<{
     if (initialChannels !== sub?.totalChannels) {
       setInitialChannels(sub?.totalChannels || 1);
     }
-    if (period !== sub?.period) {
+    if (sub && period !== sub.period) {
       setPeriod(sub?.period || 'MONTHLY');
       setMonthlyOrYearly(
         (sub?.period || 'MONTHLY') === 'MONTHLY' ? 'off' : 'on'
@@ -917,12 +925,46 @@ export const MainBillingComponent: FC<{
             return;
           }
           setLoading(true);
-          if (!subscription && user?.allowTrial && !slideshowMakerFlow) {
+          if (startFree) {
             await startTrial(
               billing,
               monthlyOrYearly === 'on' ? 'YEARLY' : 'MONTHLY'
             );
             setLoading(false);
+            return;
+          }
+          if (!subscription && !slideshowMakerFlow) {
+            const plan = pricing[billing];
+            const price = monthlyOrYearly === 'on'
+              ? `$${plan.year_price} ${t('billing_per_year', '/ year')}`
+              : `$${plan.month_price} ${t('billing_per_month', '/ month')}`;
+            const proceed = await deleteDialog(
+              t('billing_checkout_confirmation', 'Continue to checkout for {{plan}} at {{price}}? The first payment is due today.', {
+                plan: plan.label, price,
+              }),
+              t('billing_continue_checkout', 'Continue to checkout'),
+              t('billing_purchase', 'Purchase'),
+              t('cancel', 'Cancel'),
+              false
+            );
+            if (!proceed) return;
+          }
+          const response = await fetch('/billing/subscribe', {
+            method: 'POST',
+            body: JSON.stringify({
+              period: monthlyOrYearly === 'on' ? 'YEARLY' : 'MONTHLY',
+              utm,
+              billing,
+              ...(skipTrial || slideshowMakerFlow ? { skipTrial: true } : {}),
+              ...(slideshowMakerFlow ? { from: 'slideshow-maker' } : {}),
+              ...(dub ? { dub } : {}),
+              ...(fbc && hasConsent('analytics') ? { fbc } : {}),
+              ...(fbp && hasConsent('analytics') ? { fbp } : {}),
+              ...(pulse_vid ? { pulse_vid } : {}),
+            }),
+          });
+          if (!response.ok) {
+            toast.show(t('error_occurred', 'An error occurred. Please try again.'), 'warning');
             return;
           }
           const {
@@ -933,22 +975,7 @@ export const MainBillingComponent: FC<{
             clientSecret,
             error,
             needsPaymentMethod,
-          } = await (
-            await fetch('/billing/subscribe', {
-              method: 'POST',
-              body: JSON.stringify({
-                period: monthlyOrYearly === 'on' ? 'YEARLY' : 'MONTHLY',
-                utm,
-                billing,
-                ...(skipTrial || slideshowMakerFlow ? { skipTrial: true } : {}),
-                ...(slideshowMakerFlow ? { from: 'slideshow-maker' } : {}),
-                ...(dub ? { dub } : {}),
-                ...(fbc && hasConsent('analytics') ? { fbc } : {}),
-                ...(fbp && hasConsent('analytics') ? { fbp } : {}),
-              ...(pulse_vid ? { pulse_vid } : {}),
-              }),
-            })
-          ).json();
+          } = await response.json();
           if (error) {
             setLoading(false);
             toast.show(error, 'warning');
@@ -990,7 +1017,7 @@ export const MainBillingComponent: FC<{
                   monthlyOrYearly === 'on' ? 'year_price' : 'month_price'
                 ],
               currency: 'USD',
-            });
+            }).catch(() => {});
             window.location.href = url;
             return;
           }
@@ -1038,6 +1065,8 @@ export const MainBillingComponent: FC<{
             );
             toast.show('Subscription updated successfully');
           }
+        } catch {
+          toast.show(t('error_occurred', 'An error occurred. Please try again.'), 'warning');
         } finally {
           busy.current = false;
           setLoading(false);
@@ -1053,6 +1082,8 @@ export const MainBillingComponent: FC<{
       startTrial,
       addPaymentMethod,
       skipTrial,
+      startFree,
+      t,
       slideshowMakerFlow,
     ]
   );
@@ -1119,7 +1150,7 @@ export const MainBillingComponent: FC<{
     const direction = tiers.indexOf(name) - tiers.indexOf(currentTier);
     return {
       label: !subscription
-        ? user?.tier?.current === 'FREE' && user.allowTrial && !slideshowMakerFlow
+        ? startFree
           ? t('start_7_days_free_trial', 'Start 7 days free trial')
           : t('billing_purchase', 'Purchase')
         : direction > 0
@@ -1163,7 +1194,9 @@ export const MainBillingComponent: FC<{
           </div>
         </div>
         <div className="flex p-[4px] border border-newTableBorder rounded-[8px] text-[14px] font-[500] select-none">
-          <div
+          <button
+            type="button"
+            aria-pressed={!yearly}
             onClick={() => setMonthlyOrYearly('off')}
             className={clsx(
               'h-[34px] px-[16px] rounded-[6px] flex items-center justify-center mobile:flex-1',
@@ -1171,8 +1204,10 @@ export const MainBillingComponent: FC<{
             )}
           >
             {t('billing_monthly', 'Monthly')}
-          </div>
-          <div
+          </button>
+          <button
+            type="button"
+            aria-pressed={yearly}
             onClick={() => setMonthlyOrYearly('on')}
             className={clsx(
               'h-[34px] px-[16px] rounded-[6px] flex items-center justify-center gap-[8px] mobile:flex-1',
@@ -1183,10 +1218,10 @@ export const MainBillingComponent: FC<{
             <div className="bg-[#AA0FA4] text-white text-[12px] px-[6px] rounded-[4px]">
               {t('billing_20_percent_off', '20% Off')}
             </div>
-          </div>
+          </button>
         </div>
       </div>
-      {user?.allowTrial && !slideshowMakerFlow && (
+      {!subscription && user?.allowTrial && !slideshowMakerFlow && (
         <label className="flex items-center gap-[10px] text-[14px] cursor-pointer select-none">
           <input
             type="checkbox"
@@ -1202,6 +1237,7 @@ export const MainBillingComponent: FC<{
           </span>
         </label>
       )}
+      {!subscription && !slideshowMakerFlow && <FirstPayment trial={!!startFree} />}
       {subscription?.cancelAt && isGeneral && (
         <div className="flex items-center gap-[12px] rounded-[12px] border border-[#FFAC30]/30 bg-[#FFAC30]/10 px-[16px] py-[12px] text-[14px]">
           <div className="w-[8px] h-[8px] rounded-full bg-[#FFAC30] shrink-0" />
@@ -1238,6 +1274,7 @@ export const MainBillingComponent: FC<{
               }
               yearly={yearly}
               current={currentPackage === name}
+              selected={!subscription && choice?.tier === name}
               action={{
                 ...action,
                 onClick: () => {

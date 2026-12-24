@@ -217,6 +217,22 @@ export const showMediaBox = (
 };
 const CHUNK_SIZE = 1024 * 1024;
 const MAX_UPLOAD_SIZE = 1024 * 1024 * 1024; // 1 GB
+const useMediaPage = (page: number, debouncedSearch: string) => {
+  const fetch = useFetch();
+  const loadMedia = useCallback(async () => {
+    const params = new URLSearchParams({ page: String(page + 1) });
+    if (debouncedSearch.trim()) {
+      params.set('search', debouncedSearch.trim());
+    }
+    return (await fetch(`/media?${params.toString()}`)).json();
+  }, [fetch, page, debouncedSearch]);
+  // Returning from an emptied page must fetch a fresh page count even
+  // when the previous page was loaded just before the delete.
+  return useSWR(`get-media-${page}-${debouncedSearch}`, loadMedia, {
+    dedupingInterval: 0,
+  });
+};
+
 export const MediaBox: FC<{
   setMedia: (params: { id: string; path: string }[]) => void;
   standalone?: boolean;
@@ -233,17 +249,7 @@ export const MediaBox: FC<{
   useEffect(() => {
     setPage(0);
   }, [debouncedSearch]);
-  const loadMedia = useCallback(async () => {
-    const params = new URLSearchParams({ page: String(page + 1) });
-    if (debouncedSearch.trim()) {
-      params.set('search', debouncedSearch.trim());
-    }
-    return (await fetch(`/media?${params.toString()}`)).json();
-  }, [page, debouncedSearch]);
-  const { data, mutate, isLoading } = useSWR(
-    `get-media-${page}-${debouncedSearch}`,
-    loadMedia
-  );
+  const { data, mutate, isLoading } = useMediaPage(page, debouncedSearch);
   const [selected, setSelected] = useState([]);
   const exceedsSelectionLimit =
     maxSelected !== undefined && selected.length > maxSelected;
@@ -431,6 +437,14 @@ export const MediaBox: FC<{
     []
   );
 
+  // A single or bulk delete can remove the last item on the current page.
+  const refreshAfterDelete = useCallback(async () => {
+    const result = await mutate();
+    if (typeof result?.pages === 'number' && page >= result.pages) {
+      setPage((current) => current === page ? Math.max(0, result.pages - 1) : current);
+    }
+  }, [mutate, page]);
+
   const deleteImage = useCallback(
     (media: Media) => async (e: any) => {
       e.stopPropagation();
@@ -444,12 +458,17 @@ export const MediaBox: FC<{
       ) {
         return;
       }
-      await fetch(`/media/${media.id}`, {
+      const response = await fetch(`/media/${media.id}`, {
         method: 'DELETE',
       });
-      mutate();
+      if (response.ok) {
+        setSelected((items) => items.filter((item: Media) => item.id !== media.id));
+        await refreshAfterDelete();
+      } else {
+        toaster.show(t('error_occurred', 'An error occurred. Please try again.'), 'warning');
+      }
     },
-    [mutate]
+    [fetch, refreshAfterDelete, t, toaster]
   );
 
   // phones have no hover, so the selected media are deleted together
@@ -475,13 +494,9 @@ export const MediaBox: FC<{
         )
       );
     } finally {
-      const result = await mutate();
-      // deleting a whole last page leaves nothing to show there
-      if (page >= (result?.pages || 1)) {
-        setPage(Math.max(0, (result?.pages || 1) - 1));
-      }
+      await refreshAfterDelete();
     }
-  }, [selected, mutate, page, t]);
+  }, [selected, fetch, refreshAfterDelete, t]);
 
   const btn = useMemo(() => {
     return (

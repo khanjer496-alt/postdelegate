@@ -137,15 +137,15 @@ export class MeasurementRepository {
                 occurredAt: { gte: to, lt: asOf },
                 kind: { in: ['entitlement_applied', 'nonzero_payment'] },
               },
-              // a schedule counts only within 48 hours of a window trial
+              // Include the full first week for registrations near the window end.
               {
                 occurredAt: {
                   gte: to,
                   lt: new Date(
-                    Math.min(to.getTime() + 2 * 86400000, asOf.getTime())
+                    Math.min(to.getTime() + 7 * 86400000, asOf.getTime())
                   ),
                 },
-                kind: 'qualifying_schedule',
+                kind: { in: ['channel_connected', 'qualifying_schedule', 'publication', 'trial_started'] },
               },
             ],
           },

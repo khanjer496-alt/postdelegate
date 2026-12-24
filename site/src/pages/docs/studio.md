@@ -6,6 +6,8 @@ description: Make vertical 1080×1920 videos from your videos and pictures, with
 
 Studio makes short vertical videos from the videos and pictures you already have. Pick them from your [media library](/docs/media), trim, choose what stays in the vertical frame, add text and, if you like, your own music. PostDelegate renders the video on its own servers and saves it to your media library, so it is ready for the composer. Open it from **Studio** in the main menu.
 
+Working from photos? Try the [TikTok slideshow maker](/tools/tiktok-slideshow-maker) for a free watermarked preview without an account. An [active paid plan](/pricing) is required to import the draft into Studio, export it without a watermark or schedule it for delivery to your TikTok inbox. Open TikTok to finish publishing.
+
 ## Templates
 
 | Template | What you get |

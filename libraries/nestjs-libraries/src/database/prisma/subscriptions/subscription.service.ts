@@ -196,9 +196,14 @@ export class SubscriptionService {
     }
   }
 
-  updateCustomerId(organizationId: string, customerId: string) {
-    return this._subscriptionRepository.updateCustomerId(
+  claimCustomerId(
+    organizationId: string,
+    previousPaymentId: string | null,
+    customerId: string
+  ) {
+    return this._subscriptionRepository.claimCustomerId(
       organizationId,
+      previousPaymentId,
       customerId
     );
   }

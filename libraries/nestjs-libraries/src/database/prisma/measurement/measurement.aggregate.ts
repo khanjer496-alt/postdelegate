@@ -201,6 +201,50 @@ export const aggregateMeasurement = (
         cohort.later_conversions++;
     }
   }
+  // Unlike an ordered browser funnel, these outcomes belong to the same
+  // registered workspace even when it returns later or declines attribution.
+  const registrations = new Map<string, MeasurementEvent>();
+  const milestones = new Map<string, MeasurementEvent[]>();
+  for (const event of events) {
+    if (!eligible(event)) continue;
+    if (event.kind === 'registration' && event.occurredAt >= from && event.occurredAt < to) {
+      const existing = registrations.get(event.organizationId);
+      if (!existing || existing.occurredAt > event.occurredAt) {
+        registrations.set(event.organizationId, event);
+      }
+    }
+    const list = milestones.get(event.organizationId) || [];
+    list.push(event);
+    milestones.set(event.organizationId, list);
+  }
+  const activation = {
+    eligible_registrations: registrations.size,
+    fully_observed_7d_workspaces: 0,
+    unattributed_7d_workspaces: 0,
+    connected_7d_workspaces: 0,
+    scheduled_7d_workspaces: 0,
+    published_7d_workspaces: 0,
+    trial_started_7d_workspaces: 0,
+    paid_7d_workspaces: 0,
+  };
+  for (const [org, registration] of registrations) {
+    const end = registration.occurredAt.getTime() + 7 * DAY;
+    if (!instrumentationStart || registration.occurredAt < instrumentationStart || end > asOf.getTime()) continue;
+    activation.fully_observed_7d_workspaces++;
+    if (!registration.matchedTouch) activation.unattributed_7d_workspaces++;
+    const firstWeek = (milestones.get(org) || []).filter(
+      (event) => event.occurredAt >= registration.occurredAt && event.occurredAt.getTime() < end
+    );
+    const connections = firstWeek.filter((event) => event.kind === 'channel_connected');
+    if (connections.length) activation.connected_7d_workspaces++;
+    if (firstWeek.some((event) =>
+      event.kind === 'qualifying_schedule' && event.humanApproval &&
+      connections.some((connection) => connection.occurredAt <= event.occurredAt)
+    )) activation.scheduled_7d_workspaces++;
+    if (firstWeek.some((event) => event.kind === 'publication')) activation.published_7d_workspaces++;
+    if (firstWeek.some((event) => event.kind === 'trial_started')) activation.trial_started_7d_workspaces++;
+    if (firstWeek.some(paid)) activation.paid_7d_workspaces++;
+  }
   const window = events.filter(
     (row) =>
       row.occurredAt >= from &&
@@ -234,6 +278,7 @@ export const aggregateMeasurement = (
     unit: 'workspaces; payments/publications are event counts, never sum workspace dimensions',
     rows: [...groups.values()],
     cohorts: [...cohorts.values()],
+    activation,
     days,
     reconciliation: {
       total_server_milestones: window.length,

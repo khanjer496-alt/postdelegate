@@ -2,7 +2,7 @@
 
 import { ReportButton } from '@gitroom/frontend/components/content-reports/report.button';
 
-import React, { FC, useCallback, useEffect, useState } from 'react';
+import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { zipSync } from 'fflate';
@@ -13,6 +13,7 @@ import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
+import { isPostingChannel } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import {
   FINAL_RENDER_STATUSES,
@@ -70,7 +71,8 @@ const useOpenComposer = () => {
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
-  const { data: integrations } = useIntegrationList();
+  const { data: channels } = useIntegrationList();
+  const integrations = useMemo(() => channels?.filter(isPostingChannel), [channels]);
 
   const open = useCallback(
     async (render: StudioRender, content = '') => {

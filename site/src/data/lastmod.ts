@@ -1,30 +1,81 @@
-// lastmod values for the XML sitemap. Cornerstone pages we edited on a known date get that
-// date; everything else uses a conservative site-wide floor so we do not stamp today on
-// every generated URL. Paths are English (no /{lang} prefix).
-const DEFAULT_LASTMOD = '2026-11-26';
-
+// Use dates of substantive edits. Omit unknown dates rather than guessing
+// that an English edit also updated every translation or every template.
 const LASTMOD: Record<string, string> = {
-  '/': '2026-12-02',
-  '/agents': '2026-12-02',
-  '/free-trial': '2026-12-02',
+  '/docs/privacy': '2026-12-15',
   '/login': '2026-12-02',
-  '/about': '2026-11-30',
   '/support': '2026-11-30',
   '/press': '2026-11-30',
-  '/pricing': '2026-11-30',
-  '/docs': '2026-12-02',
-  '/docs/getting-started': '2026-12-02',
-  '/docs/channels': '2026-11-30',
-  '/docs/api/channels': '2026-11-30',
-  '/tools': '2026-12-01',
-  '/tools/tiktok-slideshow-maker': '2026-12-01',
+  '/tools': '2026-12-12',
+  '/demo': '2026-12-12',
+  '/tools/social-media-scheduler-pricing': '2026-12-12',
+  '/free-trial': '2026-12-12',
+  '/bluesky-scheduler': '2026-12-12',
+  '/google-business-scheduler': '2026-12-12',
+  '/discord-scheduler': '2026-12-11',
+  '/slack-scheduler': '2026-12-12',
 };
 
-const LANGS = new Set(['ar', 'de', 'es', 'fr', 'it', 'pt']);
+const metaRelease = '2026-12-16';
+const auditRelease = '2026-12-12';
+// Rival plans, limits and licenses re-read, and PostDelegate's listing in Claude's directory.
+const factsRelease = '2026-12-23';
+for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
+  LASTMOD[lang || '/'] = metaRelease;
+  LASTMOD[lang + '/pricing'] = metaRelease;
+  LASTMOD[lang + '/about'] = metaRelease;
+  LASTMOD[lang + '/alternatives'] = metaRelease;
+  LASTMOD[lang + '/platforms'] = metaRelease;
+  LASTMOD[lang + '/instagram-scheduler'] = metaRelease;
+  LASTMOD[lang + '/threads-scheduler'] = metaRelease;
+  LASTMOD[lang + '/mcp'] = factsRelease;
+  LASTMOD[lang + '/agents'] = factsRelease;
+  LASTMOD[lang + '/claude-cowork'] = factsRelease;
+  LASTMOD[lang + '/compare'] = factsRelease;
+  LASTMOD[lang + '/grok-bot'] = auditRelease;
+  LASTMOD[lang + '/muse'] = auditRelease;
+  LASTMOD[lang + '/openbot'] = auditRelease;
+}
 
-export const lastmodFor = (pathname: string): string => {
-  const path = pathname.replace(/\/+$/, '') || '/';
-  const parts = path.split('/').filter(Boolean);
-  const bare = parts[0] && LANGS.has(parts[0]) ? (parts.slice(1).length ? `/${parts.slice(1).join('/')}` : '/') : path;
-  return LASTMOD[bare] ?? LASTMOD[path] ?? DEFAULT_LASTMOD;
-};
+for (const path of [
+  '/docs/billing', '/docs/channels/tiktok', '/docs/studio', '/tiktok-scheduler',
+  '/tools/tiktok-character-counter', '/tools/tiktok-slideshow-maker', '/tools/image-resizer',
+  '/tools/bluesky-image-resizer', '/tools/linkedin-image-resizer',
+  '/tools/pinterest-image-resizer', '/tools/twitch-image-resizer', '/tools/x-image-resizer',
+  '/tools/youtube-image-resizer',
+]) LASTMOD[path] = auditRelease;
+
+for (const path of [
+  '/changelog', '/roadmap', '/facebook-scheduler',
+  '/docs/getting-started', '/docs/channels', '/docs/api/channels', '/docs/analytics',
+  '/docs/posts', '/docs/channels/instagram', '/docs/channels/threads', '/docs/channels/facebook',
+  '/docs/channels/coming-soon',
+  '/tools/instagram-character-counter', '/tools/instagram-image-resizer', '/tools/threads-character-counter',
+  '/tools/post-preview', '/tools/thread-splitter',
+  '/guides/schedule-social-media-posts-with-chatgpt',
+  '/guides/social-media-character-limits', '/guides/social-media-mcp-server',
+  '/alternatives/coschedule', '/alternatives/post-planner',
+  '/alternatives/recurpost', '/alternatives/rella',
+  '/compare/agorapulse', '/compare/buffer', '/compare/coschedule', '/compare/hootsuite',
+  '/compare/later', '/compare/loomly', '/compare/metricool', '/compare/planable', '/compare/publer',
+  '/compare/publer-vs-buffer', '/compare/publer-vs-metricool', '/compare/sendible',
+  '/compare/socialbee', '/compare/sprout-social', '/compare/typefully', '/compare/vista-social',
+  '/compare/zoho-social',
+]) LASTMOD[path] = metaRelease;
+
+for (const path of [
+  '/docs', '/docs/mcp', '/docs/mcp/claude', '/docs/mcp/clients', '/docs/mcp/tools', '/docs/api/studio', '/status',
+  '/guides', '/guides/schedule-social-media-posts-with-claude',
+  '/alternatives/postiz', '/best/bluesky-schedulers', '/best/mastodon-schedulers', '/best/social-media-mcp-servers',
+  '/best/social-media-scheduling-apis', '/best/social-media-schedulers-for-multiple-accounts',
+  '/best/social-media-schedulers-free-trial-no-credit-card',
+  '/compare/blotato-vs-buffer', '/compare/blotato-vs-metricool', '/compare/blotato-vs-zernio',
+  '/compare/buffer-vs-mixpost', '/compare/buffer-vs-post-bridge', '/compare/buffer-vs-zernio',
+  '/compare/metricool-vs-mixpost', '/compare/metricool-vs-post-bridge', '/compare/metricool-vs-postiz',
+  '/compare/metricool-vs-zernio', '/compare/mixpost-vs-post-bridge', '/compare/mixpost-vs-zernio',
+  '/compare/post-bridge', '/compare/post-bridge-vs-zernio', '/compare/postiz', '/compare/postiz-vs-blotato',
+  '/compare/postiz-vs-buffer', '/compare/postiz-vs-mixpost', '/compare/postiz-vs-post-bridge',
+  '/compare/postiz-vs-zernio', '/compare/publer-vs-zernio',
+]) LASTMOD[path] = factsRelease;
+
+export const lastmodFor = (pathname: string): string | undefined =>
+  LASTMOD[pathname.replace(/\/+$/, '') || '/'];

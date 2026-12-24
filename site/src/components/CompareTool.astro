@@ -9,7 +9,7 @@ import PostDelegateFit from './compare/PostDelegateFit.astro';
 import CompareNotes from './compare/CompareNotes.astro';
 import { tool, planFor, checkedOn, comparisonJsonLd, formatDate, COST_POINTS, type CostPoint, type Tool } from '../data/tools';
 import { SITE, CTA_LABEL } from '../data/site';
-interface Row { label: string; key: keyof Tool }
+interface Row { label: string; key: keyof Tool; missingLabel?: string }
 interface Props {
   a: string; b: string; title: string; description: string; h1: string; shortAnswer: string;
   rows?: Row[]; costIntro?: string; fitIntro: string; faq: { q: string; a: string }[];
@@ -44,6 +44,7 @@ const rows: Row[] = [
   { label: 'AI writing', key: 'ai' },
   { label: 'Teams and approvals', key: 'teams' },
   { label: 'License', key: 'license' },
+  { label: 'Recent changes', key: 'changes', missingLabel: 'None noted' },
   ...extraRows,
 ].filter((row) => !omitRows.includes(row.key));
 const jsonLd = comparisonJsonLd({ path, title: h1, description, section: { name: 'Compare', path: '/compare' }, faq, published, modified });
@@ -54,7 +55,7 @@ const jsonLd = comparisonJsonLd({ path, title: h1, description, section: { name:
   <p class="ct-updated">Updated <time datetime={modified}>{formatDate(modified)}</time></p>
   <h2>Short answer</h2>
   <p class="short-answer">{shortAnswer}</p>
-  <p class="ct-third">A third option: <a href="/pricing">PostDelegate</a>, from ${planFor(1).monthly} a month, with MCP for AI assistants and an approval step for the posts they draft. <a href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a></p>
+  <p class="ct-third"><span>A third option: <a href="/pricing">PostDelegate</a>, from ${planFor(1).monthly} a month, with MCP for AI assistants and an approval step for the posts they draft.</span> <a href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a></p>
   <CompareNotes tools={pair} checked={checked} namesPostiz={namesPostiz} />
 
   <h2>At a glance</h2>
@@ -63,7 +64,7 @@ const jsonLd = comparisonJsonLd({ path, title: h1, description, section: { name:
     <table class="ct-table">
       <caption class="sr-only">{left.name} compared with {right.name}</caption>
       <thead><tr><th scope="col">Feature</th><th scope="col">{left.name}</th><th scope="col">{right.name}</th></tr></thead>
-      <tbody>{rows.filter((row) => left[row.key] || right[row.key]).map((row) => <tr><th scope="row">{row.label}</th><td><FactCell fact={left[row.key] as never} vendor={left.name} /></td><td><FactCell fact={right[row.key] as never} vendor={right.name} /></td></tr>)}</tbody>
+      <tbody>{rows.filter((row) => left[row.key] || right[row.key]).map((row) => <tr><th scope="row">{row.label}</th><td><FactCell fact={left[row.key] as never} vendor={left.name} missingLabel={row.missingLabel} /></td><td><FactCell fact={right[row.key] as never} vendor={right.name} missingLabel={row.missingLabel} /></td></tr>)}</tbody>
     </table>
   </div>
 

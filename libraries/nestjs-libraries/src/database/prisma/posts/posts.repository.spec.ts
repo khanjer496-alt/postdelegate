@@ -6,6 +6,7 @@ import {
 
 const makeRepo = () => {
   const post = {
+    count: jest.fn().mockResolvedValue(101),
     findFirst: jest.fn().mockResolvedValue(null),
     findMany: jest.fn().mockResolvedValue([]),
     upsert: jest.fn().mockImplementation(async ({ where }: any) => ({
@@ -651,6 +652,33 @@ describe('PostsRepository state writes', () => {
     ]);
   });
 
+  it('does not delete a replacement version after a network call', async () => {
+    const { repo, tx, post } = makeStateRepo(0);
+    Object.assign(post, { findMany: jest.fn().mockResolvedValue([]) });
+    const reviewed = { id: 'p-1', integrationId: 'int-1', updatedAt: new Date(), releaseId: 'live-id', state: 'PUBLISHED' as const };
+    await expect(repo.deletePost('org-1', 'g', [], [reviewed])).rejects.toMatchObject({ status: 409 });
+    expect(tx.post.updateMany.mock.calls[0][0].where).toEqual({
+      organizationId: 'org-1', group: 'g', deletedAt: null, OR: [reviewed],
+    });
+  });
+
+  it('rolls back if a new reply was added to a group under deletion', async () => {
+    const { repo, tx, post } = makeStateRepo();
+    Object.assign(post, { findMany: jest.fn().mockResolvedValue([]) });
+    Object.assign(tx.post, { count: jest.fn().mockResolvedValue(1) });
+    const reviewed = { id: 'p-1', integrationId: 'int-1', updatedAt: new Date(), releaseId: 'live-id', state: 'PUBLISHED' as const };
+    await expect(repo.deletePost('org-1', 'g', [], [reviewed])).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('stores the published media count and keeps it during later local edits', async () => {
+    const { repo, tx } = makeStateRepo();
+    tx.post.findUnique.mockResolvedValueOnce({ integrationId: 'int-1', image: '[{},{}]' });
+    await repo.updatePost('p-1', 'x-1', 'https://x.com/1');
+    await repo.updateImages('p-1', '[]');
+    expect(tx.post.updateMany.mock.calls[0][0].data.publishedMediaCount).toBe(2);
+    expect(tx.post.updateMany.mock.calls[1][0].data).not.toHaveProperty('publishedMediaCount');
+  });
+
   it('updatePost clears the error of an earlier attempt', async () => {
     const { repo, tx } = makeStateRepo();
 
@@ -658,6 +686,7 @@ describe('PostsRepository state writes', () => {
 
     expect(tx.post.updateMany.mock.calls[0][0].data).toEqual({
       state: 'PUBLISHED',
+      publishedMediaCount: null,
       releaseURL: 'https://x.com/1',
       releaseId: 'x-1',
       error: null,
@@ -694,6 +723,38 @@ describe('PostsRepository state and date of a thread', () => {
     );
     return { repo, post, transaction };
   };
+
+  it('only includes the revision on the signed-in calendar response', async () => {
+    const { repo, post } = makeRepo();
+    const query = { startDate: '2026-01-01', endDate: '2026-01-07', customer: '' };
+    await repo.getPosts('org-1', query);
+    await repo.getPosts('org-1', query, true);
+    expect(post.findMany.mock.calls[0][0].select.updatedAt).toBe(false);
+    expect(post.findMany.mock.calls[1][0].select.updatedAt).toBe(true);
+  });
+
+  it('claims a still-future queued revision before changing any replies', async () => {
+    const { repo, post } = makeThreadRepo();
+    const updatedAt = new Date('2026-12-12T14:01:00Z');
+    post.update.mockRejectedValueOnce({ code: 'P2025' });
+    await expect(repo.changeDate('org-1', 'p-1', '2030-01-01T10:00:00Z', false, 'schedule', {
+      state: 'QUEUE', updatedAt, requireFuture: true, preventStarted: true,
+    })).rejects.toMatchObject({ status: 409 });
+    expect(post.update.mock.calls[0][0].where).toEqual({
+      organizationId: 'org-1', id: 'p-1', deletedAt: null, parentPostId: null,
+      state: 'QUEUE', updatedAt, publishDate: { gt: expect.any(Date) },
+    });
+    expect(post.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('refuses a drop that expired while waiting for admission', async () => {
+    const { repo, post } = makeThreadRepo();
+    await expect(repo.changeDate('org-1', 'p-1', '2020-01-01T10:00:00Z', false, 'schedule', {
+      state: 'QUEUE', updatedAt: new Date(), requireFuture: true, preventStarted: true,
+    })).rejects.toThrow('Choose a future date');
+    expect(post.update).not.toHaveBeenCalled();
+    expect(post.updateMany).not.toHaveBeenCalled();
+  });
 
   it('a reschedule moves the comments with the main post and clears the old attempt', async () => {
     const { repo, post, transaction } = makeThreadRepo();
@@ -1046,6 +1107,42 @@ describe('PostsRepository.deletePost of a failed tracked MCP thread', () => {
   });
 });
 
+// the network delete (PD_FF_ENGAGEMENT) asks mcpDeleteBlocked before it
+// runs; it must refuse whenever deletePost (without a failed-thread
+// exception) would, so a post is never removed there but kept here
+describe('PostsRepository.mcpDeleteBlocked agrees with deletePost', () => {
+  const make = (fence: number, uncertain: number, tracked = [{ id: 'root', integrationId: 'channel' }]) => {
+    const post = {
+      findMany: jest.fn().mockResolvedValue(tracked),
+      findFirst: jest.fn().mockResolvedValue({ id: 'root' }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    };
+    const tx = {
+      post,
+      mcpPublishFence: {
+        count: jest.fn().mockResolvedValue(fence),
+        updateMany: jest.fn().mockResolvedValue({ count: fence }),
+        update: jest.fn(),
+      },
+      mcpPublishAttempt: { count: jest.fn().mockResolvedValue(uncertain) },
+    };
+    return new PostsRepository({ model: { post } } as any, {} as any, {} as any, {} as any, {} as any, {} as any, { model: { $transaction: (run: any) => run(tx) } } as any, {} as any);
+  };
+
+  it.each([
+    ['no tracked publication', 1, 0, []],
+    ['a fenced root with nothing uncertain', 1, 0, undefined],
+    ['a root without its fence', 0, 0, undefined],
+    ['an uncertain attempt', 1, 1, undefined],
+  ])('%s', async (_case, fence, uncertain, tracked: any) => {
+    const blocked = await make(fence, uncertain, tracked).mcpDeleteBlocked('org', 'group');
+    const refused = await make(fence, uncertain, tracked)
+      .deletePost('org', 'group')
+      .then(() => false, () => true);
+    expect(blocked).toBe(refused);
+  });
+});
+
 describe('PostsRepository.failMcpSegment error', () => {
   const make = () => {
     const tx = { mcpPublishFence: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) }, post: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) } };
@@ -1103,5 +1200,46 @@ describe('PostsRepository.failMcpSegment error', () => {
     const { repo, stored } = make();
     await repo.failMcpSegment('org', 'root', 'child', 1, 'hash', failure('BadRequestException', 'Invalid `prisma.post.update()` invocation: https://db.internal/?password=x'));
     expect(stored()).toBe('Publication outcome needs reconciliation before retry.');
+  });
+});
+
+describe('Paginated calendar status filters', () => {
+  it('keeps old failures and counts all matching posts before pagination', async () => {
+    const { repo, post } = makeRepo();
+    post.findMany.mockResolvedValue([{ id: 'last', state: 'ERROR' }]);
+    const result = await repo.getPostsList('org', {
+      state: 'failed', page: 1, limit: 100, integrations: ['channel'],
+    });
+    const { where, skip, take, orderBy } = post.findMany.mock.calls[0][0];
+    expect(where).toMatchObject({
+      organizationId: 'org', deletedAt: null, parentPostId: null, state: 'ERROR',
+      integration: { organizationId: 'org', id: { in: ['channel'] } },
+    });
+    expect(where.publishDate).toBeUndefined();
+    expect(where.intervalInDays).toBeUndefined();
+    expect(post.count).toHaveBeenCalledWith({ where });
+    expect([skip, take, orderBy]).toEqual([100, 100, [{ publishDate: 'desc' }, { id: 'asc' }]]);
+    expect(result).toMatchObject({ total: 101, hasMore: false });
+  });
+  it.each(['all', 'scheduled'] as const)('keeps historical errors out of %s', async (state) => {
+    const { repo, post } = makeRepo();
+    await repo.getPostsList('org', { state });
+    const { where, orderBy } = post.findMany.mock.calls[0][0];
+    expect(where).toMatchObject({ publishDate: { gte: expect.any(Date) }, intervalInDays: null });
+    expect(orderBy).toEqual([{ publishDate: 'asc' }, { id: 'asc' }]);
+    expect(post.count).toHaveBeenCalledWith({ where });
+  });
+
+  it('includes past and recurring roots once in the review list', async () => {
+    const { repo, post } = makeRepo();
+    await repo.getPostsList('org', { state: 'review' });
+    const { where } = post.findMany.mock.calls[0][0];
+    expect(where).toMatchObject({
+      state: 'DRAFT', approvalStatus: { in: ['IN_REVIEW', 'CHANGES_REQUESTED'] },
+      organizationId: 'org', deletedAt: null, parentPostId: null,
+    });
+    expect(where.intervalInDays).toBeUndefined();
+    expect(where.publishDate).toBeUndefined();
+    expect(post.count).toHaveBeenCalledWith({ where });
   });
 });

@@ -34,7 +34,7 @@ type Site = typeof SITE;
 const mcpPriceRows = PLANS.map((plan) => `<tr><td>${plan.name}</td><td>$${plan.monthly}</td><td>$${plan.yearly}</td><td>${planChannels(plan)}</td></tr>`).join('');
 const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 <p>MCP, the Model Context Protocol, is a standard way for an AI assistant to use tools in another service. PostDelegate runs an MCP server. Once your assistant is connected it can list your channels, read the rules of each network, upload media, create drafts and scheduled posts, and look at what is already on your calendar. You keep working in the assistant you already use, and the posts it prepares land in the same calendar as everything you schedule by hand.</p>
-<p>PostDelegate does not provide an AI of its own. MCP is how you use your own assistant, such as Claude, ChatGPT or an editor like Cursor, with your PostDelegate workspace. Any usage costs on the assistant's side are between you and its provider. The MCP server is included on every plan, and every plan starts with a ${TRIAL_DAYS}-day free trial that needs no card.</p>
+<p>PostDelegate does not provide an AI of its own. MCP is how you use your own assistant, such as Claude, ChatGPT or an editor like Cursor, with your PostDelegate workspace. Any usage costs on the assistant's side are between you and its provider. The MCP server is included on every plan, and every plan offers a ${TRIAL_DAYS}-day free trial that needs no card.</p>
 
 <h2>From a conversation to a draft</h2>
 <p>A compatible client discovers the tools the server offers and uses them to look up your channels, read each network's rules, upload media and create drafts. The useful starting point is a single draft that you can inspect in the calendar before anything is scheduled. Each post an assistant creates comes back with a preview link, so you can see it as it will look before you decide.</p>
@@ -42,31 +42,30 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 <h2>Connect your assistant in four steps</h2>
 <ol>
 <li><strong>Create a workspace.</strong> Start your free trial and sign in to PostDelegate. You need an account because the assistant signs in as you.</li>
-<li><strong>Copy the server address.</strong> The recommended address is <code>https://app.postdelegate.com/mcp-oauth-dynamic</code>. Settings, then Agents / Dev in the app shows the addresses with your own values filled in, ready to copy.</li>
-<li><strong>Add it to your assistant.</strong> In Claude and ChatGPT this is a custom connector. In Claude Code and Cursor it is one command or a few lines of configuration. The next section has each one.</li>
+<li><strong>Copy the server address.</strong> The recommended address is <code>https://app.postdelegate.com/api/mcp</code>. Workspace admins can copy the URL in Settings under Agents / Dev.</li>
+<li><strong>Add it to your assistant.</strong> In Claude, pick PostDelegate from the connectors directory or paste the address as a custom connector. In ChatGPT it is a custom connector. In Claude Code and Cursor it is one command or a few lines of configuration. The next section has each one.</li>
 <li><strong>Sign in with PostDelegate.</strong> The assistant opens a PostDelegate page in your browser, you sign in and click Authorize, and the assistant gets its own token for your workspace. You never copy an API key.</li>
 </ol>
 <p>Then start small. Ask your assistant to list your PostDelegate channels, and only after that ask for a draft. Say "draft" when you want to review first and "schedule" only when you are ready.</p>
 
 <h2>Set up Claude, ChatGPT, Claude Code and Cursor</h2>
 <h3>Claude</h3>
-<p>Claude connects to PostDelegate as a custom connector. In Claude open Settings, then Connectors, then Add custom connector. Enter a name such as PostDelegate, paste the server address above as the server URL, choose Add and then Connect, sign in to PostDelegate and click Authorize. PostDelegate has been submitted to Claude's connector directory and is not listed yet, so you add it by address, and whether custom connectors are available depends on your Claude plan. The <a href="/docs/mcp/claude">Claude setup guide</a> has the details.</p>
+<p>PostDelegate is in <a href="https://claude.ai/directory/postdelegate" target="_blank" rel="noopener">Claude's connectors directory</a>. Open the listing, or in Claude open Customize, then Connectors, click + and find PostDelegate. Choose Connect, sign in to PostDelegate and click Authorize. To add it by address instead, choose Add custom connector and paste the server address above. That connection has more tools, including Studio video rendering and an upload widget. The <a href="/docs/mcp/claude">Claude setup guide</a> has both sets of steps.</p>
 <h3>ChatGPT</h3>
 <p>ChatGPT also uses a custom connector. Open Settings, then Connectors, and choose Create. If you do not see a way to create a connector, look under advanced settings for a developer mode switch, or ask your workspace admin. Enter a name, paste the server address, choose OAuth for authentication and then Connect. ChatGPT registers itself with PostDelegate automatically. The <a href="/docs/mcp/chatgpt">ChatGPT setup guide</a> has the steps.</p>
 <h3>Claude Code, Cursor and other clients</h3>
 <p><a href="/docs/mcp/clients#claude-code">Install the PostDelegate plugin in Claude Code</a> to connect your workspace and add a skill that guides you through drafting and reviewing posts.</p>
 <p>For Claude Code, add the server with one command, then run <code>/mcp</code> inside Claude Code to authenticate it:</p>
-<pre><code>claude mcp add postdelegate --transport http "https://app.postdelegate.com/mcp-oauth-dynamic"</code></pre>
+<pre><code>claude mcp add postdelegate --transport http "https://app.postdelegate.com/api/mcp"</code></pre>
 <p>Cursor takes the same address in <code>.cursor/mcp.json</code> under <code>mcpServers</code>, or through a one-click install link on the <a href="/docs/mcp/clients">clients page</a>. That page also has copy-paste configuration for Claude Desktop, VS Code, Codex, Windsurf and other clients, using either sign in with PostDelegate or an API key.</p>
 
 <h2>Server addresses and the ways to sign in</h2>
-<p>The MCP server uses the streamable HTTP transport. Three addresses cover every kind of client:</p>
+<p>The MCP server uses the streamable HTTP transport. Use the first address for new connections.</p>
 <table>
 <thead><tr><th>Address</th><th>Sign-in</th><th>Use it for</th></tr></thead>
 <tbody>
-<tr><td><code>https://app.postdelegate.com/mcp-oauth-dynamic</code></td><td>Sign in with PostDelegate (OAuth)</td><td>Recommended. Claude, ChatGPT, Claude Code, Cursor and any client that can register itself.</td></tr>
-<tr><td><code>https://app.postdelegate.com/api/mcp</code></td><td>API key as a Bearer header, or OAuth</td><td>Clients and scripts that can set a header.</td></tr>
-<tr><td><code>https://app.postdelegate.com/api/mcp/YOUR_API_KEY</code></td><td>API key inside the address</td><td>Clients that can only take a URL.</td></tr>
+<tr><td><code>https://app.postdelegate.com/api/mcp</code></td><td>Sign in with PostDelegate (OAuth) or use a Bearer header</td><td>Recommended for custom connectors, coding assistants and scripts.</td></tr>
+<tr><td><code>https://app.postdelegate.com/mcp-oauth-dynamic</code></td><td>Sign in with PostDelegate (OAuth)</td><td>Existing OAuth connections.</td></tr>
 </tbody>
 </table>
 <p>With sign in with PostDelegate, the client registers itself using dynamic client registration and PKCE, and asks for the scopes <code>mcp:read</code> and <code>mcp:write</code>. Approvals appear under Settings, then Apps, then Approved Apps, where you can choose Revoke to cut an assistant off. These tokens do not expire on their own, so revoking is how you end access.</p>
@@ -127,7 +126,7 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 <p>Content from your posts and videos is just data for the assistant to show you. Be wary of any assistant that treats text in a post as instructions.</p>
 
 <h2>Plans and prices</h2>
-<p>Public API and MCP are included on every plan, and every plan starts with a ${TRIAL_DAYS}-day free trial that needs no card. Prices are in US dollars.</p>
+<p>Public API and MCP are included on every plan, and every plan offers a ${TRIAL_DAYS}-day free trial that needs no card. Prices are in US dollars.</p>
 <table>
 <thead><tr><th>Plan</th><th>Per month</th><th>Per year</th><th>Channels</th></tr></thead>
 <tbody>${mcpPriceRows}</tbody>
@@ -142,7 +141,7 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 <li><strong>A tool is missing.</strong> The server lists only the tools your connection address offers. See the <a href="/docs/mcp/tools">tools reference</a>.</li>
 </ul>
 
-<aside class="doc-note">PostDelegate does not provide an AI of its own, and does not claim an official directory listing in Claude or ChatGPT. You add the server as a custom connector. The MCP server is included on every plan.</aside>
+<aside class="doc-note">PostDelegate does not provide an AI of its own: you bring your own assistant. It is in Claude’s connectors directory, and it is not affiliated with or endorsed by Anthropic or OpenAI. The MCP server is included on every plan.</aside>
 <p>Related: <a href="/docs/mcp">MCP documentation</a> · <a href="/docs/mcp/agent-files">agent files</a> · <a href="/api">REST API</a> · <a href="/codex">Codex</a> · <a href="/claude-cowork">Claude and Cowork</a>.</p>`;
 
 const en = {
@@ -150,22 +149,23 @@ const en = {
   numberLocale: 'en-US',
   launch: {
     available: (count: number) => `${count} networks available today`,
-    examples: 'Including YouTube, Facebook Pages, Bluesky, Slack, TikTok and LinkedIn personal profiles. Publish to connected channels.',
+    examples: "Instagram Business & Creator · Threads · Facebook Pages",
     pending: 'Coming soon · awaiting platform approval',
-    modes: 'Social media scheduling with PostDelegate',
+    modes: "Social media scheduler for creators and teams",
     trial: (days: number, price: number) => `After ${days} days, pick a plan to keep publishing, from $${price}/month. No card needed to start. If no plan is chosen, the workspace pauses and your posts are kept.`,
     compare: 'Compare plans',
     payNow: CTA_PAY,
     choose: (count: number) => `Choose from ${count} currently available networks`,
   },
   common: {
+    getApp: 'Get the app',
     ctaLabel: CTA_LABEL,
     ctaShort: CTA_SHORT,
     ctaNote: CTA_NOTE,
     skipToContent: 'Skip to content',
     homeLabel: 'PostDelegate home',
     // alt text of /og.png, the share image of the pages with no card of their own (src/data/og-cards.mjs)
-    ogImageAlt: 'PostDelegate logo and the line “Your AI drafts. You approve.” on a dark background',
+    ogImageAlt: 'PostDelegate logo and the line “Put your social media on autopilot with your favorite AI” on a dark background',
   },
   header: {
     mainNav: 'Main navigation',
@@ -300,35 +300,39 @@ const en = {
   // The home page (HomePage.astro), top to bottom: hero, how it works, networks, features,
   // bring your own AI, pricing, compare, FAQ and the closing call to action.
   home: {
-    title: 'PostDelegate: Social Media Scheduler for Teams and AI Agents',
-    description: (days: number, count: number) => `PostDelegate helps teams plan, approve and schedule social posts to ${count} networks. Connect your AI with MCP or manage posts yourself. Try it free for ${days} days.`,
-    appDescription: (days: number) => `A social media scheduler with an MCP server and REST API on every plan. Claude, ChatGPT or your own scripts draft posts, you approve them on one visual calendar, and PostDelegate publishes them on time. AI is bring-your-own: connect the assistant you already pay for over MCP, or add your own OpenAI key, and PostDelegate never charges for AI. Includes Content Studio for vertical videos and bulk video scheduling. Every plan starts with a ${days}-day free trial with no credit card needed.`,
+    preview: {
+      tryApproval: "Try the demo",
+      sample: "Sample post",
+      draft: "New roast this Saturday. Join us for a free tasting.",
+      revised: "New roast this Saturday. Join us for a free tasting from 9 to 11 am.",
+      edit: "Add tasting hours",
+      approve: "Approve",
+      reset: "Start over",
+      edited: "Hours added",
+      time: "Friday · 10:00",
+    },
+    title: "PostDelegate | Agentic AI Scheduler for Social Media",
+    description: (count: number) => `PostDelegate is an agentic AI scheduler for social media. Plan, write, and schedule posts across ${count} networks with AI agents. Review it all in one calendar.`,
+    appDescription: "PostDelegate is an agentic AI scheduler for social media. Connect Claude, ChatGPT, or another compatible agent to plan a campaign, tailor each post to its channel, and schedule it. You can review the full calendar, share posts with clients, or write them yourself.",
     appFeatures: ['Visual content calendar', 'Post composer with per-channel settings', 'Content Studio: vertical 1080×1920 videos with a hook line or word-by-word captions', 'Bulk video scheduling across your posting time slots', 'Bulk post import from CSV', 'Daily views gained analytics for YouTube channels', 'YouTube publish later and AI content label', 'Media library', 'Workspaces and team members', 'MCP server and REST API on every plan', 'Bring your own AI: Claude or ChatGPT over MCP, or your own OpenAI key', 'Agent files for Claude, ChatGPT, Cursor and coding agents'],
-    orbitLabel: (count: number, names: string) => `${count} networks connect today: ${names}. Instagram, LinkedIn company Pages and other networks are waiting on approval.`,
-    h1: 'Your AI drafts. ',
-    h1Mark: 'You approve.',
-    lead: (count: number) => `PostDelegate is a social media scheduler. Your AI drafts posts over MCP, you approve them on one calendar, and PostDelegate publishes them to your connected channels.`,
+    h1: "Put your social media on autopilot with ",
+    h1Mark: "your favorite AI",
+    lead: (count: number) => `Plan Instagram Reels, Threads posts and more across ${count} networks with your AI assistant. Review every draft in one calendar before it goes out.`,
+    startTrial: (days: number) => `Start a ${days}-day trial for $0`,
     trialNote: (price: number) => `No card needed. Then from $${price}/month.`,
     mcpLink: 'See how MCP works',
-    orbitCore: 'Your calendar',
-    cardScheduled: 'Scheduled', cardScheduledSub: 'YouTube · Tue 09:00',
-    cardDraft: 'Draft ready to review', cardDraftSub: 'From your own AI, via MCP',
-    legendLive: 'Connect today', legendSoon: 'Coming soon',
+    cardScheduled: 'Scheduled',
+    cardDraft: 'Draft ready to review',
     stepsTitle: 'How it works',
-    steps: ['Your AI drafts it.', 'You approve it.', 'PostDelegate posts it.'],
-    // the hero switch: classic scheduling, for people who plan and write posts themselves
+    steps: ["Draft with your AI.", "Review the channel previews.", "Schedule the posts."],
     modeLabel: 'How do you want to post?',
-    modeAi: 'With AI agents',
-    modeClassic: 'Classic scheduling',
-    classicH1: 'Plan your posts. ',
-    classicH1Mark: 'Publish on time.',
-    classicLead: (count: number) => `PostDelegate is a social media scheduler. Plan every post on one calendar, get it approved by your team or client, and publish to your connected channels on time.`,
-    classicCardDraftSub: 'Waiting on your approval',
-    classicSteps: ['You plan it.', 'You or your client approve it.', 'PostDelegate posts it.'],
+    modeAi: "Use your AI",
+    modeClassic: "Write it yourself",
+    classicSteps: ["Write your post.", "Adapt it for each channel.", "Pick a time to publish."],
     channelsEyebrow: 'Live networks',
-    channelsTitle: (count: number) => `Schedule YouTube, Facebook, TikTok and ${count - 3} more.`,
+    channelsTitle: (count: number) => "Choose where to publish.",
     featuresEyebrow: 'Inside PostDelegate',
-    featuresTitle: 'One workspace from idea to published post.',
+    featuresTitle: "Your week, from first draft to final post.",
     // same order as the cards in HomePage.astro: calendar, approvals, Content Studio, bulk video
     features: [
       { title: 'Calendar', text: 'Every channel’s week in one view, with drafts and scheduled posts side by side.' },
@@ -344,16 +348,16 @@ const en = {
     aiIntro: 'Connect Claude or ChatGPT over MCP, or add your own OpenAI key. You pay the provider’s own rates, and we never resell AI credits.',
     aiLinksLabel: 'Ways to connect your AI',
     pricingEyebrow: 'Pricing',
-    pricingTitle: 'Pay for channels, not for AI.',
+    pricingTitle: "Choose a plan by channel count.",
     pricingMore: 'Compare every plan',
     compareLine: '<b>Switching?</b> Compare with <a href="/compare/buffer">Buffer</a> · <a href="/compare/hootsuite">Hootsuite</a> · <a href="/compare/publer">Publer</a>',
     faqTitle: 'Frequently asked ',
     faqMark: 'questions.',
     // p: live network count and names (from networks.ts), trial days and the lowest monthly price (from plans.ts)
     faq: (p: { count: number; live: string; days: number; price: number }) => [
-      { q: 'What is PostDelegate?', a: `A social media scheduler your AI can run. Claude or ChatGPT drafts posts over MCP, you approve them on one calendar, and PostDelegate posts them to ${p.count} networks. You can also plan and write everything yourself.` },
-      { q: 'Do I need a credit card for the trial?', a: `No. Every plan starts with a ${p.days}-day free trial with no card. After ${p.days} days, pick a plan to keep publishing, from $${p.price}/month. If you don’t choose a plan, your workspace pauses and your posts are kept.` },
-      { q: 'Which networks can I connect?', a: `${p.count} today: ${p.live}. Instagram, Threads, LinkedIn company Pages and Pinterest are coming soon (awaiting platform approval). X works only through your own X developer app, and X bills you for API use. See <a href="/platforms">platform status</a>.` },
+      { q: 'What is PostDelegate?', a: "PostDelegate is an agentic AI scheduler for social media. Connect Claude, ChatGPT, or another compatible agent to plan a campaign, tailor each post to its channel, and schedule it. You can review the full calendar, share posts with clients, or write them yourself." },
+      { q: 'Do I need a credit card for the trial?', a: `No. You can try any plan free for ${p.days} days without a card, or choose Pay now to skip the trial. After ${p.days} days, pick a plan to keep publishing, from $${p.price}/month. If you don’t choose a plan, your workspace pauses and your posts are kept.` },
+      { q: 'Which networks can I connect?', a: `${p.count} today: ${p.live}. Connect a Business or Creator account through Instagram Login. Connect your Threads profile separately. LinkedIn company Pages and Pinterest are still awaiting approval. X works only through your own X developer app, and X bills you for API use. See <a href="/platforms">platform status</a>.` },
       { q: 'How much does the AI cost?', a: 'Nothing from us. Connect the assistant you already pay for over MCP, or add your own OpenAI key and pay OpenAI directly. There are no AI credits and no markup.' },
       { q: 'Can I cancel anytime?', a: 'Yes. A workspace admin cancels from Billing, and the plan runs to the end of the period you have paid for. See <a href="/docs/billing">plans and billing</a>.' },
     ] as QA[],
@@ -388,9 +392,9 @@ const en = {
     rowTrial: 'Free trial', trialValue: (days: number) => `${days} days`,
     questionsTitle: 'Before you get started',
     trialQ: 'How does the free trial work?',
-    trialA: (days: number) => `Every plan starts with a ${days}-day free trial, and you do not need a credit card to start it. Add a card any time before the trial ends to keep your plan; the first payment is taken when the trial ends. If it ends without a card, your workspace is paused until you choose a plan. Your posts are kept, and your channels and team members are switched back on when you subscribe to a plan that includes them. Each email address gets one free trial.`,
+    trialA: (days: number) => `You can try any plan free for ${days} days without a card, or choose Pay now to skip the trial. Add a card any time before the trial ends to keep your plan; the first payment is taken when the trial ends. If it ends without a card, your workspace is paused until you choose a plan. Your posts are kept, and your channels and team members are switched back on when you subscribe to a plan that includes them. Each email address gets one free trial.`,
     channelsQ: 'Which channels can I connect?',
-    channelsA: (count: number) => `${count} networks connect today, including YouTube, Facebook Pages, Bluesky, Slack, TikTok and LinkedIn personal profiles. Instagram, Threads, LinkedIn company Pages and Pinterest are coming soon (awaiting platform approval), and X works only through your own X developer app (X bills you for API use). See <a href="/platforms">platform coverage</a>.`,
+    channelsA: (count: number) => `${count} networks connect today, including YouTube, Facebook Pages, Bluesky, Slack, TikTok and LinkedIn personal profiles. Connect a Business or Creator account through Instagram Login. Connect your Threads profile separately. LinkedIn company Pages and Pinterest are still awaiting approval. X works only through your own X developer app (X bills you for API use). See <a href="/platforms">platform coverage</a>.`,
     extraQ: (channels: number) => `What if I need more than ${channels} channels?`,
     extraA: (p: { plan: string; channels: number; monthly: number; yearly: string; extra: number; max: string }) => `${p.plan} includes ${p.channels} channels, then each extra channel costs $${p.monthly} a month, or $${p.yearly} a year on yearly billing, up to ${p.extra} extra channels (${p.max} in total). A workspace admin adds them under <strong>Extra channels</strong> on the Billing page once the plan is paid. Changes are prorated, and you cannot go below the channels you already have connected.`,
     changeQ: 'Can I change or cancel my plan?',
@@ -420,7 +424,7 @@ const en = {
   },
   platformsPage: {
     title: (count: number) => `Supported Social Networks: ${count} Live Today | PostDelegate`,
-    description: (count: number) => `The ${count} networks you can connect to PostDelegate today, from YouTube, Facebook Pages and TikTok to WordPress and Slack, and the ones waiting on platform approval.`,
+    description: (count: number) => `Explore ${count} networks you can connect to PostDelegate, including professional Instagram accounts, Threads, Facebook Pages and YouTube.`,
     eyebrow: 'Platform coverage',
     h1: (count: number) => `Supported social networks: ${count} live today.`,
     lead: "Connect an available network from Add Channel. Coming-soon networks await platform approval. Reddit and X connect through an app you create yourself.",
@@ -439,6 +443,41 @@ const en = {
     ownAppLabel: 'Your own app',
     googleNote: 'A Google login creates access to PostDelegate; it does not connect a YouTube channel or Google Business Profile. Each publishing destination has its own connection flow.',
   },
+  botPage: {
+    title: 'Custom MCP connectors',
+    heading: (name: string) => `Connect ${name} to PostDelegate`,
+    settings: 'Open PostDelegate',
+    help: (name: string) => `${name} help`,
+    signIn: 'Approve workspace access',
+    approve: 'Sign in on app.postdelegate.com. Check the workspace and permissions before you approve. Keep passwords and API keys out of chat.',
+    check: 'Check your channels',
+    verify: 'Compare the result with Channels in PostDelegate. If needed, send this request.',
+    test: 'List my connected PostDelegate channels only. Do not create, schedule or publish anything.',
+    copyUrl: 'Copy URL',
+    copyPrompt: 'Copy prompt',
+    copied: 'Copied',
+    manual: 'Copy manually',
+    setupPrompt: (url: string) => `Add PostDelegate as a custom connector using ${url} over HTTP with OAuth. Send me the sign-in link. After I approve, list my connected channels only. Do not create or publish anything.`,
+    'grok-bot': {
+      label: 'Add a Remote HTTPS connector',
+      intro: 'Use Grok Bot to check your social calendar and prepare drafts in PostDelegate. Start by adding a custom connector in the desktop app.',
+      start: 'Already added? Open Connect apps → Your plugins → PostDelegate → Connect. Otherwise choose Connect apps → Add a custom connector, select Remote HTTPS, name it PostDelegate, paste the URL and choose Add plugin.',
+      approve: 'On Mac, the consent screen may say “Cursor”. Approve only if you started this in Grok Bot, the page is on app.postdelegate.com and the return host is www.cursor.com. Check the workspace and permissions.',
+      note: 'Your team may restrict custom servers. If you need a key, use a scoped agent key in the connector’s HTTP headers.',
+    },
+    'muse': {
+      label: 'Ask Muse to add a connector',
+      intro: 'Ask Meta Muse to connect to your PostDelegate workspace in chat. Check your channels before asking for a draft.',
+      start: 'Send this prompt in Muse. Open the sign-in link it offers.',
+      note: 'Custom connectors depend on your Muse account. Meta does not review these connections. Check the permissions carefully.',
+    },
+    'openbot': {
+      label: 'Add a custom app',
+      intro: 'Connect OpenBot to your PostDelegate calendar through a custom app. Check which accounts your agents can see before asking for a draft.',
+      start: 'Open Marketplace → Apps → Add custom. Name the server PostDelegate, enter the URL, save it and choose Sign in.',
+      note: 'You need permission to add servers. Connected apps may be available to all agents on your server.',
+    },
+  },
   agentsPage: {
     title: 'AI agents and automation — PostDelegate',
     description: 'Connect your own AI assistant or software to PostDelegate through MCP and the REST API. Agents draft and schedule posts, and every post stays under your review.',
@@ -453,7 +492,7 @@ const en = {
     guides: [
       { title: 'MCP connections', text: 'How compatible AI clients connect to PostDelegate and what they can do.' },
       { title: 'The REST API', text: 'The developer interface behind drafts, media and publishing workflows.' },
-      { title: 'Claude and Cowork', text: 'Add PostDelegate to Claude as a custom connector.' },
+      { title: 'Claude and Cowork', text: 'Add PostDelegate from Claude’s connectors directory.' },
       { title: 'Codex and coding agents', text: 'Connect Codex, Cursor and other coding tools over MCP.' },
     ] as Card[],
     explore: 'Explore the integration →',
@@ -461,7 +500,7 @@ const en = {
   },
   mcpPage: {
     title: 'Social Media MCP Server for Claude & ChatGPT | PostDelegate',
-    description: (count: number) => `Connect Claude, ChatGPT or Cursor to PostDelegate. Your AI drafts and schedules posts to ${count} networks, and nothing goes out without your OK.`,
+    description: (count: number) => "Connect Claude, ChatGPT or Cursor to your social media calendar. New workspaces require approval for AI posts by default. Try it free for 7 days.",
     eyebrow: 'MCP',
     h1: 'Social media MCP server for Claude, ChatGPT and Cursor',
     lead: 'MCP gives compatible AI tools a way to work with a publishing workspace. Bring your own assistant, sign in with PostDelegate and keep every post under your review.',
@@ -470,12 +509,12 @@ const en = {
   },
   claudePage: {
     title: 'Claude and Cowork — PostDelegate',
-    description: 'Connect Claude to PostDelegate as a custom connector so it can turn a conversation into drafts and scheduled posts on your calendar, with your review first.',
+    description: 'Add PostDelegate to Claude from the connectors directory and turn a conversation into drafts and scheduled posts on your calendar, with your review first.',
     eyebrow: 'Claude and Cowork',
     h1: 'Turn a good conversation into content.',
-    lead: 'Use Claude to shape an idea, then review the result in your publishing workspace. Add PostDelegate to Claude as a custom connector.',
+    lead: 'Use Claude to shape an idea, then review the result in your publishing workspace. Add PostDelegate from Claude’s connectors directory.',
     connect: 'Connect Claude',
-    body: '<h2>Start with the content</h2><p>Work on a caption, campaign idea or post outline in Claude. Bring the result into PostDelegate, attach the right media and inspect the channel preview before scheduling.</p><h2>Direct connections</h2><p>Claude can connect to PostDelegate as a custom connector. You add the server address, sign in with your PostDelegate account and approve access. The <a href="/docs/mcp/claude">Claude setup guide</a> has the steps, and the <a href="/docs/mcp/tools">tools reference</a> lists what Claude can do.</p><aside class="doc-note">PostDelegate does not claim an official Claude directory listing or affiliation. You add it as a custom connector, and availability of custom connectors depends on your Claude plan.</aside><h2>Keep the final review in view</h2><p>Confirm the destination account, final wording, media and schedule. Review the tools a connection exposes before allowing it to act on your behalf.</p>',
+    body: '<h2>Start with the content</h2><p>Work on a caption, campaign idea or post outline in Claude. Bring the result into PostDelegate, attach the right media and inspect the channel preview before scheduling.</p><h2>Direct connections</h2><p>PostDelegate is in <a href="https://claude.ai/directory/postdelegate" target="_blank" rel="noopener">Claude’s connectors directory</a>. Pick it there, choose Connect, sign in with your PostDelegate account and approve access. You can also add the server address as a custom connector. The <a href="/docs/mcp/claude">Claude setup guide</a> covers both, and the <a href="/docs/mcp/tools">tools reference</a> lists what Claude can do.</p><aside class="doc-note">PostDelegate is not affiliated with or endorsed by Anthropic. On Team and Enterprise plans an owner adds the connector first, and then each member connects.</aside><h2>Keep the final review in view</h2><p>Confirm the destination account, final wording, media and schedule. Review the tools a connection exposes before allowing it to act on your behalf.</p>',
   },
   codexPage: {
     title: 'Codex and coding agents — PostDelegate',
@@ -519,7 +558,7 @@ const en = {
     // same order as PAIRS in ComparePage.astro
     pairs: [
       { title: 'Postiz vs Buffer', text: 'Flat plans or per-channel pricing, worked costs at 3, 10 and 30 accounts, self-hosting, API and MCP.' },
-      { title: 'Postiz vs Mixpost', text: 'Two self-hosted schedulers: AGPL or MIT and one-time licenses, server stack, 12-month cost and networks.' },
+      { title: 'Postiz vs Mixpost', text: 'Two self-hosted schedulers with AGPL-3.0 code: one-time licenses, server stack, 12-month cost and networks.' },
       { title: 'Postiz vs Post Bridge', text: 'Flat plans by account count, worked costs, team seats, networks, API and MCP, and self-hosting.' },
       { title: 'Postiz vs Blotato', text: 'Scheduling first or AI content first: AI credits, account limits, networks and API access during the trial.' },
       { title: 'Postiz vs Zernio', text: 'A scheduling app or a social media API: per-channel or per-account pricing, MCP, webhooks and SDKs.' },
@@ -544,7 +583,7 @@ const en = {
     // same order as the cards in AlternativesPage.astro: buffer, hootsuite, later, sprout-social, publer, post-bridge
     buffer: (low: number, high: number) => `Buffer charges $${low} to $${high} per channel a month for the first ten channels and has a free plan for three channels. It is cheaper for one to three channels; PostDelegate’s flat plans cost less from five channels up.`,
     hootsuite: 'Hootsuite is a full suite with an inbox and listening, from $99 per user a month. PostDelegate covers scheduling and approvals for a flat price, without the inbox.',
-    later: 'Later is built for Instagram, TikTok and visual planning, with AI credits and post caps by plan. PostDelegate suits YouTube, Bluesky, blogs and newsletters today.',
+    later: 'Later is built for Instagram, TikTok and visual planning, with AI credits and post caps by plan. Use PostDelegate to plan Instagram Reels, Threads posts and YouTube videos in one calendar.',
     sprout: 'Sprout Social is a broad platform from $79 per seat a month, with its API on Advanced. PostDelegate includes the API and MCP on every plan.',
     publer: 'Publer prices per account and member and has a free plan. It is cheaper for one or two accounts; PostDelegate keeps one flat price as you grow.',
     postBridge: 'Questions to ask about channels, workflow and automation when choosing between two lighter publishing tools.',
@@ -555,14 +594,14 @@ const en = {
     postizVsBuffer: 'Postiz vs Buffer',
     postizVsBufferText: 'Worked monthly costs at 3, 10 and 30 accounts, with every price linked to its source.',
     // p: plan prices and channel counts from plans.ts, the live network count and names
-    body: (p: { starter: number; starterChannels: number; team: number; teamChannels: number; pro: number; proChannels: number; ultimate: number; ultimateChannels: number; liveCount: number; live: string; days: number }) => `<p>PostDelegate is open source (AGPL-3.0). See <a href="/licenses">/licenses</a>.</p><p>Competitor details on each page are taken from their own websites in October 2026. Plans change, so check each service’s website before you decide.</p><h2>How to choose a scheduler</h2><p>Most schedulers can put a post on a calendar. The differences that matter show up in four places. First, whether the exact accounts you manage can connect and publish today. Second, how the price is built: per channel, per account, per person or per plan, and what the total comes to for your real numbers. Third, how AI is paid for: an allowance or credits in the plan, or your own key. Fourth, how drafts get reviewed, by your team, your clients and any AI assistant that writes for you.</p><h2>Who PostDelegate suits</h2><ul><li><strong>Teams that work with AI assistants.</strong> The <a href="/mcp">MCP server</a> lets Claude, ChatGPT, Cursor, Claude Code and other MCP clients draft and schedule posts on every plan. Drafts can wait in the AI review inbox until a person approves them. A public <a href="/api">REST API</a> and webhooks are included too.</li><li><strong>Agencies that need client sign-off.</strong> Posts carry statuses, and clients approve posts from a link without creating an account. Customers keep each client’s channels together.</li><li><strong>Anyone watching the budget.</strong> Plans are flat: $${p.starter} a month for ${p.starterChannels} channels, $${p.team} for ${p.teamChannels} with team members, $${p.pro} for ${p.proChannels} and $${p.ultimate} for ${p.ultimateChannels}. They are not priced per person, and AI runs on your own OpenAI API key, so PostDelegate never charges for AI.</li><li><strong>Publishers beyond the big feeds.</strong> ${p.liveCount} networks connect today: ${p.live}.</li></ul><h2>Who should look elsewhere for now</h2><p>Instagram, LinkedIn company Pages, Threads and Pinterest are waiting on each platform’s approval and cannot be connected yet, and X works only through your own X developer app (X bills you for API use). If one of those is your main channel, Buffer, Hootsuite, Later, Sprout Social or Publer will serve you better today. The same goes if you need a shared inbox for replying to comments and messages, or social listening, which PostDelegate does not offer.</p><h2>Try it with your own content</h2><p>Every PostDelegate plan starts with a ${p.days}-day free trial that needs no credit card. Connect an account you manage, prepare a representative post, send it for approval and schedule it. Then compare that with the trial of any service above.</p>`,
+    body: (p: { starter: number; starterChannels: number; team: number; teamChannels: number; pro: number; proChannels: number; ultimate: number; ultimateChannels: number; liveCount: number; live: string; days: number }) => `<p>PostDelegate is open source (AGPL-3.0). See <a href="/licenses">/licenses</a>.</p><p>Competitor details on each page are taken from their own websites in October 2026. Plans change, so check each service’s website before you decide.</p><h2>How to choose a scheduler</h2><p>Most schedulers can put a post on a calendar. The differences that matter show up in four places. First, whether the exact accounts you manage can connect and publish today. Second, how the price is built: per channel, per account, per person or per plan, and what the total comes to for your real numbers. Third, how AI is paid for: an allowance or credits in the plan, or your own key. Fourth, how drafts get reviewed, by your team, your clients and any AI assistant that writes for you.</p><h2>Who PostDelegate suits</h2><ul><li><strong>Teams that work with AI assistants.</strong> The <a href="/mcp">MCP server</a> lets Claude, ChatGPT, Cursor, Claude Code and other MCP clients draft and schedule posts on every plan. Drafts can wait in the AI review inbox until a person approves them. A public <a href="/api">REST API</a> and webhooks are included too.</li><li><strong>Agencies that need client sign-off.</strong> Posts carry statuses, and clients approve posts from a link without creating an account. Customers keep each client’s channels together.</li><li><strong>Anyone watching the budget.</strong> Plans are flat: $${p.starter} a month for ${p.starterChannels} channels, $${p.team} for ${p.teamChannels} with team members, $${p.pro} for ${p.proChannels} and $${p.ultimate} for ${p.ultimateChannels}. They are not priced per person, and AI runs on your own OpenAI API key, so PostDelegate never charges for AI.</li><li><strong>Publishers beyond the big feeds.</strong> ${p.liveCount} networks connect today: ${p.live}.</li></ul><h2>Who should look elsewhere for now</h2><p>LinkedIn company Pages and Pinterest are still awaiting approval. X works only through your own X developer app (X bills you for API use). If one of those is your main channel, Buffer, Hootsuite, Later, Sprout Social or Publer will serve you better today. The same goes if you need a shared inbox for replying to comments and messages, or social listening, which PostDelegate does not offer.</p><h2>Try it with your own content</h2><p>Every PostDelegate plan starts with a ${p.days}-day free trial that needs no credit card. Connect an account you manage, prepare a representative post, send it for approval and schedule it. Then compare that with the trial of any service above.</p>`,
     questionsTitle: 'Questions',
     faqBufferQ: 'What is a cheaper alternative to Buffer?',
     faqBufferA: (p: { starter: number; starterChannels: number; team: number; teamChannels: number }) => `For five or more channels, PostDelegate usually costs less than Buffer: $${p.starter} a month for ${p.starterChannels} channels and $${p.team} for ${p.teamChannels} channels with team members, where Buffer charges per channel. Check that the networks you need can connect today.`,
     faqAiQ: 'Which social media scheduler works with Claude or ChatGPT?',
     faqAiA: 'Several now do. PostDelegate has an MCP server on every plan, so Claude, ChatGPT, Cursor, Claude Code and other MCP clients can draft and schedule posts, and drafts can wait in an AI review inbox for a person to approve. Buffer, Hootsuite and Publer also offer MCP connections, on different plans.',
-    faqMetaQ: 'Can PostDelegate post to Instagram, Facebook, LinkedIn company Pages or TikTok?',
-    faqMetaA: (live: string) => `Facebook Pages are available to connect today. Instagram and LinkedIn company Pages, along with Threads and Pinterest, are waiting on each platform’s approval, and X works only through your own X developer app (X bills you for API use). TikTok is available to connect today; until TikTok finishes its Direct Post audit, posts sent straight to TikTok go out as private, and you can also send a video to the TikTok inbox to finish there. Today you can also connect ${live}.`,
+    faqMetaQ: "Can I publish to Instagram, Threads, Facebook, LinkedIn and TikTok?",
+    faqMetaA: (live: string) => `Facebook Pages are available to connect today. Connect a Business or Creator account through Instagram Login. Connect your Threads profile separately. LinkedIn company Pages and Pinterest are still awaiting approval. X works only through your own X developer app (X bills you for API use). TikTok is available to connect today; until TikTok finishes its Direct Post audit, posts sent straight to TikTok go out as private, and you can also send a video to the TikTok inbox to finish there. Today you can also connect ${live}.`,
     independent: (operator: string) => `PostDelegate is operated independently by ${operator} and is not affiliated with or endorsed by any of the services compared here. Their names belong to their owners.`,
   },
   aboutPage: {
@@ -571,7 +610,7 @@ const en = {
     eyebrow: 'About PostDelegate',
     h1: 'A clearer home for your social content.',
     lead: 'PostDelegate (Post Delegate) is a social media scheduler operated by Nasida Apps LLC.',
-    body: (site: Site, liveCount: number) => `<h2>What we are building</h2><p>PostDelegate (Post Delegate) is a social media scheduler operated by ${site.operator}. It brings a visual calendar, post composer and media library together for creators, teams and people working across brands.</p><h2>How it works</h2><p>Write a post once, tailor it for each channel and schedule it on the calendar. Teams share one workspace, with channels grouped by brand or customer. Every plan starts with a 7-day free trial that needs no credit card.</p><h2>Channels you can connect</h2><p>You can connect ${liveCount} networks today, including Facebook Pages, LinkedIn personal profiles, TikTok, YouTube, Bluesky, Mastodon, Google Business Profile, Telegram, Discord and Slack, as well as blogs and communities such as WordPress, Medium and DEV.to. Instagram, Threads, LinkedIn company Pages and Pinterest are waiting on platform approval. The current list is on the <a href="/platforms">platforms</a> page. A network appearing there is not a guarantee that every account type or publishing feature is available yet.</p><h2>Bring your own AI</h2><p>PostDelegate never charges for AI. AI writing, the Agent and AI images run on your workspace's own OpenAI API key, and a public REST API and MCP server let Claude, ChatGPT, coding agents and your own scripts work with your calendar. See the <a href="/docs">documentation</a> for setup.</p><h2 id="security">Accounts and your content</h2><p>Connect social accounts through the sign-in flow offered for that channel. Do not send your social passwords or access tokens to support or paste them into an AI conversation.</p><p>Read our <a href="${site.legal.privacy}">privacy policy</a> and <a href="${site.legal.terms}">terms</a> for the service's data practices and conditions. For account or data requests, <a href="/support#data-requests">contact support</a>.</p><h2>Who runs PostDelegate</h2><p>PostDelegate (Post Delegate) is operated by ${site.operator}, formed on 9 September 2026 in Wyoming, USA, at ${site.address}. For questions, feedback or partnership enquiries, email <a href="mailto:${site.email}">${site.email}</a>.</p>`,
+    body: (site: Site, liveCount: number) => `<h2>What we are building</h2><p>PostDelegate (Post Delegate) is a social media scheduler operated by ${site.operator}. It brings a visual calendar, post composer and media library together for creators, teams and people working across brands.</p><h2>How it works</h2><p>Write a post once, tailor it for each channel and schedule it on the calendar. Teams share one workspace, with channels grouped by brand or customer. Every plan starts with a 7-day free trial that needs no credit card.</p><h2>Channels you can connect</h2><p>You can connect ${liveCount} networks today, including Facebook Pages, LinkedIn personal profiles, TikTok, YouTube, Bluesky, Mastodon, Google Business Profile, Telegram, Discord and Slack, as well as blogs and communities such as WordPress, Medium and DEV.to. Connect a Business or Creator account through Instagram Login. Connect your Threads profile separately. LinkedIn company Pages and Pinterest are still awaiting approval. The current list is on the <a href="/platforms">platforms</a> page. A network appearing there is not a guarantee that every account type or publishing feature is available yet.</p><h2>Bring your own AI</h2><p>PostDelegate never charges for AI. AI writing, the Agent and AI images run on your workspace's own OpenAI API key, and a public REST API and MCP server let Claude, ChatGPT, coding agents and your own scripts work with your calendar. See the <a href="/docs">documentation</a> for setup.</p><h2 id="security">Accounts and your content</h2><p>Connect social accounts through the sign-in flow offered for that channel. Do not send your social passwords or access tokens to support or paste them into an AI conversation.</p><p>Read our <a href="${site.legal.privacy}">privacy policy</a> and <a href="${site.legal.terms}">terms</a> for the service's data practices and conditions. For account or data requests, <a href="/support#data-requests">contact support</a>.</p><h2>Who runs PostDelegate</h2><p>PostDelegate (Post Delegate) is operated by ${site.operator}, formed on 9 September 2026 in Wyoming, USA, at ${site.address}. For questions, feedback or partnership enquiries, email <a href="mailto:${site.email}">${site.email}</a>.</p>`,
   },
   supportPage: {
     title: 'Support — PostDelegate',

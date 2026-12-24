@@ -33,6 +33,11 @@ export class XOwnKeyProvider extends XProvider {
   // the customer opens still load on demand.
   analyticsHistory = false;
 
+  // deleting on X is billed to the customer's own app (PD_FF_ENGAGEMENT)
+  override get deletePublishedAvailable() {
+    return true;
+  }
+
   protected override appCredentials(accessToken = '') {
     const [, , appKey, appSecret] = accessToken.split(':');
     return { appKey, appSecret };

@@ -2,7 +2,7 @@
 layout: ../../layouts/Guide.astro
 title: "How to schedule social media posts with Claude (MCP)"
 metaTitle: "Schedule Social Media Posts with Claude (MCP) | PostDelegate"
-description: "Add PostDelegate to Claude as a custom connector, then have Claude list your channels, draft posts and schedule them after you review each one."
+description: "Add PostDelegate to Claude from its connectors directory, then have Claude list your channels, draft posts and schedule them after you review each one."
 date: "2026-11-01"
 ---
 
@@ -14,9 +14,7 @@ This guide walks through the whole path: connecting Claude, asking for a first d
 
 - A PostDelegate account. Every plan starts with a 7-day free trial and needs no credit card, and every plan includes the public API and MCP.
 - At least one connected channel. If you have none yet, follow the [channel guides](/docs/channels) first. Bluesky, WordPress and Slack take a few minutes.
-- A Claude account that can add custom connectors. Whether it can depends on your Claude plan and, on team plans, on what your organisation allows. Anthropic and your admin decide that, not PostDelegate.
-
-PostDelegate has been submitted to Claude's connector directory and is not listed yet, so you add it by address.
+- A Claude account. PostDelegate is in [Claude's connectors directory](https://claude.ai/directory/postdelegate), which is open to every plan. On Team and Enterprise an owner adds the connector for the organisation first.
 
 ## How Claude and PostDelegate work together
 
@@ -33,21 +31,24 @@ The tools cover four jobs: finding your channels, reading each channel's rules, 
 | `uploadFromUrlTool` | Adds an image or video from a public link to your media library. |
 
 
-## Step 1: add PostDelegate as a custom connector
+## Step 1: add PostDelegate to Claude
 
-1. In Claude open **Settings**, then **Connectors**, then **Add custom connector**.
-2. Enter a name such as `PostDelegate`.
-3. Paste this address as the server URL:
+1. Open [PostDelegate in Claude's directory](https://claude.ai/directory/postdelegate). You can also open **Customize**, then **Connectors** in Claude, click **+** and find **PostDelegate**.
+2. Choose **Connect**. A PostDelegate page opens in your browser.
+3. Sign in to PostDelegate if asked. The page shows the name of the app asking for access. Click **Authorize**.
+4. Back in Claude, the connector shows as connected.
+
+This is sign in with PostDelegate over OAuth, so there is no API key to copy. The menus are Claude's own, and Anthropic may rename them. The [Claude setup page](/docs/mcp/claude) keeps the current steps.
+
+### Or add it by address
+
+The directory version has everything this guide uses. A custom connector also gives Claude Studio video rendering and an upload widget. Under **Customize > Connectors**, click **+**, choose **Add custom connector**, name it `PostDelegate` and paste this server URL:
 
 ```text
-https://app.postdelegate.com/mcp-oauth-dynamic
+https://app.postdelegate.com/api/mcp
 ```
 
-4. Choose **Add**, then **Connect**. A PostDelegate page opens in your browser.
-5. Sign in to PostDelegate if asked. The page shows the name of the app asking for access. Click **Authorize**.
-6. Back in Claude, the connector shows as connected.
-
-This is sign in with PostDelegate over OAuth, so there is no API key to copy. The same address is shown under **Settings > Agents / Dev** in the app. The menus in step 1 are Claude's own, and Anthropic may rename them. The [Claude setup page](/docs/mcp/claude) keeps the current steps.
+Claude Free allows one custom connector. The same address is shown under **Settings > Agents / Dev** in the app.
 
 ## Step 2: check the connection with something harmless
 
@@ -92,7 +93,7 @@ Claude cannot see files on your computer. There are three ways to get media into
 
 - Upload it in the app, then ask Claude to use it. `mediaListTool` lets Claude find files already in your library.
 - Give Claude a public link. `uploadFromUrlTool` adds an image or video from that address to your library.
-- If your client supports interactive MCP apps, an upload widget lets you add a file from your device. Other clients do not show it.
+- If you added PostDelegate by address and your client supports interactive MCP apps, an upload widget lets you add a file from your device.
 
 Uploaded media is served through public links, so only upload material that is meant to be public. The [media guide](/docs/media) has formats and size limits.
 
@@ -107,7 +108,9 @@ An assistant connected over MCP can do what the tools allow, and that includes s
 
 ## What Claude cannot do
 
-Claude can only work with channels that are connected in PostDelegate. Instagram, LinkedIn company Pages and other networks are waiting on each network's approval, so Claude cannot publish to them. It can still help you write the text. X works once you connect it through [your own X developer app](/docs/channels/x); X bills that developer account for API use.
+Claude can schedule posts only for accounts you connect in PostDelegate. Connect an [Instagram professional account](/docs/channels/instagram) through Instagram Login and add [Threads](/docs/channels/threads) separately. If a channel is missing from the list, connect it in PostDelegate first.
+
+[LinkedIn Company Pages and Pinterest](/docs/channels/coming-soon) are on the waitlist. [X](/docs/channels/x) and [Reddit](/docs/channels/reddit) each require your own developer app. X bills you for API use. Reddit is for personal, non-commercial use.
 
 ## Troubleshooting
 

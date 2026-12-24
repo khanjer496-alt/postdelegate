@@ -10,6 +10,7 @@ describe('SubscriptionExceptionFilter', () => {
   let json: jest.Mock;
   let status: jest.Mock;
   let host: any;
+  let headers: Record<string, string>;
   let role: 'USER' | 'ADMIN' | 'SUPERADMIN';
 
   beforeEach(() => {
@@ -17,10 +18,11 @@ describe('SubscriptionExceptionFilter', () => {
     json = jest.fn();
     status = jest.fn().mockReturnValue({ json });
     role = 'ADMIN';
+    headers = {};
     host = {
       switchToHttp: () => ({
         getResponse: () => ({ status }),
-        getRequest: () => ({ org: { users: [{ role }] } }),
+        getRequest: () => ({ headers, org: { users: [{ role }] } }),
       }),
     };
   });
@@ -91,6 +93,22 @@ describe('SubscriptionExceptionFilter', () => {
       }),
       host
     );
+
+  it.each(Object.values(Sections))('keeps the iPhone %s denial free of offers and URLs', (section) => {
+    headers['x-postdelegate-client'] = 'ios-native';
+    new SubscriptionExceptionFilter().catch(
+      new SubscriptionException({
+        section, action: AuthorizationActions.Create,
+        message: 'Upgrade at https://app.example.com/billing',
+        extraChannels: { plan: 'Pro', totalChannels: 10, price: 5, period: 'MONTHLY' },
+      }),
+      host
+    );
+    const code = section === Sections.ADMIN ? 403 : 402;
+    expect(status).toHaveBeenCalledWith(code);
+    expect(json).toHaveBeenCalledWith({ statusCode: code, section, message: expect.any(String) });
+    expect(json.mock.calls[0][0].message).not.toMatch(/billing|upgrade|plan|\$|https?:/i);
+  });
 
   it('offers extra channels instead of an upgrade, priced monthly', () => {
     denyChannel({

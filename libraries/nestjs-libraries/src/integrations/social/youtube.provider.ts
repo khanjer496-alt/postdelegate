@@ -22,7 +22,10 @@ import {
   YoutubeSettingsDto,
 } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/youtube.settings.dto';
 import {
+  AnalyticsUnavailable,
   BadBody,
+  MissingPermission,
+  PlatformLimit,
   PublishedWithError,
   RefreshToken,
   SocialAbstract,
@@ -79,16 +82,28 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   name = 'YouTube';
   isBetweenSteps = true;
   dto = YoutubeSettingsDto;
-  scopes = [
-    'https://www.googleapis.com/auth/userinfo.profile',
-    'https://www.googleapis.com/auth/userinfo.email',
-    // Channel selection, video statistics and the Analytics reports API.
-    'https://www.googleapis.com/auth/youtube.readonly',
-    // Covers new video uploads and optional custom thumbnails.
-    'https://www.googleapis.com/auth/youtube.upload',
-    // Only youtube.readonly and youtube.upload are Google-verified (2 Nov 2026).
-    // Adding a sensitive scope here needs a new verification request first.
-  ];
+  // YOUTUBE_OPTIONAL_SCOPES (full Google scope URLs), never a default:
+  // youtube.force-ssl lets PostDelegate delete a video it uploaded
+  // (PD_FF_ENGAGEMENT). It is sensitive and not verified yet; requesting it
+  // before Google verifies it shows customers the unverified-app warning.
+  optionalScopes = ['https://www.googleapis.com/auth/youtube.force-ssl'];
+  get scopes() {
+    return this.requestedScopes([
+      'https://www.googleapis.com/auth/userinfo.profile',
+      'https://www.googleapis.com/auth/userinfo.email',
+      // Channel selection, video statistics and the Analytics reports API.
+      'https://www.googleapis.com/auth/youtube.readonly',
+      // Covers new video uploads and optional custom thumbnails.
+      'https://www.googleapis.com/auth/youtube.upload',
+      // Only youtube.readonly and youtube.upload are Google-verified (2 Nov 2026).
+      // Adding a sensitive scope here needs a new verification request first.
+    ]);
+  }
+  override get deletePublishedAvailable() {
+    return this.scopes.includes(
+      'https://www.googleapis.com/auth/youtube.force-ssl'
+    );
+  }
 
   editor = 'normal' as const;
 
@@ -148,7 +163,10 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     if (granted.has('profile')) {
       granted.add('https://www.googleapis.com/auth/userinfo.profile');
     }
-    return this.scopes.every((scope) => granted.has(scope));
+    // an optional scope the person did not grant never fails the channel
+    return this.scopes
+      .filter((scope) => !this.optionalScopes.includes(scope))
+      .every((scope) => granted.has(scope));
   }
 
   private authorizationErrorCode(error: any): string | undefined {
@@ -1219,8 +1237,9 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     date: number
   ): Promise<AnalyticsData[]> {
     try {
-      const endDate = dayjs().format('YYYY-MM-DD');
-      const startDate = dayjs().subtract(date, 'day').format('YYYY-MM-DD');
+      const today = dayjs();
+      const endDate = today.format('YYYY-MM-DD');
+      const startDate = today.subtract(date - 1, 'day').format('YYYY-MM-DD');
 
       const { client, youtubeAnalytics } = clientAndYoutube();
       client.setCredentials({ access_token: accessToken });
@@ -1236,78 +1255,127 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
         sort: 'day',
       });
 
-      const columns = data?.columnHeaders?.map((p) => p.name)!;
-      const mappedData = data?.rows?.map((p) => {
-        return columns.reduce((acc, curr, index) => {
-          acc[curr!] = p[index];
-          return acc;
-        }, {} as any);
-      });
+      // The API omits rows for a successful report without measurements.
+      if (!data.rows?.length) return [];
+      const columns = data.columnHeaders?.map((column) => column.name) || [];
+      const day = columns.indexOf('day');
+      const views = columns.indexOf('views');
+      const result: AnalyticsData[] = [];
+      const add = (key: string, label: string, unit?: AnalyticsData['unit']) => {
+        const column = columns.indexOf(key);
+        if (column < 0) return;
+        const points: AnalyticsData['data'] = [];
+        let weighted = 0;
+        let weight = 0;
+        for (const row of data.rows || []) {
+          const value = row[column];
+          if (!row[day] || value == null || value === '' || !Number.isFinite(Number(value))) {
+            continue;
+          }
+          if (unit) {
+            const count = Number(row[views]);
+            if (!Number.isFinite(count) || count <= 0) continue;
+            weighted += Number(value) * count;
+            weight += count;
+          }
+          points.push({ total: value, date: row[day] });
+        }
+        if (points.length) {
+          result.push({
+            label,
+            data: points,
+            ...(unit ? { average: true, unit, rangeAverage: weighted / weight } : {}),
+          });
+        }
+      };
 
-      const acc = [] as any[];
-      acc.push({
-        label: 'Estimated Minutes Watched',
-        data: mappedData?.map((p: any) => ({
-          total: p.estimatedMinutesWatched,
-          date: p.day,
-        })),
-      });
-
-      acc.push({
-        label: 'Average View Duration',
-        average: true,
-        data: mappedData?.map((p: any) => ({
-          total: p.averageViewDuration,
-          date: p.day,
-        })),
-      });
-
-      acc.push({
-        label: 'Average View Percentage',
-        average: true,
-        data: mappedData?.map((p: any) => ({
-          total: p.averageViewPercentage,
-          date: p.day,
-        })),
-      });
-
-      acc.push({
-        label: 'Subscribers Gained',
-        data: mappedData?.map((p: any) => ({
-          total: p.subscribersGained,
-          date: p.day,
-        })),
-      });
-
-      acc.push({
-        label: 'Subscribers Lost',
-        data: mappedData?.map((p: any) => ({
-          total: p.subscribersLost,
-          date: p.day,
-        })),
-      });
-
-      acc.push({
-        label: 'Likes',
-        data: mappedData?.map((p: any) => ({
-          total: p.likes,
-          date: p.day,
-        })),
-      });
-
-      // last, so API clients reading the earlier entries by position keep working
-      acc.push({
-        label: 'Views',
-        data: mappedData?.map((p: any) => ({
-          total: p.views,
-          date: p.day,
-        })),
-      });
-
-      return acc;
-    } catch (err) {
-      return [];
+      // Keep the established series order for API clients.
+      add('estimatedMinutesWatched', 'Estimated Minutes Watched');
+      add('averageViewDuration', 'Average View Duration', 'seconds');
+      add('averageViewPercentage', 'Average View Percentage', 'percent');
+      add('subscribersGained', 'Subscribers Gained');
+      add('subscribersLost', 'Subscribers Lost');
+      add('likes', 'Likes');
+      add('views', 'Views');
+      return result;
+    } catch {
+      throw new AnalyticsUnavailable();
     }
+  }
+
+  // youtube.force-ssl (YOUTUBE_OPTIONAL_SCOPES): deletes a video the
+  // channel uploaded through PostDelegate (PD_FF_ENGAGEMENT). A 404 counts
+  // as deleted only when the channel's own read no longer finds the video.
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const { client, youtube } = clientAndYoutube();
+    client.setCredentials({ access_token: accessToken });
+    const youtubeClient = youtube(client);
+    try {
+      await youtubeClient.videos.delete({ id: postId }, { timeout: 30_000 });
+      return;
+    } catch (err: any) {
+      const status = Number(err?.response?.status || err?.status);
+      if (status !== 404) {
+        this.deleteFailure(err, status);
+      }
+    }
+
+    const found = await youtubeClient.videos
+      .list({ part: ['id'], id: [postId] }, { timeout: 30_000 })
+      .then((response) => !!response.data.items?.length)
+      .catch(() => undefined);
+    if (found === false) {
+      return;
+    }
+    throw new BadBody(
+      this.identifier,
+      '{}',
+      '{}',
+      found
+        ? 'YouTube did not delete the video, it is still there. Try again later, or delete it only in PostDelegate.'
+        : 'YouTube could not confirm the video was deleted. Try again in a moment.'
+    );
+  }
+
+  private deleteFailure(err: any, status: number): never {
+    const data = err?.response?.data?.error;
+    const reasons: string[] = (data?.errors || err?.errors || []).map(
+      (e: any) => e?.reason
+    );
+    if (status === 401) {
+      throw new RefreshToken(
+        this.identifier,
+        JSON.stringify(data || {}),
+        '{}',
+        'YouTube access expired'
+      );
+    }
+    if (
+      reasons.includes('insufficientPermissions') ||
+      /insufficient.*scope/i.test(String(data?.message || err?.message))
+    ) {
+      throw new MissingPermission(
+        'Reconnect YouTube to allow PostDelegate to delete videos.'
+      );
+    }
+    if (
+      status === 429 ||
+      reasons.some((reason) =>
+        ['quotaExceeded', 'rateLimitExceeded', 'dailyLimitExceeded'].includes(
+          reason
+        )
+      )
+    ) {
+      throw new PlatformLimit(
+        "PostDelegate's YouTube API quota is used up for today. Try again tomorrow, or delete it only in PostDelegate."
+      );
+    }
+    throw new BadBody(
+      this.identifier,
+      JSON.stringify(data || {}),
+      '{}',
+      data?.message || 'YouTube did not answer, try again'
+    );
   }
 
   // The channel's videos with the most views in the range, from the Analytics

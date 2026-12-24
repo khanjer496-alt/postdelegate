@@ -71,6 +71,10 @@ export class InfiniteWorkflowRegister implements OnModuleInit {
     if (process.env.STUDIO_CLEANUP_DISABLED !== 'true') {
       await this.startSingleton('studioCleanupWorkflowV1', 'studio-cleanup-v1');
     }
+    // Daily retention of the stored direct messages (a year)
+    if (process.env.MESSAGES_RETENTION_DISABLED !== 'true') {
+      await this.startSingleton('messagesRetentionWorkflowV1', 'messages-retention-v1');
+    }
   }
 
   private async startSingleton(workflowType: string, workflowId: string) {

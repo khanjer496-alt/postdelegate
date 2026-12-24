@@ -1,4 +1,6 @@
-import useSWR from 'swr';
+import { useCallback } from 'react';
+import useSWR, { useSWRConfig } from 'swr';
+import { onboardingProgress } from '@gitroom/frontend/components/features/onboarding/onboarding.steps';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
@@ -48,6 +50,23 @@ export interface NeedsAttention {
   failedPostsTotal: number;
   channels: ChannelAttention[];
 }
+
+// A saved post may be outside the visible dates or filters, especially in
+// List view. Re-read active cards from the server, including when a post is
+// held for review. SWR only revalidates keys with a mounted subscriber.
+export const useRefreshActivation = () => {
+  const { cache, mutate } = useSWRConfig();
+  return useCallback(() => {
+    const checklist = cache.get('/activation/checklist');
+    if (checklist && !checklist.data?.dismissed && !checklist.data?.steps?.published) {
+      void mutate('/activation/checklist');
+    }
+    const onboarding = cache.get('/activation/onboarding');
+    if (onboarding && (!onboarding.data?.steps || onboardingProgress(onboarding.data).visible)) {
+      void mutate('/activation/onboarding');
+    }
+  }, [cache, mutate]);
+};
 
 export const useChecklist = () => {
   const fetch = useFetch();

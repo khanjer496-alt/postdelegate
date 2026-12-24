@@ -4,7 +4,7 @@
 // from the MCP tools in libraries/nestjs-libraries/src/chat/tools and the providers
 // and DTOs in libraries/nestjs-libraries/src; re-check them when that code changes.
 import { SITE } from './site';
-import { AVAILABLE_NETWORKS, connectName } from './networks';
+import { AVAILABLE_NETWORKS, OWN_APP_NETWORKS, analyticsCoverage, connectName } from './networks';
 import { PLANS } from './plans';
 import skillTemplate from './agent-files/skill.md?raw';
 import agentsTemplate from './agent-files/agents.md?raw';
@@ -23,6 +23,8 @@ export const REST_BASE_URL = 'https://app.postdelegate.com/api/public/v1';
 // `followUps` whether postsAndComments[1..] are published (the provider has comment()).
 interface NetworkAgentNotes { settings: string; media: string; followUps?: boolean }
 const NETWORK_AGENT_NOTES: Record<string, NetworkAgentNotes> = {
+  instagram: { settings: 'Use the professional Instagram account connected with Instagram Login. Set `post_type` to `post` for feed posts and Reels or `story` for a Story.', media: 'Include an image or video. Use a single video for a Reel and a single attachment for a Story.' },
+  threads: { settings: 'None. Select the connected Threads profile separately from Instagram.', media: 'Text alone, images or video. Check the character count for each entry, especially with emoji.', followUps: true },
   youtube: { settings: 'Required `title` (2 to 100 characters) and `type` (`public`, `private` or `unlisted`). Optional `selfDeclaredMadeForKids` (`yes`/`no`), `tags` as `[{ value, label }]` (500 characters in total), `thumbnail`.', media: 'Exactly one MP4 video. The post text is the video description.' },
   bluesky: { settings: 'None.', media: 'Up to 4 images or 1 video per post, or no media.', followUps: true },
   telegram: { settings: 'None.', media: 'No extra media rules.', followUps: true },
@@ -52,7 +54,11 @@ const networksFull = AVAILABLE_NETWORKS.map((network) => {
   const notes = notesFor(network.key);
   return `- **${connectName(network)}** (\`${network.identifier ?? network.key}\`). Limit: ${limitText(network.limit, network.note)} Settings: ${notes.settings} Media: ${notes.media}`;
 }).join('\n');
-const networksCompact = AVAILABLE_NETWORKS.map((network) => `- ${connectName(network)} (\`${network.identifier ?? network.key}\`, ~${network.limit.toLocaleString('en-US')} chars): ${notesFor(network.key).settings}`).join('\n');
+// Keep the paste-in version short. The complete settings and media rules
+// remain in AGENTS.md, and the assistant checks integrationSchema before use.
+const networksCompact = AVAILABLE_NETWORKS.map((network) =>
+  `${network.identifier ?? network.key} ~${network.limit}`
+).join(', ');
 const followUpNames = listNames(AVAILABLE_NETWORKS.filter((network) => notesFor(network.key).followUps).map(connectName));
 const networkNames = listNames(AVAILABLE_NETWORKS.map(connectName));
 const plans = PLANS.map((plan) => `${plan.name} $${plan.monthly}/month`).join(', ');
@@ -69,9 +75,11 @@ const values = {
   connect: render(connectPartial, base).trim(),
   safety: safetyPartial.trim(),
   networks: networksFull,
+  own_apps: OWN_APP_NETWORKS.map((network) => `${network.platform} (\`${network.identifier}\`)`).join(' and '),
   networks_compact: networksCompact,
   network_names: networkNames,
   followup_names: followUpNames,
+  analytics_coverage: analyticsCoverage,
 };
 
 export const SKILL_MD = render(skillTemplate, values);

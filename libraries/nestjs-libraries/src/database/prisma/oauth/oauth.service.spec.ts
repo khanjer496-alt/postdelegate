@@ -60,9 +60,34 @@ describe('OAuthService.registerDynamicClient redirect_uris', () => {
     });
   });
 
-  it('honors the configured callback policy on a self-hosted instance', async () => {
+  it.each([
+    'https://muse.ai/api/hatch/oauth/callback',
+    'https://agent.meta.ai/api/hatch/oauth/callback',
+    'https://platform.muse.ai/oauth/credential-test/callback',
+  ])('accepts the hosted Muse callback %s without granting email access', async (uri) => {
+    process.env.OPENAI_OAUTH_CLIENT_ID = 'chatgpt-static-client';
+    const { service } = setup();
+    const app = await service.registerDynamicClient({
+      redirect_uris: [uri],
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code', 'refresh_token'],
+    });
+    expect(app.redirect_uris).toEqual([uri]);
+    expect(app.scope).toBe('mcp:read mcp:write');
+    expect(
+      (service as any).allowsEmailClaims({
+        clientId: app.client_id,
+        dynamic: true,
+        redirectUris: JSON.stringify(app.redirect_uris),
+      })
+    ).toBe(false);
+  });
+
+  it.each([
+    'https://grok.com/connectors-oauth-exchange-code/',
+    'https://muse.ai/api/hatch/oauth/callback',
+  ])('honors the self-hosted callback policy for %s', async (uri) => {
     process.env.FRONTEND_URL = 'https://postdelegate.example';
-    const uri = 'https://grok.com/connectors-oauth-exchange-code/';
 
     await expect(register([uri])).rejects.toMatchObject({
       response: { error: 'invalid_redirect_uri' },
@@ -92,6 +117,12 @@ describe('OAuthService.registerDynamicClient redirect_uris', () => {
     'https://www.cursor.com/bot/mcp/oauth/callback/other',
     'https://cursor.com/bot/mcp/oauth/callback',
     'https://www.cursor.com.evil.example/bot/mcp/oauth/callback',
+    'https://muse.ai/api/hatch/oauth/callback?next=https://evil.example',
+    'https://muse.ai.evil.example/api/hatch/oauth/callback',
+    'https://other.meta.ai/api/hatch/oauth/callback',
+    'https://agent.meta.ai/api/hatch/oauth/callback/',
+    'https://platform.muse.ai/oauth/credential-test/callback/other',
+    'https://platform.muse.ai/api/hatch/oauth/callback',
     'not a url',
   ])('keeps rejecting %s', async (uri) => {
     await expect(register([uri])).rejects.toMatchObject({

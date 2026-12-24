@@ -179,14 +179,13 @@ export const CalendarFiltersV2: FC<{ children: ReactNode }> = ({ children }) => 
   const status = (STATUS_FILTERS as string[]).includes(saved) ? (saved as StatusFilter) : 'all';
   const [mode, setMode] = useState<'calendar' | 'grid'>('calendar');
   const counts = useMemo(
-    () => countByStatus(calendar.display === 'list' ? calendar.listPosts : calendar.posts),
-    [calendar.display, calendar.posts, calendar.listPosts]
+    () => countByStatus(calendar.posts),
+    [calendar.posts]
   );
   const value = useMemo(
     () => ({
       ...calendar,
       posts: filterByStatus(calendar.posts, status),
-      listPosts: filterByStatus(calendar.listPosts, status),
     }),
     [calendar, status]
   );
@@ -195,7 +194,9 @@ export const CalendarFiltersV2: FC<{ children: ReactNode }> = ({ children }) => 
     (i) => !i.disabled && isVisualNetwork(i.identifier)
   );
 
-  if (!enabled) {
+  // List has one server-backed filter. A second client-side filter here
+  // would mask matches outside this page and report a partial count.
+  if (!enabled || calendar.display === 'list') {
     return <>{children}</>;
   }
 

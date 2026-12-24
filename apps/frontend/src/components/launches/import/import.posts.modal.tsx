@@ -2,6 +2,7 @@
 
 import React, { FC, useCallback, useId, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { useRefreshActivation } from '@gitroom/frontend/components/activation/activation.hooks';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { HandledResponseError } from '@gitroom/helpers/utils/custom.fetch.func';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -158,7 +159,11 @@ const UploadStep: FC<{
   const id = useId();
   const [dragging, setDragging] = useState(false);
   const channels = useMemo(
-    () => integrations.filter((p) => !p.disabled).map((p) => p.name),
+    () =>
+      integrations
+        // a channel only the Messages inbox uses takes no posts
+        .filter((p) => !p.disabled && !p.messagingOnly)
+        .map((p) => p.name),
     [integrations]
   );
 
@@ -437,6 +442,7 @@ export const ImportPostsModal: FC<{
 }> = ({ integrations, onImported, close }) => {
   const t = useT();
   const fetch = useFetch();
+  const refreshActivation = useRefreshActivation();
   const toaster = useToaster();
   const [step, setStep] = useState<'upload' | 'preview' | 'done'>('upload');
   const [loading, setLoading] = useState(false);
@@ -528,6 +534,7 @@ export const ImportPostsModal: FC<{
       setResult(data);
       setStep('done');
       if (data.created) {
+        refreshActivation();
         onImported();
       }
     } catch (err) {
@@ -538,7 +545,7 @@ export const ImportPostsModal: FC<{
     } finally {
       setLoading(false);
     }
-  }, [timezone, onImported]);
+  }, [timezone, onImported, refreshActivation]);
 
   const rows = useMemo(
     () =>

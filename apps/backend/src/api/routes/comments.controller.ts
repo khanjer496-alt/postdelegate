@@ -7,10 +7,18 @@ import {
   Param,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization } from '@prisma/client';
-import { IsBoolean, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import {
@@ -20,6 +28,7 @@ import {
 import {
   commentsEnabled,
   CommentsService,
+  engagementEnabled,
 } from '@gitroom/nestjs-libraries/database/prisma/comments/comments.service';
 
 class CommentReplyDto {
@@ -51,6 +60,30 @@ class CommentRuleActiveDto {
   active: boolean;
 }
 
+class EngagementSearchDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  q: string;
+
+  // top (most popular first, the default) or recent
+  @IsOptional()
+  @IsIn(['top', 'recent'])
+  sort?: 'top' | 'recent';
+
+  // keyword (the default) or topic (a tag)
+  @IsOptional()
+  @IsIn(['keyword', 'topic'])
+  mode?: 'keyword' | 'topic';
+}
+
+class EngagementReplyDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2200)
+  message: string;
+}
+
 // The comments view of a channel and its keyword auto-replies
 // (PD_FF_COMMENTS). Every call is scoped to the caller's organization.
 @ApiTags('Comments')
@@ -68,6 +101,60 @@ export class CommentsController {
   channels(@GetOrgFromRequest() org: Organization) {
     this.check();
     return this._commentsService.channels(org.id);
+  }
+
+  // Mentions and public search (PD_FF_ENGAGEMENT), its own flag so it can be
+  // turned on without the comments view
+  private checkEngagement() {
+    if (!engagementEnabled()) {
+      throw new NotFoundException();
+    }
+  }
+
+  @Get('/engagement/channels')
+  engagementChannels(@GetOrgFromRequest() org: Organization) {
+    this.checkEngagement();
+    return this._commentsService.engagementChannels(org.id);
+  }
+
+  @Get('/engagement/:integration/mentions')
+  mentions(
+    @GetOrgFromRequest() org: Organization,
+    @Param('integration') integration: string
+  ) {
+    this.checkEngagement();
+    return this._commentsService.mentions(org.id, integration);
+  }
+
+  @Get('/engagement/:integration/search')
+  search(
+    @GetOrgFromRequest() org: Organization,
+    @Param('integration') integration: string,
+    @Query() query: EngagementSearchDto
+  ) {
+    this.checkEngagement();
+    return this._commentsService.search(org.id, integration, {
+      query: query.q,
+      recent: query.sort === 'recent',
+      topic: query.mode === 'topic',
+    });
+  }
+
+  @Post('/engagement/:integration/posts/:post/reply')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  replyToPost(
+    @GetOrgFromRequest() org: Organization,
+    @Param('integration') integration: string,
+    @Param('post') post: string,
+    @Body() body: EngagementReplyDto
+  ) {
+    this.checkEngagement();
+    return this._commentsService.replyToPost(
+      org.id,
+      integration,
+      post,
+      body.message
+    );
   }
 
   @Get('/:integration/posts')

@@ -13,7 +13,10 @@ import { useFireEvents } from '@gitroom/helpers/utils/use.fire.events';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
-import { CustomVariables } from '@gitroom/frontend/components/launches/add.provider.component';
+import {
+  CustomVariables,
+  useWeb3Launcher,
+} from '@gitroom/frontend/components/launches/add.provider.component';
 import { errorMessage } from '@gitroom/frontend/components/launches/import/import.posts.modal';
 
 export const useChannelsV2 = (options: { handleConnectResult?: boolean } = {}) => {
@@ -24,6 +27,7 @@ export const useChannelsV2 = (options: { handleConnectResult?: boolean } = {}) =
   const fireEvents = useFireEvents();
   const t = useT();
   const modal = useModals();
+  const openWeb3Launcher = useWeb3Launcher();
   const [reload, setReload] = useState(false);
   const { isLoading, data: integrations, mutate } = useIntegrationList();
 
@@ -165,9 +169,11 @@ export const useChannelsV2 = (options: { handleConnectResult?: boolean } = {}) =
           );
           return;
         }
+        // a provider connected in the app (no redirect) reconnects there too
+        if (openWeb3Launcher(integration.identifier, url)) return;
         window.location.href = url;
       },
-    []
+    [openWeb3Launcher]
   );
   // A channel connect lands here with ?msg (and ?added on success). The
   // producer says whether msg is a success or an error, and the params are

@@ -14,6 +14,8 @@ import FormData from 'form-data';
 import { timer } from '@gitroom/helpers/utils/timer';
 import {
   BadBody,
+  MissingPermission,
+  PlatformLimit,
   RefreshToken,
   SocialAbstract,
   ValidityMedia,
@@ -462,6 +464,57 @@ export class PinterestProvider
       }
       throw err;
     }
+  }
+
+  // pins:write (a default scope) deletes the channel's own Pin
+  // (PD_FF_ENGAGEMENT). A 404 counts as deleted only when reading the Pin
+  // back answers 404 too.
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const pin = pinterestApi(`/pins/${encodeURIComponent(postId)}`);
+    const call = (method: 'DELETE' | 'GET') =>
+      fetch(pin, {
+        method,
+        signal: AbortSignal.timeout(30_000),
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+    const response = await call('DELETE');
+    if (response.ok) {
+      return;
+    }
+    const body = await response.text().catch(() => '');
+    if (response.status === 404) {
+      const read = await call('GET').catch(() => undefined);
+      if (read?.status === 404) {
+        return;
+      }
+      throw new BadBody(
+        this.identifier,
+        body,
+        '{}',
+        read?.ok
+          ? 'Pinterest did not delete the Pin, it is still there. Try again later, or delete it only in PostDelegate.'
+          : 'Pinterest could not confirm the Pin was deleted. Try again in a moment.'
+      );
+    }
+    if (response.status === 401) {
+      throw new RefreshToken(this.identifier, body, '{}', 'Pinterest access expired');
+    }
+    if (response.status === 403) {
+      throw new MissingPermission(
+        'Reconnect Pinterest to allow PostDelegate to delete Pins.'
+      );
+    }
+    if (response.status === 429) {
+      throw new PlatformLimit(
+        'Pinterest is limiting requests from this account right now. Try again later, or delete it only in PostDelegate.'
+      );
+    }
+    throw new BadBody(
+      this.identifier,
+      body,
+      '{}',
+      'Pinterest did not delete the Pin. Try again in a moment.'
+    );
   }
 
   async postPending(

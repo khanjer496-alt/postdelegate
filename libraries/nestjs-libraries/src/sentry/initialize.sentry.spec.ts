@@ -39,6 +39,14 @@ describe('Sentry request body scrubbing', () => {
     expect(JSON.stringify(event)).not.toContain(KEY);
   });
 
+  it('never attaches a direct message sent from the inbox', () => {
+    const url = 'https://app.example.com/api/messages/int-1/conversations/t_1';
+    const event = dropSecretRequestBody({
+      request: { url, method: 'POST', data: '{"message":"My order number is 1234"}' },
+    });
+    expect(event.request).toEqual({ url, method: 'POST' });
+  });
+
   it('keeps the body of a path that only starts like a secret one', () => {
     const event = dropSecretRequestBody({
       request: {

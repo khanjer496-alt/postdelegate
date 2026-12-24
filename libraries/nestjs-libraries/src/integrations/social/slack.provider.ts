@@ -2,11 +2,14 @@ import {
   AuthTokenDetails,
   PostDetails,
   PostResponse,
+  PublishedPost,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import {
   BadBody,
+  MissingPermission,
+  PlatformLimit,
   RefreshToken,
   SocialAbstract,
   ValidityMedia,
@@ -327,6 +330,60 @@ export class SlackProvider extends SocialAbstract implements SocialProvider {
         status: 'posted',
       },
     ];
+  }
+
+  // chat.delete of the bot's own message with chat:write, the scope it
+  // already holds; thread replies go first (PD_FF_ENGAGEMENT). The
+  // channel comes from the stored permalink (/archives/{channel}/p...).
+  private slackChannel(published: PublishedPost) {
+    return String(published?.releaseURL || '').match(/\/archives\/([A-Z0-9]+)\/p\d+/)?.[1];
+  }
+  deletePublishedRefusal = (published: PublishedPost) =>
+    this.slackChannel(published)
+      ? undefined
+      : 'PostDelegate does not know the Slack channel of this message, so it cannot delete it there.';
+  async deletePublishedPost(
+    id: string,
+    accessToken: string,
+    postId: string,
+    integration: Integration,
+    published: PublishedPost
+  ) {
+    const response = await fetch('https://slack.com/api/chat.delete', {
+      method: 'POST',
+      signal: AbortSignal.timeout(30_000),
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json; charset=utf-8',
+      },
+      body: JSON.stringify({ channel: this.slackChannel(published), ts: postId }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (result?.ok) {
+      return;
+    }
+    if (response.status === 429 || result?.error === 'ratelimited') {
+      throw new PlatformLimit(
+        'Slack is limiting the app right now. Try again in a minute, or delete it only in PostDelegate.'
+      );
+    }
+    if (['invalid_auth', 'token_revoked', 'token_expired', 'account_inactive', 'not_authed'].includes(result?.error)) {
+      throw new RefreshToken(this.identifier, JSON.stringify(result), '{}', 'Slack access expired');
+    }
+    if (['cant_delete_message', 'channel_not_found', 'not_in_channel', 'missing_scope'].includes(result?.error)) {
+      throw new MissingPermission(
+        'The PostDelegate app can no longer delete this message. Add it back to the channel, then try again.'
+      );
+    }
+    // the bot can't read a channel back, so "not found" stays unknown
+    throw new BadBody(
+      this.identifier,
+      JSON.stringify(result),
+      '{}',
+      result?.error === 'message_not_found'
+        ? 'Slack could not find this message. Check the channel, then delete it only in PostDelegate.'
+        : 'Slack did not delete the message. Try again in a moment.'
+    );
   }
 
   async comment(

@@ -46,7 +46,7 @@ const useConnectableIntegrations = () => {
   );
 };
 
-export const PlatformAnalytics = () => {
+export const PlatformAnalytics = ({ days }: { days?: Range }) => {
   const fetch = useFetch();
   const t = useT();
   const router = useRouter();
@@ -168,15 +168,10 @@ export const PlatformAnalytics = () => {
     }
     return arr;
   }, [currentIntegration]);
-  const keys = useMemo(() => {
-    if (!currentIntegration) {
-      return 7;
-    }
-    if (options.find((p) => p.key === key)) {
-      return key;
-    }
-    return options[0]?.key;
-  }, [key, currentIntegration]);
+  // The dashboard, CSV and channel requests share the selected range.
+  // The standalone channel panel retains its own selector.
+  const selected = days ?? (options.some((option) => option.key === key) ? key : options[0]?.key);
+  const supported = options.some((option) => option.key === selected);
 
   if (isLoading) {
     return (
@@ -322,31 +317,35 @@ export const PlatformAnalytics = () => {
       <div className="bg-newBgColorInner flex-1 flex-col flex p-[20px] mobile:p-[12px] gap-[12px]">
         {!!options.length && (
           <div className="flex-1 flex flex-col gap-[14px]">
-            <div className="max-w-[200px]">
-              <Select
-                label=""
-                name="date"
-                disableForm={true}
-                hideErrors={true}
-                onChange={(e) => setKey(+e.target.value)}
-              >
-                {options.map((option) => (
-                  <option key={option.key} value={option.key}>
-                    {option.value}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            {days === undefined && (
+              <div className="max-w-[200px]">
+                <Select
+                  label=""
+                  aria-label={t('analytics_range', 'Date range')}
+                  name="date"
+                  value={selected}
+                  disableForm={true}
+                  hideErrors={true}
+                  onChange={(e) => setKey(+e.target.value)}
+                >
+                  {options.map((option) => (
+                    <option key={option.key} value={option.key}>{option.value}</option>
+                  ))}
+                </Select>
+              </div>
+            )}
             <div className="flex-1">
-              {!!keys && !!currentIntegration && !refresh && (
-                <RenderAnalytics integration={currentIntegration} date={keys} />
+              {!supported ? (
+                <p role="status" className="py-[24px] text-newTableText">
+                  {t('analytics_range_unavailable', 'This channel supports these ranges only', {})}
+                  {' · '}{options.map((option) => option.value).join(', ')}
+                </p>
+              ) : currentIntegration && !refresh && (
+                <RenderAnalytics integration={currentIntegration} date={selected} />
               )}
             </div>
-            {!!keys && !!currentIntegration && !refresh && (
-              <ChannelHistory
-                days={keys as Range}
-                integration={currentIntegration.id}
-              />
+            {!!selected && !!currentIntegration && !refresh && (
+              <ChannelHistory days={selected as Range} integration={currentIntegration.id} />
             )}
           </div>
         )}

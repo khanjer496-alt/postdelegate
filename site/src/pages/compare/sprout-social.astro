@@ -5,23 +5,22 @@ import AppShot from '../../components/AppShot.astro';
 import Faq from '../../components/Faq.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
-import { AVAILABLE_NETWORKS, connectName } from '../../data/networks';
+import { analyticsCoverage, AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
 const [starter, team, pro, ultimate] = PLANS;
-const available = AVAILABLE_NETWORKS.map(connectName).join(', ');
 const rows = [
   { feature: 'Pricing model', us: 'A flat monthly price per plan, not per person', them: 'Priced per seat' },
   { feature: 'Monthly plans', us: PLANS.map((p) => `${p.name} $${p.monthly}`).join(', '), them: 'Essentials $79 ($99 billed monthly), Standard $199, Professional $299, Advanced $399 per seat a month; Enterprise on request' },
   { feature: 'Free trial', us: `${TRIAL_DAYS} days on every plan, no credit card needed`, them: '30 days, no credit card needed' },
   { feature: 'Channels per plan', us: PLANS.map((p) => p.channels).join(' / '), them: 'Up to 5 profiles on Essentials and Standard; unlimited on Professional and Advanced' },
   { feature: 'Team and approvals', us: 'Team members on Team, Pro and Ultimate; post statuses, client approval links that need no account, and an AI review inbox', them: 'Each person needs a paid seat' },
-  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} connect today; Instagram, LinkedIn company Pages, Threads and Pinterest are waiting on platform approval; X through your own X developer app (X bills you for API use)`, them: 'Facebook, X, Instagram, LinkedIn, Threads, Pinterest, TikTok, Reddit, WhatsApp, Yelp and Bluesky' },
+  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. Connect professional Instagram accounts through Instagram Login and add Threads separately. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app. X bills for API use.`, them: 'Facebook, X, Instagram, LinkedIn, Threads, Pinterest, TikTok, Reddit, WhatsApp, Yelp and Bluesky' },
   { feature: 'AI approach', us: 'Bring your own: AI writing, the Agent and AI images run on your workspace’s own OpenAI API key. PostDelegate never charges for AI', them: 'Trellis AI agent with 100 credits per seat a month on every plan; AI Assist on Professional and Advanced; more credits as a paid add-on' },
   { feature: 'API and MCP', us: 'Public REST API, webhooks and an MCP server on every plan', them: 'Sprout API on Advanced and Enterprise' },
   { feature: 'Inbox and reviews', us: 'Not included. PostDelegate focuses on planning, approving and publishing', them: 'Smart Inbox and review management' },
 ];
 const faq = [
   { q: 'Is PostDelegate cheaper than Sprout Social?', a: `Yes. Sprout Social starts at $79 per seat a month on Essentials with annual billing, and its other plans run from $199 to $399 per seat a month. PostDelegate plans run from $${starter.monthly} to $${ultimate.monthly} a month in total and are not priced per person.` },
-  { q: 'Can PostDelegate publish to Instagram, Facebook and LinkedIn company Pages like Sprout Social?', a: `Facebook Pages, yes: they are available to connect today. Instagram, LinkedIn company Pages, Threads and Pinterest are waiting on platform approval, and X works only through your own X developer app (X bills you for API use). Today you can connect ${available}.` },
+  { q: 'Can PostDelegate publish to Instagram, Facebook and LinkedIn company Pages like Sprout Social?', a: `PostDelegate publishes to Facebook Pages, professional Instagram accounts through Instagram Login, Threads and LinkedIn personal profiles. ${waitingConnectList} are on the waitlist.` },
   { q: 'Is the PostDelegate API available on every plan?', a: 'Yes. The public REST API, webhooks and the MCP server come with every PostDelegate plan, including Starter. Sprout Social lists its API on Advanced and Enterprise.' },
   { q: 'Which has the longer free trial?', a: `Sprout Social’s trial runs for 30 days and PostDelegate’s for ${TRIAL_DAYS} days. Neither needs a credit card to start.` },
 ];
@@ -51,14 +50,15 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   <p>PostDelegate also opens the calendar to the assistant you already use. Its <a href="/mcp">MCP server</a> lets Claude, ChatGPT, Cursor, Claude Code and other MCP clients look at your channels, draft posts and schedule them, and drafts can wait in the AI review inbox until a person approves them. The MCP server, a public <a href="/api">REST API</a> and webhooks come with every plan, including {starter.name}. Sprout Social lists its API on Advanced and Enterprise.</p>
 
   <h2>Scope</h2>
-  <p>Sprout Social covers much more than publishing. It has a Smart Inbox for messages and comments, and review management. PostDelegate does not have a social inbox, listening or review management. It concentrates on getting posts planned, approved and published: a shared calendar, post statuses, client approval links that need no account, campaigns and an ideas board, evergreen posts, bulk CSV import, a media library with uploads up to 1 GB, and analytics that keep daily history for the networks that share statistics — today YouTube, read live rather than stored, and Google Business Profile; neither feeds trends, top posts or insights yet.</p>
+  <p>Sprout Social covers much more than publishing. It has a Smart Inbox for messages and comments, and review management. PostDelegate does not have a social inbox, listening or review management. It concentrates on getting posts planned, approved and published: a shared calendar, post statuses, client approval links that need no account, campaigns and an ideas board, evergreen posts, bulk CSV import, a media library with uploads up to 1 GB. {analyticsCoverage}</p>
 
   <h2>Channels</h2>
-  <p>Sprout Social names integrations with Facebook, X, Instagram, LinkedIn, Threads, Pinterest, TikTok, Reddit, WhatsApp, Yelp and Bluesky. PostDelegate connects {AVAILABLE_NETWORKS.length} networks today: {available}. Instagram, LinkedIn company Pages, Threads, and Pinterest are waiting on platform approval and cannot be connected yet. X works only through your own X developer app, and X bills you for API use. Of Sprout Social’s list, PostDelegate connects Bluesky, TikTok and LinkedIn personal profiles today. The <a href="/platforms">channel directory</a> has the current list.</p>
+  <p>Sprout Social names integrations with Facebook, X, Instagram, LinkedIn, Threads, Pinterest, TikTok, Reddit, WhatsApp, Yelp and Bluesky. Both tools cover <a href="/docs/channels/instagram">professional Instagram accounts</a>, <a href="/docs/channels/threads">Threads</a>, Facebook Pages, LinkedIn personal profiles, Bluesky and TikTok.</p>
+  <p>PostDelegate includes <a href="/platforms">{AVAILABLE_NETWORKS.length} networks</a>. Connect a professional Instagram account through Instagram Login. {waitingConnectList} are on the waitlist. <a href="/docs/channels/x">X</a> and <a href="/docs/channels/reddit">Reddit</a> each require your own developer app. X bills you for API use. Reddit is for personal, non-commercial use.</p>
 
   <h2>Where Sprout Social is the better pick today</h2>
   <ul>
-    <li>You need Instagram, LinkedIn company Pages, X, Threads, Pinterest or WhatsApp now.</li>
+    <li>You need LinkedIn Company Pages, Pinterest or WhatsApp.</li>
     <li>Your team answers messages, comments and reviews every day and needs a shared inbox.</li>
     <li>You want a longer trial, or one platform for a large social team’s publishing, engagement and reporting.</li>
   </ul>

@@ -13,6 +13,8 @@ import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { timer } from '@gitroom/helpers/utils/timer';
 import {
   BadBody,
+  MissingPermission,
+  PlatformLimit,
   RefreshToken,
   SocialAbstract,
   ValidityMedia,
@@ -1061,6 +1063,55 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       // into the witnessing check
       pendingData = result.pendingData;
     }
+  }
+
+  // Deletes the published post (urn:li:share or urn:li:ugcPost) with the
+  // write scope it was published with: w_member_social for a member,
+  // w_organization_social for a Page (PD_FF_ENGAGEMENT). LinkedIn removes
+  // its comments with it, and a delete of a post already deleted answers
+  // 204 too. A 404 is not proof: reading the post back needs
+  // r_member_social, which we do not hold, so it is reported, never
+  // counted as deleted.
+  deleteRepliesWithPost = true;
+  async deletePublishedPost(id: string, accessToken: string, postId: string) {
+    const response = await fetch(
+      `https://api.linkedin.com/rest/posts/${encodeURIComponent(postId)}`,
+      {
+        method: 'DELETE',
+        signal: AbortSignal.timeout(30_000),
+        headers: {
+          'LinkedIn-Version': '202601',
+          'X-Restli-Protocol-Version': '2.0.0',
+          'X-RestLi-Method': 'DELETE',
+          Authorization: `Bearer ${accessToken}`,
+        },
+      }
+    );
+    if (response.ok) {
+      return;
+    }
+    const body = await response.text().catch(() => '');
+    if (response.status === 401) {
+      throw new RefreshToken(this.identifier, body, '{}', 'LinkedIn access expired');
+    }
+    if (response.status === 403) {
+      throw new MissingPermission(
+        'Reconnect LinkedIn to allow PostDelegate to delete posts. For a Page, your LinkedIn account needs the Page admin or content admin role.'
+      );
+    }
+    if (response.status === 429) {
+      throw new PlatformLimit(
+        'LinkedIn is limiting requests from this account right now. Try again later, or delete it only in PostDelegate.'
+      );
+    }
+    throw new BadBody(
+      this.identifier,
+      body,
+      '{}',
+      response.status === 404
+        ? 'LinkedIn could not find this post. Check it on LinkedIn, then delete it only in PostDelegate.'
+        : 'LinkedIn did not delete the post. Try again in a moment.'
+    );
   }
 
   async comment(

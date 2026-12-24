@@ -464,7 +464,7 @@ export const AnalyticsV2: FC = () => {
         {section === 'reports' && <ReportsSection days={days} />}
         {section === 'channels' && (
           <div className="flex flex-1 min-w-0 gap-[1px] mobile:flex-col rounded-[14px] overflow-hidden border border-pdLine">
-            <PlatformAnalytics />
+            <PlatformAnalytics days={days} />
           </div>
         )}
       </div>

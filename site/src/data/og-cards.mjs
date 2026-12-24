@@ -16,6 +16,8 @@
 // /es/pricing simply falls back.
 
 export const OG_CARDS = {
+  '/demo': { kicker: 'Interactive demo', title: 'Try scheduling a post and getting client approval' },
+  '/tools/social-media-scheduler-pricing': { kicker: 'Free calculator', title: 'What will your social media scheduler cost?' },
   '/guides/ai-social-media-agent-guardrails': { kicker: 'Guide', title: 'How to let an AI agent post to social media safely' },
   '/guides/bulk-schedule-social-posts-csv': { kicker: 'Guide', title: 'How to bulk schedule social posts from a CSV' },
   '/guides/client-approval-workflow': { kicker: 'Guide', title: 'A social media approval workflow for agencies' },
@@ -131,6 +133,9 @@ export const OG_CARDS = {
   // are typed here, so update them with plans.ts
   '/pricing': { kicker: 'Pricing', title: 'Plans from $19. Try any of them free for 7 days.' },
   '/platforms': { kicker: 'Networks', title: 'Every network PostDelegate posts to' },
+  '/grok-bot': { kicker: 'Custom connector', title: 'Connect Grok Bot to PostDelegate' },
+  '/muse': { kicker: 'Custom connector', title: 'Connect Meta Muse to PostDelegate' },
+  '/openbot': { kicker: 'Custom connector', title: 'Connect OpenBot to PostDelegate' },
   '/mcp': { kicker: 'For agents', title: 'The MCP server for social media' },
   '/agents': { kicker: 'For agents', title: 'Let your AI assistant run your social media' },
   '/api': { kicker: 'Developers', title: 'The PostDelegate API' },
@@ -145,6 +150,8 @@ export const OG_CARDS = {
 
   // The most visited network pages from src/pages/[scheduler].astro, each with its h1 from
   // schedulers.ts. The other network pages keep the brand card.
+  '/instagram-scheduler': { kicker: 'Scheduler', title: 'Schedule Instagram posts and Reels.' },
+  '/threads-scheduler': { kicker: 'Scheduler', title: 'Schedule posts on Threads.' },
   '/facebook-scheduler': { kicker: 'Scheduler', title: 'Schedule Facebook Page posts from one calendar.' },
   '/tiktok-scheduler': { kicker: 'Scheduler', title: 'Schedule TikTok videos from one calendar.' },
   '/youtube-scheduler': { kicker: 'Scheduler', title: 'Schedule YouTube videos from one calendar.' },

@@ -3,6 +3,7 @@ import {
   browserTimezone,
   fromUtc,
   getTimezone,
+  moveToCalendarDay,
   newDayjs,
   setUserTimezone,
   timezoneOffset,
@@ -87,6 +88,24 @@ describe('set.timezone', () => {
       expect(newDayjs('2026-11-03 14:00:00').toISOString()).toBe(
         '2026-11-03T10:00:00.000Z'
       );
+    });
+  });
+
+  describe('moving a post to another day in the month', () => {
+    it.each([
+      ['Asia/Dubai', '2026-03-09T05:15:00.000Z'],
+      ['America/New_York', '2026-03-09T13:15:00.000Z'],
+    ])('preserves the original clock in %s across a weekend', (zone, expected) => {
+      setUserTimezone(zone);
+      const original = newDayjs('2026-03-06T09:15:00').toISOString();
+      const day = newDayjs('2026-03-09').endOf('day');
+      expect(moveToCalendarDay(day, original)?.toISOString()).toBe(expected);
+    });
+
+    it('does not silently change a nonexistent local time', () => {
+      setUserTimezone('America/New_York');
+      const skipped = newDayjs('2026-03-08').endOf('day');
+      expect(moveToCalendarDay(skipped, '2026-03-07T07:30:00Z')).toBeNull();
     });
   });
 

@@ -1,5 +1,7 @@
 'use client';
 
+import { useAuthPlan } from '@gitroom/frontend/app/(app)/auth/return.url.component';
+import { AuthPlanSummary } from './plan.summary';
 import { useForm, SubmitHandler, FormProvider } from 'react-hook-form';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import Link from 'next/link';
@@ -23,6 +25,7 @@ type Inputs = {
 };
 export function Login() {
   const t = useT();
+  const { choice, authLink } = useAuthPlan();
   const [loading, setLoading] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
@@ -100,11 +103,9 @@ export function Login() {
             <h1 className="text-[40px] font-[500] -tracking-[0.8px] text-start cursor-pointer">
               {t('sign_in', 'Sign In')}
             </h1>
+            <AuthPlanSummary choice={choice} />
           </div>
-          <div className="text-[14px] mt-[32px] mb-[12px]">
-            {t('continue_with', 'Continue With')}
-          </div>
-          <div className="flex flex-col">
+          <div className="flex flex-col mt-[20px]">
             {isGeneral && genericOauth ? (
               <OauthProvider />
             ) : !isGeneral ? (
@@ -152,7 +153,7 @@ export function Login() {
                     )}
                   </p>
                   <Link
-                    href="/auth/activate"
+                    href={authLink('/auth/activate')}
                     className="text-amber-400 underline hover:font-bold text-sm"
                   >
                     {t('resend_activation_email', 'Resend Activation Email')}
@@ -173,13 +174,13 @@ export function Login() {
                 </div>
                 <p className="mt-4 text-sm">
                   {t('don_t_have_an_account', "Don't Have An Account?")}&nbsp;
-                  <Link href="/auth" className="underline cursor-pointer">
+                  <Link href={authLink('/auth')} className="underline cursor-pointer">
                     {t('sign_up', 'Sign Up')}
                   </Link>
                 </p>
                 <p className="mt-4 text-sm">
                   <Link
-                    href="/auth/forgot"
+                    href={authLink('/auth/forgot')}
                     className="underline hover:font-bold cursor-pointer"
                   >
                     {t('forgot_password', 'Forgot password')}

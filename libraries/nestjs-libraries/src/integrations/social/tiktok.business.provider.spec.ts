@@ -1,4 +1,8 @@
 import { TiktokBusinessProvider } from '@gitroom/nestjs-libraries/integrations/social/tiktok.business.provider';
+import {
+  BadBody,
+  RefreshTransient,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 describe('TiktokBusinessProvider published labels', () => {
   it('describes an inbox upload instead of calling it published', () => {
@@ -46,6 +50,106 @@ describe('TiktokBusinessProvider post timeline refusal', () => {
         data: { status: 'FAILED', reason: 'some free-form text containing user data' },
       })
     ).toBeUndefined();
+  });
+});
+
+describe('TiktokBusinessProvider access', () => {
+  const realFetch = global.fetch;
+  let logged: jest.SpyInstance;
+  beforeEach(() => {
+    logged = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    global.fetch = realFetch;
+    logged.mockRestore();
+  });
+  // TikTok answers through the global fetch, nothing is sent
+  const tiktok = (answer: (url: string) => { status?: number; body: any }) => {
+    global.fetch = jest.fn(async (url: any) => {
+      const { status = 200, body } = answer(String(url));
+      return new Response(
+        typeof body === 'string' ? body : JSON.stringify(body),
+        { status }
+      );
+    }) as any;
+  };
+  const access = (expires_in?: number) => ({
+    code: 0,
+    data: {
+      access_token: 'new',
+      refresh_token: 'next',
+      open_id: 'open-1',
+      scope: new TiktokBusinessProvider().scopes.join(','),
+      expires_in,
+    },
+  });
+  const account = { code: 0, data: { display_name: 'Review Account' } };
+
+  it.each([
+    ['TikTok says so', 7200, 7200],
+    ['TikTok still says a day', 86400, 7200],
+    ['TikTok gives less', 600, 600],
+    ['TikTok says nothing', undefined, 7200],
+  ])('counts on two hours at most when %s', async (_, given, expiresIn) => {
+    tiktok((url) => ({
+      body: url.includes('/oauth2/') ? access(given) : account,
+    }));
+    expect(
+      await new TiktokBusinessProvider().refreshToken('old')
+    ).toMatchObject({ expiresIn });
+    expect(
+      await new TiktokBusinessProvider().authenticate({
+        code: 'c',
+        codeVerifier: 'v',
+      })
+    ).toMatchObject({ expiresIn });
+  });
+
+  // the profile is not stored on a renewal, it must not cost the new tokens
+  it('keeps the new tokens when the profile cannot be read', async () => {
+    tiktok((url) =>
+      url.includes('/oauth2/')
+        ? { body: access(7200) }
+        : { status: 502, body: '<html>Bad Gateway</html>' }
+    );
+    expect(
+      await new TiktokBusinessProvider().refreshToken('old')
+    ).toMatchObject({ accessToken: 'new', refreshToken: 'next' });
+  });
+
+  it.each([
+    ['an outage', { status: 200, body: { code: 50000, message: 'System error' } }, 50000],
+    ['a page', { status: 502, body: '<html>Bad Gateway</html>' }, undefined],
+    ['a rate limit', { status: 200, body: { code: 40100, message: 'Too many requests' } }, 40100],
+    ['nothing useful', { status: 200, body: {} }, undefined],
+  ])('tries again later when TikTok answers with %s', async (_, answer, code) => {
+    tiktok(() => answer);
+    await expect(
+      new TiktokBusinessProvider().refreshToken('old')
+    ).rejects.toBeInstanceOf(RefreshTransient);
+    // nobody is notified, so this is the only trace of it
+    expect(logged).toHaveBeenCalledWith(
+      'tiktok-business: could not refresh a token',
+      answer.status,
+      code
+    );
+  });
+
+  it('tries again later when TikTok cannot be reached', async () => {
+    global.fetch = jest.fn(async () => {
+      throw new TypeError('fetch failed');
+    }) as any;
+    await expect(
+      new TiktokBusinessProvider().refreshToken('old')
+    ).rejects.toBeInstanceOf(RefreshTransient);
+    expect(logged).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a reconnect when TikTok refuses the refresh token', async () => {
+    tiktok(() => ({ body: { code: 40105, message: 'Refresh token expired' } }));
+    await expect(
+      new TiktokBusinessProvider().refreshToken('old')
+    ).rejects.toBeInstanceOf(BadBody);
   });
 });
 

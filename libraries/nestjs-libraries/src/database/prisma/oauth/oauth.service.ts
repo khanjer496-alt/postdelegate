@@ -95,9 +95,15 @@ const extraRedirectUris = () =>
     .map((uri) => uri.trim())
     .filter((uri) => uri.startsWith('https://'));
 
-// Published callbacks in https://cursor.com/oauth/mcp-client.json.
 const hostedAssistantRedirectUris = new Set([
   'https://grok.com/connectors-oauth-exchange-code/',
+  // Muse chat uses both addresses. The developer portal tests credentials separately.
+  // https://www.datadoe.com/hub/docs/datadoe-mcp/muse
+  'https://muse.ai/api/hatch/oauth/callback',
+  'https://agent.meta.ai/api/hatch/oauth/callback',
+  // https://platform.muse.ai/oauth/client-metadata.json
+  'https://platform.muse.ai/oauth/credential-test/callback',
+  // https://cursor.com/oauth/mcp-client.json
   'https://www.cursor.com/bot/mcp/oauth/callback',
   'https://www.cursor.com/agents/mcp/oauth/callback',
 ]);

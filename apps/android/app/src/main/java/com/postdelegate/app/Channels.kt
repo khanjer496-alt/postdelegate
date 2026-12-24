@@ -81,9 +81,10 @@ internal data class ConnectedChannel(
     val preferences: String = "[]",
     // what deleting it does on the network's side, when the network says
     val deletionNotice: String? = null,
+    val messagingOnly: Boolean = false,
 ) {
-    val usableInDraft: Boolean get() = state == "ready" || state == "reconnect"
-    val ready: Boolean get() = state == "ready"
+    val usableInDraft: Boolean get() = !messagingOnly && (state == "ready" || state == "reconnect")
+    val ready: Boolean get() = !messagingOnly && state == "ready"
     val stateLabel: String get() = when (state) {
         "ready" -> "Connected"
         "reconnect" -> "Reconnect required"
@@ -126,6 +127,7 @@ internal fun parseConnectedChannels(response: JSONObject): List<ConnectedChannel
                     picture = value.optString("picture").takeUnless {
                         it.isBlank() || it == "null" || it == "/no-picture.jpg"
                     },
+                    messagingOnly = value.optBoolean("messagingOnly", false),
                     repliesAvailable = value.optBoolean("commentsAvailable", true),
                     originalName = value.optString("originalName").takeUnless { it.isBlank() || it == "null" } ?: name,
                     customer = value.optJSONObject("customer")?.optString("name")?.trim()?.takeIf(String::isNotEmpty),

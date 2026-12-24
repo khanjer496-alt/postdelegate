@@ -1,3 +1,4 @@
+import { DeletePublishedPostDto } from '@gitroom/nestjs-libraries/dtos/posts/change.post.status.dto';
 import { MeasurementService } from '@gitroom/nestjs-libraries/database/prisma/measurement/measurement.service';
 import { McpDispatchUnconfirmed } from './mcp.dispatch.status';
 import { getContext } from '../../../chat/async.storage';
@@ -8,13 +9,19 @@ import { createHash } from 'crypto';
 import { assertAgentPostWrite, agentDraftOnly } from '../../../chat/agent-credential.policy';
 import {
   BadRequestException,
+  ConflictException,
   HttpException,
+  HttpStatus,
   ServiceUnavailableException,
   Injectable,
   Logger,
   NotFoundException,
   ValidationPipe,
 } from '@nestjs/common';
+import {
+  engagementEnabled,
+  engagementFailure,
+} from '@gitroom/nestjs-libraries/database/prisma/comments/comments.service';
 import { PostsRepository, mcpPayloadRevision } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import dayjs from 'dayjs';
@@ -866,7 +873,9 @@ export class PostsService {
     orgId: string,
     imagesList: any[],
     convertToJPEG = false,
-    persistImages = true
+    // Workers pass true to persist, or false for strict immutable preparation.
+    // An editor preview is read-only but keeps the normal display fallback.
+    persistImages: boolean | 'preview' = true
   ) {
     try {
       let imageUpdateNeeded = false;
@@ -927,7 +936,7 @@ export class PostsService {
               // SSRF-safe client as the providers' media reads
               // New immutable preparation can read an already validated local
               // upload directly. Remote assets retain the SSRF-safe transport.
-              const imageBuffer = !persistImages && !/^https?:\/\//.test(m.path)
+              const imageBuffer = persistImages === false && !/^https?:\/\//.test(m.path)
                 ? await readFile(m.path)
                 : Buffer.from((await getSsrfSafeAxios().get(m.url, { responseType: 'arraybuffer' })).data);
 
@@ -971,7 +980,7 @@ export class PostsService {
           })
       );
 
-      if (imageUpdateNeeded && persistImages) {
+      if (imageUpdateNeeded && persistImages === true) {
         await this._postRepository.updateImages(
           id,
           JSON.stringify(getImageList)
@@ -980,7 +989,7 @@ export class PostsService {
 
       return getImageList;
     } catch (err: any) {
-      if (!persistImages) throw new BadRequestException('Media preparation failed; no provider payload was sent.');
+      if (persistImages === false) throw new BadRequestException('Media preparation failed; no provider payload was sent.');
       return (imagesList || []).filter((m) =>
         this.isAllowedMediaPath(m?.path)
       );
@@ -1113,11 +1122,14 @@ export class PostsService {
                 },
               }
             : {}),
+          // Normalization can change a media path after a draft is saved.
+          // Writing it on read would invalidate the revision being reviewed.
           image: await this.updateMedia(
             post.id,
             post.organizationId,
             JSON.parse(post.image || '[]'),
-            convertToJPEG
+            convertToJPEG,
+            'preview'
           ),
         }))
       ),
@@ -1275,18 +1287,40 @@ export class PostsService {
 
   // byUser: a signed-in person in the app (not an agent, the public API or
   // a cleanup), who may delete a tracked MCP post that failed with an
-  // uncertain outcome once no workflow can still send it
-  async deletePost(orgId: string, group: string, byUser = false) {
+  // uncertain outcome once no workflow can still send it.
+  // onPlatform: that person also asked to delete the published post on the
+  // network (PD_FF_ENGAGEMENT); it is deleted there first, and a refusal
+  // keeps the post here so they can try again or delete it only here
+  async deletePost(
+    orgId: string,
+    group: string,
+    byUser = false,
+    onPlatform = false,
+    expected?: DeletePublishedPostDto
+  ) {
     const agent = !!getContext()?.agentPrincipal;
     if (agent) {
       const groupPosts = await this._postRepository.getPostsByGroup(orgId, group);
       for (const post of groupPosts) assertAgentPostWrite(orgId, post.integrationId, 'delete');
       await this._approvalPolicyService.assertAgentGuardrails(orgId, { type: 'agent', source: 'MCP' }, [...new Set(groupPosts.map(p => p.integrationId))], { countsTowardLimit: false });
     }
+    // what the network did, when it is not a plain delete (moved to a Trash)
+    let done: string | undefined;
+    let reviewed: Pick<Post, 'id' | 'integrationId' | 'updatedAt' | 'releaseId' | 'state'>[] | undefined;
+    if (onPlatform) {
+      // never quietly turns into a delete here only
+      if (!byUser || agent || !engagementEnabled()) {
+        throw new NotFoundException();
+      }
+      const result = await this.deletePublishedOnPlatform(orgId, group, expected);
+      done = result.message;
+      reviewed = result.versions;
+    }
     const post = await this._postRepository.deletePost(
       orgId,
       group,
-      byUser && !agent ? await this.failedMcpRootsWithoutWorkflow(orgId, group) : []
+      byUser && !agent ? await this.failedMcpRootsWithoutWorkflow(orgId, group) : [],
+      ...(reviewed ? [reviewed] as const : [])
     );
 
     if (post?.id) {
@@ -1313,10 +1347,266 @@ export class PostsService {
         }
       } catch (err) {}
 
-      return { id: post.id };
+      return { id: post.id, ...(done ? { message: done } : {}) };
     }
 
     return { error: true };
+  }
+
+  // The group's published rows deleted on the network through the provider's
+  // deletePublishedPost, the last reply of the thread first and the post
+  // last. A row counts as published when the network gave it an id, even
+  // one that ended in error after it went out. Every row is checked first:
+  // one the network can't delete, or one that failed without PostDelegate
+  // knowing whether it went out, refuses the whole request (409), so the
+  // person asked to delete it there never gets a delete here only. A
+  // network that removes the replies with the post (deleteRepliesWithPost)
+  // gets only the post. Returns what the networks did when one says more
+  // than "deleted" (e.g. moved it to its Trash).
+  private async deletePublishedOnPlatform(
+    orgId: string,
+    group: string,
+    expected?: DeletePublishedPostDto
+  ) {
+    // the network delete can't be undone: it never runs while the delete
+    // here would still be refused (a tracked agent publication that is
+    // active or uncertain)
+    if (await this._postRepository.mcpDeleteBlocked(orgId, group)) {
+      throw new BadRequestException(
+        'This publication is active or uncertain. Reconcile it before deleting; deletion cannot prove it was cancelled.'
+      );
+    }
+    const groupPosts = await this._postRepository.getPostsByGroup(orgId, group);
+    // One checkbox names one channel. Never use it for a replacement
+    // publication or for an extra root in a legacy multi-channel group.
+    const roots = groupPosts.filter((post) => !post.parentPostId);
+    const root = roots[0];
+    if (
+      !expected || roots.length !== 1 || root.id !== expected.postId ||
+      !root.releaseId || root.releaseId !== expected.releaseId ||
+      root.updatedAt?.getTime() !== Date.parse(expected.expectedUpdatedAt) ||
+      groupPosts.some((post) => post.integrationId !== root.integrationId)
+    ) {
+      throw new ConflictException('This post changed. Refresh the calendar and confirm the current post.');
+    }
+    const versions = [root, ...groupPosts.filter((post) => post !== root)].map(({ id, integrationId, updatedAt, releaseId, state }) =>
+      ({ id, integrationId, updatedAt, releaseId, state })
+    );
+    // thread rows form a chain (each answers the previous one)
+    const parent = new Map(groupPosts.map((post) => [post.id, post.parentPostId]));
+    const depth = (id: string) => {
+      let count = 0;
+      for (let at = parent.get(id); at && count < groupPosts.length; at = parent.get(at)) {
+        count++;
+      }
+      return count;
+    };
+    const published = (post: (typeof groupPosts)[number]) => ({
+      releaseId: post.releaseId!,
+      publishedMediaCount: post.publishedMediaCount,
+      releaseURL: post.releaseURL,
+      image: post.image,
+      settings: post.settings,
+      publishDate: post.publishDate,
+    });
+    const knownThere = (post: (typeof groupPosts)[number]) =>
+      !!post.releaseId && post.releaseId !== 'missing';
+    const refuse = (message: string) => {
+      throw new HttpException(
+        `${message} Delete it only in PostDelegate, or delete it there yourself.`,
+        HttpStatus.CONFLICT
+      );
+    };
+    const candidates = groupPosts.filter(
+      (post) => post.state === 'PUBLISHED' || knownThere(post)
+    );
+    if (!candidates.length) {
+      refuse('This post is not published, there is nothing to delete on the network.');
+    }
+    // each repeat publishes a new copy there and only the latest id is kept
+    if (groupPosts.some((post) => post.intervalInDays)) {
+      throw new HttpException(
+        'This post repeats, and PostDelegate only knows the latest copy. Delete the copies on the network, then delete it here.',
+        HttpStatus.CONFLICT
+      );
+    }
+
+    // one integration object per channel, refreshed once and handed to
+    // every row of it, so a provider can reuse one login per request
+    const channels = new Map<string, NonNullable<(typeof groupPosts)[number]['integration']>>();
+    const channelOf = (post: (typeof groupPosts)[number]) => {
+      const integration = post.integration;
+      if (!integration || integration.deletedAt) {
+        refuse('The channel of this post was removed, so PostDelegate cannot delete it there.');
+      }
+      if (!channels.has(integration!.id)) {
+        channels.set(integration!.id, integration!);
+      }
+      return channels.get(integration!.id)!;
+    };
+    const providerOf = (post: (typeof groupPosts)[number]) => {
+      const integration = channelOf(post);
+      const provider = this._integrationManager.getSocialIntegration(
+        integration.providerIdentifier
+      );
+      const network = provider?.name?.split('\n')[0] || integration.providerIdentifier;
+      if (
+        !provider?.deletePublishedPost ||
+        provider.deletePublishedAvailable === false
+      ) {
+        refuse(`PostDelegate cannot delete posts on ${network}.`);
+      }
+      return { integration, provider: provider!, network };
+    };
+
+    // a reply still waiting out its delay would publish into a deleted thread
+    const publishedChannels = new Set(candidates.map((post) => post.integrationId));
+    const waiting = groupPosts.find(
+      (post) => post.state === 'QUEUE' && publishedChannels.has(post.integrationId)
+    );
+    if (waiting) {
+      refuse(
+        `A reply of this post is still waiting to be published on ${providerOf(waiting).network}. Try again once the thread is finished.`
+      );
+    }
+
+    // a row that failed without an id may still have gone out
+    for (const post of groupPosts) {
+      if (post.state !== 'ERROR' || knownThere(post)) {
+        continue;
+      }
+      const { provider, network } = providerOf(post);
+      if (provider.deleteRepliesWithPost && post.parentPostId) {
+        continue;
+      }
+      refuse(
+        `Part of this post failed on ${network} and PostDelegate does not know whether it went out, so it cannot delete all of it there.`
+      );
+    }
+
+    const rows = [];
+    for (const post of candidates) {
+      const { integration, provider, network } = providerOf(post);
+      // the network removes the replies under the post with it
+      if (provider.deleteRepliesWithPost && post.parentPostId) {
+        continue;
+      }
+      if (!knownThere(post)) {
+        refuse(`PostDelegate does not know this post's id on ${network}, so it cannot delete it there.`);
+      }
+      const why = provider.deletePublishedRefusal?.(published(post));
+      if (why) {
+        refuse(why);
+      }
+      rows.push({ post, integration, provider, network });
+    }
+    rows.sort((a, b) => depth(b.post.id) - depth(a.post.id));
+
+    // what is already gone, per channel, for the message when a later row fails
+    const twice = new Set(
+      [...channels.values()]
+        .map((c) => c.providerIdentifier)
+        .filter((id, i, all) => all.indexOf(id) !== i)
+    );
+    const label = (network: string, integration: { name: string; providerIdentifier: string }) =>
+      twice.has(integration.providerIdentifier) ? `${network} (${integration.name})` : network;
+    const deleted = new Map<
+      string,
+      { where: string; verb: string; replies: number; post: boolean; said?: string }
+    >();
+    const verbOf = (provider: { deleteOnPlatformVerb?: string }) =>
+      provider.deleteOnPlatformVerb || 'deleted';
+    const refreshed = new Set<string>();
+
+    for (const { post, integration, provider, network } of rows) {
+      try {
+        if (
+          !refreshed.has(integration.id) &&
+          dayjs(integration.tokenExpiration).isBefore(dayjs())
+        ) {
+          const data = await this._refreshIntegrationService.refresh(
+            integration,
+            '',
+            true
+          );
+          if (!data || !data.accessToken) {
+            throw new HttpException(
+              'Reconnect the channel to delete the post there too, or delete it only in PostDelegate',
+              HttpStatus.CONFLICT
+            );
+          }
+          integration.token = data.accessToken;
+          refreshed.add(integration.id);
+        }
+        const said = await provider.deletePublishedPost!(
+          integration.internalId,
+          integration.token,
+          post.releaseId!,
+          integration,
+          published(post)
+        );
+        const done = deleted.get(integration.id) || {
+          where: label(network, integration),
+          verb: verbOf(provider),
+          replies: 0,
+          post: false,
+        };
+        if (post.parentPostId) {
+          done.replies++;
+        } else {
+          done.post = true;
+        }
+        if (typeof said === 'string' && said) {
+          done.said = said;
+        }
+        deleted.set(integration.id, done);
+      } catch (err) {
+        // items of this row already gone (a post sent to several
+        // communities), carried beside the message so no rewording drops it
+        const inside = (err as { partialDelete?: { done: number; total: number; what: string } })
+          ?.partialDelete;
+        try {
+          engagementFailure(err);
+        } catch (failure) {
+          if ((!deleted.size && !inside) || !(failure instanceof HttpException)) {
+            throw failure;
+          }
+          const sofar = [
+            ...[...deleted.values()].map(
+              (d) =>
+                `${[
+                  d.replies ? `${d.replies} ${d.replies === 1 ? 'reply' : 'replies'}` : '',
+                  d.post ? 'the post' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' and ')} ${d.verb} on ${d.where}`
+            ),
+            ...(inside
+              ? [
+                  `${inside.done} of ${inside.total} ${inside.what} ${verbOf(provider)} on ${label(network, integration)}`,
+                ]
+              : []),
+          ].join(', ');
+          throw new HttpException(
+            `So far: ${sofar}. We kept the local post. Check the thread on the network and finish any remaining removals there. ${failure.message}`,
+            failure.getStatus()
+          );
+        }
+      }
+    }
+
+    // each channel speaks for itself: "Deleted on X." unless it said more
+    const done = [...deleted.values()];
+    const message = done.some((d) => d.said)
+      ? done
+          .map(
+            (d) =>
+              d.said ||
+              `${d.verb.charAt(0).toUpperCase()}${d.verb.slice(1)} on ${d.where}.`
+          )
+          .join(' ')
+      : undefined;
+    return { message, versions };
   }
 
   // Deleting it only drops the post here, it never claims the uncertain
@@ -1604,6 +1894,41 @@ export class PostsService {
       ...(typeof receipt.warning === 'string' ? { warning: receipt.warning } : {}) }];
   }
 
+  // An admitted attempt is never sent twice, so a post the network refuses for
+  // its token cannot be sent again after a refresh, as other posts are. A token
+  // that has expired, or expires within the 30 minutes a publish may take, is
+  // refreshed first. Softly: some networks publish without a refresh, and the
+  // others refuse the post themselves
+  private async refreshMcpToken(integration: Integration) {
+    if (!integration.tokenExpiration) {
+      return;
+    }
+
+    const integrationProvider = this._integrationManager.getSocialIntegration(
+      integration.providerIdentifier
+    );
+    // with a refresh workflow, the workflow refreshes it at its date
+    const minutes = integrationProvider.refreshCron ? 0 : 30;
+    if (
+      dayjs(integration.tokenExpiration).isAfter(dayjs().add(minutes, 'minute'))
+    ) {
+      return;
+    }
+
+    const data = await this._refreshIntegrationService
+      .refresh(integration, '', true)
+      .catch(() => false as const);
+    if (!data || !data.accessToken) {
+      return;
+    }
+
+    integration.token = data.accessToken;
+
+    if (integrationProvider.refreshWait) {
+      await timer(10000);
+    }
+  }
+
   async runMcpSegment(orgId: string, rootId: string, segmentId: string, generation: number, expectedRevision: string, send: (integration: Integration, post: Post, predecessors: { parent?: string; previous?: string }, attemptId: string) => Promise<any>) {
     const rows = await this.mcpThread(orgId, rootId);
     const root = rows[0];
@@ -1640,6 +1965,7 @@ export class PostsService {
     if (problem) throw new BadRequestException(problem);
         const revision = this.mcpRevision(rows);
     if (revision !== expectedRevision) throw new BadRequestException('Workflow payload revision changed.');
+    await this.refreshMcpToken(root.integration);
     const admission = await this._postRepository.claimMcpSegment(orgId, rootId, segmentId, revision, generation);
     if (admission.replay) return this.mcpReplayReceipt(admission.receipt, segmentId, inboxProvider);
     try {
@@ -1673,7 +1999,8 @@ export class PostsService {
       // A provider can report a documented refusal without a curated message.
       // Preserve its code while keeping the same generic reconciliation note.
       const failure = err as BadBody | null;
-      const isProviderFailure = failure?.type === 'bad_body';
+      const isProviderFailure =
+        failure?.type === 'bad_body' || failure?.type === 'refresh_token';
       const reason = isProviderFailure ? providerCause(failure.message) : undefined;
       const response = isProviderFailure
         ? applicationPostFailureResponse(failure)
@@ -2109,6 +2436,7 @@ export class PostsService {
         const provider = identifier
           ? this._integrationManager.getSocialIntegration(identifier)
           : undefined;
+        this.assertTakesPosts(provider);
         if (!provider?.settingsOutsideComposer) {
           return post;
         }
@@ -2119,6 +2447,16 @@ export class PostsService {
         return { ...post, settings: result.settings };
       })
     );
+  }
+
+  // a channel only the Messages inbox uses (messagingOnly) takes no posts,
+  // not even a draft
+  private assertTakesPosts(provider?: { name: string; messagingOnly?: boolean }) {
+    if (provider?.messagingOnly) {
+      throw new BadRequestException(
+        `${provider.name} is only used for the Messages inbox, it can't take posts. Pick another channel.`
+      );
+    }
   }
 
   async createPost(
@@ -2143,6 +2481,16 @@ export class PostsService {
         ...body,
         posts: await this.applyOutsideComposerRules(orgId, body.posts),
       };
+    } else {
+      // the composer never offers such a channel, a crafted request is
+      // refused the same way (mapTypeToPost set __type from the channel)
+      for (const post of body.posts) {
+        this.assertTakesPosts(
+          this._integrationManager.getSocialIntegration(
+            (post.settings as any)?.__type
+          )
+        );
+      }
     }
 
     // One agent save at a time per workspace, for MCP saves only (new ones, or
@@ -3521,11 +3869,18 @@ export class PostsService {
     republish = false,
     // who moves it: a failed or published post queued again goes through the
     // approval rules like any other schedule. Internal callers pass nothing.
-    actor?: ApprovalActor
+    actor?: ApprovalActor,
+    expectedUpdatedAt?: string
   ) {
     const getPostById = await this.getStoredRootPost(orgId, id);
     if (getPostById.mcpWorkflowVersion === 114) throw new BadRequestException('Unschedule this tracked MCP post before changing its schedule; review the new revision before resuming.');
 
+    if (
+      expectedUpdatedAt &&
+      getPostById.updatedAt.getTime() !== new Date(expectedUpdatedAt).getTime()
+    ) {
+      throw new ConflictException('This post changed. Refresh the calendar and try again.');
+    }
 
     // schedule restarts the workflow: refused for a post that went out or is
     // going out, unless asked. update only moves the date, see below.
@@ -3539,6 +3894,15 @@ export class PostsService {
     const queued =
       getPostById.state !== 'DRAFT' &&
       (action === 'schedule' || getPostById.state === 'QUEUE');
+    const expected = {
+      state: getPostById.state,
+      updatedAt: getPostById.updatedAt,
+      requireFuture: actor?.type === 'user' && queued,
+      preventStarted: getPostById.state === 'QUEUE' && !republish && action === 'schedule',
+    };
+    if (expected.requireFuture && !dayjs(date).isAfter(dayjs())) {
+      throw new BadRequestException('Choose a future date and time.');
+    }
     if (queued) {
       await this.checkStoredPostingLimits(orgId, getPostById, date);
     }
@@ -3563,7 +3927,7 @@ export class PostsService {
       // checked before the new time is written, holdStoredPost checks again
       this.assertCanHold(getPostById);
       // the new time is kept, the post waits as a draft until approved
-      await this._postRepository.changeDate(orgId, id, date, true, 'update');
+      await this._postRepository.changeDate(orgId, id, date, true, 'update', expected);
       return this.holdStoredPost(orgId, getPostById, actor!, decision);
     }
 
@@ -3583,7 +3947,8 @@ export class PostsService {
       id,
       date,
       getPostById.state === 'DRAFT',
-      action
+      action,
+      expected
     );
 
     // schedule (re)starts it; update moves a queued post, the workflow
@@ -3611,7 +3976,10 @@ export class PostsService {
     ).filter(
       (f) =>
         !f.disabled &&
-        !['reddit', 'reddit-own-key'].includes(f.providerIdentifier)
+        !['reddit', 'reddit-own-key'].includes(f.providerIdentifier) &&
+        // a channel only the Messages inbox uses takes no posts
+        !this._integrationManager.getSocialIntegration(f.providerIdentifier)
+          ?.messagingOnly
     );
 
     // const posts = chunk(body.posts, getAllIntegrations.length);

@@ -1,9 +1,7 @@
 import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { TopTitle } from '@gitroom/frontend/components/launches/helpers/top.title.component';
+import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import { IntegrationContext } from '@gitroom/frontend/components/launches/helpers/use.integration';
-import dayjs from 'dayjs';
-import useSWR, { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { continueProviderList } from '@gitroom/frontend/components/new-launch/providers/continue-provider/list';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
@@ -16,32 +14,19 @@ export const Null: FC<{
   existingId: string[];
 }> = () => null;
 export const ContinueProvider: FC = () => {
-  const { mutate } = useSWRConfig();
-  const fetch = useFetch();
+  const { data: integrations, mutate } = useIntegrationList();
   const searchParams = useSearchParams();
   const added = searchParams.get('added');
   const continueId = searchParams.get('continue');
   const router = useRouter();
-  const load = useCallback(async (path: string) => {
-    const list = (await (await fetch(path)).json()).integrations;
-    return list;
-  }, []);
-  const { data: integrations } = useSWR('/integrations/list', load, {
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-    revalidateIfStale: false,
-    revalidateOnMount: true,
-    refreshWhenHidden: false,
-    refreshWhenOffline: false,
-    fallbackData: [],
-  });
-  const refreshList = useCallback(() => {
-    mutate('/integrations/list');
+  // Clear the picker on cancellation too. Otherwise a second attempt with
+  // the same URL never remounts the modal.
+  const clearContinuation = useCallback(() => {
     const url = new URL(window.location.href);
     url.searchParams.delete('added');
     url.searchParams.delete('continue');
-    router.push(url.toString());
-  }, []);
+    router.replace(url.pathname + url.search + url.hash);
+  }, [router]);
   const Provider = useMemo(() => {
     if (!added) {
       return Null;
@@ -57,7 +42,8 @@ export const ContinueProvider: FC = () => {
 
   return (
     <ContinueModal
-      refreshList={refreshList}
+      refreshList={mutate}
+      onClose={clearContinuation}
       added={added}
       continueId={continueId}
       integrations={integrations.map((p: any) => p.internalId)}
@@ -154,12 +140,14 @@ const ContinueModal: FC<{
   provider: any;
   integrations: string[];
   refreshList: () => void;
+  onClose: () => void;
 }> = (props) => {
   const modals = useModals();
 
   useEffect(() => {
     modals.openModal({
       title: 'Configure Channel',
+      onClose: props.onClose,
       children: (close) => (
         <ModalContent
           {...props}

@@ -14,6 +14,7 @@ import {
   BadBody,
   Disconnect,
   RefreshToken,
+  RefreshTransient,
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -28,6 +29,10 @@ import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { Integration } from '@prisma/client';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
+
+// a token counts for two hours at most, like the other TikTok connection: a
+// refresh that comes too early does no harm, one that comes too late does
+const TOKEN_SECONDS = 2 * 60 * 60;
 
 @Rules(
   [
@@ -347,8 +352,9 @@ export class TiktokBusinessProvider
   }
 
   async refreshToken(refreshToken: string): Promise<AuthTokenDetails> {
-    const response = await (
-      await fetch(`${this.baseUrl}/tt_user/oauth2/refresh_token/`, {
+    const answer = await fetch(
+      `${this.baseUrl}/tt_user/oauth2/refresh_token/`,
+      {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -359,8 +365,23 @@ export class TiktokBusinessProvider
           grant_type: 'refresh_token',
           refresh_token: refreshToken,
         }),
-      })
-    ).json();
+      }
+    ).catch(() => undefined);
+    const response = await answer?.json().catch(() => ({}));
+
+    // No answer, too many requests (40100) or an error of TikTok itself (50000
+    // and up) says nothing about the channel: its next use tries again. The
+    // request is never cut short: TikTok may have replaced the refresh token
+    // already, and the new one would be lost
+    const code = Number(response?.code);
+    if (isNaN(code) || code === 40100 || code >= 50000) {
+      console.error(
+        'tiktok-business: could not refresh a token',
+        answer?.status,
+        response?.code
+      );
+      throw new RefreshTransient();
+    }
 
     // OAuth failures also arrive as HTTP 200 with a non-zero code and no data -
     // without this check the destructure below throws an unclassified TypeError.
@@ -377,21 +398,18 @@ export class TiktokBusinessProvider
       );
     }
 
-    const { access_token, refresh_token, open_id } = response.data;
+    const { access_token, refresh_token, expires_in } = response.data;
 
-    const { display_name, profile_image, username } =
-      await this.fetchUserInformation(access_token, open_id);
-
+    // the refresh token we sent has stopped working: the new one is returned
+    // right away, a failed profile request would lose it
     return {
       refreshToken: refresh_token,
-      expiresIn: dayjs().add(23, 'hours').unix() - dayjs().unix(),
+      expiresIn: Math.min(Number(expires_in) || TOKEN_SECONDS, TOKEN_SECONDS),
       accessToken: access_token,
-      // open_id is stored verbatim: it doubles as the business_id parameter of
-      // every Business API call, so it must not be normalized.
-      id: open_id,
-      name: display_name,
-      picture: profile_image || '',
-      username: username,
+      id: '',
+      name: '',
+      picture: '',
+      username: '',
     };
   }
 
@@ -461,7 +479,8 @@ export class TiktokBusinessProvider
       );
     }
 
-    const { access_token, refresh_token, scope, open_id } = response.data;
+    const { access_token, refresh_token, scope, open_id, expires_in } =
+      response.data;
 
     this.checkScopes(this.scopes, scope);
 
@@ -469,11 +488,13 @@ export class TiktokBusinessProvider
       await this.fetchUserInformation(access_token, open_id);
 
     return {
+      // open_id is stored verbatim: it doubles as the business_id parameter of
+      // every Business API call, so it must not be normalized.
       id: open_id,
       name: display_name,
       accessToken: access_token,
       refreshToken: refresh_token,
-      expiresIn: dayjs().add(23, 'hours').unix() - dayjs().unix(),
+      expiresIn: Math.min(Number(expires_in) || TOKEN_SECONDS, TOKEN_SECONDS),
       picture: profile_image || '',
       username: username,
     };
@@ -1208,7 +1229,7 @@ export class TiktokBusinessProvider
   async analytics(
     id: string,
     accessToken: string,
-    date: number
+    _date: number
   ): Promise<AnalyticsData[]> {
     const today = dayjs().format('YYYY-MM-DD');
 
@@ -1241,39 +1262,26 @@ export class TiktokBusinessProvider
 
       const result: AnalyticsData[] = [];
 
-      if (userStats) {
-        if (userStats.followers_count !== undefined) {
-          result.push({
-            label: 'Followers',
-            percentageChange: 0,
-            data: [{ total: String(userStats.followers_count), date: today }],
-          });
+      // Both endpoints return cumulative counts. A missing field on even
+      // one sampled video leaves that total unknown, not a measured zero.
+      const addSnapshot = (label: string, values: unknown[], videos = false) => {
+        if (!values.length) return;
+        let total = 0;
+        for (const value of values) {
+          const count = typeof value === 'string' && value.trim() ? Number(value) : value;
+          if (typeof count !== 'number' || !Number.isFinite(count)) return;
+          total += count;
         }
-
-        if (userStats.following_count !== undefined) {
-          result.push({
-            label: 'Following',
-            percentageChange: 0,
-            data: [{ total: String(userStats.following_count), date: today }],
-          });
-        }
-
-        if (userStats.total_likes !== undefined) {
-          result.push({
-            label: 'Total Likes',
-            percentageChange: 0,
-            data: [{ total: String(userStats.total_likes), date: today }],
-          });
-        }
-
-        if (userStats.videos_count !== undefined) {
-          result.push({
-            label: 'Videos',
-            percentageChange: 0,
-            data: [{ total: String(userStats.videos_count), date: today }],
-          });
-        }
-      }
+        result.push({
+          label,
+          snapshot: { date: today, ...(videos ? { posts: values.length } : {}) },
+          data: [{ total: String(total), date: today }],
+        });
+      };
+      addSnapshot('Followers', [userStats?.followers_count]);
+      addSnapshot('Following', [userStats?.following_count]);
+      addSnapshot('Total Likes', [userStats?.total_likes]);
+      addSnapshot('Videos', [userStats?.videos_count]);
 
       // Recent posts with their lifetime engagement, aggregated
       const videos = await this.loadVideoList(accessToken, id, [
@@ -1284,42 +1292,11 @@ export class TiktokBusinessProvider
         'video_views',
       ]);
 
-      if (videos && videos.length > 0) {
-        let totalViews = 0;
-        let totalLikes = 0;
-        let totalComments = 0;
-        let totalShares = 0;
-
-        for (const video of videos) {
-          totalViews += video.video_views || 0;
-          totalLikes += video.likes || 0;
-          totalComments += video.comments || 0;
-          totalShares += video.shares || 0;
-        }
-
-        result.push({
-          label: 'Views',
-          percentageChange: 0,
-          data: [{ total: String(totalViews), date: today }],
-        });
-
-        result.push({
-          label: 'Recent Likes',
-          percentageChange: 0,
-          data: [{ total: String(totalLikes), date: today }],
-        });
-
-        result.push({
-          label: 'Recent Comments',
-          percentageChange: 0,
-          data: [{ total: String(totalComments), date: today }],
-        });
-
-        result.push({
-          label: 'Recent Shares',
-          percentageChange: 0,
-          data: [{ total: String(totalShares), date: today }],
-        });
+      if (Array.isArray(videos)) {
+        addSnapshot('Views', videos.map((video) => video?.video_views), true);
+        addSnapshot('Recent Likes', videos.map((video) => video?.likes), true);
+        addSnapshot('Recent Comments', videos.map((video) => video?.comments), true);
+        addSnapshot('Recent Shares', videos.map((video) => video?.shares), true);
       }
 
       return result;

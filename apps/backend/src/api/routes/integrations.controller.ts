@@ -44,6 +44,7 @@ import {
 import { uniqBy } from 'lodash';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { channelState } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.state';
+import { engagementEnabled } from '@gitroom/nestjs-libraries/database/prisma/comments/comments.service';
 import {
   ConnectBindingType,
   connectNonceCookie,
@@ -225,6 +226,8 @@ export class IntegrationsController {
               findIntegration.authorizationPolicy?.deletionNotice,
             // shown in the composer while this channel is picked
             composerNotice: findIntegration.composerNotice?.(),
+            // only the Messages inbox uses it: the composer leaves it out
+            messagingOnly: !!findIntegration.messagingOnly,
             inBetweenSteps: p.inBetweenSteps,
             refreshNeeded: p.refreshNeeded,
             // what those two flags and `disabled` mean together, decided in
@@ -242,6 +245,19 @@ export class IntegrationsController {
             // auto post (RSS) can pick this channel
             autoPostAvailable: !findIntegration?.autoPostUnsupported,
             commentsAvailable: findIntegration.plugsAvailable !== false,
+            // deleting a published post can delete it on the network too
+            // (PD_FF_ENGAGEMENT)
+            deleteOnPlatform:
+              engagementEnabled() &&
+              !!findIntegration.deletePublishedPost &&
+              findIntegration.deletePublishedAvailable !== false,
+            ...(engagementEnabled()
+              ? {
+                  deleteOnPlatformNotice: findIntegration.deleteOnPlatformNotice,
+                  deleteOnPlatformLabel: findIntegration.deleteOnPlatformLabel,
+                  deleteOnPlatformHint: findIntegration.deleteOnPlatformHint,
+                }
+              : {}),
             analyticsAvailable: findIntegration.analyticsAvailable !== false,
             recentPosts:
               findIntegration.analyticsAvailable !== false &&
