@@ -31,7 +31,7 @@ The first row names the columns. Names are not case sensitive.
 
 | Column | Required | What to put in it |
 | --- | --- | --- |
-| `date` | Yes | When to post, like `2026-11-03 09:30`. It must be in the future. |
+| `date` | Yes | When to post, like `2027-11-03 09:30`. It must be in the future. |
 | `timezone` | No | A timezone name, like `Europe/London`. Empty means your timezone. |
 | `channels` | Yes | One or more channel names, separated by `\|`. |
 | `text` | Yes | The post text. Line breaks are kept. |
@@ -49,12 +49,12 @@ Here is a sample file using the real columns. The channel names are examples, so
 
 ```csv
 date,timezone,channels,text,image_urls,settings,tags
-2026-11-10 09:00,Europe/London,Bluesky,"Five ideas to plan a month of posts in one afternoon. https://example.com/guide",,,Tips
-2026-11-10 18:45,Europe/London,My Twitch,"Going live in 15 minutes: the final boss rush.",,"{""messageType"": ""announcement"", ""announcementColor"": ""purple""}",
-2026-11-10 18:45,Europe/London,My Kick | Bluesky,"Going live in 15 minutes: the final boss rush.",,,
-2026-11-11 12:00,,Bluesky,"Behind the scenes this week.
+2027-11-10 09:00,Europe/London,Bluesky,"Five ideas to plan a month of posts in one afternoon. https://example.com/guide",,,Tips
+2027-11-10 18:45,Europe/London,My Twitch,"Going live in 15 minutes: the final boss rush.",,"{""messageType"": ""announcement"", ""announcementColor"": ""purple""}",
+2027-11-10 18:45,Europe/London,My Kick | Bluesky,"Going live in 15 minutes: the final boss rush.",,,
+2027-11-11 12:00,,Bluesky,"Behind the scenes this week.
 A second line.",https://example.com/images/studio.jpg,,
-2026-11-12 08:30,America/New_York,Company blog,"Our November update is here.
+2027-11-12 08:30,America/New_York,Company blog,"Our November update is here.
 Everything we shipped this month.",,"{""title"": ""November update"", ""type"": ""posts""}",Newsletter
 ```
 
@@ -73,8 +73,8 @@ Two details about the format:
 
 ## Step 4: get dates and timezones right
 
-- Write dates as `YYYY-MM-DD HH:mm`, for example `2026-11-03 09:30`. Seconds and `am`/`pm` are also accepted.
-- A date with an offset, such as `2026-11-03T09:30:00+01:00` or ending in `Z`, uses that offset and ignores the `timezone` column.
+- Write dates as `YYYY-MM-DD HH:mm`, for example `2027-11-03 09:30`. Seconds and `am`/`pm` are also accepted.
+- A date with an offset, such as `2027-11-03T09:30:00+01:00` or ending in `Z`, uses that offset and ignores the `timezone` column.
 - A date that does not exist, such as `2026-02-31`, is rejected rather than moved to the next month.
 
 If you plan posts for audiences in several regions, the `timezone` column lets each row use its own. Leave it empty to use the timezone in **Settings > Global Settings**.

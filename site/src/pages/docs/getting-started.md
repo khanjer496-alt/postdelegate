@@ -49,6 +49,13 @@ See [Creating and scheduling posts](/docs/posts) for drafts, repeats, previews a
 
 The calendar has **Day**, **Week**, **Month** and **List** views. A scheduled post sits on its date until it publishes. A post that could not publish shows an error you can read and fix. You also get an in-app notification when a post fails.
 
+## 5. Get the phone app
+
+PostDelegate has apps for iPhone and Android. Sign in with your PostDelegate account.
+
+- [**iPhone**](https://apps.apple.com/us/app/postdelegate/id6849833829), on iOS 17 or later: write posts, attach a photo, schedule them and review posts awaiting approval.
+- [**Android**](https://play.google.com/store/apps/details?id=com.postdelegate.app): browse your calendar, write posts, attach photos or an MP4 video, save a draft or schedule it, and see the drafts your AI assistant made.
+
 ## Where things live
 
 | Area | What it is for |

@@ -12,9 +12,10 @@ description: "PostDelegate plans from $19 to $79 a month: channels, team members
 | Yearly price | $180 | $276 | $372 | $756 |
 | Channels | 5 | 10 | 30 | 100, then $1/month per extra channel, up to 1,000 |
 | Posts per month | Unlimited | Unlimited | Unlimited | Unlimited |
-| Team members | No | Yes | Yes | Yes |
+| Team members | No | Unlimited | Unlimited | Unlimited |
 | Public API and MCP | Yes | Yes | Yes | Yes |
 | Webhooks | 2 | 10 | 30 | 10,000 |
+| [PDF report and scheduled email report](/docs/analytics#reports) | No | No | Yes | Yes |
 
 All prices are in US dollars. Yearly prices are per year.
 

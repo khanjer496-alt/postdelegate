@@ -14,7 +14,7 @@ This guide covers adding the connector, the first conversation, and the habits t
 
 - A PostDelegate account. Every plan starts with a 7-day free trial, no credit card needed, and every plan includes the public API and MCP.
 - A connected channel in PostDelegate.
-- A ChatGPT account that can create custom connectors. That depends on your ChatGPT plan, your workspace settings and, in many cases, a developer mode switch. Those controls belong to OpenAI and their names change, so treat the ChatGPT-side steps below as general guidance.
+- A ChatGPT **Business, Enterprise or Edu** workspace, used on ChatGPT web. Those are the plans where OpenAI offers custom MCP servers, according to its [help article](https://help.openai.com/en/articles/12584461), checked in December 2026. On Business, an admin or owner adds the server. On Enterprise and Edu, an admin can also let chosen members add one.
 
 PostDelegate is not an official ChatGPT app listing. You add it as a custom connector by its address.
 
@@ -26,22 +26,23 @@ PostDelegate doesn’t sell AI. ChatGPT does the writing, and any usage costs on
 
 ## Step 1: create the connector
 
-1. In ChatGPT open **Settings**, then **Connectors**. If you do not see a way to create a connector, look under advanced settings for a developer mode switch, or ask your workspace admin.
-2. Choose **Create**.
-3. Enter a name such as `PostDelegate` and paste this address as the server URL:
+1. In ChatGPT on the web open **Plugins** and choose **+**.
+2. Choose **Add custom MCP server**.
+3. Enter a name such as `PostDelegate` and paste this address under **Connection**:
 
 ```text
-https://app.postdelegate.com/mcp-oauth-dynamic
+https://app.postdelegate.com/api/mcp
 ```
 
 4. Choose OAuth for authentication. ChatGPT registers itself with PostDelegate automatically.
-5. Choose **Create**, then **Connect**. A PostDelegate page opens. Sign in if asked and click **Authorize**.
+5. Accept the risk warning and choose **Create as a plugin**. A PostDelegate page opens. Sign in if asked and click **Authorize**.
+6. Install the new plugin.
 
-This is the address and menu path the app shows for ChatGPT under **Settings > Agents / Dev**. Because it uses sign in with PostDelegate, there is no API key to copy or paste into a chat.
+These menus belong to OpenAI and their names change. The [ChatGPT setup page](/docs/mcp/chatgpt) keeps the current steps. Because the connector uses sign in with PostDelegate, there is no API key to copy or paste into a chat.
 
 ## Step 2: start with a harmless question
 
-Start a new chat and enable the PostDelegate connector for it. Then ask something that cannot change anything:
+Start a new chat, type **@** and select PostDelegate. Do this again in a later message when ChatGPT needs PostDelegate again. Then ask something that cannot change anything:
 
 > Which channels do I have in PostDelegate?
 
@@ -67,11 +68,13 @@ Some networks need more than text. A WordPress post needs a title and a status, 
 
 ## Step 5: schedule it
 
-When the draft is right, either schedule it yourself in the app with **Add to Calendar**, or tell ChatGPT:
+When the draft is right, open it in the app and choose **Schedule**. A draft stays a draft when ChatGPT changes its date, so this step is yours.
 
-> Schedule that draft for Thursday at 10am.
+If you would rather not open the app, skip the draft. Agree the text and the time in the chat first, then say:
 
-A scheduled post publishes automatically at the chosen time, so say schedule only when you are ready. You can still move it back to draft before it publishes.
+> That text is final. Schedule it on my Bluesky channel for Thursday at 10am, London time.
+
+A scheduled post publishes automatically at the chosen time, so say schedule only when you are ready. A time that has already passed publishes right away. If your workspace holds AI-created posts for [approval](/docs/approvals), the post waits in **Approvals** until someone approves it. New workspaces start with that setting on.
 
 ## Adding images and video
 
@@ -97,12 +100,12 @@ ChatGPT can schedule posts only for accounts you connect in PostDelegate. Connec
 
 [LinkedIn Company Pages and Pinterest](/docs/channels/coming-soon) are on the waitlist. [X](/docs/channels/x) and [Reddit](/docs/channels/reddit) each require your own developer app. X bills you for API use. Reddit is for personal, non-commercial use.
 
-The connector depends on your ChatGPT plan and settings, and PostDelegate cannot change those. If the connector option is missing, ask your workspace admin or check OpenAI's help pages for the current requirements.
+The connector depends on your ChatGPT plan and settings, and PostDelegate cannot change those. Custom MCP servers do not work in the ChatGPT mobile apps.
 
 ## Troubleshooting
 
-- **No way to create a connector.** Look for a developer mode switch in advanced settings, or ask your workspace admin.
-- **The authorize page does not open.** Your plan or client may not support OAuth for remote servers. The [MCP overview](/docs/mcp) describes an API key address that works with clients that can set a header.
+- **No way to add a custom MCP server.** Check that you are on ChatGPT web, in a Business, Enterprise or Edu workspace, and ask your workspace admin.
+- **The authorize page does not open.** Check that you pasted the address exactly and chose OAuth. See [MCP troubleshooting](/docs/mcp#troubleshooting).
 - **ChatGPT says a tool is missing.** The server lists only the tools your connection address offers.
 - **It cannot see a channel.** Check that the channel is connected and enabled in PostDelegate, and that you authorized the right workspace.
 

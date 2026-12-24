@@ -27,7 +27,7 @@ const liveCount = AVAILABLE_NETWORKS.length;
 const lowestPrice = Math.min(...PLANS.map((p) => p.monthly));
 const faq = h.faq({ count: liveCount, live: AVAILABLE_NETWORKS.map(connectName).join(', '), days: TRIAL_DAYS, price: lowestPrice });
 const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.replace(/<[^>]+>/g, '') } })) };
-const appLd = { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'PostDelegate', applicationCategory: 'BusinessApplication', operatingSystem: 'Web', url: SITE.url, description: h.appDescription, featureList: h.appFeatures, inLanguage: lang, image: new URL('/og.png', SITE.url).href, screenshot: { '@type': 'ImageObject', url: new URL('/images/postdelegate-workspace.webp', SITE.url).href, width: 1600, height: 1000, caption: h.demoAlt }, offers: { '@type': 'AggregateOffer', priceCurrency: 'USD', lowPrice: lowestPrice, highPrice: Math.max(...PLANS.map((p) => p.monthly)), offerCount: PLANS.length } };
+const appLd = { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'PostDelegate', applicationCategory: 'BusinessApplication', operatingSystem: 'Web, iOS, Android', url: SITE.url, description: h.appDescription, featureList: h.appFeatures, inLanguage: lang, image: new URL('/og.png', SITE.url).href, screenshot: { '@type': 'ImageObject', url: new URL('/images/postdelegate-workspace.webp', SITE.url).href, width: 1600, height: 1000, caption: h.demoAlt }, offers: { '@type': 'AggregateOffer', priceCurrency: 'USD', lowPrice: lowestPrice, highPrice: Math.max(...PLANS.map((p) => p.monthly)), offerCount: PLANS.length } };
 // Features: the calendar card carries the real workspace screenshot; the other three get a stroke icon.
 const featureMeta = [
   { href: '/docs/posts' },
@@ -41,7 +41,7 @@ type AssistantLink = { label: string; href: string; icon?: string; glyph?: strin
 const assistants: AssistantLink[] = [
   { label: 'Claude', href: href('/claude-cowork'), icon: 'claude' },
   { label: 'ChatGPT', href: href('/docs/mcp/chatgpt'), glyph: '❋' },
-  { label: 'Cursor', href: href('/codex'), icon: 'cursor' },
+  { label: 'Cursor', href: href('/docs/mcp/clients#cursor'), icon: 'cursor' },
   ...BOT_GUIDES.map(({ name, slug, image }) => ({ label: name, href: href(`/${slug}`), image })),
 ];
 const aiLinks: AssistantLink[] = [
@@ -152,6 +152,7 @@ const aiLinks: AssistantLink[] = [
       <ul class="ai-links" aria-label={h.aiLinksLabel}>
         {aiLinks.map((link) => <li><a href={link.href}><span class="ai-glyph" aria-hidden="true">{link.image ? <img src={link.image} width="18" height="18" alt="" /> : link.icon ? <Icon name={link.icon} class="size-4" /> : link.glyph}</span>{link.label}<span class="ai-arrow" aria-hidden="true">↗</span></a></li>)}
       </ul>
+      <p class="home-pricing-more" set:html={localizeLinks(lang, h.aiProof)} />
     </div>
   </section>
 

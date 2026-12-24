@@ -5,10 +5,12 @@ import AppShot from '../../components/AppShot.astro';
 import { SITE, CTA_LABEL } from '../../data/site';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
 import { AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
+import { comparisonJsonLd } from '../../data/tools';
+import { lastmodFor } from '../../data/lastmod';
 const rows = [
   { feature: 'Monthly plans', us: PLANS.map((p) => `${p.name} $${p.monthly}`).join(', '), them: 'Standard $29, Team $39, Pro $49, Ultimate $99' },
   { feature: 'Yearly billing', us: `${PLANS.map((p) => `${p.name} $${p.yearly}`).join(', ')} a year, about 20% off`, them: 'About 20% off for annual billing' },
-  { feature: 'Free trial', us: `${TRIAL_DAYS} days on every plan, no credit card needed`, them: '7-day trial on every plan' },
+  { feature: 'Free trial', us: `${TRIAL_DAYS} days on every plan, no credit card needed`, them: '7-day trial on every plan. It needs a payment method, which is charged at the end of day 7 unless you cancel' },
   { feature: 'Channels per plan', us: PLANS.map((p) => p.channels).join(' / '), them: '5 / 10 / 30 / 100' },
   { feature: 'Team members', us: 'Team, Pro and Ultimate', them: 'Team, Pro and Ultimate' },
   { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. Connect professional Instagram accounts through Instagram Login and add Threads separately. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app. X bills for API use.`, them: '30+ networks listed on its website' },
@@ -16,8 +18,9 @@ const rows = [
   { feature: 'REST API and MCP', us: 'Public REST API, MCP server and webhooks on every plan', them: 'MCP server, CLI, API and webhooks on every plan' },
   { feature: 'Support', us: `Email support at ${SITE.email}`, them: 'Contact page and a Discord community' },
 ];
+const jsonLd = comparisonJsonLd({ path: '/compare/postiz', title: 'PostDelegate vs Postiz', description: 'PostDelegate and Postiz side by side: plan prices, free trial, channel limits, AI approach, API and support, so you can pick the scheduler that fits your team.', section: { name: 'Compare', path: '/compare' }, faq: [], published: '2026-10-26', modified: lastmodFor('/compare/postiz')! });
 ---
-<Doc title="PostDelegate vs Postiz — pricing, trial and AI compared" description="PostDelegate and Postiz side by side: plan prices, free trial, channel limits, AI approach, API and support, so you can pick the scheduler that fits your team." h1="PostDelegate vs Postiz." eyebrow="Compare" lead="Both are social media schedulers with a visual calendar, team workspaces and an API. Here is how plans, AI and support differ.">
+<Doc title="PostDelegate vs Postiz — pricing, trial and AI compared" description="PostDelegate and Postiz side by side: plan prices, free trial, channel limits, AI approach, API and support, so you can pick the scheduler that fits your team." h1="PostDelegate vs Postiz." eyebrow="Compare" lead="Both are social media schedulers with a visual calendar, team workspaces and an API. Here is how plans, AI and support differ." jsonLd={jsonLd}>
   <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
   <a slot="actions" href="https://postiz.com" class="button button-outline" target="_blank" rel="noreferrer">Visit Postiz</a>
   <h2>At a glance</h2>
@@ -26,7 +29,7 @@ const rows = [
     shot="calendar"
     caption="PostDelegate's calendar in month view: the connected channels down the side, and what is scheduled, day by day."
   />
-  <p>Postiz details are taken from postiz.com on December 23, 2026. Check its website for current plans, limits and terms.</p>
+  <p>Postiz details are taken from postiz.com on December 23, 2026, and its trial terms from <a href="https://docs.postiz.com/cloud/trial" target="_blank" rel="noopener">its docs</a> on December 24, 2026. Check its website for current plans, limits and terms.</p>
   <h2>Pricing and trial</h2>
   <p>Both services have four plans with the same channel limits: 5, 10, 30 and 100 channels. PostDelegate plans cost $10 to $20 less per month at each level, from ${PLANS[0].monthly} for Starter to ${PLANS[PLANS.length - 1].monthly} for Ultimate. Every PostDelegate plan starts with a {TRIAL_DAYS}-day free trial that needs no credit card; add a card before the trial ends to keep your plan. See the <a href="/pricing">pricing page</a> for PostDelegate plan details.</p>
   <h2>AI</h2>

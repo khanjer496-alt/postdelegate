@@ -23,7 +23,7 @@ The first row of the file names the columns. Column names are not case sensitive
 
 | Column | Required | What to put in it |
 | --- | --- | --- |
-| `date` | Yes | When to post, like `2026-11-03 09:30` (year-month-day, 24-hour time). It must be in the future. |
+| `date` | Yes | When to post, like `2027-11-03 09:30` (year-month-day, 24-hour time). It must be in the future. |
 | `timezone` | No | A timezone name, like `Europe/London` or `America/New_York`. Empty means your timezone. |
 | `channels` | Yes | One or more channel names, separated by `\|`. |
 | `text` | Yes | The post text. Line breaks are kept. |
@@ -37,8 +37,8 @@ The importer also accepts some common alternative column names. For example `con
 
 ### Dates and timezones
 
-- Write dates as `YYYY-MM-DD HH:mm`, for example `2026-11-03 09:30`. Seconds and `am`/`pm` are also accepted.
-- A full date with an offset, such as `2026-11-03T09:30:00+01:00` or ending in `Z`, uses that offset and ignores the `timezone` column.
+- Write dates as `YYYY-MM-DD HH:mm`, for example `2027-11-03 09:30`. Seconds and `am`/`pm` are also accepted.
+- A full date with an offset, such as `2027-11-03T09:30:00+01:00` or ending in `Z`, uses that offset and ignores the `timezone` column.
 - A date that does not exist, such as `2026-02-31`, is rejected rather than moved to the next month.
 
 ### Channels

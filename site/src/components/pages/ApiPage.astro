@@ -1,14 +1,43 @@
 ---
 import Doc from '../../layouts/Doc.astro';
 import { SITE } from '../../data/site';
+import { API_POSTS_PER_HOUR, PLANS, TRIAL_DAYS } from '../../data/plans';
+import { AVAILABLE_NETWORKS, connectName } from '../../data/networks';
 import { localizeLinks, strings, type Lang } from '../../i18n';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const t = strings(lang);
 const p = t.apiPage;
+const count = AVAILABLE_NETWORKS.length;
+const lowestPrice = Math.min(...PLANS.map((plan) => plan.monthly));
+const num = (value: number) => value.toLocaleString(t.numberLocale);
+// The example from /docs/api/posts as a draft: a draft never publishes, whatever its date.
+const request = `<pre dir="ltr"><code>curl -X POST https://app.postdelegate.com/api/public/v1/posts \\
+  -H "Authorization: YOUR_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "type": "draft",
+    "date": "2030-01-15T14:00:00.000Z",
+    "shortLink": false,
+    "tags": [],
+    "posts": [
+      {
+        "integration": { "id": "CHANNEL_ID" },
+        "value": [
+          { "content": "&lt;p&gt;Hello from the API.&lt;/p&gt;", "image": [] }
+        ],
+        "settings": {}
+      }
+    ]
+  }'</code></pre>`;
+const response = `<pre dir="ltr"><code>[
+  { "postId": "cm3x9k2yq0001abcd", "integration": "CHANNEL_ID" }
+]</code></pre>`;
+const priceRows = PLANS.map((plan) => `<tr><td>${plan.name}</td><td>$${plan.monthly}</td><td>$${num(plan.yearly)}</td><td>${plan.extraChannelMonthly ? t.pricingPage.channelsExtra(plan.channels, plan.extraChannelMonthly, num(plan.maxChannels || plan.channels)) : plan.channels}</td></tr>`).join('');
+const prices = `<table><thead><tr><th>${t.pricingPage.eyebrow}</th><th>${t.pricingPage.rowMonthly}</th><th>${t.pricingPage.rowYearly}</th><th>${t.pricingPage.rowChannels}</th></tr></thead><tbody>${priceRows}</tbody></table>`;
 ---
-<Doc title={p.title} description={p.description} h1={p.h1} eyebrow={p.eyebrow} lead={p.lead} lang={lang}>
+<Doc title={p.title(count)} description={p.description(count, lowestPrice)} h1={p.h1} eyebrow={p.eyebrow} lead={p.lead({ count, price: lowestPrice, days: TRIAL_DAYS })} lang={lang}>
   <a slot="actions" href="/docs/api" class="button">{p.readDocs}</a>
   <a slot="actions" href={`mailto:${SITE.email}`} class="button button-outline">{p.discuss}</a>
-  <Fragment set:html={localizeLinks(lang, p.body)} />
+  <Fragment set:html={localizeLinks(lang, p.body({ request, response, perHour: API_POSTS_PER_HOUR, count, live: AVAILABLE_NETWORKS.map(connectName).join(', '), prices }))} />
 </Doc>

@@ -13,8 +13,10 @@ import cursorTemplate from './agent-files/cursor.mdc?raw';
 import connectPartial from './agent-files/connect.md?raw';
 import safetyPartial from './agent-files/safety.md?raw';
 
-export const MCP_OAUTH_URL = 'https://app.postdelegate.com/mcp-oauth-dynamic';
-export const MCP_KEY_URL = 'https://app.postdelegate.com/api/mcp';
+// One address for both ways to sign in: OAuth and an API key.
+export const MCP_OAUTH_URL = 'https://app.postdelegate.com/api/mcp';
+// Cursor keeps the address its setup was tested with (docs/mcp/clients, agent-guides.ts).
+export const MCP_CURSOR_URL = 'https://app.postdelegate.com/mcp-oauth-dynamic';
 export const REST_BASE_URL = 'https://app.postdelegate.com/api/public/v1';
 
 // What an agent must know per network, keyed by networks.ts key (the provider identifier
@@ -26,7 +28,7 @@ interface NetworkAgentNotes { settings: string; media: string; followUps?: boole
 const NETWORK_AGENT_NOTES: Record<string, NetworkAgentNotes> = {
   instagram: { settings: 'Use the professional Instagram account connected with Instagram Login. Set `post_type` to `post` for feed posts and Reels or `story` for a Story.', media: 'Include an image or video. Use a single video for a Reel and a single attachment for a Story.' },
   threads: { settings: 'None. Select the connected Threads profile separately from Instagram.', media: 'Text alone, images or video. Check the character count for each entry, especially with emoji.', followUps: true },
-  tiktok: { limit: 2000, settings: 'Required, though a post in the TikTok inbox does not use them: `duet`, `stitch`, `comment`, `brand_content_toggle` and `brand_organic_toggle` (send `false`), and `autoAddMusic` (send `no`). Leave `content_posting_method` out or set it to `UPLOAD`. Optional `title` for photos, up to 90 characters.', media: "One video, or one or more pictures of at most 1080 px on the shorter side. The post goes to the user's TikTok inbox. They finish it in the TikTok app within 24 hours, and add the caption of a video there. Direct posting is only in the PostDelegate composer." },
+  tiktok: { limit: 2000, settings: 'Required, though a post in the TikTok inbox does not use them: `duet`, `stitch`, `comment`, `brand_content_toggle` and `brand_organic_toggle` (send `false`), and `autoAddMusic` (send `no`). Set `content_posting_method` to `UPLOAD`. Optional `title` for photos, up to 90 characters.', media: "One video, or one or more pictures of at most 1080 px on the shorter side. The post goes to the user's TikTok inbox. They finish it in the TikTok app within 24 hours, and add the caption of a video there. Direct posting is only in the PostDelegate composer." },
   youtube: { settings: 'Required `title` (2 to 100 characters) and `type` (`public`, `private` or `unlisted`). Optional `selfDeclaredMadeForKids` (`yes`/`no`), `tags` as `[{ value, label }]` (500 characters in total), `thumbnail`.', media: 'Exactly one MP4 video. The post text is the video description.' },
   bluesky: { settings: 'None.', media: 'Up to 4 images or 1 video per post, or no media.', followUps: true },
   telegram: { settings: 'None.', media: 'No extra media rules.', followUps: true },
@@ -71,7 +73,7 @@ const render = (template: string, values: Record<string, string>) =>
     return values[key];
   });
 
-const base = { site: SITE.url, app: SITE.app, mcp_oauth: MCP_OAUTH_URL, mcp_key: MCP_KEY_URL, rest_base: REST_BASE_URL, plans };
+const base = { site: SITE.url, app: SITE.app, mcp_oauth: MCP_OAUTH_URL, mcp_cursor: MCP_CURSOR_URL, rest_base: REST_BASE_URL, plans };
 const values = {
   ...base,
   connect: render(connectPartial, base).trim(),

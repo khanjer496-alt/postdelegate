@@ -57,6 +57,8 @@ Then try a draft:
 
 Claude will look up your channels, read the rules for Bluesky, and create the draft. Open the preview link or the calendar to check it before you schedule anything.
 
+The guides go further: [scheduling with Claude](/guides/schedule-social-media-posts-with-claude) step by step, and [Instagram posts with Claude](/guides/schedule-instagram-posts-with-claude) for photos, carousels and Reels.
+
 ## Tips
 
 - Say **draft** when you want to review first. Say **schedule** only when you are ready.

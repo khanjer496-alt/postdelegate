@@ -21,6 +21,7 @@ const auditRelease = '2026-12-12';
 const factsRelease = '2026-12-23';
 // The Claude plugin, and what Medium and TikTok posts need.
 const pluginRelease = '2026-12-24';
+const visibilityRelease = '2026-12-24';
 for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
   LASTMOD[lang || '/'] = metaRelease;
   LASTMOD[lang + '/pricing'] = metaRelease;
@@ -84,6 +85,42 @@ for (const path of [
   '/changelog', '/docs/mcp', '/docs/mcp/claude', '/docs/mcp/clients', '/docs/mcp/agent-files', '/docs/channels/medium',
   '/guides/bulk-schedule-social-posts-csv', '/guides/cross-post-blog-articles', '/guides/cross-post-to-medium-and-hashnode',
 ]) LASTMOD[path] = pluginRelease;
+
+// Guides with no release above: the day of each guide's last real edit in git. Site-wide one-line
+// fixes are not counted.
+for (const path of [
+  '/guides/ai-social-media-agent-guardrails', '/guides/discord-announcement-scheduling', '/guides/nostr-scheduling',
+  '/guides/schedule-dev-to-articles', '/guides/schedule-wordpress-posts', '/guides/slack-scheduled-announcements',
+  '/guides/telegram-channel-scheduling',
+]) LASTMOD[path] = '2026-11-01';
+for (const path of ['/guides/client-approval-workflow', '/guides/schedule-bluesky-posts']) LASTMOD[path] = '2026-11-07';
+for (const path of ['/guides/schedule-youtube-videos', '/guides/twitch-and-kick-chat-announcements']) LASTMOD[path] = '2026-11-14';
+// The day its Buffer and Metricool facts were last re-read.
+LASTMOD['/compare/buffer-vs-metricool'] = auditRelease;
+
+// Facts re-read against the code and vendor pages, a Claude and Instagram guide, and a Blotato page.
+for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
+  LASTMOD[lang || '/'] = visibilityRelease;
+  for (const page of [
+    '/agents', '/alternatives', '/api', '/claude-cowork', '/codex', '/compare', '/mcp', '/platforms', '/pricing',
+  ]) LASTMOD[lang + page] = visibilityRelease;
+}
+for (const path of [
+  '/best/bluesky-schedulers', '/best/mastodon-schedulers', '/best/social-media-schedulers-for-multiple-accounts',
+  '/best/social-media-schedulers-free-trial-no-credit-card', '/bluesky-scheduler', '/linkedin-scheduler',
+  '/pinterest-scheduler', '/threads-scheduler', '/tiktok-scheduler', '/tools/caption-checker', '/docs', '/docs/ai',
+  '/docs/api', '/docs/api/channels', '/docs/api/posts', '/docs/approvals', '/docs/billing', '/docs/bulk-import',
+  '/docs/channels/instagram', '/docs/channels/tiktok', '/docs/channels/x', '/docs/getting-started', '/docs/mcp',
+  '/docs/mcp/agent-files', '/docs/mcp/chatgpt', '/docs/mcp/claude', '/docs/mcp/tools', '/docs/studio', '/guides',
+  '/guides/bulk-schedule-social-posts-csv', '/guides/client-approval-workflow', '/guides/schedule-bluesky-posts',
+  '/guides/schedule-instagram-posts-with-claude', '/guides/schedule-social-media-posts-with-chatgpt',
+  '/guides/schedule-social-media-posts-with-claude', '/guides/social-media-mcp-server', '/alternatives/blotato',
+  '/alternatives/coschedule', '/alternatives/postiz', '/best', '/best/social-media-mcp-servers',
+  '/best/social-media-scheduling-apis', '/compare/agorapulse', '/compare/blotato-vs-buffer',
+  '/compare/blotato-vs-metricool', '/compare/blotato-vs-mixpost', '/compare/blotato-vs-post-bridge',
+  '/compare/blotato-vs-publer', '/compare/blotato-vs-zernio', '/compare/coschedule', '/compare/post-bridge',
+  '/compare/postiz', '/compare/postiz-vs-blotato',
+]) LASTMOD[path] = visibilityRelease;
 
 export const lastmodFor = (pathname: string): string | undefined =>
   LASTMOD[pathname.replace(/\/+$/, '') || '/'];

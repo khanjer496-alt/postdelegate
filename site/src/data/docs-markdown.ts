@@ -1,7 +1,8 @@
-// Markdown twins of the documentation (/docs.md and /docs/<path>.md) for AI agents.
-// Markdown pages are converted from their own source files in src/pages/docs, so the
-// twin always matches the HTML page. The two .astro pages (the docs home and Agent files)
-// are written out here from the same data their templates use; keep them in step.
+// Markdown twins of the documentation (/docs.md and /docs/<path>.md) and of the guides
+// (/guides/<slug>.md) for AI agents. Markdown pages are converted from their own source files in
+// src/pages/docs and src/pages/guides, so the twin always matches the HTML page. The two .astro docs
+// pages (the docs home and Agent files) are written out here from the same data their templates use;
+// keep them in step. The guides index and the one .astro guide (character limits) have no twin.
 // public/_headers serves the files as text/markdown, and functions/docs/_middleware.ts returns
 // them to requests for the HTML page that send Accept: text/markdown.
 import { SITE } from './site';
@@ -12,15 +13,17 @@ import { AGENT_FILES, MCP_OAUTH_URL } from './agent-files';
 export interface DocMarkdown { href: string; title: string; description: string; body: string }
 
 const sources = import.meta.glob('../pages/docs/**/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const guideSources = import.meta.glob('../pages/guides/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const guideFrontmatter = import.meta.glob('../pages/guides/*.md', { import: 'frontmatter', eager: true }) as Record<string, { answer?: string; faq?: { q: string; a: string }[] }>;
 const hrefOf = (file: string) => file.replace('../pages', '').replace(/\.md$/, '');
-const DOC_HREFS = new Set(['/docs', ...DOC_PAGES.map((page) => page.href), ...Object.keys(sources).map(hrefOf)]);
+const TWIN_HREFS = new Set(['/docs', ...DOC_PAGES.map((page) => page.href), ...[...Object.keys(sources), ...Object.keys(guideSources)].map(hrefOf)]);
 
-// Absolute URLs everywhere; links to another docs page point at its Markdown twin.
+// Absolute URLs everywhere; links to another docs page or guide point at its Markdown twin.
 const absolute = (href: string, page: string) => {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return href;
   if (href.startsWith('#')) return `${SITE.url}${page}${href}`;
   const [path, hash = ''] = href.split('#');
-  if (DOC_HREFS.has(path)) return `${SITE.url}${path}.md${hash ? `#${hash}` : ''}`;
+  if (TWIN_HREFS.has(path)) return `${SITE.url}${path}.md${hash ? `#${hash}` : ''}`;
   return `${SITE.url}${href}`;
 };
 const linkify = (line: string, page: string) => line.replace(/\]\(([^)\s]+)\)/g, (_, href: string) => `](${absolute(href, page)})`);
@@ -58,7 +61,7 @@ const convert = (source: string, page: string) => {
       out.push(`- [${card[2]}](${absolute(card[1], page)}): ${card[3]}`);
       continue;
     }
-    if (/^\s*<\/?[a-z][^>]*>/i.test(line)) throw new Error(`Add a Markdown form for this HTML in the docs Markdown twins (${page}): ${line}`);
+    if (/^\s*<\/?[a-z][^>]*>/i.test(line)) throw new Error(`Add a Markdown form for this HTML in the Markdown twins (${page}): ${line}`);
     target.push(linkify(line, page));
   }
   if (callout || cards || fence) throw new Error(`Unclosed block in ${page}`);
@@ -164,6 +167,19 @@ for (const page of DOC_PAGES) {
   if (!DOC_MARKDOWN.some((doc) => doc.href === page.href)) throw new Error(`No Markdown twin for ${page.href}`);
 }
 
+// The guides, with the optional answer and FAQ that Guide.astro renders from the frontmatter.
+// Screenshots and the list of other guides are left out.
+export const GUIDE_MARKDOWN: DocMarkdown[] = Object.entries(guideSources).map(([file, source]) => {
+  const href = hrefOf(file);
+  const { title, description, body } = frontmatter(source, file);
+  const { answer, faq = [] } = guideFrontmatter[file];
+  return { href, title, description, body: [
+    ...(answer ? [answer] : []),
+    convert(body, href),
+    ...(faq.length ? ['## Frequently asked questions', ...faq.flatMap((item) => [`### ${item.q}`, linkify(item.a, href)])] : []),
+  ].join('\n\n') };
+});
+
 const yaml = (value: string) => JSON.stringify(value);
 export const renderDocMarkdown = (doc: DocMarkdown) => `---
 title: ${yaml(doc.title)}
@@ -172,8 +188,8 @@ canonical: ${SITE.url}${doc.href}
 ---
 
 > ## Documentation index
-> Fetch the complete PostDelegate documentation index at: ${SITE.url}/llms.txt
-> Use it to find every page before exploring further. Every docs page has a Markdown version at its URL plus \`.md\`.
+> Fetch the complete PostDelegate documentation index at: ${SITE.url}/docs.md
+> Use it to find every page before exploring further. Every docs page has a Markdown version at its URL plus \`.md\`. Product facts are in ${SITE.url}/llms.txt
 
 # ${doc.title}
 

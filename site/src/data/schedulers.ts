@@ -24,10 +24,13 @@ export interface Scheduler {
   settings?: { label: string; note: string }[];
   /** Page-specific questions. Answers are plain text; [label](/path) links are allowed. */
   faq?: { q: string; a: string }[];
+  /** Replaces the shared answer to "Can Claude or ChatGPT post to {name}?" where that answer is not true for the network. */
+  aiAnswer?: string;
   /** Related guides shown near the end of the page. */
   guides?: { href: string; label: string }[];
   /** How to do it in the network itself, shown before the product sections. Every step comes from the
-   * network's own help pages, listed in `sources`. Translated pages use their locale's version instead. */
+   * pages listed in `sources`: the network's own help pages, or other coverage where it has none.
+   * Translated pages use their locale's version instead. */
   nativeHowTo?: NativeHowTo;
   /** "When PostDelegate fits better" section shown after the native how-to. */
   fitTitle?: string; fitPoints?: string[];
@@ -62,12 +65,55 @@ export const SCHEDULERS: Scheduler[] = [
       { q: "How do I schedule an Instagram Reel?", a: "Choose Post / Reel and attach one video. Include the sound in your upload because Instagram’s audio library is unavailable through this connection. Check the preview, pick a time and choose Add to Calendar." },
     ],
     guides: [
+      { href: "/guides/schedule-instagram-posts-with-claude", label: "How to schedule Instagram posts with Claude" },
       { href: "/tools/instagram-image-resizer", label: "Resize an Instagram image or Reel cover" },
       { href: "/tools/instagram-character-counter", label: "Check the length of an Instagram caption" },
       { href: "/threads-scheduler", label: "Schedule posts on Threads" },
     ],
   },
-  {"slug": "linkedin-scheduler", "key": "linkedin", "name": "LinkedIn", "h1": "Keep your LinkedIn content in view.", "intro": "LinkedIn personal-profile publishing is available on PostDelegate. Keep drafts and scheduled posts in one calendar; company Pages are still waiting on approval.", "plan": ["Connect your LinkedIn personal profile through LinkedIn sign-in.", "Prepare a post with its text and media, then review it on the calendar.", "Choose Post now or schedule the post for later."], "limits": ["Posts to personal profiles use public visibility.", "Company Pages remain unavailable while their separate app review is pending."], "docs": "/docs/channels/linkedin"},
+  {
+    slug: "linkedin-scheduler", key: "linkedin", name: "LinkedIn",
+    action: "Schedule LinkedIn Posts",
+    description: "Schedule LinkedIn posts to your personal profile: text, images, a video or an image carousel, on one calendar. 7-day free trial, no card required.",
+    h1: "Schedule LinkedIn posts to your personal profile.",
+    intro: "Connect your LinkedIn personal profile to PostDelegate and schedule text posts, images, an image carousel or a video alongside the rest of your plan. Company Pages are not available yet: that connection is waiting on LinkedIn's approval.",
+    about: [
+      "A LinkedIn post can be up to 3,000 characters of text on its own, or carry images or one video. PostDelegate counts the characters as you type and keeps the text, the media and the settings together with the planned post, on the same calendar as your other channels.",
+      "Several images can go out as one multi-image post or as a carousel. For a carousel, PostDelegate combines the images into one PDF document and posts that to LinkedIn. You can also add text comments that go out under your post.",
+    ],
+    steps: [
+      { name: "Connect your LinkedIn profile", text: "On the calendar page choose Add Channel, then LinkedIn. Finish the LinkedIn sign-in, then check that the connected profile is the one you want. LinkedIn may use the account already signed in to your browser, so switch accounts on LinkedIn first if you need a different one." },
+      { name: "Write the post", text: "Choose Create Post and select the LinkedIn channel. Write up to 3,000 characters. Media is optional: attach images, or one MP4 video." },
+      { name: "Choose the LinkedIn settings", text: "To publish the images as a carousel, turn on Post as images carousel and give it a name under Carousel slide name. Leave it off for a standard post." },
+      { name: "Pick a time and schedule it", text: "Choose a date and time, then Add to Calendar. Use Save as draft to hold the post back, or Post now to publish it right away." },
+    ],
+    plan: [
+      "Connect your personal profile from Add Channel with LinkedIn sign-in.",
+      "Write a text post, or attach images or one video.",
+      "Turn several images into a carousel, and use Add comment to add text comments under the post.",
+    ],
+    settings: [
+      { label: "Post as images carousel", note: "Optional. Needs at least two images and no video. The images are combined into one PDF document, sized to the largest image." },
+      { label: "Carousel slide name", note: "Optional, shown when the carousel is on. It becomes the title of the document. If you leave it empty, the title is slides." },
+    ],
+    limits: [
+      "PostDelegate posts to personal LinkedIn profiles. Company Pages are waiting on LinkedIn's approval, and connecting your profile does not give access to a Page you manage.",
+      "Posts to a personal profile are always public.",
+      "Images and video cannot be mixed in one post, and a post takes one video at most.",
+      "Comments added under a post can only contain text.",
+    ],
+    docs: "/docs/channels/linkedin",
+    faq: [
+      { q: "Can I schedule posts to a LinkedIn Company Page?", a: "Not yet. Company Pages use a separate connection that is waiting on LinkedIn's approval, and we do not promise a date. Connecting your personal profile does not give access to a Page you manage. See [what is waiting on approval](/docs/channels/coming-soon)." },
+      { q: "How do I schedule a LinkedIn carousel?", a: "Attach at least two images, turn on Post as images carousel in the LinkedIn settings and give the carousel a name. PostDelegate combines the images into one PDF document and posts it at the time you pick. A carousel cannot include a video." },
+      { q: "Can I add a comment to a scheduled LinkedIn post?", a: "Yes. Choose Add comment under the post and write the text. The comment goes out under your post after it is published. Comments can only contain text." },
+      { q: "Can I connect more than one LinkedIn profile?", a: "Yes. Each profile is its own channel. Sign out of LinkedIn or switch accounts in your browser first, then choose Add Channel and LinkedIn again." },
+    ],
+    guides: [
+      { href: "/tools/linkedin-character-counter", label: "Check the length of a LinkedIn post" },
+      { href: "/tools/linkedin-image-resizer", label: "Resize an image for LinkedIn" },
+    ],
+  },
   {
     slug: "facebook-scheduler", key: "facebook", name: "Facebook",
     action: "Schedule Facebook Page Posts",
@@ -110,40 +156,41 @@ export const SCHEDULERS: Scheduler[] = [
   {
     slug: "tiktok-scheduler", key: "tiktok", name: "TikTok",
     action: "Schedule TikTok Videos",
-    description: "Schedule TikTok videos from one calendar. Send a video to the TikTok inbox, or publish it privately until TikTok finishes its posting audit. 7-day free trial, no card required.",
+    description: "Schedule TikTok videos from one calendar. Send them to your TikTok inbox to publish publicly, or post them as Only me. 7-day free trial, no card required.",
     h1: "Schedule TikTok videos from one calendar.",
-    intro: "Connect a TikTok account to PostDelegate and schedule videos alongside the rest of your plan. Until TikTok finishes its Direct Post audit, videos published directly go out as Only me; you can also send a video to the TikTok inbox and finish the post in the TikTok app.",
+    intro: "Connect a TikTok account to PostDelegate and schedule videos alongside the rest of your plan. Until TikTok finishes its Direct Post audit, videos published directly can only be set to Only me, and the TikTok account has to be private. To publish publicly, send the video to your TikTok inbox and post it from the TikTok app.",
     about: [
       "TikTok posts are videos, so the work is in the file, the caption and how the post should go out. PostDelegate keeps those together on the same calendar as your other channels.",
-      "You can post directly to TikTok, or upload to the creator inbox and finish the post in the TikTok app within 24 hours. Until TikTok finishes its Direct Post audit, a direct post is published as Only me (private). Inbox upload is the way to finish a public post in TikTok today.",
+      "You can post directly to TikTok, or upload to the creator inbox and finish the post in the TikTok app within 24 hours. Until TikTok finishes its Direct Post audit, a direct post can only be set to Only me, and the TikTok account has to be private. Inbox upload is the way to finish a public post in TikTok today.",
     ],
     steps: [
       { name: "Connect your TikTok account", text: "On the calendar page choose Add Channel, then TikTok. Sign in with TikTok and approve the permissions." },
       { name: "Start a post and add the video", text: "Choose Create Post and select the TikTok channel. Attach a video. Every TikTok video post needs a video file." },
-      { name: "Choose how it should go out", text: "Pick Post content directly to TikTok, or Upload content to TikTok without posting it to send the video to your TikTok inbox. For a direct post, choose who can see it; until the Direct Post audit is finished, it still goes out as Only me." },
+      { name: "Choose how it should go out", text: "Under Content posting method, pick “Post content directly to TikTok” or “Send to TikTok inbox to add a sound”. Until TikTok finishes its audit, direct posts can only be set to Only me and the TikTok account has to be private. The composer will not schedule another choice. To publish publicly, send the video to your TikTok inbox and post it from the app." },
       { name: "Pick a time and schedule it", text: "Choose a date and time, then Add to Calendar. Use Save as draft to hold the video back, or Post now to send it right away." },
     ],
     plan: [
       "Connect from Add Channel and sign in with TikTok.",
       "Keep the caption and video with the planned post.",
-      "Choose a direct post or an inbox upload. Until TikTok finishes its Direct Post audit, a direct post goes out as Only me.",
+      "Choose a direct post or an inbox upload.",
     ],
     settings: [
       { label: "Content posting method", note: "Required. Post directly to TikTok, or upload to the TikTok inbox and finish the post in the TikTok app within 24 hours." },
-      { label: "Who can see this post?", note: "Required for a direct post. Until the Direct Post audit is finished, a direct post is published as Only me." },
+      { label: "Who can see this post?", note: "Required for a direct post. Until the Direct Post audit is finished, choose Only me: the composer will not schedule another choice, and the TikTok account has to be private." },
       { label: "Title", note: "Optional, for photo posts, up to 90 characters. For videos, the PostDelegate composer accepts captions up to 2,000 characters." },
     ],
     limits: [
-      "Until TikTok finishes its Direct Post audit, videos published directly go out as Only me.",
+      "Direct posts are limited to Only me on a private TikTok account until TikTok finishes its Direct Post audit.",
       "Inbox uploads expire after 24 hours, and TikTok limits pending inbox posts to five in any 24-hour period.",
       "TikTok Business is not offered on PostDelegate today.",
     ],
     docs: "/docs/channels/tiktok",
     guides: [{ href: "/tools/tiktok-slideshow-maker", label: "Make a TikTok slideshow with a free watermarked preview" }],
     faq: [
-      { q: "Can I publish a public TikTok post from PostDelegate today?", a: "You can connect TikTok and schedule videos now. Until TikTok finishes its Direct Post audit, a post sent straight to TikTok goes out as Only me (private). To publish publicly, send the video to your TikTok inbox and finish the post in the TikTok app." },
+      { q: "Can I publish a public TikTok post from PostDelegate today?", a: "Yes, through your TikTok inbox. Until TikTok finishes its Direct Post audit, a post sent straight to TikTok can only be set to Only me, and the TikTok account has to be private. To publish publicly, send the video to your TikTok inbox and finish the post in the TikTok app." },
       { q: "What is an inbox upload?", a: "It sends the video to the creator inbox in the TikTok app. You open TikTok, finish the caption and privacy there, and publish it yourself. Inbox items expire after 24 hours." },
     ],
+    aiAnswer: "Yes, to your TikTok inbox, but not straight to your profile. Connect PostDelegate to Claude or ChatGPT over MCP, and the assistant can create a draft or a scheduled TikTok post for you. When it goes out, the video is sent to your TikTok inbox. You open the TikTok app, add the caption, choose who can see it and publish it there within 24 hours. Direct posting is only done in the PostDelegate composer. AI is bring-your-own, and PostDelegate never charges for it. See the [Claude setup](/docs/mcp/claude) and the [ChatGPT setup](/docs/mcp/chatgpt).",
   },
   {
     slug: "threads-scheduler", key: "threads", name: "Threads",
@@ -152,6 +199,31 @@ export const SCHEDULERS: Scheduler[] = [
     description: "Schedule posts on Threads with text, photos or video. Plan a sequence of replies, review the order and publish from one calendar. Try free for 7 days.",
     h1: "Schedule posts on Threads.",
     intro: "Connect your Threads profile and schedule a single post or a series of replies. Keep the text, media and timing together on your PostDelegate calendar.",
+    nativeHowTo: {
+      title: "Can you schedule a post in the Threads app itself?",
+      intro: "Yes. The Threads app has had its own scheduling since January 2025, so a single post does not need another tool. We found no Meta help page for it as of December 2026, so these steps come from the Threads account’s own announcement and the other pages linked below, and the wording in your app may differ.",
+      sections: [
+        { heading: "Schedule a post in Threads", steps: [
+          "Open Threads and write your post.",
+          "Open the three-dot menu in the composer and choose Schedule.",
+          "Pick a date and time, then choose Schedule again to confirm.",
+          "To edit or delete the post before it goes out, open it in your drafts.",
+        ] },
+      ],
+      sourcesLabel: "Sources, checked December 2026:",
+      sources: [
+        { label: "Threads: how to schedule a post", href: "https://www.threads.com/@threads/post/DFLXKN5yOQj" },
+        { label: "TechCrunch: Threads rolls out a post scheduler", href: "https://techcrunch.com/2025/01/23/threads-rolls-out-a-post-scheduler-markup-feature-and-more/" },
+        { label: "MacRumors: Threads now lets you schedule posts", href: "https://www.macrumors.com/2025/01/24/threads-now-lets-you-schedule-posts/" },
+        { label: "Sked Social: How to schedule Threads posts in 2026", href: "https://skedsocial.com/blog/schedule-threads-posts" },
+      ],
+    },
+    fitTitle: "When PostDelegate fits better",
+    fitPoints: [
+      "You want an opening post and a series of replies to go out together. MacRumors reported in January 2025 that Threads could not schedule replies, and as of December 2026 we found nothing from Meta about scheduling a whole chain.",
+      "The same update goes to other networks, such as Instagram or Bluesky, from one post, with the text adjusted for each.",
+      "Someone else should approve the post before it goes out, including a client who approves from a link without an account.",
+    ],
     steps: [
       { name: "Connect your profile", text: "Choose Add Channel, then Threads. Sign in, approve access and check the profile name when you return." },
       { name: "Write the first post", text: "Select Create Post and choose your Threads channel. Write the opening post and add a photo or video if you want one." },
@@ -171,13 +243,14 @@ export const SCHEDULERS: Scheduler[] = [
     faq: [
       { q: "Can I schedule a whole thread?", a: "Yes. Add the opening post and use Add post in a thread for each reply. PostDelegate publishes the replies in order, with each one responding to the previous entry." },
       { q: "Can I schedule a Threads post without an image?", a: "Yes. Select your Threads profile and write the text. You can leave the media section empty." },
+      { q: "Can you schedule posts in the Threads app?", a: "Yes. As of December 2026 you can write a post in Threads, open the three-dot menu in the composer, choose Schedule and pick a date and time. PostDelegate is for a series of replies, posts that also go to other networks, and posts that someone should approve first." },
     ],
     guides: [
       { href: "/tools/threads-character-counter", label: "Check the length of a Threads post" },
       { href: "/instagram-scheduler", label: "Schedule Instagram posts and Reels" },
     ],
   },
-  {"slug": "pinterest-scheduler", "key": "pinterest", "pending": "Pinterest approves PostDelegate", "name": "Pinterest", "h1": "Put your next Pin in the plan.", "intro": "Pinterest publishing on PostDelegate is waiting on Pinterest's approval.", "plan": ["Prepare the caption, media and destination link together.", "Review board and post settings when the connection is available.", "Plan Pins alongside the rest of your content."], "limits": ["Board access depends on the connected Pinterest account.", "App access and publishing permissions must be confirmed."], "docs": "/docs/channels/coming-soon"},
+  {"slug": "pinterest-scheduler", "key": "pinterest", "pending": "Pinterest approves PostDelegate", "name": "Pinterest", "h1": "Pinterest scheduler: waiting on Pinterest’s approval.", "intro": "You cannot connect Pinterest or schedule Pins on PostDelegate yet. While you wait, you can plan posts for the networks that are open today.", "plan": ["Prepare the caption, media and destination link together.", "Review board and post settings when the connection is available.", "Plan Pins alongside the rest of your content."], "limits": ["Board access depends on the connected Pinterest account.", "App access and publishing permissions must be confirmed."], "docs": "/docs/channels/coming-soon"},
   {
     slug: "youtube-scheduler", key: "youtube", name: "YouTube",
     action: "Schedule YouTube Videos",
@@ -208,7 +281,10 @@ export const SCHEDULERS: Scheduler[] = [
       { q: "Can I schedule a YouTube video as private or unlisted?", a: "Yes. Visibility is a required setting on every YouTube post, and you can choose Public, Private or Unlisted for each video." },
       { q: "Can I add a custom thumbnail to a scheduled YouTube video?", a: "Yes, add an optional thumbnail image to the post. Custom thumbnails need a phone-verified YouTube channel, and YouTube may ignore them on videos it treats as Shorts. If YouTube rejects the thumbnail, the video is still published." },
     ],
-    guides: [{ href: "/guides/schedule-youtube-videos", label: "How to schedule YouTube videos" }],
+    guides: [
+      { href: "/guides/schedule-youtube-videos", label: "How to schedule YouTube videos" },
+      { href: "/tools/youtube-title-checker", label: "Check a YouTube title and description" },
+    ],
   },
   {
     demo: { href: "/demo#bluesky", label: "Try a Bluesky post" },
@@ -217,6 +293,15 @@ export const SCHEDULERS: Scheduler[] = [
     description: "Schedule Bluesky posts and threads with images or video from one calendar, connected with an app password. 7-day free trial, no card required.",
     h1: "Schedule Bluesky posts and threads.",
     intro: "Connect a Bluesky account to PostDelegate with an app password and schedule posts and threads alongside the rest of your plan.",
+    nativeHowTo: {
+      title: "Can you schedule a post in the Bluesky app itself?",
+      intro: "No. The Bluesky app has no scheduling of its own as of December 2026. Scheduled posts are still an open feature request on the app's GitHub page. To schedule a post you need a separate tool that connects to your account, such as PostDelegate.",
+      sections: [],
+      sourcesLabel: "Source, checked December 2026:",
+      sources: [
+        { label: "Bluesky app on GitHub: Scheduled Posts", href: "https://github.com/bluesky-social/social-app/issues/4810" },
+      ],
+    },
     about: [
       "Bluesky posts are short, so the work is in timing and in the follow-ups. PostDelegate counts your characters as you type against Bluesky's 300-character limit, lets you attach up to four images or one video, and turns extra entries into a thread of replies.",
       "You connect with an app password instead of your main password. An app password is a separate password you can revoke in Bluesky at any time, so PostDelegate never holds the password you sign in with.",
@@ -233,6 +318,7 @@ export const SCHEDULERS: Scheduler[] = [
     faq: [
       { q: "Do I have to give PostDelegate my Bluesky password?", a: "No. You connect with an app password, which you create in Bluesky and can revoke without changing your main password. If two-factor authentication is turned on for the account, the connection does not support it." },
       { q: "Can I schedule a Bluesky thread?", a: "Yes. Add more entries to the post with Add post in a thread, and they are published as a thread of replies. You can also delay a follow-up so it appears after the first post." },
+      { q: "Can you schedule posts in the Bluesky app?", a: "No, the Bluesky app has no scheduling of its own as of December 2026. In PostDelegate, connect your account with an app password, write the post, pick a date and time and choose Add to Calendar." },
     ],
     guides: [{ href: "/guides/schedule-bluesky-posts", label: "How to schedule Bluesky posts and threads" }],
   },

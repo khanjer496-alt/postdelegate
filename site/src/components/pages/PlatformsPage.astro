@@ -4,7 +4,7 @@ import NetworkBadge from '../NetworkBadge.astro';
 import PageHero from '../PageHero.astro';
 import CtaBand from '../CtaBand.astro';
 import NetworkWaitlist from '../NetworkWaitlist.astro';
-import { AVAILABLE_NETWORKS, OWN_APP_NETWORKS, WAITING_NETWORKS, connectName, type Network } from '../../data/networks';
+import { AVAILABLE_NETWORKS, NETWORKS_CHANGED, OWN_APP_NETWORKS, WAITING_NETWORKS, connectName, type Network } from '../../data/networks';
 import { PLANS, TRIAL_DAYS } from '../../data/plans';
 import { authHref } from '../../data/site';
 import { localeHref, localizeLinks, strings, type Lang } from '../../i18n';
@@ -12,6 +12,8 @@ interface Props { lang: Lang }
 const { lang } = Astro.props;
 const t = strings(lang);
 const p = t.platformsPage;
+// numberLocale gives Arabic pages English month names, so a date with a month needs its own tag.
+const changed = new Date(NETWORKS_CHANGED).toLocaleDateString(lang === 'ar' ? 'ar-u-nu-latn' : t.numberLocale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const lowestPrice = Math.min(...PLANS.map((plan) => plan.monthly));
 // Live networks, then the ones connected through your own developer app, then the ones waiting
 // on approval. Networks that are not offered at all are not listed.
@@ -36,7 +38,7 @@ const href = (network: Network, ownApp?: boolean) => {
     <p class="platform-trial">{t.launch.trial(TRIAL_DAYS, lowestPrice)}</p>
   </PageHero>
   <section class="section"><div class="container">
-    <p class="coverage-note muted" set:html={localizeLinks(lang, p.note)} />
+    <p class="coverage-note muted" set:html={`${localizeLinks(lang, p.note)} ${p.changed(changed)}`} />
     {sections.map((section) => (
       <section class="coverage-group" aria-labelledby={`platforms-${section.id}`}>
         <h2 id={`platforms-${section.id}`}>{section.title}</h2>

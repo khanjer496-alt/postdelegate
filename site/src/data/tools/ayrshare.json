@@ -1,0 +1,19 @@
+{
+  "name": "Ayrshare",
+  "slug": "ayrshare",
+  "site": "https://www.ayrshare.com",
+  "pricingUrl": "https://www.ayrshare.com/pricing/",
+  "checked": "2026-12-24",
+  "kind": { "value": "Social media API for products, SaaS platforms and agencies", "src": "https://www.ayrshare.com/pricing/" },
+  "hosting": { "value": "Hosted API", "src": "https://www.ayrshare.com/social-media-publishing-api/" },
+  "pricingModel": { "value": "Per active social profile, not per account, user or seat. One profile is one customer, brand or location with any number of networks connected", "src": "https://www.ayrshare.com/pricing/" },
+  "freeOption": { "value": "No free plan on its pricing page; a 28-day trial of Launch instead", "src": "https://www.ayrshare.com/pricing/" },
+  "trial": { "value": "28-day free trial of Launch for first-time customers; a credit card or Stripe Link is required to start it. Premium, Business and Enterprise are billed at signup", "src": ["https://www.ayrshare.com/pricing/", "https://www.ayrshare.com/docs/help-center/account/do-i-need-to-enter-a-credit-card-to-get-started"] },
+  "entryPaid": { "value": "Premium, $149/month for 1 social profile and a single user", "src": "https://www.ayrshare.com/pricing/" },
+  "plans": { "value": "Premium $149 (1 social profile), Launch $299 (up to 10), Business $599 (30 included, then $8.99 each for 31 to 100, with lower rates above that), Enterprise by quote from 300. Monthly billing", "src": "https://www.ayrshare.com/pricing/" },
+  "networks": { "value": "13 for publishing: Facebook, Instagram, X (with your own X developer app), LinkedIn, TikTok, YouTube, Pinterest, Reddit, Threads, Bluesky, Snapchat, Telegram and Google Business Profile. WhatsApp is for messaging", "src": "https://www.ayrshare.com/supported-networks/" },
+  "api": { "value": "The product is the API: posting, scheduling, analytics, comments and messages, with API access on every plan. Webhooks start on Launch", "src": ["https://www.ayrshare.com/pricing/", "https://www.ayrshare.com/social-media-publishing-api/"] },
+  "mcp": { "value": "Hosted MCP server at api.ayrshare.com/mcp, with sign-in or an API key: 35 tools, posting included. Managing several profiles needs Launch or higher", "src": ["https://www.ayrshare.com/docs/additional/mcp-action-server", "https://www.ayrshare.com/docs/additional/mcp-action-connect", "https://www.ayrshare.com/docs/additional/mcp-action-tools"] },
+  "ai": { "value": "The Max Pack AI upgrade is a paid add-on on Launch and Business and included on Enterprise. Premium does not offer it", "src": "https://www.ayrshare.com/pricing/" },
+  "teams": { "value": "Premium has a single user. Launch and above include unlimited team members", "src": "https://www.ayrshare.com/pricing/" }
+}

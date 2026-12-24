@@ -60,7 +60,7 @@ Both are the same file. It covers every endpoint in the [endpoint index](#endpoi
 
 ## Rate limits
 
-Creating posts, that is `POST /posts`, is limited per workspace per hour. PostDelegate's deployment is configured for **30 requests per hour**. When you go over, the API answers `429 Too Many Requests` until the hour window passes.
+Creating posts, that is `POST /posts`, is limited per workspace per hour. PostDelegate's deployment is configured for **30 requests per hour**. When you go over, the API answers `429 Too Many Requests` for one hour. The `Retry-After` header gives the seconds left.
 
 One request can include several channels in its `posts` array, and they all share the request's `date`. Batch the channels of one post into a single request rather than sending one request per channel. Posts on different dates need separate requests.
 
@@ -73,6 +73,7 @@ Errors are JSON. The shape depends on where the error came from.
 | Status | When | Body |
 | --- | --- | --- |
 | `401` | Missing, wrong or rotated key | `{ "msg": "No API Key found" }`, `{ "msg": "Invalid API key" }` or `{ "msg": "Invalid OAuth token" }` |
+| `401` | The key starts with `mca_`. That is a [scoped agent credential](/docs/mcp#scoped-agent-credentials), which works over MCP only | `{ "msg": "This credential is only valid for MCP." }` |
 | `401` | Billing is on and the workspace has no active subscription | `{ "msg": "No subscription found" }` |
 | `400` | A post fails the same checks as the app | `{ "statusCode": 400, "provider": "bluesky", "name": "Bluesky", "message": "post is too long, please fix it" }` |
 | `400` | The request body or query is malformed | `{ "statusCode": 400, "message": ["date must be a valid ISO 8601 date string"], "error": "Bad Request" }` |
@@ -80,14 +81,55 @@ Errors are JSON. The shape depends on where the error came from.
 | `402` | You reached a plan limit, such as posts or channels | `{ "statusCode": 402, "message": "…", "url": "https://app.postdelegate.com/billing" }` |
 | `429` | Too many `POST /posts` or `POST /studio/renders` requests this hour, or a [Studio](/docs/api/studio#limits-and-errors) fair use limit | Standard throttling response, or `{ "statusCode": 429, "message": "…" }` |
 
-Read `message` or `msg` for the reason. Post validation errors name the channel, so you know which entry in `posts` to fix.
+Read `message` or `msg` for the reason. Post validation errors give the channel, or the position of the entry in `posts`, such as `posts.0`, so you know which entry to fix.
 
 ## Conventions
 
-- **Dates** are ISO 8601 strings in UTC, for example `2026-11-05T14:00:00.000Z`.
+- **Dates** are ISO 8601 strings in UTC, for example `2027-03-02T14:00:00.000Z`.
 - **Ids** are opaque strings. Channel ids come from [`GET /integrations`](/docs/api/channels#get-integrations). Post ids come from [`POST /posts`](/docs/api/posts#post-posts) and [`GET /posts`](/docs/api/posts#get-posts).
 - **Post content** is a small HTML subset: `p`, `br`, `strong`, `u`, `a`, `ul`, `li`, `h1`, `h2`, `h3`, `span` and `img`. Wrap each line in `<p>`. Anything else is stripped. Networks that use Markdown or plain text receive your content converted for them.
 - **Media** must be uploaded through the [upload endpoints](/docs/api/uploads) first, then referenced by `id` and `path`. Files must end in `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp` or `.mp4`.
+
+## Call the API from n8n, Make or another tool
+
+There is no PostDelegate n8n node. Any tool with a step that sends an HTTP request can call the API instead. In n8n that step is the [HTTP Request node](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest/).
+
+To create a post, set the step up like this:
+
+| Setting | Value |
+| --- | --- |
+| Method | `POST` |
+| URL | `https://app.postdelegate.com/api/public/v1/posts` |
+| Header `Authorization` | `YOUR_API_KEY`, the key alone with no `Bearer ` in front |
+| Header `Content-Type` | `application/json` |
+| Body | JSON, as below |
+
+```json
+{
+  "type": "draft",
+  "date": "2027-03-02T14:00:00.000Z",
+  "shortLink": false,
+  "tags": [],
+  "posts": [
+    {
+      "integration": { "id": "CHANNEL_ID" },
+      "value": [
+        { "content": "<p>Hello from my workflow.</p>", "image": [] }
+      ],
+      "settings": {}
+    }
+  ]
+}
+```
+
+- **Key.** Keep it in the tool's credential store, not in the text of the workflow.
+- **Channel.** Get `CHANNEL_ID` from [`GET /integrations`](/docs/api/channels#get-integrations), with the same `Authorization` header.
+- **Pictures and video.** Upload the file first with [`POST /upload-from-url`](/docs/api/uploads#post-upload-from-url). Then put the `id` and `path` it returns in `image`.
+- **Settings.** Some networks need their own fields, such as a title. The [Posts API](/docs/api/posts) and the [channel guides](/docs/channels) list them.
+- **Date.** It is in UTC. Change `type` to `schedule` to publish at that time. If the date has already passed, the post publishes right away.
+- **Limit.** A workspace can send 30 `POST /posts` requests per hour. Put all the channels of one post in one request, and do not retry a `429` in a loop.
+
+These settings come from the API itself, and we do not offer a ready-made workflow. Send one draft first and check it in your calendar before you switch to `schedule`.
 
 ## Endpoint index
 

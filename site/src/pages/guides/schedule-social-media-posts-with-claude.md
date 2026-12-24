@@ -25,7 +25,7 @@ The tools cover four jobs: finding your channels, reading each channel's rules, 
 | Tool | What Claude uses it for |
 | --- | --- |
 | `integrationList` | Lists your connected channels. |
-| `integrationSchema` | Returns a channel's post rules, its length limit and the settings it needs. |
+| `integrationSchema` | Returns a network's post rules, its length limit and the settings it needs. |
 | `integrationSchedulePostTool` | Creates a draft, a scheduled post or an immediate post, and returns a preview link. |
 | `postsListTool` | Lists what is already on your calendar between two dates. |
 | `uploadFromUrlTool` | Adds an image or video from a public link to your media library. |
@@ -81,11 +81,13 @@ If the post needs a network-specific setting, check that too. An article on DEV.
 
 ## Step 5: schedule when you are ready
 
-When the draft is right, either move it to scheduled in the app with **Add to Calendar**, or tell Claude:
+When the draft is right, open it in the app and choose **Schedule**. A draft stays a draft when Claude changes its date, so this step is yours.
 
-> Schedule that draft for tomorrow at 9am.
+If you would rather not open the app, skip the draft. Agree the text and the time in the chat first, then say:
 
-Say **schedule** only when you mean it. Scheduled posts publish automatically at the chosen time.
+> That text is final. Schedule it on my Bluesky channel for tomorrow at 9am, London time.
+
+Say **schedule** only when you mean it. Scheduled posts publish automatically at the chosen time, and a time that has already passed publishes right away. If your workspace holds AI-created posts for [approval](/docs/approvals), the post waits in **Approvals** until someone approves it. New workspaces start with that setting on.
 
 ## Adding media
 
@@ -114,12 +116,12 @@ Claude can schedule posts only for accounts you connect in PostDelegate. Connect
 
 ## Troubleshooting
 
-- **The sign-in window never opens.** Your client may not support OAuth for remote servers. Use the API key address from the [MCP overview](/docs/mcp) instead.
+- **The sign-in window never opens.** Your client may not support OAuth for remote servers. Use the same address with an API key in the header instead. The [MCP overview](/docs/mcp#three-ways-to-sign-in) explains how.
 - **`401` or "Invalid API Key or OAuth token".** The key was rotated or sent in the wrong form. Over MCP the key goes as `Authorization: Bearer YOUR_API_KEY`.
 - **A tool is missing.** The server lists only the tools your connection address offers.
 
 ## Next steps
 
-Try the flow once with a draft on a channel you control, then make it routine. The [MCP overview](/docs/mcp) covers the other ways to sign in, the [Claude and Cowork page](/claude-cowork) shows how it fits a content workflow, and the [Bluesky scheduler page](/bluesky-scheduler) is a good first channel. If you plan to use ChatGPT as well, read [how to schedule with ChatGPT](/guides/schedule-social-media-posts-with-chatgpt). To set limits on what Claude can publish, read [how to let an AI agent post safely](/guides/ai-social-media-agent-guardrails).
+Try the flow once with a draft on a channel you control, then make it routine. For photos, carousels, Reels and Stories, read [how to schedule Instagram posts with Claude](/guides/schedule-instagram-posts-with-claude). The [MCP overview](/docs/mcp) covers the other ways to sign in, the [Claude and Cowork page](/claude-cowork) shows how it fits a content workflow, and the [Bluesky scheduler page](/bluesky-scheduler) is a good first channel. If you plan to use ChatGPT as well, read [how to schedule with ChatGPT](/guides/schedule-social-media-posts-with-chatgpt). To set limits on what Claude can publish, read [how to let an AI agent post safely](/guides/ai-social-media-agent-guardrails).
 
 Ready to try it? [Start your 7-day free trial](https://app.postdelegate.com/auth). No credit card is required.

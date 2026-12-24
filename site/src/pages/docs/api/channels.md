@@ -105,7 +105,7 @@ curl https://app.postdelegate.com/api/public/v1/social/youtube \
 { "url": "https://accounts.google.com/o/oauth2/v2/auth?…" }
 ```
 
-Open `url` in a browser as the person who owns the account. After they approve, they land back in the app to finish connecting. Pass `?refresh=CHANNEL_ID` to reconnect an existing channel. The route needs room under your plan's channel limit and answers `400` with `Integration not allowed` for an unknown identifier.
+Open `url` in a browser as the person who owns the account. The link works once, for up to 1 hour. After they approve on the network, PostDelegate asks them to confirm the workspace the channel is added to, and the workspace admins are notified. Pass `?refresh=CHANNEL_ID` to reconnect an existing channel. The route needs room under your plan's channel limit and answers `400` with `Integration not allowed` for an unknown identifier.
 
 Networks where you paste a credential, such as Bluesky or WordPress, are connected from **Add Channel** in the app, not through the API.
 

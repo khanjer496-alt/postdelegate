@@ -45,5 +45,12 @@ export default defineConfig({
       return lastmod ? { ...item, lastmod } : item;
     },
   })],
-  vite: { plugins: [expandNetworkCopyPlugin(), tailwindcss()] },
+  vite: {
+    plugins: [expandNetworkCopyPlugin(), tailwindcss()],
+    // Bundle Astro's own dependencies into the prerender build. Vite leaves a package external
+    // when it can be found from this folder, and from here that lookup reaches the application's
+    // node_modules at the repository root: its older CommonJS `cookie` was loaded in place of
+    // Astro's and the build stopped.
+    environments: { prerender: { resolve: { noExternal: ['cookie', 'clsx', 'html-escaper', 'zod'] } } },
+  },
 });

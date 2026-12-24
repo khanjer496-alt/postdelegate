@@ -38,4 +38,6 @@ If the channel asks you to reconnect, choose **Reconnect channel** and sign in t
 
 ## API and MCP
 
+To have an assistant draft and schedule for you, follow [how to schedule Instagram posts with Claude](/guides/schedule-instagram-posts-with-claude).
+
 Use the provider identifier `instagram-standalone`. Find the account with [GET /integrations](/docs/api/channels#get-integrations) and pass its channel ID as `integration.id`. For a photo, carousel or Reel, set `settings.post_type` to `post`. For a story, use `story`. Put the [uploaded media](/docs/api/uploads) in the first entry’s `image` array, including for video. See the [Posts API](/docs/api/posts) for the full request.

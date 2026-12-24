@@ -9,7 +9,7 @@ const { lang } = Astro.props;
 const t = strings(lang);
 const p = t.mcpPage;
 ---
-<Doc title={p.title} description={p.description(AVAILABLE_NETWORKS.length)} h1={p.h1} eyebrow={p.eyebrow} lead={p.lead} lang={lang}>
+<Doc title={p.title} description={p.description(AVAILABLE_NETWORKS.length)} h1={p.h1} eyebrow={p.eyebrow} lead={p.lead(AVAILABLE_NETWORKS.length)} lang={lang}>
   <a slot="actions" href="/docs/mcp" class="button">{p.readDocs}</a>
   <a slot="actions" href={authHref(lang, 'trial')} data-pulse-goal="trial_clicked" class="button button-outline">{t.common.ctaLabel}</a>
   <BotLinks lang={lang} />

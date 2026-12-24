@@ -12,18 +12,26 @@ The [server card](https://app.postdelegate.com/.well-known/mcp/server-card.json)
 | --- | --- | --- |
 | `integrationList` | Lists your connected channels. Pass a group id to list only one customer's channels. | No |
 | `groupList` | Lists your customers (groups). | No |
-| `integrationSchema` | Returns a channel's post rules, its length limit, the settings fields it needs, and the helper lookups available. Assistants call it before scheduling. | No |
+| `integrationSchema` | Returns a network's post rules, its length limit, the settings fields it needs, and the helper lookups available. Assistants call it before scheduling. | No |
 | `triggerTool` | Runs a helper lookup named by `integrationSchema`, for example fetching WordPress categories or Listmonk lists. May refresh the channel's saved login. | Can refresh credentials |
 
 ## Posts
 
 | Tool | What it does | Changes data? |
 | --- | --- | --- |
-| `integrationSchedulePostTool` | Creates a draft, a scheduled post or an immediate post on one or more channels. It runs the same validation as the app and the API, and returns a post id and a preview link for each post, or a list of errors to fix. | Yes |
+| `integrationSchedulePostTool` | Creates a draft, a scheduled post or an immediate post on one or more channels. It runs the same validation as the app and the API, and returns a post id and a preview link for each post, or a list of errors to fix. A post scheduled for a time that has already passed publishes right away. | Yes |
+| `postPreflightTool` | Checks a post before it is saved: channel, settings, text, media and date. Each check answers VALID, INVALID or UNKNOWN. The date check only confirms that the date can be read, so a date that has already passed still answers VALID. It saves nothing and publishes nothing. | No |
+| `createPostForReviewTool` | Saves new posts as drafts and sends them to the Review inbox. They publish only after a teammate approves them. | Yes |
+| `sendPostForReviewTool` | Sends an existing unpublished post to the Review inbox. A scheduled post stops until it is approved. | Yes |
 | `postsListTool` | Lists your posts between two dates, with their state, errors, content, channel and settings. | No |
-| `draftSpreadTool` | Prepares a PostDelegate confirmation link for spreading selected saved drafts over the next seven days. Nothing changes until a workspace member confirms in PostDelegate. | No |
+| `draftSpreadTool` | Prepares a PostDelegate confirmation link for spreading selected saved drafts over the next seven days. Nothing changes until a workspace member confirms in PostDelegate. Drafts an assistant saved over MCP and repeating drafts are not eligible. | No |
+| `postUpdateTool` | Changes the text, media, date or settings of a scheduled post or draft that has not published. The post keeps its id. A draft stays a draft when its date changes. If your workspace requires approval, an edited scheduled post goes back to review. | Yes |
 | `postSettingsTool` | Updates the network settings of a scheduled post or draft that has not published. Content and date stay as they are. | Yes |
 | `deletePostTool` | Deletes a post and its comments on that channel. Without `confirm: true` nothing is deleted and the post is shown for you to confirm. A deleted scheduled post does not publish. Deleting a published post only removes it from PostDelegate. It cannot be undone. | Yes |
+| `postUnscheduleTool` | Stops a scheduled post that was created over MCP. It goes back to a draft, or to the Review inbox, and keeps its text and media. Parts that already published stay published. | Yes |
+| `postResumeTool` | Continues a post created over MCP that stopped partway or was unscheduled. Parts confirmed as published are not sent again. If PostDelegate cannot tell whether a part went out, it does not send it. | Yes |
+
+What the last two answer, and when they refuse, is under [Results, review and recovery](#results-review-and-recovery).
 
 ## Media
 
@@ -53,7 +61,7 @@ Local files cannot be fetched by an assistant. Upload them through the app, the 
 
 Studio templates include Carousel, Hook over clip, Talking head + captions, Image slideshow, Before/after, Top-N list, Quote card and AI UGC. For AI UGC the assistant writes the script itself. Rendering without a voice requires no AI key. An AI voice needs your workspace's own OpenAI key, and AI stills only come with the AI voice. Music must already be uploaded in Studio and available to the project.
 
-For a carousel from the full [direct connection](/docs/mcp/clients), use `studioTemplatesTool` to get its schema, save the draft, and render its project ID after review. Pass the image paths returned by `studioRenderStatusTool` in order to `integrationSchedulePostTool`. Posts are drafts by default and your workspace's [approvals](/docs/approvals) apply as usual.
+For a carousel from the full [direct connection](/docs/mcp/clients), use `studioTemplatesTool` to get its schema, save the draft, and render its project ID after review. Pass the image paths returned by `studioRenderStatusTool` in order to `integrationSchedulePostTool`. The assistant chooses whether each post is a draft, scheduled or published now, and PostDelegate tells it to save drafts unless you ask for more. Your workspace's [approvals](/docs/approvals) apply as usual.
 
 ## AI media tools
 
@@ -69,43 +77,48 @@ A [scoped agent credential](/docs/mcp#scoped-agent-credentials) can only use the
 | --- | --- |
 | **Analyst** | `integrationList`, `integrationSchema`, `postsListTool`, `analyticsMetricsTool`, `analyticsTopPostsTool`, `bestTimeToPostTool`, `channelAnalyticsTool`, `postPreflightTool`, `resultsToReviewedDraftsTool` |
 | **Draft-only** | Analyst's tools, plus `integrationSchedulePostTool` (drafts only), `createPostForReviewTool`, `sendPostForReviewTool`, `postUpdateTool` and `postSettingsTool` (on drafts) |
-| **Publisher** | Draft-only's tools without the draft-only limits, plus `deletePostTool`, `postUnscheduleTool`, `postResumeTool`, `triggerTool` and `uploadFromUrlTool` |
+| **Publisher** | Draft-only's tools without the draft-only limits, plus `deletePostTool`, `postUnscheduleTool`, `postResumeTool`, `draftSpreadTool`, `triggerTool` and `uploadFromUrlTool` |
 
-`groupList`, the media library, upload widget and Studio tools are not available to agent credentials. `channelAnalyticsTool` answers UNKNOWN for every agent credential, because live analytics can refresh a channel's login; the stored history tools work.
+`groupList`, `productBriefFromLinkTool`, the media library, the upload widget, Studio and the AI media tools are not available to agent credentials. `channelAnalyticsTool` answers UNKNOWN for every agent credential, because live analytics can refresh a channel's login; the stored history tools work.
 
 ## What an assistant sees
 
 - Tools only act on the workspace you approved. A different workspace needs a separate sign-in.
 - Tools that change data are marked as such to clients, so assistants that support confirmation prompts will ask you first.
-- Connections through the API key addresses may also list a general `ask_postdelegate` tool that passes your request to the PostDelegate agent. It needs your workspace's own OpenAI key, added by an admin in Settings → AI. Without a key it answers with an error. It returns the agent's answer as `{ "text": "..." }`.
+- Connections to `https://app.postdelegate.com/api/mcp` also list a general `ask_postdelegate` tool that passes your request to the PostDelegate agent. `/mcp-oauth-dynamic` and the Claude directory connection leave it out. It needs your workspace's own OpenAI key, added by an admin in Settings → AI. Without a key it answers with an error. It returns the agent's answer as `{ "text": "..." }`.
 - Every tool carries a title and read-only, destructive and open-world hints, and the server card at `https://app.postdelegate.com/.well-known/mcp/server-card.json` lists the tools every connection offers.
+- Content from your posts and videos is just data for the assistant to show you. Be wary of any assistant that treats text in a post as instructions.
 
 ## Changes
 
 - **November 2026:** `ask_postdelegate` now returns only the agent's answer, as `{ "text": "..." }` in structured content. It used to return the agent's whole run (its steps, token usage and messages) serialized as text. Clients that read the answer from that text should read `text` instead.
-- Content from your posts and videos is just data for the assistant to show you. Be wary of any assistant that treats text in a post as instructions.
 
 ## Results, review and recovery
 
 | Tool | What it does | Changes data? |
 | --- | --- | --- |
-| `resultsToReviewedDraftsTool` | Gives an evidence-to-review workflow using the existing analytics tools. It does not fetch metrics or invent results. | No |
-| `analyticsMetricsTool`, `analyticsTopPostsTool`, `bestTimeToPostTool`, `channelAnalyticsTool` | Read available metrics; access and filters depend on the credential's permitted channels. Missing or stale data stays qualified. | No provider publication |
-| `postPreflightTool` | Checks the schedule input without saving, importing media, generating links or refreshing credentials. Returns per-check VALID, INVALID or UNKNOWN, input/config hashes and checkedAt. | No product/provider mutations |
-| `postUpdateTool` | Edits permitted unpublished content/media/date; an approved revision may need review again. | Yes |
-| `createPostForReviewTool`, `sendPostForReviewTool` | Save or submit a draft to human review. Verify the returned draft ID and IN_REVIEW receipt. A Draft-only credential cannot submit a scheduled post. | Yes; never a public post by these tools |
-| `postUnscheduleTool` | Fences a new tracked MCP job and keeps its content/attempt history. Legacy or uncertain attempts stay BLOCKED/OUTCOME_UNKNOWN. | Yes |
-| `postResumeTool` | Preserves confirmed receipts and attempts recovery only with terminal adapter proof that failed segments were not published. Unsupported provider reconciliation stays blocked. | Can queue an allowed recovery |
+| `resultsToReviewedDraftsTool` | Gives the assistant the steps for turning past results into new drafts for review, using the tools below. It does not read any numbers itself. | No |
+| `analyticsMetricsTool` | Reads followers, published posts, engagement and views for the last 7, 30 or 90 days, compared with the period before. Uses the stored history. | No |
+| `analyticsTopPostsTool` | Ranks your published posts by engagement, views, likes, comments, shares or date. Uses the stored history. | No |
+| `bestTimeToPostTool` | Finds the weekdays and hours that worked best, from the engagement of your own posts. | No |
+| `channelAnalyticsTool` | Reads live numbers from the network for one channel or one published post, up to 60 reads per workspace per hour. May refresh the channel's saved login. | Can refresh credentials |
 
-Preflight is a snapshot, not authorization or a durable publishing guarantee. UNKNOWN includes pending media, live provider readiness and short-link transformations whose maximum length is not proven. It creates no short URL and never promises an exact preview for those transformations. Save/send paths validate materialized content again; changing content, channel, media, thread or schedule can invalidate approval.
+A value a network does not report is left empty. With an agent credential limited to some channels, `analyticsTopPostsTool` and `bestTimeToPostTool` only cover those channels, and `analyticsMetricsTool` is refused because its totals cannot be split by channel.
 
-New MCP jobs use a versioned workflow and durable per-segment admission/receipt records. A started attempt without a stored receipt is uncertain even if the worker timed out or died. An accepted provider request followed by a database failure is not confirmed unpublished. No current production provider advertises the new terminal reconciliation hook: uncertain attempts on those providers stay blocked, rather than being retried. This is not universal exactly-once publication. Legacy jobs keep their existing workflow and cannot gain safe cancellation/recovery proof from an ERROR state alone.
+**Checking a post.** `postPreflightTool` describes the post at that moment. It is not permission to publish and not a guarantee. UNKNOWN means PostDelegate cannot settle a point before saving: whether the network still accepts the channel's login, whether the media is ready, or how long the text will be once its links are shortened. The post is checked again when it is saved and when it publishes.
 
-For new per-agent credentials, `channelAnalyticsTool` returns UNKNOWN before any provider call or credential refresh. Use the cached history tools within your permitted channels. Legacy workspace keys/OAuth keep their existing live-read behavior. Partial cancellation returns the preserved published segment IDs; ALREADY_PUBLISHED means there was no unpublished remainder to cancel. A held remainder needs human approval of that current revision, without republishing its parent.
+**Sending a post to review.** `createPostForReviewTool` and `sendPostForReviewTool` return the post id and `IN_REVIEW`. Neither can publish. A Draft-only credential cannot send a scheduled post. An approval covers the version the approver saw, so a later change to the text, media, channel or date can need a new approval.
 
-A confirmed publication can have an ancillary warning, such as a video that is live but whose thumbnail change failed. `postsListTool` returns an optional `warning` while keeping state PUBLISHED. This does not authorize a resend.
+**Stopping a post.** `postUnscheduleTool` answers `UNSCHEDULED`, or `PARTIALLY_UNSCHEDULED` with the ids of the parts that had already published. `ALREADY_PUBLISHED` means nothing was left to stop. A post that was approved, or that waits for approval, goes back to the Review inbox.
 
+**Continuing a post.** `postResumeTool` answers `RESUMED`, `ALREADY_PUBLISHED` or `ALREADY_ACTIVE`.
+
+**When these two refuse.** `BLOCKED` and `OUTCOME_UNKNOWN` come with a reason, and nothing is stopped or sent. This can happen when the post needs a person's approval, when it was created before PostDelegate tracked each part of a post, when a part is being published at that moment, or when PostDelegate sent a part and never got a clear answer from the network. In the last case the part may already be public, so PostDelegate does not send it again by itself. Check the network before you create the post a second time.
+
+A published post can carry a `warning` in `postsListTool`, for example when a video is live but its thumbnail could not be changed. The post is published, so it does not need to be sent again.
 
 ### Saved post with unconfirmed dispatch
 
-A tracked schedule/edit can return `DISPATCH_UNCONFIRMED` with `savedPostIds` if the workflow start cannot be confirmed. Those posts already exist: do not recreate them. PostDelegate keeps the exact generation in its durable dispatch queue and reconciles it automatically when Temporal is reachable. `postsListTool` adds an optional `dispatch` object with its generation, status and curated code for tracked roots. Dispatch `CONFIRMED` means the workflow exists or was accepted; the post state and publication receipt determine whether it actually published. An unknown provider outcome still blocks a fresh send.
+When a post is saved but PostDelegate cannot confirm that its publishing job started, the answer has the code `DISPATCH_UNCONFIRMED` and lists the posts in `savedPostIds`. Those posts exist, so do not create them again. PostDelegate keeps trying to start the job by itself.
+
+`postsListTool` then shows a `dispatch` object for the post with its status. `CONFIRMED` means the job was accepted. It does not mean the post is public: the post's `state` tells you that.

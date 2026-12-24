@@ -24,10 +24,10 @@ curl {{rest_base}}/integrations \
 | --- | --- |
 | Codex | `~/.codex/config.toml`: `[mcp_servers.postdelegate]` with `url = "{{mcp_oauth}}"`, then `codex mcp login postdelegate` |
 | Claude Code | `claude mcp add postdelegate --transport http "{{mcp_oauth}}"`, then `/mcp` to authenticate |
-| Cursor | `.cursor/mcp.json`: `{ "mcpServers": { "postdelegate": { "url": "{{mcp_oauth}}" } } }` |
+| Cursor | `.cursor/mcp.json`: `{ "mcpServers": { "postdelegate": { "url": "{{mcp_cursor}}" } } }` |
 | Other clients | {{site}}/docs/mcp/clients |
 
-MCP tool names: `integrationList`, `groupList`, `integrationSchema`, `triggerTool`, `integrationSchedulePostTool`, `postsListTool`, `postUpdateTool`, `postSettingsTool`, `deletePostTool`, `postPreflightTool`, `createPostForReviewTool`, `sendPostForReviewTool`, `draftSpreadTool`, `postUnscheduleTool`, `postResumeTool`, `analyticsMetricsTool`, `analyticsTopPostsTool`, `bestTimeToPostTool`, `channelAnalyticsTool`, `resultsToReviewedDraftsTool`, `productBriefFromLinkTool`, `uploadFromUrlTool`, `mediaListTool`, `mediaStatusTool`, `uploadWidgetTool`, `uploadWidgetStatusTool`, `studioTemplatesTool`, `studioSaveCarouselDraftsTool`, `studioRenderTool`, `studioRenderStatusTool`, `studioCancelTool`. The tools that change data are `integrationSchedulePostTool`, `postUpdateTool`, `postSettingsTool`, `deletePostTool` (only with `confirm: true`), `createPostForReviewTool`, `sendPostForReviewTool`, `postUnscheduleTool`, `postResumeTool`, `studioSaveCarouselDraftsTool`, `triggerTool` (may refresh a channel's login; a failed refresh disconnects the channel; pass `dataSchema: []` when the helper takes no input), the upload tools, `studioRenderTool` and `studioCancelTool` (they make or stop a video in the media library, never a post). Reference: {{site}}/docs/mcp/tools.
+MCP tool names: `integrationList`, `groupList`, `integrationSchema`, `triggerTool`, `integrationSchedulePostTool`, `postsListTool`, `postUpdateTool`, `postSettingsTool`, `deletePostTool`, `postPreflightTool`, `createPostForReviewTool`, `sendPostForReviewTool`, `draftSpreadTool`, `postUnscheduleTool`, `postResumeTool`, `analyticsMetricsTool`, `analyticsTopPostsTool`, `bestTimeToPostTool`, `channelAnalyticsTool`, `resultsToReviewedDraftsTool`, `productBriefFromLinkTool`, `uploadFromUrlTool`, `mediaListTool`, `mediaStatusTool`, `uploadWidgetTool`, `uploadWidgetStatusTool`, `studioTemplatesTool`, `studioSaveCarouselDraftsTool`, `studioRenderTool`, `studioRenderStatusTool`, `studioCancelTool`. The tools that change data are `integrationSchedulePostTool`, `postUpdateTool`, `postSettingsTool`, `deletePostTool` (only with `confirm: true`), `createPostForReviewTool`, `sendPostForReviewTool`, `postUnscheduleTool`, `postResumeTool`, `studioSaveCarouselDraftsTool`, `triggerTool` (may refresh a channel's login; a failed refresh disconnects the channel; pass `dataSchema: []` when the helper takes no input), the upload tools, `studioRenderTool` and `studioCancelTool` (they make or stop a video in the media library, never a post). `ask_postdelegate` hands a request to PostDelegate's own agent, which runs on the workspace's OpenAI key and can schedule, change and delete posts. Use the tools above instead, unless the user asks for it by name. Reference: {{site}}/docs/mcp/tools.
 
 ## REST endpoints
 
@@ -43,6 +43,8 @@ All paths are relative to `{{rest_base}}`.
 
 `DELETE /integrations/:id` removes a channel and its posts permanently. Never call it, or `DELETE /posts/*`, without an explicit request from the user.
 
+`DELETE /posts/:id` deletes that post with its comments or thread replies, on that one channel. Each channel in a request gets its own post id, so delete each one you mean to remove.
+
 ## Creating a post
 
 1. `GET /integrations`. Use a channel's `id` and `identifier`. Skip channels with `disabled: true`, which are paused.
@@ -53,7 +55,7 @@ All paths are relative to `{{rest_base}}`.
 ```json
 {
   "type": "draft",
-  "date": "2026-11-05T14:00:00.000Z",
+  "date": "2027-03-02T14:00:00.000Z",
   "shortLink": false,
   "tags": [],
   "posts": [
@@ -68,12 +70,12 @@ All paths are relative to `{{rest_base}}`.
 }
 ```
 
-- `type`: `draft`, `schedule`, `now` (publishes immediately) or `update` (with existing `value[].id`). Default to `draft` in code you write, unless the user asked for something else.
-- `date` is UTC ISO 8601 and applies to every channel in the request. Channels that share a date belong in one request. Different dates need separate requests.
+- `type`: `draft`, `schedule`, `now` (publishes immediately) or `update` (with existing `value[].id`). Always send it: a missing or unknown `type` is treated as `schedule`. Default to `draft` in code you write, unless the user asked for something else.
+- `date` is UTC ISO 8601 and applies to every channel in the request. Channels that share a date belong in one request. Different dates need separate requests. With `schedule`, a date that has already passed publishes right away, so check the date before you send it.
 - `settings` is an object of network fields. Use `{}` for networks without settings. Do not send `__type`.
 - `value[0]` is the post and later entries are follow-ups. `content` is a small HTML subset: `p`, `br`, `strong`, `u`, `a`, `ul`, `li`, `h1`, `h2`, `h3`, `span`, `img`. Wrap lines in `<p>`.
 - The response is `[{ "postId", "integration" }]`, plus `"approvalStatus": "IN_REVIEW"` on items held for approval. Preview: `https://app.postdelegate.com/p/POST_ID?share=true`.
-- Every type, drafts included, must have valid network `settings` for the channel. Drafts skip only the media rules and length checks. `schedule` and `now` get the app's full checks.
+- Drafts are only checked for empty content. `schedule` and `now` get the app's full checks: settings, media rules and length. So a draft can still need fixes before it is scheduled.
 - If the workspace requires approval for API posts, the response item includes `"approvalStatus": "IN_REVIEW"` and the post waits in the Review inbox (approvals) until a teammate approves it. Do not resubmit.
 
 ## Rendering a Studio video
@@ -106,14 +108,14 @@ Networks that support follow-ups include {{followup_names}}. Check the connected
 
 | Status | Meaning |
 | --- | --- |
-| `401` | `No API Key found`, `Invalid API key`, `Invalid OAuth token` or `No subscription found` |
-| `400` | Validation failed. Post errors name the `provider`. Malformed bodies return a `message` array |
+| `401` | `No API Key found`, `Invalid API key`, `Invalid OAuth token` or `No subscription found`. `This credential is only valid for MCP.` means the key starts with `mca_`, a limited key for one assistant. Use it over MCP at `{{mcp_oauth}}`. Do not switch to the workspace API key, which has full access, unless the user asks you to |
+| `400` | Validation failed. Post errors name the `provider`, or return a `message` array that gives the position of the entry, such as `posts.0`. Malformed bodies also return a `message` array |
 | `402` | Plan limit reached (channels or posts). The body has a billing `url` |
 | `404` | `Integration not found`, `Tool not found` or `Render not found` |
 | `406` | Studio needs an active plan, or the trial's Studio videos are used |
 | `429` | `POST /posts` is limited to 30 requests per workspace per hour. Back off and batch. `POST /studio/renders` is limited to 30 requests per workspace per hour, and Studio fair use limits also answer `429` with a readable `message` |
 
-Read `message` or `msg`. Don't retry a `400` unchanged. Retry `429` only after the hour window passes. For publish events, use webhooks ({{site}}/docs/webhooks) instead of polling.
+Read `message` or `msg`. Don't retry a `400` unchanged. When a `429` has a `Retry-After` header, retry only after that many seconds. A Studio fair use `429` has no such header, so read its `message` and try later. For publish events, use webhooks ({{site}}/docs/webhooks) instead of polling.
 
 ## Rules for agents
 

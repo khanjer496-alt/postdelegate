@@ -1,7 +1,7 @@
 ---
 layout: ../../../layouts/DocsLayout.astro
 title: Mastodon
-description: Connect a mastodon.social account by signing in with Mastodon, then schedule public posts and threads of up to 500 characters with up to four images or one video.
+description: Connect a mastodon.social account by signing in with Mastodon, then schedule public posts and threads of up to 500 characters, with four images or one video.
 ---
 
 Mastodon is a decentralised social network made of many servers. PostDelegate connects accounts on **mastodon.social**.

@@ -56,7 +56,7 @@ Feedback from **Request changes** and **Reject** is also added to the post's com
 
 ## Client approval links
 
-A client approval link lets someone outside your workspace approve a post without an account. They open the link, see the post as it will look, and approve it or ask for changes. While it waits, the post won't publish.
+A client approval link lets someone outside your workspace approve a post without an account. They open the link, see the post as it will look, and approve it or ask for changes. While it waits, the post won't publish. For the whole process with a client, step by step, see the [client approval guide](/guides/client-approval-workflow).
 
 ### Share a post for approval
 
