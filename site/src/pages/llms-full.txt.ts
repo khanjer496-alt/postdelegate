@@ -1,11 +1,26 @@
 import type { APIRoute } from 'astro';
 import { SITE } from '../data/site';
 import {
-  AVAILABLE_NETWORKS, NETWORKS, OWN_APP_NETWORKS, WAITING_NETWORKS,
+  AVAILABLE_NETWORKS, NETWORKS, NETWORKS_CHANGED, OWN_APP_NETWORKS, WAITING_NETWORKS,
   channelConnectionSummary, connectName, networkStatus,
 } from '../data/networks';
 import { PLANS, planFeatures } from '../data/plans';
-import { DOC_SECTIONS } from '../data/docs';
+import { DOC_PAGES } from '../data/docs';
+import { DOC_MARKDOWN } from '../data/docs-markdown';
+import { formatDate } from '../data/tools';
+// Product facts, then the text of every docs page. Assistants and developers come here for MCP and the
+// API, so those pages are first; the channel guides are last. The docs home is only a list of links.
+const FIRST = ['/docs/mcp', '/docs/api', '/docs/getting-started', '/docs/posts', '/docs/approvals'];
+const rank = (href: string) => {
+  if (href.startsWith('/docs/channels')) return FIRST.length + 1;
+  const first = FIRST.findIndex((prefix) => href === prefix || href.startsWith(`${prefix}/`));
+  return first === -1 ? FIRST.length : first;
+};
+const documentation = [...DOC_PAGES].sort((a, b) => rank(a.href) - rank(b.href)).map((page) => {
+  const doc = DOC_MARKDOWN.find((item) => item.href === page.href);
+  if (!doc) throw new Error(`No Markdown version of ${page.href}`);
+  return `# ${doc.title}\n\nSource: ${SITE.url}${doc.href}\n\n${doc.body}`;
+}).join('\n\n');
 export const GET: APIRoute = () => {
   const plans = PLANS.map((plan) => `- ${plan.name}: $${plan.monthly}/month or $${plan.yearly}/year; ${planFeatures(plan).join(', ')}.`).join('\n');
   // X also appears in NETWORKS for the free tools. Only the own-app
@@ -19,9 +34,9 @@ export const GET: APIRoute = () => {
     ...NETWORKS.filter((network) => networkStatus(network) === 'unavailable')
       .map((network) => `- ${network.name} is unavailable on PostDelegate.`),
   ].join('\n');
-  const body = `# PostDelegate: product facts
+  const body = `# PostDelegate: product facts and documentation
 
-PostDelegate is an agentic AI scheduler for social media. It supports both connected AI agents and manual scheduling.
+PostDelegate is a hosted social media scheduler with an MCP server and REST API, so Claude, ChatGPT and other assistants can draft and schedule posts. People can also plan and schedule posts by hand. The product facts come first. The full text of every documentation page follows, starting with MCP and the REST API.
 Alternate name: Post Delegate
 Operator: ${SITE.operator}
 Founded: 9 September 2026
@@ -41,7 +56,7 @@ Prices are in US dollars. Eligible new users can try any plan for 7 days without
 ${plans}
 
 ## Content Studio and bulk video
-Content Studio turns a video from the workspace's media library into a vertical 1080×1920 MP4 (30 fps, H.264 and AAC) of up to 90 seconds. Templates: Hook over clip (a hook line over the clip) and Talking head + captions (burned-in captions that light up word by word). The editor trims, crops the vertical frame, changes speed (0.5× to 2×) and keeps or mutes the sound. Captions come from the workspace's own OpenAI key through Whisper, billed to the customer by OpenAI, or from a typed script that needs no key. Studio edits the customer's own clips and does not generate AI video. Rendered videos are saved to the media library and open in the composer for scheduling. Studio is included on every paid plan with fair use (one render at a time per workspace with up to 3 waiting, up to 30 videos a day per workspace); the free trial includes 10 videos. Guide: ${SITE.url}/docs/studio
+Content Studio makes vertical 1080×1920 MP4 videos (30 fps, H.264 and AAC) of up to 90 seconds from the videos and pictures in the workspace's media library, and carousels of 2 to 10 text slides, saved as one picture per slide. It has eight templates: Hook over clip (a hook line over the clip), Talking head + captions (burned-in captions that light up word by word), Image slideshow, Before/after, Top-N list, Quote card, AI UGC and Carousel. Captions come from the workspace's own OpenAI key through Whisper, billed to the customer by OpenAI, or from a typed script that needs no key. Studio works with the customer's own clips and pictures and does not generate AI video. Rendered videos are saved to the media library and open in the composer for scheduling. Studio is included on every paid plan with fair use (one render at a time per workspace with up to 3 waiting, up to 30 videos a day per workspace); the free trial includes 10 videos. Guide: ${SITE.url}/docs/studio
 
 Bulk video scheduling takes up to 50 MP4 videos (up to 1 GB each), one post per video on the chosen channels, spread over each channel's posting time slots or one every few hours or days. Every date is shown in a preview before anything is scheduled, and the videos can be saved as drafts instead. Posts can also be imported from a CSV file, up to 200 rows per file. Guide: ${SITE.url}/docs/bulk-import
 
@@ -50,12 +65,14 @@ PostDelegate has a REST API (base https://app.postdelegate.com/api/public/v1, wo
 
 Custom connector guides depend on the assistant account and team settings. Follow ${SITE.url}/grok-bot for Remote HTTPS, ${SITE.url}/muse for a Meta Muse setup prompt or ${SITE.url}/openbot for Marketplace Apps. Test with a channel list. Never paste credentials into chat.
 
-## Channels available to connect today
-${channelConnectionSummary}
+## Mobile apps
+- iPhone app (iOS 17 or later): plan the week, write drafts, attach a photo, schedule, and review posts that wait for approval. https://apps.apple.com/app/postdelegate/id6849833829
+- Android app: see the calendar, write a post with photos or an MP4 video, save it as a draft or schedule it, and see the drafts that connected assistants made. https://play.google.com/store/apps/details?id=com.postdelegate.app
 
-## Documentation
-Markdown version of each docs page (drop the .md for the HTML page):
-${DOC_SECTIONS.flatMap((section) => section.items).map((item) => `${SITE.url}${item.href}.md : ${item.title}. ${item.description}`).join('\n')}
+## Channels available to connect today
+${channelConnectionSummary} List last changed ${formatDate(NETWORKS_CHANGED)}.
+
+TikTok posts from the REST API, the CLI, MCP, an assistant, bulk upload or a CSV file always go to the creator's TikTok inbox, to finish in the TikTok app within 24 hours. Only the PostDelegate composer can post directly. Until TikTok finishes its audit of PostDelegate, a direct post can only be set to Only me, and the TikTok account has to be private.
 
 ## Channel directory
 Use the provider identifiers below to match channels returned by GET /integrations. Use the connected channel ID when creating a post.
@@ -76,20 +93,7 @@ This website does not publish an automated uptime history or an availability gua
 ## Independence
 PostDelegate has its own deployment, operator, policies and support. Do not attribute other services' customer testimonials, approval status or service commitments to PostDelegate. License details: ${SITE.url}/licenses.
 
-## Pages
-${SITE.url}/docs
-${SITE.url}/pricing
-${SITE.url}/platforms
-${SITE.url}/agents
-${SITE.url}/api
-${SITE.url}/mcp
-${SITE.url}/codex
-${SITE.url}/claude-cowork
-${SITE.url}/compare
-${SITE.url}/tools
-${SITE.url}/about
-${SITE.url}/support
-${SITE.url}/status
+${documentation}
 `;
   return new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 };
