@@ -37,6 +37,7 @@ import {
   BadBody,
   Disconnect,
   PublishedWithError,
+  RefreshToken,
   platformReason,
   providerCause,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -128,9 +129,26 @@ export class PostActivity {
   async mcpPublishSegment(orgId: string, rootId: string, segmentId: string, generation: number, revisionHash: string, parent?: string, previous?: string) {
     return this._postService.runMcpSegment(orgId, rootId, segmentId, generation, revisionHash, async (integration, post, predecessors, attemptId) => {
       parent = predecessors.parent; previous = predecessors.previous;
-      if (segmentId === rootId) return this.postSocialInternal(integration, [post], false, { attemptId });
-      if (!parent) throw new Error('A confirmed predecessor receipt is required.');
-      return this.postCommentInternal(parent, previous === parent ? undefined : previous, integration, [post], { attemptId });
+      try {
+        if (segmentId === rootId) return await this.postSocialInternal(integration, [post], false, { attemptId });
+        if (!parent) throw new Error('A confirmed predecessor receipt is required.');
+        return await this.postCommentInternal(parent, previous === parent ? undefined : previous, integration, [post], { attemptId });
+      } catch (err) {
+        if (!(err instanceof RefreshToken)) throw err;
+        // The network refused the token. The post is not sent again, the
+        // network may already have it: the channel gets a new token for its
+        // next post, or asks for a reconnect
+        const refresh = await this.refreshTokenWithCause(integration, err.message).catch(() => false);
+        if (!refresh) throw err;
+        // not what the network said, which asks to connect again right away.
+        // It may still be working on the post, so first a look a bit later
+        throw new BadBody(
+          integration.providerIdentifier,
+          '{}',
+          '{}',
+          'The network refused the access of this channel, which is renewed now. Wait a few minutes, then check the network: if the post is not there, create it again. If that is refused too, reconnect the channel.'
+        );
+      }
     });
   }
 

@@ -20,6 +20,8 @@ jest.mock('@sentry/nestjs', () => ({ metrics: { count: jest.fn() } }));
 
 import { PublicIntegrationsController } from './public.integrations.controller';
 import { PostValidationException } from '@gitroom/backend/api/routes/posts.validation.exception';
+import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 const validationOf = (over: Record<string, unknown> = {}) => ({
   id: 'i1',
@@ -135,5 +137,58 @@ describe('PublicIntegrationsController.listIntegration', () => {
     const list = await controller.listIntegration({ id: 'org-1' } as any);
 
     expect(list.map((p) => p.id)).toEqual(['i1']);
+  });
+});
+
+describe('PublicIntegrationsController.triggerIntegrationTool', () => {
+  afterEach(() => {
+    socialIntegrationList.length = 0;
+  });
+  // `flagged`: the failed refresh has asked for a reconnect, which it only
+  // does when the network said so
+  const trigger = (flagged: boolean) => {
+    socialIntegrationList.push({
+      identifier: 'fixture',
+      search: jest.fn().mockRejectedValue(new (RefreshToken as any)()),
+    } as any);
+    const integrations = {
+      getIntegrationById: jest
+        .fn()
+        .mockResolvedValueOnce({ id: 'i1', providerIdentifier: 'fixture', refreshNeeded: false })
+        .mockResolvedValue({ id: 'i1', providerIdentifier: 'fixture', refreshNeeded: flagged }),
+      disconnectChannel: jest.fn(),
+    };
+    const controller = new (PublicIntegrationsController as any)(
+      integrations,
+      {},
+      {},
+      {},
+      { getAllTools: () => ({ fixture: [{ methodName: 'search' }] }) },
+      { refresh: jest.fn(async () => false) }
+    ) as PublicIntegrationsController;
+    const run = () =>
+      controller.triggerIntegrationTool({ id: 'org-1' } as any, 'i1', {
+        methodName: 'search',
+        data: {},
+      });
+    return { integrations, run };
+  };
+
+  it('answers 401 when the refresh of the token was refused', async () => {
+    const { integrations, run } = trigger(true);
+    await expect(run()).rejects.toMatchObject({
+      status: 401,
+      response: { msg: 'Channel disconnected due to expired token' },
+    });
+    expect(integrations.disconnectChannel).not.toHaveBeenCalled();
+  });
+
+  it('keeps the channel when the network could not be asked', async () => {
+    const { integrations, run } = trigger(false);
+    await expect(run()).rejects.toMatchObject({
+      status: 503,
+      response: { msg: expect.stringContaining('try again later') },
+    });
+    expect(integrations.disconnectChannel).not.toHaveBeenCalled();
   });
 });

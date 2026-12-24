@@ -44,6 +44,9 @@ import {
 } from '@gitroom/nestjs-libraries/chat/tools/analytics.tools';
 import { requiredMcpScope } from '@gitroom/nestjs-libraries/chat/mcp.scopes';
 import { IntegrationListTool } from '@gitroom/nestjs-libraries/chat/tools/integration.list.tool';
+import { IntegrationTriggerTool } from '@gitroom/nestjs-libraries/chat/tools/integration.trigger.tool';
+import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 // the request context the MCP server fills (checkAuth copies the auth in)
 const contextFor = (orgId = 'org-1') => {
@@ -599,5 +602,46 @@ describe('integrationList', () => {
     );
     const result: any = await call(tool, {});
     expect(result.output.map((p: any) => p.id)).toEqual(['int-1']);
+  });
+});
+
+describe('triggerTool when the network refuses the token', () => {
+  afterEach(() => {
+    socialIntegrationList.length = 0;
+  });
+  // `flagged`: the failed refresh has asked for a reconnect, which it only
+  // does when the network said so
+  const build = (flagged: boolean) => {
+    socialIntegrationList.push({
+      identifier: 'fixture',
+      search: jest.fn().mockRejectedValue(new RefreshToken('fixture', '{}', '{}')),
+    } as any);
+    const integrations = {
+      getIntegrationById: jest
+        .fn()
+        .mockResolvedValueOnce({ id: 'int-1', providerIdentifier: 'fixture', refreshNeeded: false })
+        .mockResolvedValue({ id: 'int-1', providerIdentifier: 'fixture', refreshNeeded: flagged }),
+      disconnectChannel: jest.fn(),
+    };
+    const tool = new IntegrationTriggerTool(
+      { getAllTools: () => ({ fixture: [{ methodName: 'search' }] }) } as any,
+      integrations as any,
+      { refresh: jest.fn().mockResolvedValue(false) } as any
+    );
+    const run = () =>
+      call(tool, { integrationId: 'int-1', methodName: 'search', dataSchema: [] });
+    return { integrations, run };
+  };
+
+  it('asks to connect again when the refresh was refused', async () => {
+    const { integrations, run } = build(true);
+    await expect(run()).rejects.toThrow('the user needs to reconnect it');
+    expect(integrations.disconnectChannel).not.toHaveBeenCalled();
+  });
+
+  it('keeps the channel when the network could not be asked', async () => {
+    const { integrations, run } = build(false);
+    await expect(run()).rejects.toThrow('try again later');
+    expect(integrations.disconnectChannel).not.toHaveBeenCalled();
   });
 });

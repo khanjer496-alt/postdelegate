@@ -10,6 +10,7 @@ import {
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { isHistoryProvider } from '@gitroom/nestjs-libraries/database/prisma/analytics/analytics.service';
 import {
   AccountStats,
@@ -92,7 +93,8 @@ export class AnalyticsSnapshotService {
     private _analyticsRepository: AnalyticsRepository,
     private _integrationService: IntegrationService,
     private _integrationManager: IntegrationManager,
-    private _postsService: PostsService
+    private _postsService: PostsService,
+    private _refreshIntegrationService: RefreshIntegrationService
   ) {}
 
   enabled() {
@@ -157,9 +159,9 @@ export class AnalyticsSnapshotService {
     };
   }
 
-  // Reads one channel and stores today's rows. Read-only towards the channel:
-  // an expired token is skipped, never refreshed, and a token error stops the
-  // channel for today without marking it for refresh or disconnecting it.
+  // Reads one channel and stores today's rows. An expired token is refreshed
+  // softly: when that fails, or on a token error, the channel stops for today
+  // without being marked for refresh or disconnected.
   async snapshotChannel(
     orgId: string,
     integrationId: string,
@@ -173,9 +175,7 @@ export class AnalyticsSnapshotService {
       !integration ||
       integration.organizationId !== orgId ||
       !isChannelReady(integration) ||
-      integration.type !== 'social' ||
-      (integration.tokenExpiration &&
-        dayjs(integration.tokenExpiration).isBefore(dayjs(now)))
+      integration.type !== 'social'
     ) {
       return 'skipped';
     }
@@ -190,6 +190,24 @@ export class AnalyticsSnapshotService {
     setHeartbeatDetails(`analytics snapshot ${integrationId}`);
     const deadline = Date.now() + CHANNEL_BUDGET_MS;
     const today = this.utcDay(now);
+
+    if (
+      integration.tokenExpiration &&
+      dayjs(integration.tokenExpiration).isBefore(dayjs(now))
+    ) {
+      const data = await this.withTimeout(
+        this._refreshIntegrationService.refresh(integration, '', true)
+      );
+      if (!data) {
+        return 'skipped';
+      }
+      integration.token = data.accessToken;
+
+      if (provider.refreshWait) {
+        await timer(10000);
+      }
+    }
+
     const internalId = integration.internalId;
     const token = integration.token;
 

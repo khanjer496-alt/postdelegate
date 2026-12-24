@@ -19,7 +19,10 @@ import {
   TIKTOK_ONLY_ME_UNTIL_APPROVED_MESSAGE,
   tikTokLocalUploadPath,
 } from '@gitroom/nestjs-libraries/integrations/social/tiktok.provider';
-import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  BadBody,
+  RefreshTransient,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { TikTokDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/tiktok.dto';
 import { execFileSync } from 'child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
@@ -729,6 +732,128 @@ describe('TiktokProvider.generateAuthUrl', () => {
       'https://app.example.com/integrations/social/tiktok'
     );
     expect(parsed.searchParams.get('scope')!.split(',')).toEqual(instance.scopes);
+  });
+});
+
+describe('TiktokProvider access', () => {
+  const realFetch = global.fetch;
+  let logged: jest.SpyInstance;
+  beforeEach(() => {
+    logged = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    global.fetch = realFetch;
+    logged.mockRestore();
+  });
+  // TikTok answers through the global fetch, nothing is sent
+  const tiktok = (answer: (url: string) => { status?: number; body: any }) => {
+    const mock = jest.fn(async (url: any, _init?: RequestInit) => {
+      const { status = 200, body } = answer(String(url));
+      return new Response(
+        typeof body === 'string' ? body : JSON.stringify(body),
+        { status }
+      );
+    });
+    global.fetch = mock as any;
+    return mock;
+  };
+  const access = (expires_in?: number) => ({
+    access_token: 'new',
+    refresh_token: 'next',
+    scope: new TiktokProvider().scopes.join(','),
+    expires_in,
+  });
+  const account = {
+    data: {
+      user: { open_id: 'open-1', display_name: 'Review Account', avatar_url: '' },
+    },
+  };
+
+  // it lasts 2 hours. TikTok can still answer with the 24 hours it lasted
+  // before, a channel would then count as connected while TikTok refuses it
+  it.each([
+    ['TikTok says so', 7200, 7200],
+    ['TikTok still says a day', 86400, 7200],
+    ['TikTok gives less', 600, 600],
+    ['TikTok says nothing', undefined, 7200],
+  ])('counts on two hours at most when %s', async (_, given, expiresIn) => {
+    tiktok((url) => ({
+      body: url.includes('/oauth/token/') ? access(given) : account,
+    }));
+    expect(await new TiktokProvider().refreshToken('old')).toMatchObject({
+      expiresIn,
+    });
+    expect(
+      await new TiktokProvider().authenticate({ code: 'c', codeVerifier: 'v' })
+    ).toMatchObject({ expiresIn });
+  });
+
+  it('takes both new tokens when it renews the access', async () => {
+    const mock = tiktok(() => ({ body: access(7200) }));
+    expect(await new TiktokProvider().refreshToken('old')).toMatchObject({
+      accessToken: 'new',
+      refreshToken: 'next',
+    });
+    const body = new URLSearchParams(String(mock.mock.calls[0][1]?.body));
+    expect(body.get('grant_type')).toBe('refresh_token');
+    expect(body.get('refresh_token')).toBe('old');
+  });
+
+  // the profile is not stored on a renewal, and the old refresh token no
+  // longer works: losing the new one means a reconnect
+  it('keeps the new tokens when the profile cannot be read', async () => {
+    tiktok((url) =>
+      url.includes('/oauth/token/')
+        ? { body: access(7200) }
+        : { status: 502, body: '<html>Bad Gateway</html>' }
+    );
+    expect(await new TiktokProvider().refreshToken('old')).toMatchObject({
+      accessToken: 'new',
+      refreshToken: 'next',
+    });
+  });
+
+  it.each([
+    ['an outage', { status: 500, body: { error: 'server_error' } }, 'server_error'],
+    ['a page', { status: 502, body: '<html>Bad Gateway</html>' }, undefined],
+    ['a rate limit', { status: 429, body: { error: 'rate_limit_exceeded' } }, 'rate_limit_exceeded'],
+    ['nothing useful', { status: 200, body: {} }, undefined],
+    // our app's own settings, no channel can fix them by connecting again
+    ['a refused app', { status: 401, body: { error: 'invalid_client' } }, 'invalid_client'],
+  ])('tries again later when TikTok answers with %s', async (_, answer, code) => {
+    tiktok(() => answer);
+    await expect(
+      new TiktokProvider().refreshToken('old')
+    ).rejects.toBeInstanceOf(RefreshTransient);
+    // nobody is notified, so this is the only trace of it
+    expect(logged).toHaveBeenCalledWith(
+      'tiktok: could not refresh a token',
+      answer.status,
+      code
+    );
+  });
+
+  it('tries again later when TikTok cannot be reached', async () => {
+    global.fetch = jest.fn(async () => {
+      throw new TypeError('fetch failed');
+    }) as any;
+    await expect(
+      new TiktokProvider().refreshToken('old')
+    ).rejects.toBeInstanceOf(RefreshTransient);
+    expect(logged).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a reconnect when TikTok says the refresh token has ended', async () => {
+    tiktok(() => ({
+      status: 400,
+      body: {
+        error: 'invalid_grant',
+        error_description: 'Refresh token is invalid or expired.',
+      },
+    }));
+    const renewal = new TiktokProvider().refreshToken('old');
+    await expect(renewal).rejects.toThrow('The refresh token is no longer valid');
+    await expect(renewal).rejects.not.toBeInstanceOf(RefreshTransient);
   });
 });
 

@@ -14,6 +14,7 @@ jest.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
 
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { RefreshTransient } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { timer } from '@gitroom/helpers/utils/timer';
 
 const integration = {
   id: 'int-1',
@@ -25,7 +26,7 @@ const integration = {
   rootInternalId: 'internal',
 } as any;
 
-const make = (refreshToken: jest.Mock) => {
+const make = (refreshToken: jest.Mock, provider = {}) => {
   const integrationService = {
     getActiveIntegrationById: jest.fn().mockResolvedValue({ token: 'old' }),
     // the concurrency wait loop reads the stored row back: the default is the
@@ -52,7 +53,7 @@ const make = (refreshToken: jest.Mock) => {
     informAboutRefreshError: jest.fn(),
   };
   const manager = {
-    getSocialIntegration: jest.fn(() => ({ refreshToken })),
+    getSocialIntegration: jest.fn(() => ({ refreshToken, ...provider })),
   };
   return {
     service: new RefreshIntegrationService(
@@ -88,7 +89,8 @@ describe('RefreshIntegrationService soft refresh', () => {
 
   it('leaves the channel alone when the token could not be checked', async () => {
     const { service, integrationService } = make(
-      jest.fn().mockRejectedValue(new RefreshTransient())
+      jest.fn().mockRejectedValue(new RefreshTransient()),
+      { refreshCron: true }
     );
 
     expect(await service.refresh(integration)).toBe(false);
@@ -105,7 +107,8 @@ describe('RefreshIntegrationService soft refresh', () => {
   // must not come closer
   it('never brings the next check forward', async () => {
     const { service, integrationService } = make(
-      jest.fn().mockRejectedValue(new RefreshTransient())
+      jest.fn().mockRejectedValue(new RefreshTransient()),
+      { refreshCron: true }
     );
     const tokenExpiration = new Date(Date.now() + 40 * 24 * 3600000);
 
@@ -113,21 +116,85 @@ describe('RefreshIntegrationService soft refresh', () => {
     expect(integrationService.postponeRefresh.mock.calls[0][3]).toEqual(tokenExpiration);
   });
 
-  it('flags nothing on a soft refresh the platform could not answer either', async () => {
+  // such a channel is only renewed when it is used, once its date has passed:
+  // moved a day ahead, nothing would renew it for that day
+  it('keeps the date of a channel without a refresh workflow', async () => {
     const { service, integrationService } = make(
       jest.fn().mockRejectedValue(new RefreshTransient())
     );
+
+    expect(await service.refresh(integration)).toBe(false);
+    expect(integrationService.postponeRefresh).not.toHaveBeenCalled();
+    expect(integrationService.refreshNeeded).not.toHaveBeenCalled();
+    expect(integrationService.informAboutRefreshError).not.toHaveBeenCalled();
+  });
+
+  // without the new token a scheduled post fails, over a hiccup of a moment
+  it.each([
+    ['normal', false],
+    ['soft', true],
+  ])('asks once more on a %s refresh the platform could not answer', async (_, soft) => {
+    const refreshToken = jest
+      .fn()
+      .mockRejectedValueOnce(new RefreshTransient())
+      .mockResolvedValueOnce({ accessToken: 'new' });
+    const { service, integrationService } = make(refreshToken, { refreshCron: true });
+
+    expect(await service.refresh(integration, '', soft)).toEqual({ accessToken: 'new' });
+    expect(refreshToken).toHaveBeenCalledTimes(2);
+    expect(timer).toHaveBeenCalledWith(5000);
+    expect(integrationService.persistRefreshedAuthorization).toHaveBeenCalled();
+    expect(integrationService.postponeRefresh).not.toHaveBeenCalled();
+  });
+
+  // the workflows give a refresh ten minutes, and a request that never gets an
+  // answer takes five: a second one would leave the post without an outcome
+  it('does not ask again after a request that hung', async () => {
+    jest.useFakeTimers();
+    try {
+      const refreshToken = jest.fn(async () => {
+        jest.setSystemTime(Date.now() + 5 * 60_000);
+        throw new RefreshTransient();
+      });
+      const { service, integrationService } = make(refreshToken as any);
+
+      expect(await service.refresh(integration)).toBe(false);
+      expect(refreshToken).toHaveBeenCalledTimes(1);
+      expect(integrationService.refreshNeeded).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('flags the channel when the second answer is a refusal', async () => {
+    const { service, integrationService } = make(
+      jest
+        .fn()
+        .mockRejectedValueOnce(new RefreshTransient())
+        .mockRejectedValueOnce(new Error('revoked'))
+    );
+
+    expect(await service.refresh(integration)).toBe(false);
+    expect(integrationService.refreshNeeded).toHaveBeenCalledWith('org-A', 'int-1', 'old');
+  });
+
+  it('flags nothing on a soft refresh the platform could not answer either', async () => {
+    const refreshToken = jest.fn().mockRejectedValue(new RefreshTransient());
+    const { service, integrationService } = make(refreshToken, { refreshCron: true });
     expect(await service.refresh(integration, '', true)).toBe(false);
+    expect(refreshToken).toHaveBeenCalledTimes(2);
+    expect(integrationService.postponeRefresh).not.toHaveBeenCalled();
     expect(integrationService.refreshNeeded).not.toHaveBeenCalled();
     expect(integrationService.informAboutRefreshError).not.toHaveBeenCalled();
   });
 
   it('still flags the channel when a normal refresh fails', async () => {
-    const { service, integrationService } = make(
-      jest.fn().mockRejectedValue(new Error('revoked'))
-    );
+    const refreshToken = jest.fn().mockRejectedValue(new Error('revoked'));
+    const { service, integrationService } = make(refreshToken);
 
     expect(await service.refresh(integration)).toBe(false);
+    // a refusal is final, only a missing answer is asked for again
+    expect(refreshToken).toHaveBeenCalledTimes(1);
     expect(integrationService.refreshNeeded).toHaveBeenCalledWith('org-A', 'int-1', 'old');
     expect(integrationService.informAboutRefreshError).toHaveBeenCalled();
   });
@@ -168,10 +235,16 @@ describe('RefreshIntegrationService concurrent refresh', () => {
   // the refresh token rejects the second call while the first is still
   // storing its tokens, and flagging the channel on that is wrong: the
   // channel is fine, someone else just got there first.
-  it('reuses the tokens the other flow stored instead of flagging', async () => {
-    const { service, integrationService } = make(
-      jest.fn(async () => false as const)
-    );
+  it.each([
+    ['normal', 'refused', false, jest.fn(async () => false as const)],
+    ['normal', 'not answered', false, jest.fn().mockRejectedValue(new RefreshTransient())],
+    // two posts of an assistant that are due at the same minute
+    ['soft', 'refused', true, jest.fn(async () => false as const)],
+    ['soft', 'not answered', true, jest.fn().mockRejectedValue(new RefreshTransient())],
+  ])('reuses the tokens the other flow stored when its own %s refresh is %s', async (_, __, soft, refreshToken) => {
+    const { service, integrationService } = make(refreshToken, {
+      refreshCron: true,
+    });
     const inOneHour = new Date(Date.now() + 3600_000);
     integrationService.getIntegrationById.mockResolvedValue({
       token: 'new',
@@ -187,7 +260,7 @@ describe('RefreshIntegrationService concurrent refresh', () => {
       tokenExpiration: inOneHour,
     });
 
-    const result = await service.refresh(integration);
+    const result = await service.refresh(integration, '', soft);
 
     expect(result).toMatchObject({
       accessToken: 'new',
@@ -199,6 +272,7 @@ describe('RefreshIntegrationService concurrent refresh', () => {
     expect(
       integrationService.persistRefreshedAuthorization
     ).not.toHaveBeenCalled();
+    expect(integrationService.postponeRefresh).not.toHaveBeenCalled();
     expect(integrationService.refreshNeeded).not.toHaveBeenCalled();
     expect(integrationService.informAboutRefreshError).not.toHaveBeenCalled();
   });
