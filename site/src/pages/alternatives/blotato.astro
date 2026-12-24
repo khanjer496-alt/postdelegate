@@ -1,0 +1,96 @@
+---
+import Alternatives from '../../components/Alternatives.astro';
+import FactCell from '../../components/compare/FactCell.astro';
+import { tool, planFor, type CostPoint } from '../../data/tools';
+import { TRIAL_DAYS } from '../../data/plans';
+const blotato = tool('blotato');
+const [rateCard, oldPricing, newPricing] = blotato.changes!.src;
+// The cost table reads the same facts as the comparison pages; PostDelegate's prices come from plans.ts.
+const alternatives = ['post-bridge', 'postiz', 'zernio', 'buffer'];
+const priced = [blotato, ...alternatives.map(tool)];
+const points: CostPoint[] = ['5', '10', '30'];
+const cost = (slug: string, point: CostPoint) => tool(slug).cost![point]!.value;
+const [at5, at10, at30] = points.map((point) => planFor(Number(point)));
+const faq = [
+  { q: 'Did Blotato raise its prices?', a: `For some accounts, yes. In November 2026 the $29 plan went from 20 accounts to 5, so 10 accounts now cost ${cost('blotato', '10')} a month and 20 cost ${cost('blotato', '20')}. For others the price fell: the $97 plan went from 40 accounts to 50, and the top plan from $499 to $197 a month. Blotato says it is moving customers who subscribed earlier to the new prices.` },
+  { q: 'What is the best Blotato alternative?', a: `It depends on what you used it for. For more accounts at a flat price, compare Postiz (${cost('postiz', '10')} for 10, ${cost('postiz', '30')} for 30) and Post Bridge (${cost('post-bridge', '10')} for up to 15). For posting from your own code, look at Zernio. To start free, look at Buffer. If you need AI images and video included in the price, compare the monthly allowances on Blotato and Postiz.` },
+  { q: 'Is there a free Blotato alternative?', a: 'Buffer has a free plan for 3 channels with 10 scheduled posts per channel and one user. Zernio’s first 2 connected accounts are free. Postiz is open source, so you can run it on your own server without a license fee. Blotato has no free plan, only a 7-day trial that needs a card.' },
+  { q: 'Which alternatives work with Claude and ChatGPT?', a: 'All of the tools on this page have an MCP server. Postiz, Post Bridge and PostDelegate include it on every plan, and Buffer includes it on Free too. Zernio hosts one for its API. On Blotato the MCP server needs a paid plan and is not part of the trial.' },
+  { q: 'Can I move my scheduled posts from Blotato?', a: 'We could not verify a one-click import from Blotato into any tool on this page. Plan to reconnect your accounts and re-create upcoming posts. PostDelegate can import up to 200 posts at a time from a CSV file; see <a href="/docs/bulk-import">bulk import</a>.' },
+];
+const links = [
+  { href: '/compare/postiz-vs-blotato', label: 'Postiz vs Blotato' },
+  { href: '/compare/blotato-vs-buffer', label: 'Blotato vs Buffer' },
+  { href: '/compare/blotato-vs-zernio', label: 'Blotato vs Zernio' },
+  { href: '/compare/blotato-vs-metricool', label: 'Blotato vs Metricool' },
+  { href: '/compare/post-bridge', label: 'PostDelegate vs Post Bridge' },
+  { href: '/alternatives/postiz', label: 'Postiz alternatives' },
+  { href: '/best/social-media-mcp-servers', label: 'Social media MCP servers' },
+  { href: '/best/social-media-schedulers-for-multiple-accounts', label: 'Schedulers for 30 accounts' },
+  { href: '/alternatives', label: 'All scheduler alternatives' },
+  { href: '/pricing', label: 'PostDelegate pricing' },
+];
+---
+<Alternatives
+  subject="blotato" alternatives={alternatives} published="2026-12-24"
+  title="Blotato Alternatives (2026): Cost at 5, 10 and 30 Accounts"
+  description="Blotato's $29 plan went from 20 accounts to 5 in November 2026. Compare what Post Bridge, Postiz, Zernio and Buffer cost at 5, 10 and 30 accounts."
+  h1="Blotato alternatives after the November 2026 price change"
+  shortAnswer={`In November 2026 Blotato's $29 plan went from 20 accounts to 5. If you have more accounts than that, compare Postiz (${cost('postiz', '10')} a month for 10, ${cost('postiz', '30')} for 30) and Post Bridge (${cost('post-bridge', '10')} for up to 15). For posting from your own code, look at Zernio. To start free, look at Buffer. Stay with Blotato if you rely on its included AI images and video, or on its Instagram and Facebook DM automations.`}
+  fitIntro={`PostDelegate is our product. It costs less than Blotato at 5, 10 and 30 accounts, partly because the price includes no AI credits: AI runs on your own OpenAI key or on the assistant you connect. It has teammates and approvals, which Blotato does not. It cannot do DM automations, and it cannot connect Pinterest or LinkedIn Company Pages yet.`}
+  faq={faq} links={links}
+>
+  <Fragment slot="before-table">
+    <h2>What changed in November 2026</h2>
+    <p>On October 20, 2026, <a href={oldPricing} target="_blank" rel="noopener">Blotato's pricing page</a> listed 20 social accounts on its $29 plan. On November 26 <a href={newPricing} target="_blank" rel="noopener">the same page</a> listed 5, with each extra account at $5 a month. Blotato's <a href={rateCard} target="_blank" rel="noopener">rate card</a> gives November 24 as the effective date and says earlier customers are being moved to the new pricing.</p>
+    <p>Not everyone pays more:</p>
+    <ul>
+      <li><strong>Up to 5 accounts:</strong> still $29 a month, with the same 1,250 AI credits.</li>
+      <li><strong>6 to 20 accounts:</strong> more. The old $29 plan covered 20. Now 10 accounts cost {cost('blotato', '10')} and 20 cost {cost('blotato', '20')}.</li>
+      <li><strong>21 to 50 accounts:</strong> the $97 plan now covers 50 accounts instead of 40, with 7,500 AI credits instead of 5,000.</li>
+      <li><strong>The top plan:</strong> $197 instead of $499, for 100 accounts and 15,000 AI credits. The old plan had 28,000 credits.</li>
+    </ul>
+
+    <h2>Cost at 5, 10 and 30 accounts</h2>
+    <table>
+      <caption class="sr-only">Monthly cost of Blotato, its alternatives and PostDelegate at 5, 10 and 30 accounts</caption>
+      <thead><tr><th scope="col">Tool</th>{points.map((point) => <th scope="col">{point} accounts</th>)}</tr></thead>
+      <tbody>
+        {priced.map((t) => <tr><th scope="row">{t.name}</th>{points.map((point) => <td><FactCell fact={t.cost?.[point]} vendor={t.name} /></td>)}</tr>)}
+        <tr><th scope="row">PostDelegate (ours)</th>{[at5, at10, at30].map((plan) => <td>${plan.monthly} ({plan.name}, {plan.channels} channels) <a href="/pricing">pricing</a></td>)}</tr>
+      </tbody>
+    </table>
+    <p>These are monthly prices in USD before tax, each worked out from the plan prices on the linked page. The plans do not include the same things. Blotato and Postiz include monthly allowances for AI images or video. Zernio is an API rather than an app for a team. Buffer Essentials and Post Bridge Marketer are for one user.</p>
+
+    <h2>What Blotato does that PostDelegate does not</h2>
+    <p>Check these first. If you use them, a cheaper scheduler is not a replacement.</p>
+    <ul>
+      <li><strong>AI in the price.</strong> Blotato includes unlimited AI writing, AI voiceovers and captions, and monthly credits for AI images and video. PostDelegate sells no AI. Writing, images and voiceovers run on <a href="/docs/ai">your own OpenAI key</a>. It does not generate AI video: <a href="/docs/studio">Studio</a> builds vertical videos from clips and pictures you already have.</li>
+      <li><strong>DMs and automations.</strong> Blotato reads and answers <a href="https://www.blotato.com/social-media-scheduler" target="_blank" rel="noopener">Instagram and Facebook comments and DMs</a>, and runs reply automations. PostDelegate lets an admin read Instagram comments and reply to them. It has no DM inbox and no DM automations.</li>
+      <li><strong>X, Pinterest and LinkedIn Company Pages without a developer app.</strong> Blotato holds the access for <a href="https://www.blotato.com/mcp/x" target="_blank" rel="noopener">X</a>, <a href="https://www.blotato.com/mcp/pinterest" target="_blank" rel="noopener">Pinterest</a> and <a href="https://www.blotato.com/mcp/linkedin" target="_blank" rel="noopener">LinkedIn Pages</a>. PostDelegate connects X only through <a href="/docs/channels/x">your own X developer app</a>, and X bills you for API use. Pinterest and LinkedIn Company Pages are on the <a href="/docs/channels/coming-soon">waitlist</a>.</li>
+      <li><strong>Official n8n and Make nodes.</strong> PostDelegate has a <a href="/docs/api">REST API</a> and <a href="/docs/webhooks">webhooks</a> on every plan, but no n8n or Make node.</li>
+    </ul>
+    <p>In the other direction, Blotato says it has one user per account and no approval step before a scheduled post goes live. PostDelegate includes teammates from {at10.name}, ${at10.monthly} a month, with <a href="/docs/approvals">approvals and client approval links</a>. Its {TRIAL_DAYS}-day trial needs no card, and the API and MCP server are on every plan.</p>
+  </Fragment>
+
+  <h2>Four alternatives to compare</h2>
+  <h3>Post Bridge: 15 accounts for one flat price</h3>
+  <p><a href="https://www.post-bridge.com/pricing" target="_blank" rel="noopener">Post Bridge Marketer</a> is $39 a month for 15 accounts with unlimited posts, the API and an MCP connection. It lists X and Pinterest among its ten networks. It is built for one person, and team members need the $99 Operator plan. It has no AI writing allowance on its pricing page. Its trial is 7 days and needs no card. See <a href="/compare/post-bridge">PostDelegate vs Post Bridge</a>.</p>
+  <h3>Postiz: the closest on included AI</h3>
+  <p><a href="https://postiz.com/pricing" target="_blank" rel="noopener">Postiz</a> includes an AI copilot on every cloud plan, with monthly allowances for AI video and clipping, and AI images from its Team plan. The allowances are smaller than Blotato's credits. It costs {cost('postiz', '10')} for 10 channels and {cost('postiz', '30')} for 30, lists 30 networks, and can be self-hosted. See <a href="/compare/postiz-vs-blotato">Postiz vs Blotato</a>.</p>
+  <h3>Zernio: an API for your own product</h3>
+  <p><a href="https://zernio.com/pricing" target="_blank" rel="noopener">Zernio</a> suits you if you used Blotato mostly through its API or an agent. It charges per connected account, with the first 2 free, and has an MCP server. Ten accounts cost {cost('zernio', '10')} a month, and each account includes posting, analytics and an inbox for comments and DMs. X's own API charges are passed on to you. See <a href="/compare/blotato-vs-zernio">Blotato vs Zernio</a>.</p>
+  <h3>Buffer: a free plan and approvals</h3>
+  <p><a href="https://buffer.com/pricing" target="_blank" rel="noopener">Buffer Free</a> covers 3 channels with 10 scheduled posts per channel, and it includes the API and MCP server. Paid plans charge per channel, so {cost('buffer', '30')} for 30 channels is more than Blotato Team. Unlimited users and approvals start on Buffer Team. See <a href="/compare/blotato-vs-buffer">Blotato vs Buffer</a>.</p>
+
+  <h2>When to stay with Blotato</h2>
+  <p>Stay if you have 5 accounts or fewer and use the AI credits: the price is still $29 with the same 1,250 credits a month. Stay if DM automations bring you leads, or if your n8n or Make workflows depend on its nodes. With 31 to 50 accounts, its $97 plan also costs $2 less than Postiz Ultimate and has a larger AI allowance.</p>
+
+  <h2>Before you switch</h2>
+  <ol>
+    <li>Count the accounts you post to, and look up that number on each pricing page.</li>
+    <li>Look at how many AI credits you used last month, and what the same images and videos would cost elsewhere.</li>
+    <li>Check that the new tool connects every account type you use, such as LinkedIn Company Pages.</li>
+    <li>Run both for a week, then stop the queue in Blotato so nothing is posted twice.</li>
+  </ol>
+</Alternatives>

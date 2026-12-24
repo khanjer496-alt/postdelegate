@@ -86,6 +86,11 @@
       "note": "Free plan (10 scheduled posts per channel), or Essentials at 3 × $6",
       "src": "https://support.buffer.com/en-us/articles/buffer-pricing-and-features-6pJrOPuzIt"
     },
+    "5": {
+      "value": "$30",
+      "note": "Essentials, 5 × $6 (Team: $60)",
+      "src": "https://support.buffer.com/en-us/articles/buffer-pricing-and-features-6pJrOPuzIt"
+    },
     "10": {
       "value": "$60",
       "note": "Essentials, 10 × $6 (Team: $120)",
