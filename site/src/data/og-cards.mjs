@@ -27,6 +27,7 @@ export const OG_CARDS = {
   '/guides/nostr-scheduling': { kicker: 'Guide', title: 'How to schedule Nostr notes to relays' },
   '/guides/schedule-bluesky-posts': { kicker: 'Guide', title: 'How to schedule Bluesky posts and threads' },
   '/guides/schedule-dev-to-articles': { kicker: 'Guide', title: 'How to schedule DEV.to articles' },
+  '/guides/schedule-instagram-posts-with-claude': { kicker: 'Guide', title: 'How to schedule Instagram posts with Claude' },
   '/guides/schedule-social-media-posts-with-chatgpt': { kicker: 'Guide', title: 'How to schedule social posts with ChatGPT' },
   '/guides/schedule-social-media-posts-with-claude': { kicker: 'Guide', title: 'How to schedule social posts with Claude' },
   '/guides/schedule-wordpress-posts': { kicker: 'Guide', title: 'How to schedule WordPress posts' },

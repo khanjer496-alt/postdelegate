@@ -1,14 +1,22 @@
 ---
 layout: ../../layouts/Guide.astro
 title: "Social media approval workflow for agencies and clients"
-metaTitle: "Social Media Approval Workflow for Agencies | PostDelegate"
+metaTitle: "Social Media Approval Workflow Without a Login | PostDelegate"
 description: "Keep each client's channels separate, send approval links that need no account, and schedule a social media post only after the client has approved it."
 date: "2026-11-01"
+answer: "Clients can approve posts without an account. An approver shares a link, the client opens it, reads the posts and approves or asks for changes."
 shot: "calendar"
 shotCaption: "The month view: what is scheduled, for which channel and when — the plan an approval workflow sits on top of."
 ---
 
-The riskiest moment in social media management is the gap between "the client said it looked fine" and "it went out". A post that was never approved, or that was approved in one version and published in another, is how agencies lose trust. An approval workflow closes that gap: keep every client's channels apart, hold every post until someone approves it, let the client approve the post itself, and keep a record of who said yes.
+How the link works in PostDelegate:
+
+- **Who can create it.** An approver: a workspace admin, or a member an admin has chosen. The client's approval publishes the post, so other members cannot share one.
+- **How long it works.** 1, 3, 7, 14 or 30 days. You can turn it off earlier.
+- **What happens to the post.** It is held while it waits. It publishes only after the client, or an approver on your team, approves it.
+- **If the client is late.** When the planned time has passed, approving publishes the post right away.
+
+The link is one step of a larger process. A post that was never approved, or that was approved in one version and published in another, is how agencies lose trust. An approval workflow closes that gap: keep every client's channels apart, hold every post until someone approves it, let the client approve the post itself, and keep a record of who said yes.
 
 This guide shows how to run that workflow in PostDelegate with the approval features built into the app. The full reference is in the [approvals docs](/docs/approvals).
 
