@@ -199,7 +199,7 @@ export const BEST_LISTS: BestList[] = [
       zernio: 'you are building a product and want one API for posting, analytics, comments, messaging, ads and webhooks, with the first 2 accounts free.',
     },
     faq: [
-      { q: 'Which social media APIs can I use for free?', a: 'Buffer has API keys on every plan, Free included, with monthly request limits per channel. Typefully has a public API on every plan including Free. Zernio\'s first 2 connected accounts are free, with no credit card.' },
+      { q: 'Which social media APIs can I use for free?', a: 'Buffer has API keys on every plan, Free included, with monthly request limits per channel. Typefully has a public API on every plan including Free. Zernio\'s first 2 connected accounts are free, with no credit card, but its docs say API keys can only read until you set up billing.' },
       { q: 'Why are Publer, Vista Social and Zoho Social not listed?', a: 'Their APIs are not something you can switch on from a published plan. Publer offers its API on Business and Enterprise to eligible customers. Vista Social\'s comes with Enterprise or an API add-on whose price is not published. Zoho Social opens its API by request, reviewed within two business days. Each vendor\'s wording is under "Not on this list".' },
       { q: 'Do I need an API or an MCP server?', a: 'Use an API for scripts and automations that run on their own. Use MCP when you want an AI assistant to draft posts in a conversation. Every tool on this list also documents an MCP server; see the <a href="/best/social-media-mcp-servers">MCP list</a>.' },
     ],
@@ -241,7 +241,7 @@ export const BEST_LISTS: BestList[] = [
       planable: 'approvals come first: 30 pages on Pro means 3 workspaces for $177, with unlimited users.',
       'vista-social': 'you want 30 profiles, 3 users and multi-stage approval on Advanced, $199 a month. X is $29 more.',
       loomly: 'you want unlimited users and calendars: 30 accounts means Beyond, $332 for up to 60 accounts.',
-      agorapulse: 'you need a unified inbox and listening for one user: $399 for 30 profiles on Standard, with each extra teammate $99 more.',
+      agorapulse: 'you need a unified inbox for one user: $399 for 30 profiles on Standard, with each extra teammate $99 more. Listening is a separate add-on.',
     },
     faq: [
       { q: 'What is the cheapest scheduler for 30 accounts?', a: `Among the normalized scenarios verified in this comparison, Metricool starts at $25 a month on Starter if your accounts fit into 5 brands, with one profile per network in each brand. If they do not, Metricool can cost up to $210. Of the flat plans that count channels, PostDelegate ${at30.name} is $${at30.monthly} for ${at30.channels} channels and Postiz Pro is $49 for 30.` },
@@ -322,7 +322,7 @@ export const BEST_LISTS: BestList[] = [
       sendible: 'you manage client workspaces with unlimited users, from $35 for 6 profiles.',
       coschedule: 'you plan social posts inside a marketing calendar; Starter is $39 for one user and 3 profiles.',
       'post-bridge': 'you cross-post on your own to up to 15 accounts for $39.',
-      agorapulse: 'you need an inbox and listening as much as scheduling; plans are per user, from $99.',
+      agorapulse: 'you need an inbox as much as scheduling; plans are per user, from $99, and listening is a separate add-on.',
       'vista-social': 'you want an inbox, review management and listening too, from $99 for 15 profiles.',
       typefully: 'you write text-first posts and threads for one person or brand; the Free plan covers 1 social set and 10 posts a month.',
     },

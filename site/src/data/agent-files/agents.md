@@ -109,13 +109,13 @@ Networks that support follow-ups include {{followup_names}}. Check the connected
 | Status | Meaning |
 | --- | --- |
 | `401` | `No API Key found`, `Invalid API key`, `Invalid OAuth token` or `No subscription found`. `This credential is only valid for MCP.` means the key starts with `mca_`, a limited key for one assistant. Use it over MCP at `{{mcp_oauth}}`. Do not switch to the workspace API key, which has full access, unless the user asks you to |
-| `400` | Validation failed. Post errors name the `provider`. Malformed bodies return a `message` array |
+| `400` | Validation failed. Post errors name the `provider`, or return a `message` array that gives the position of the entry, such as `posts.0`. Malformed bodies also return a `message` array |
 | `402` | Plan limit reached (channels or posts). The body has a billing `url` |
 | `404` | `Integration not found`, `Tool not found` or `Render not found` |
 | `406` | Studio needs an active plan, or the trial's Studio videos are used |
 | `429` | `POST /posts` is limited to 30 requests per workspace per hour. Back off and batch. `POST /studio/renders` is limited to 30 requests per workspace per hour, and Studio fair use limits also answer `429` with a readable `message` |
 
-Read `message` or `msg`. Don't retry a `400` unchanged. Retry `429` only after the seconds in its `Retry-After` header. For publish events, use webhooks ({{site}}/docs/webhooks) instead of polling.
+Read `message` or `msg`. Don't retry a `400` unchanged. When a `429` has a `Retry-After` header, retry only after that many seconds. A Studio fair use `429` has no such header, so read its `message` and try later. For publish events, use webhooks ({{site}}/docs/webhooks) instead of polling.
 
 ## Rules for agents
 

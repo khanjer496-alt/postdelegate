@@ -81,7 +81,7 @@ Errors are JSON. The shape depends on where the error came from.
 | `402` | You reached a plan limit, such as posts or channels | `{ "statusCode": 402, "message": "…", "url": "https://app.postdelegate.com/billing" }` |
 | `429` | Too many `POST /posts` or `POST /studio/renders` requests this hour, or a [Studio](/docs/api/studio#limits-and-errors) fair use limit | Standard throttling response, or `{ "statusCode": 429, "message": "…" }` |
 
-Read `message` or `msg` for the reason. Post validation errors name the channel, so you know which entry in `posts` to fix.
+Read `message` or `msg` for the reason. Post validation errors give the channel, or the position of the entry in `posts`, such as `posts.0`, so you know which entry to fix.
 
 ## Conventions
 
