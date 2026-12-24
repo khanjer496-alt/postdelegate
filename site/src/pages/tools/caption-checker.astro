@@ -10,7 +10,7 @@ const assessedNetworks = NETWORKS.filter((network) => network.limit > 0);
 const app = { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'Social media caption checker', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, url: 'https://postdelegate.com/tools/caption-checker' };
 ---
 <Base title="Caption checker: character count per network | PostDelegate" description="Preview caption length against planning estimates for the displayed networks. The tool runs in your browser; each platform validates the actual post." jsonLd={[app]}>
-  <PageHero eyebrow="Free tool" title="Give your caption a quick check." lead="Preview caption length using the displayed planning rules. Your text stays in this browser; each platform validates the final post." />
+  <PageHero eyebrow="Free tool" title="Caption checker: character count per network" lead="Preview caption length using the displayed planning rules. Your text stays in this browser; each platform validates the final post." />
   <section class="section"><div class="container-x">
     <label for="cap" class="mb-2 block text-sm font-bold">Your caption</label>
     <textarea id="cap" rows="6" class="w-full rounded-2xl border border-line-hover bg-surface-1 p-4 text-base text-ink placeholder:text-ink-3 focus:border-brand-300" placeholder="Write or paste your caption here…"></textarea>

@@ -13,14 +13,14 @@ import { SCHEDULER_SOON as soon } from '../../i18n/locales/en';
 import { AGENTS, NETWORK_ASKS, agentGuideHref } from '../../data/agent-guides';
 // One network's page. English pages exist for every network in schedulers.ts; the other
 // languages only for live networks, with the translated fields from their locale file and
-// without the English-only how-to, settings and network-specific FAQ. The native how-to and
+// without the English-only how-to, settings, network-specific FAQ and AI answer. The native how-to and
 // "fits better" section come from schedulers.ts in English and from the locale file otherwise.
 interface Props { s: Scheduler; lang: Lang }
 const { lang } = Astro.props;
 const t = strings(lang);
 const c = t.scheduler;
 const local = lang === 'en' ? undefined : t.schedulers[Astro.props.s.slug];
-const s: Scheduler = lang === 'en' ? Astro.props.s : { ...Astro.props.s, ...local, about: undefined, steps: undefined, settings: undefined, faq: undefined, guides: undefined };
+const s: Scheduler = lang === 'en' ? Astro.props.s : { ...Astro.props.s, ...local, about: undefined, steps: undefined, settings: undefined, faq: undefined, aiAnswer: undefined, guides: undefined };
 const native = lang === 'en' ? Astro.props.s.nativeHowTo : local?.nativeHowTo;
 const fit = lang === 'en' ? Astro.props.s : local;
 const availableKeys = new Set(AVAILABLE_NETWORKS.map((network) => network.key));
@@ -46,7 +46,7 @@ const faq = available
       ...(local?.localFaq ?? []),
       { q: c.freeQ(s.name), a: c.freeA(s.name, TRIAL_DAYS, starter.monthly) },
       ...(s.faq ?? []),
-      { q: c.aiQ(s.name), a: c.aiA(s.name) },
+      { q: c.aiQ(s.name), a: s.aiAnswer ?? c.aiA(s.name) },
     ]
   : soon.faq(s.name, pending, openCount, TRIAL_DAYS);
 
