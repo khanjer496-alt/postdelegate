@@ -44,7 +44,7 @@ const rows = [
   {
     "feature": "Networks",
     "us": `${AVAILABLE_NETWORKS.length} networks included. Connect professional Instagram accounts through Instagram Login and add Threads separately. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app. X bills for API use.`,
-    "them": "Facebook, Instagram, LinkedIn, TikTok, X, YouTube, Threads, Pinterest, Bluesky, Reddit and Google Business"
+    "them": "Facebook, Instagram, LinkedIn, TikTok, X, YouTube, Threads, Pinterest, Bluesky, Reddit and Google Business. X is a separate add-on, quoted on request"
   },
   {
     "feature": "Inbox and listening",
@@ -54,17 +54,17 @@ const rows = [
   {
     "feature": "API and MCP",
     "us": "Public REST API, webhooks and an MCP server on every plan; the assistant can draft, schedule and publish",
-    "them": "A reports API on the Custom plan only. An MCP connector on all four current plans that reads the inbox, listening and analytics, replies to inbox items, and drafts and schedules posts. It cannot publish a post immediately"
+    "them": "A reports API on the Custom plan only. An MCP connector on all four current plans that reads the inbox, listening (if your subscription includes it) and analytics, replies to inbox items, and drafts and schedules posts. It cannot publish a post immediately"
   }
 ];
 const faq = [
   {
     "q": "Why is Agorapulse so much more expensive for thirty channels?",
-    "a": `Because the two price different things. Agorapulse sells seats: $99 a month buys one user with ten profiles, and profiles beyond that are $15 each, so thirty profiles for one person is $399 a month. PostDelegate sells bands of channels, so thirty channels is ${pro.name} at $${pro.monthly} a month however many people use it. The gap narrows if you need one or two profiles and several seats, and widens the other way.`
+    "a": `Because the two price different things. Agorapulse sells seats: $99 a month buys one user with ten profiles, and profiles beyond that are $15 each, so thirty profiles for one person is $399 a month. PostDelegate sells bands of channels, so thirty channels is ${pro.name} at $${pro.monthly} a month however many people use it. The gap is smallest for one person with ten profiles, $99 against $${team.monthly}, and each extra teammate adds another $99 a month there and nothing here.`
   },
   {
     "q": "Does Agorapulse have an MCP server?",
-    "a": "Yes, on all four current plans. Its connector reads the inbox, listening data and analytics, replies to inbox items, and creates drafts and scheduled posts. Agorapulse's help centre says it cannot publish a post immediately, so a person has time to step in. You also need your own paid assistant subscription. The PostDelegate MCP server drafts, schedules and publishes, and new workspaces start with approval turned on for AI-created posts."
+    "a": "Yes, on all four current plans. Its connector reads the inbox, listening data (if your subscription includes it) and analytics, replies to inbox items, and creates drafts and scheduled posts. Agorapulse's help centre says it cannot publish a post immediately, so a person has time to step in. You also need your own paid assistant subscription. The PostDelegate MCP server drafts, schedules and publishes, and new workspaces start with approval turned on for AI-created posts."
   },
   {
     "q": "Does PostDelegate have a social inbox?",
@@ -107,7 +107,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   <p>PostDelegate includes a calendar, per-network previews, approvals and a media library. {analyticsCoverage} If answering your audience is as much of the job as publishing to them, that is a real gap and Agorapulse is the better tool.</p>
   
   <h2>Agents: both have MCP, and they do different things</h2>
-  <p>Agorapulse includes an MCP connector on all four current plans. Its <a href="https://support.agorapulse.com/en/articles/18515709-model-context-protocol-mcp-integration-explained" target="_blank" rel="noopener">help centre</a> says the assistant can read the inbox, listening, analytics and organisation data, reply to inbox items, and create drafts, calendar notes and scheduled posts. It asks you to confirm before it schedules a post or sends a reply. It cannot publish a post immediately, and if your role needs approval before publishing, it can only create drafts. It also needs your own paid Claude, ChatGPT or Copilot Studio subscription.</p>
+  <p>Agorapulse includes an MCP connector on all four current plans. Its <a href="https://support.agorapulse.com/en/articles/18515709-model-context-protocol-mcp-integration-explained" target="_blank" rel="noopener">help centre</a> says the assistant can read the inbox, listening (if your subscription includes it), analytics and organisation data, reply to inbox items, and create drafts, calendar notes and scheduled posts. It asks you to confirm before it schedules a post or sends a reply. It cannot publish a post immediately, and if your role needs approval before publishing, it can only create drafts. It also needs your own paid Claude, ChatGPT or Copilot Studio subscription.</p>
   <p>The PostDelegate MCP server is on every plan too. It creates drafts, scheduled posts and immediate posts. New workspaces start with <a href="/docs/approvals">Require approval for AI-created posts</a> turned on, so a post an assistant schedules or publishes waits in Approvals until a person approves it. An admin can turn that off and choose which channels agents can post to. If you want an assistant that also reads your inbox and listening data and replies to messages, Agorapulse's connector does more. If you want one that can publish straight away, only PostDelegate's does that.</p>
 
   <h2>Where Agorapulse is the better pick</h2>
@@ -115,8 +115,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
     <li>Your team needs to assign messages, reuse saved replies and manage comments and direct messages in one place.</li>
     <li>You want listening, advocacy or competitive benchmarking alongside scheduling.</li>
     <li>You want an assistant to read and answer your inbox, not only to work on posts.</li>
-    <li>You need LinkedIn Company Pages or Pinterest, or want to use X without setting up a developer app.</li>
-    <li>A small number of profiles with several people on them, where per-seat pricing works in your favour.</li>
+    <li>You need LinkedIn Company Pages or Pinterest, or want to use X without setting up a developer app and can pay for Agorapulse’s X add-on.</li>
     <li>You want a 30-day trial rather than 7 days.</li>
   </ul>
 

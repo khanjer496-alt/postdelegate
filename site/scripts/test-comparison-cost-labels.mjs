@@ -26,12 +26,12 @@ const costLabel = 'No comparable total verified in this comparison';
 assert.equal(api.bestMissingLabel('cost.3'), costLabel);
 assert.equal(api.bestMissingLabel('cost.30'), costLabel);
 assert.equal(api.bestMissingLabel('license'), 'Not listed');
-for (const slug of ['recurpost', 'post-planner', 'coschedule']) {
+for (const slug of ['recurpost', 'post-planner']) {
   assert(api.bestUnranked(blue).tools.some((tool) => tool.slug === slug));
   assert(!api.bestEntries(blue).some((tool) => tool.slug === slug));
   assert.equal(api.bestFact(TOOLS[slug], 'cost.3'), undefined);
 }
-assert(api.bestUnranked(list('mastodon-schedulers')).tools.some((tool) => tool.slug === 'coschedule'));
+assert(api.bestEntries(list('mastodon-schedulers')).some((tool) => tool.slug === 'coschedule'));
 assert(api.bestEntries(blue).some((tool) => tool.slug === 'buffer'));
 assert.equal(api.bestFact(TOOLS.buffer, 'cost.3').value, '$0 / $18');
 assert(!api.bestUnranked(blue).tools.some((tool) => tool.slug === 'buffer'));
@@ -42,7 +42,7 @@ assert.match(multiple.rule, /normalized calculations remain pending/i);
 assert.match(multiple.rule, /not an exhaustive assessment of published vendor pricing/);
 assert.match(multiple.shortAnswer, /30-account scenarios verified here/);
 assert.doesNotMatch(multiple.rule, /Every tool.*publishes enough/);
-for (const slug of ['recurpost', 'post-planner', 'rella', 'coschedule']) {
+for (const slug of ['recurpost', 'post-planner', 'rella']) {
   assert(api.bestLeftOut(multiple).some((tool) => tool.slug === slug));
   assert.equal(api.bestFact(TOOLS[slug], 'cost.30'), undefined);
   assert(multiple.rule.includes(TOOLS[slug].name));
