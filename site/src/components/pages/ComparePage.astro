@@ -17,7 +17,7 @@ const VERSUS = [
   { href: '/compare/later', tools: ['PostDelegate', 'Later'] },
   { href: '/compare/sprout-social', tools: ['PostDelegate', 'Sprout Social'] },
   { href: '/compare/publer', tools: ['PostDelegate', 'Publer'] },
-  { href: '/compare/post-bridge', tools: ['PostDelegate', 'Post Bridge'], cta: p.postBridgeCta },
+  { href: '/compare/post-bridge', tools: ['PostDelegate', 'Post Bridge'] },
 ].map((card, index) => ({ ...card, ...p.versus[index], href: localeHref(lang, card.href) }));
 const PAIRS = [
   { href: '/compare/postiz-vs-buffer', tools: ['Postiz', 'Buffer'] },
@@ -28,6 +28,7 @@ const PAIRS = [
   { href: '/compare/publer-vs-buffer', tools: ['Publer', 'Buffer'] },
   { href: '/compare/publer-vs-metricool', tools: ['Publer', 'Metricool'] },
   { href: '/alternatives/postiz', tools: ['Postiz', 'PostDelegate'] },
+  { href: '/alternatives/blotato', tools: ['Blotato', 'PostDelegate'] },
 ].map((card, index) => ({ ...card, ...p.pairs[index], href: localeHref(lang, card.href) }));
 // The newer head-to-heads. The cards above take their copy from the localised
 // `versus` and `pairs` arrays by position, so adding to those would need a

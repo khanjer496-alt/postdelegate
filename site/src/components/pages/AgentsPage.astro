@@ -18,12 +18,14 @@ const guides = ['/mcp', '/api', '/claude-cowork', '/codex'].map((href, index) =>
     {guides.map((guide) => <a href={guide.href} class="document-card"><h2>{guide.title}</h2><p>{guide.text}</p><span>{p.explore}</span></a>)}
   </div>
   <Fragment set:html={localizeLinks(lang, p.body)} />
-  <h2>{p.byNetworkTitle}</h2>
-  <p>{p.byNetworkLead}</p>
-  {AGENTS.map((agent) => <>
-    <h3>{agent.name}</h3>
-    <ul class="agent-guides">{GUIDE_NETWORKS.map((network) => <li><a href={agentGuideHref(agent, network)}>{network.name}</a></li>)}</ul>
-  </>)}
+  <h2>{p.assistantsTitle}</h2>
+  <p>{p.assistantsLead}</p>
+  <ul class="agent-guides">{AGENTS.map((agent) => <li><a href={agent.docs}>{agent.name}</a></li>)}</ul>
+  {lang === 'en' && <>
+    <h2>Example requests by network</h2>
+    <p>Each guide has a request to paste and the limits of that network. These links open the {AGENTS[0].name} version, which links to the same guide for the other assistants.</p>
+    <ul class="agent-guides">{GUIDE_NETWORKS.map((network) => <li><a href={agentGuideHref(AGENTS[0], network)}>{network.name}</a></li>)}</ul>
+  </>}
 </Doc>
 <style>
   .agent-guides { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 !important; list-style: none !important; font-size: 15px; }
