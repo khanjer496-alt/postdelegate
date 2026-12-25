@@ -1,0 +1,112 @@
+---
+import Doc from '../../layouts/Doc.astro';
+import Faq from '../../components/Faq.astro';
+import { SITE, CTA_LABEL } from '../../data/site';
+import { TRIAL_DAYS } from '../../data/plans';
+import { AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
+import { tool, tieredMonthly, planFor, comparisonJsonLd, formatDate } from '../../data/tools';
+import { lastmodFor } from '../../data/lastmod';
+// Prices come from src/data/tools/*.json and plans.ts. The MCP facts, and those prices, were read
+// on each vendor's own site on this day. TryPost has no JSON file, so its facts are here.
+const checked = '2026-12-25';
+const buffer = tool('buffer');
+const metricool = tool('metricool');
+const postBridge = tool('post-bridge');
+const postiz = tool('postiz');
+const ten = planFor(10);
+const [essentials, bufferTeam] = [tieredMonthly(buffer, 'essentials', 10), tieredMonthly(buffer, 'team', 10)];
+const options = [
+  { name: 'Buffer', href: 'https://buffer.com/mcp', mcp: 'Every plan, Free included', cost: `$${essentials} for one user, $${bufferTeam} with a team`, stop: 'Your assistant’s own confirmation prompt, or asking it to save a draft' },
+  { name: 'Metricool', href: 'https://help.metricool.com/mcp-limits-and-plan-requirements-h72jg', mcp: 'Every plan, Free included', cost: `${metricool.cost!['10']!.value}, by number of brands`, stop: 'You can ask it to send posts for review, on Advanced and higher' },
+  { name: 'Post Bridge', href: 'https://www.post-bridge.com/mcp', mcp: 'Both plans', cost: postBridge.cost!['10']!.value, stop: 'The pages we read do not describe an approval step' },
+  { name: 'PostDelegate (ours)', href: '/docs/mcp', mcp: 'Every plan', cost: `$${ten.monthly}`, stop: 'Held for a person by default in new workspaces' },
+  { name: 'Postiz', href: 'https://postiz.com/mcp', mcp: 'Every plan', cost: postiz.cost!['10']!.value, stop: 'Drafts, and a preview link that collects comments' },
+  { name: 'TryPost', href: 'https://docs.trypost.it/ai/introduction', mcp: 'Both plans', cost: '$19 for one workspace', stop: 'Held if the person who connected it needs approval' },
+];
+const faq = [
+  { q: 'Does Buffer have an MCP server?', a: 'Yes. It is at mcp.buffer.com/mcp and is included on every Buffer plan, Free included. You sign in with your Buffer account, and no API key is needed in most AI tools.' },
+  { q: 'Can Buffer’s MCP server publish without asking me?', a: 'It can publish immediately if the assistant calls it that way. Buffer’s docs say most AI tools ask before they run an action like that, and advise you to leave those prompts on. You can also ask for a draft.' },
+  { q: 'Which Buffer alternative with MCP is free?', a: 'Of the five on this page, only Metricool has a free cloud plan. It allows 20 posts a month and does not include LinkedIn or X. Buffer’s own free plan covers 3 channels, with 10 scheduled posts for each. Postiz and TryPost are free if you run them on your own server.' },
+  { q: 'Which alternative holds AI posts for approval?', a: 'PostDelegate does it by default in new workspaces, for posts from MCP assistants. TryPost does it when the person who connected the assistant needs approval. Metricool can send posts for review on Advanced and higher, if you ask the assistant to.' },
+  { q: 'Do I pay extra for AI?', a: 'You need your own AI assistant for MCP with any of these tools, and you pay its provider if your plan has a price. PostDelegate never charges for AI. Its in-app AI features run on your own OpenAI key.' },
+];
+const title = 'Buffer Alternative With MCP: 5 Schedulers Compared (2026)';
+const description = 'Buffer already has an MCP server on every plan. See what it can do, who should stay, and five alternatives compared by price and control over AI posts.';
+const path = '/alternatives/buffer-with-mcp';
+const h1 = 'Buffer alternatives with an MCP server';
+const jsonLd = comparisonJsonLd({ path, title: h1, description, section: { name: 'Alternatives', path: '/alternatives' }, faq, published: checked, modified: lastmodFor(path)! });
+---
+<Doc title={title} description={description} h1={h1} eyebrow="Alternatives" lead="You may not need one. Buffer has its own MCP server on every plan, Free included. Switch if you want AI posts held for approval, a flat price for many channels, or a server you can host. Five schedulers below fit those reasons." jsonLd={jsonLd}>
+  <a slot="actions" href="#compared" class="button button-outline">Jump to the table</a>
+  <p>PostDelegate makes this page and is one of the five. We list them alphabetically and link each vendor’s own page, so you can check. Everything here was read on {formatDate(checked)}.</p>
+
+  <h2>What Buffer’s MCP server does</h2>
+  <p>Connect Claude, ChatGPT, Cursor or another assistant to <a href="https://buffer.com/mcp" target="_blank" rel="noopener">Buffer’s server</a> and it can work with your real account. It can:</p>
+  <ul>
+    <li>list your channels and read their posting times</li>
+    <li>save a draft, add a post to the queue, schedule it for a set time, or publish it now</li>
+    <li>edit, move and delete posts</li>
+    <li>upload images and video, and save ideas</li>
+    <li>report on one post, or add up results over as many as 365 days. On Free, the period must start within the last 31 days</li>
+  </ul>
+  <p>Requests are limited by plan, and shared with your API keys. The <a href="https://developers.buffer.com/guides/api-limits.html" target="_blank" rel="noopener">30-day limit</a> is 1,000 for each channel on Free, 3,000 on Essentials and 10,000 on Team, up to a maximum for the plan.</p>
+
+  <h3>Two limits to know about</h3>
+  <p>Buffer’s <a href="https://developers.buffer.com/guides/integrations/mcp.html" target="_blank" rel="noopener">developer docs</a> are open about both. First, a connection covers your whole account. You cannot give an assistant one organization and hold back another. Second, the tool that creates posts can publish immediately. The docs tell you to leave your AI tool’s approval prompts on, and call that prompt your last chance to catch a mistake.</p>
+  <p>Buffer Team does have approval workflows between teammates. The pages we read do not say whether they also hold a post that an assistant creates for someone with full access. If that matters to you, ask Buffer.</p>
+
+  <h2>Who should stay with Buffer</h2>
+  <ul>
+    <li><strong>You have up to 3 channels.</strong> The free plan includes MCP. Of the five below, only Metricool has a free cloud plan.</li>
+    <li><strong>You work alone and watch each action.</strong> Your assistant’s own prompt may be all the review you need.</li>
+    <li><strong>You want writing help inside the scheduler.</strong> Buffer’s AI Assistant is on every plan.</li>
+    <li><strong>Your networks are Buffer’s networks.</strong> It covers Pinterest and LinkedIn pages, which PostDelegate cannot connect yet.</li>
+  </ul>
+
+  <h2>How we chose the five</h2>
+  <p>A tool is here if it meets all four of these rules:</p>
+  <ol>
+    <li>It is a hosted scheduler with its own web app, like Buffer.</li>
+    <li>Its own site says the MCP server comes with every plan it sells.</li>
+    <li>Its MCP server can schedule a post, not only draft one.</li>
+    <li>We could read its price and MCP pages ourselves on the date above.</li>
+  </ol>
+  <p>This is a short list, not the whole market. We did not re-read CoSchedule, RecurPost or Vista Social that day, and Typefully’s plan details did not load for us. All four may qualify. Our <a href="/best/social-media-mcp-servers">list of social media MCP servers</a> covers them. Publer is out because it keeps MCP for its higher plans. <a href="/compare/ayrshare">Ayrshare</a> and <a href="/compare/postgale">Postgale</a> are built first as an API or a server for agents, so they have their own pages.</p>
+
+  <h2 id="compared">Compared on what matters for MCP</h2>
+  <table>
+    <caption class="sr-only">Buffer and five alternatives with an MCP server: plans, cost for 10 channels and what holds an AI post</caption>
+    <thead><tr><th scope="col">Tool</th><th scope="col">MCP included on</th><th scope="col">10 channels, per month</th><th scope="col">What can hold an assistant’s post</th></tr></thead>
+    <tbody>{options.map((o) => <tr><th scope="row"><a href={o.href} {...(o.href.startsWith('/') ? {} : { target: '_blank', rel: 'noopener' })}>{o.name}</a></th><td>{o.mcp}</td><td>{o.cost}</td><td>{o.stop}</td></tr>)}</tbody>
+  </table>
+  <p>Prices are monthly USD list prices before tax. They do not all include the same things. Buffer Essentials and Post Bridge’s $39 plan are for one user.</p>
+
+  <h2>The five, and when each one fits</h2>
+  <h3>Metricool: for questions about results</h3>
+  <p>Metricool’s MCP server can query your analytics, connected ad accounts included. It can also schedule posts and look up the best time to post. MCP is on the free plan, but that plan stops at 20 posts a month and leaves out LinkedIn and X. <a href="https://metricool.com/pricing/" target="_blank" rel="noopener">Pricing</a> is by brand, so many accounts for one brand cost less than one account each for many brands. See <a href="/compare/metricool">PostDelegate vs Metricool</a>.</p>
+  <h3>Post Bridge: for one person who posts everywhere</h3>
+  <p>Post Bridge connects from the Claude and ChatGPT directories and has 16 MCP tools for posting, media and analytics. Its <a href="https://www.post-bridge.com/pricing" target="_blank" rel="noopener">$39 plan</a> holds 15 accounts. It says it is built for one person and not for teams with approval flows. See <a href="/compare/post-bridge">PostDelegate vs Post Bridge</a>.</p>
+  <h3>PostDelegate: for a yes before anything goes out</h3>
+  <p>This is ours. In new workspaces, a post that an MCP assistant schedules or publishes goes to an <a href="/docs/approvals">Approvals inbox</a> and waits for a person. You do not have to word the prompt carefully, because the server holds the post. An admin can turn the rule off, choose which channels assistants may use, and set a daily limit. You can also give an assistant a <a href="/docs/mcp#scoped-agent-credentials">key that can only draft</a>.</p>
+  <p>AI is yours to bring. There is no AI credit to buy, and the <a href="/docs/ai">in-app AI</a> stays off until you add an OpenAI key. The weak spots are networks: {AVAILABLE_NETWORKS.length} are included, but {waitingConnectList} are on the waitlist, X needs your own developer app, and an assistant’s TikTok video goes to your TikTok inbox to finish there. There is a {TRIAL_DAYS}-day trial and no free plan. For prices at other sizes, see <a href="/compare/buffer">PostDelegate vs Buffer</a>.</p>
+  <h3>Postiz: for agents that need many networks</h3>
+  <p>Postiz lists about 30 networks and includes MCP, a command line tool and an API on <a href="https://postiz.com/pricing" target="_blank" rel="noopener">every plan</a>. You can host it yourself. Its approval feature is a <a href="https://docs.postiz.com/general/approvals" target="_blank" rel="noopener">preview link</a> where a client leaves comments, and its docs suggest keeping posts as drafts until then. Its cloud trial needs a card. See <a href="/compare/postiz">PostDelegate vs Postiz</a>.</p>
+  <h3>TryPost: for a lot of accounts in one workspace</h3>
+  <p>TryPost charges $19 a month for one workspace with unlimited accounts, and has 87 MCP tools. It is open source and can be self-hosted. An assistant gets the permissions of the person who connected it, so an owner’s assistant publishes directly. X posts cost extra, from a prepaid balance. See <a href="/compare/trypost">PostDelegate vs TryPost</a>.</p>
+
+  <h2>How to switch without posting twice</h2>
+  <ol>
+    <li>Ask your assistant to list the scheduled posts in Buffer, with dates and channels. Its MCP server can do this.</li>
+    <li>Connect the same channels in the new tool, and check that each account type is supported.</li>
+    <li>Ask the assistant to recreate one post as a draft. Compare the text, the media and the time zone.</li>
+    <li>Move the rest, then clear the Buffer queue before the first date arrives.</li>
+    <li>In Buffer, remove the assistant’s access under Settings &gt; API.</li>
+  </ol>
+  <p>We could not confirm a one-click import from Buffer into any of these tools. PostDelegate can take up to 200 posts at a time from a <a href="/docs/bulk-import">CSV file</a>.</p>
+  <p><a href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a></p>
+
+  <h2>Questions</h2>
+  <Faq items={faq} />
+  <p>New to this? Start with <a href="/guides/social-media-mcp-server">what a social media MCP server is</a>. More options are on the <a href="/alternatives">alternatives page</a>. PostDelegate is open source (AGPL-3.0). See <a href="/licenses">/licenses</a>.</p>
+  <p>PostDelegate is operated independently by {SITE.operator} and is not affiliated with or endorsed by Buffer, Metricool, Post Bridge, Postiz or TryPost. Those names belong to their owners.</p>
+</Doc>

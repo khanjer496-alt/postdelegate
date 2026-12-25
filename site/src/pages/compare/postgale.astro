@@ -1,0 +1,94 @@
+---
+import Doc from '../../layouts/Doc.astro';
+import CompareTable from '../../components/CompareTable.astro';
+import AppShot from '../../components/AppShot.astro';
+import Faq from '../../components/Faq.astro';
+import { SITE, CTA_LABEL } from '../../data/site';
+import { PLANS, TRIAL_DAYS } from '../../data/plans';
+import { AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
+import { planFor, comparisonJsonLd, formatDate } from '../../data/tools';
+import { lastmodFor } from '../../data/lastmod';
+const [starter, team, pro, ultimate] = PLANS;
+// Postgale's facts were read on its own site and docs on this day.
+const checked = '2026-12-25';
+// $5 for each of the first 10 accounts and $3 for each one after.
+const postgale = (accounts: number) => Math.min(accounts, 10) * 5 + Math.max(accounts - 10, 0) * 3;
+const cost = (accounts: number) => ({ feature: `${accounts} accounts`, us: `$${planFor(accounts).monthly} a month (${planFor(accounts).name}, up to ${planFor(accounts).channels})`, them: `$${postgale(accounts)} a month, plus tax` });
+const rows = [
+  { feature: 'What it is', us: 'A scheduling app for people, which assistants can also use', them: 'An MCP server and REST API for AI agents, with a dashboard for people' },
+  { feature: 'Pricing model', us: 'A flat monthly price per plan, with a set number of channels', them: 'Per connected account: $5 a month for each of the first 10, $3 from the 11th' },
+  cost(3), cost(10), cost(30),
+  { feature: 'Free trial', us: `${TRIAL_DAYS} days on any plan, no card`, them: '7 days, no card, with one account and 10 each of posts, messages, replies and comments' },
+  { feature: 'Approval for AI posts', us: 'On in new workspaces for MCP assistants and the PostDelegate Agent', them: 'Off in new workspaces. Can be required for a workspace, account, API key or AI app. Direct TikTok posts from an agent always wait' },
+  { feature: 'Who can approve', us: 'Admins, members an admin picks, and clients with an approval link', them: 'Workspace owners and admins, in the dashboard' },
+  { feature: 'Replies and messages', us: 'No inbox for direct messages', them: 'Agents can answer comments and direct messages, including WhatsApp Business' },
+  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app`, them: '10: Instagram, Facebook Pages, Threads, TikTok, LinkedIn personal profiles, Telegram, Discord, Bluesky and Mastodon, plus WhatsApp for messages. X, YouTube and Pinterest cannot be connected yet' },
+  { feature: 'MCP tools', us: 'Channels, posts, media, analytics and Studio, on every plan', them: '120 tools; 18 load by default' },
+];
+const faq = [
+  { q: 'Is PostDelegate cheaper than Postgale?', a: `For one person with four or more accounts, yes. Four accounts cost $${postgale(4)} a month on Postgale and $${starter.monthly} on PostDelegate ${starter.name}, which holds ${starter.channels}. With one to three accounts Postgale costs less, at $5 each. With teammates you need PostDelegate ${team.name}, $${team.monthly}, so Postgale costs less up to 5 accounts. Prices are monthly, in USD, before tax.` },
+  { q: 'Do both make a person approve AI posts?', a: 'Both can. In new Postgale workspaces, approval is off until you turn it on, except for direct TikTok posts from an agent. In new PostDelegate workspaces it is on for posts from MCP assistants and the PostDelegate Agent, and an admin can turn it off. PostDelegate’s API and CLI posts skip approval unless a separate setting is on.' },
+  { q: 'Can the AI approve its own post?', a: 'Not with either one’s MCP server. Postgale says its server has no approve tool and that API keys are refused if they try. PostDelegate’s MCP tools do not include one either.' },
+  { q: 'Which one can answer direct messages?', a: 'Postgale. Its agents can answer messages on WhatsApp, Instagram, Messenger, Telegram, Bluesky and Mastodon. PostDelegate is for planning, approving and publishing posts, and has no inbox for direct messages.' },
+  { q: 'Which one posts to YouTube?', a: 'PostDelegate. Postgale lists YouTube as coming soon, so it cannot be connected yet.' },
+];
+const title = 'Postgale Alternative: PostDelegate vs Postgale Compared';
+const description = 'Postgale and PostDelegate both let a person approve what AI posts. Compare the default settings, who can approve, inbox tools, networks and monthly cost.';
+const path = '/compare/postgale';
+const jsonLd = comparisonJsonLd({ path, title: 'PostDelegate vs Postgale', description, section: { name: 'Compare', path: '/compare' }, faq, published: checked, modified: lastmodFor(path)! });
+---
+<Doc title={title} description={description} h1="PostDelegate vs Postgale." eyebrow="Compare" lead="Both let Claude or ChatGPT post for you while a person keeps control. Postgale is made for agents that also answer comments and messages. PostDelegate is a scheduling app for a team, where holding AI posts for approval is the starting point." jsonLd={jsonLd}>
+  <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
+  <a slot="actions" href="https://postgale.com/" class="button button-outline" target="_blank" rel="noreferrer">Visit Postgale</a>
+  <h2>At a glance</h2>
+  <CompareTable other="Postgale" rows={rows} />
+  <p>We read Postgale’s <a href="https://postgale.com/" target="_blank" rel="noopener">home page</a>, <a href="https://postgale.com/pricing" target="_blank" rel="noopener">pricing</a> and <a href="https://postgale.com/docs/mcp" target="_blank" rel="noopener">MCP docs</a> on {formatDate(checked)}. Postgale adds sales tax or VAT where it applies. See <a href="/pricing">PostDelegate plans</a>.</p>
+
+  <h2>Two takes on the same worry</h2>
+  <p>Most schedulers treat approval as something between colleagues. Postgale and PostDelegate both treat the AI as the one that needs checking, so this is a closer comparison than most. In both, the rule lives on the server and not in the prompt, the assistant has no approve tool, and a log records what it did. What differs is the starting position and how finely you can set it.</p>
+  <h3>The default</h3>
+  <p>A new Postgale workspace starts with approval off and no content rules, according to its <a href="https://postgale.com/docs/mcp" target="_blank" rel="noopener">MCP docs</a>. You can tick “Hold posts from this app for approval” when you connect an assistant. Two cases are always held: direct TikTok posts from an agent, and anything from an app connected by a member who cannot approve.</p>
+  <p>A new PostDelegate workspace starts with <a href="/docs/approvals#posts-from-ai-agents">approval for AI-created posts</a> on. The first post your assistant schedules waits in Approvals, even if you never opened the settings. Drafts stay drafts. An admin can switch it off once you trust the results.</p>
+  <h3>The detail</h3>
+  <p>Postgale gives you more to adjust. You can require review for one account, one API key or one AI app. Its <a href="https://postgale.com/docs/content-rules" target="_blank" rel="noopener">content rules</a> can hold or refuse a post for a banned word, a link, a mention or its publishing time. It also has a pause switch for all agents.</p>
+  <p>PostDelegate’s controls are fewer: one rule for AI posts, a second for API and CLI posts, a list of channels agents may use, and a daily cap. For a tighter limit on a single assistant, give it a <a href="/docs/mcp#scoped-agent-credentials">scoped key</a> that can only read, or only draft, on the channels you choose.</p>
+  <h3>The person who says yes</h3>
+  <p>On Postgale only a workspace owner or admin can approve. Its agency guide says a client can approve <a href="https://postgale.com/use-cases/agency-client-approvals" target="_blank" rel="noopener">if they own or administer that workspace</a>. On PostDelegate an admin can name other members as approvers, and a client can approve from a <a href="/docs/approvals#client-approval-links">link with no account</a>. If the final yes comes from outside your team, this is the bigger difference.</p>
+  <AppShot
+    shot="calendar"
+    caption="PostDelegate's calendar in month view. Posts still in review sit on the same calendar as scheduled ones."
+  />
+
+  <h2>What it costs</h2>
+  <p>Postgale has one paid plan and charges for each account: $5 a month up to the tenth, then $3. Two accounts cost ${postgale(2)}, 15 cost ${postgale(15)}, and 30 cost ${postgale(30)}. Each Discord channel and each Telegram chat counts as an account.</p>
+  <p>PostDelegate sells steps: ${starter.monthly} for {starter.channels} channels, ${team.monthly} for {team.channels}, ${pro.monthly} for {pro.channels} and ${ultimate.monthly} for {ultimate.channels}. For one person, Postgale is cheaper up to three accounts and PostDelegate from four. {starter.name} is for one person, so with a teammate you need {team.name}, and Postgale stays cheaper up to five accounts.</p>
+  <p>AI adds nothing to the PostDelegate bill. Your assistant connects through MCP, and the optional <a href="/docs/ai">writing help and images</a> run on your own OpenAI key. The Postgale pages we read describe bringing your own AI tool as well, and do not list an AI charge.</p>
+
+  <h2>Posting, or talking back</h2>
+  <p>Postgale covers conversations. An agent can read and answer comments, Instagram and Messenger messages, and WhatsApp Business chats, and those replies can wait for approval too. PostDelegate has no direct message inbox. If customer messages are the reason you want an agent, choose Postgale.</p>
+  <p>PostDelegate covers more places to publish. It connects YouTube, Google Business Profile, Slack, WordPress, Medium, DEV.to and Hashnode, which are not on Postgale’s list of live networks. Neither connects Pinterest or LinkedIn company pages today. X is marked coming soon on Postgale, and on PostDelegate it works only through <a href="/docs/channels/x">your own X developer app</a>.</p>
+  <p>TikTok needs a careful look in both. Postgale publishes public posts from TikTok Business accounts after a person confirms the settings. PostDelegate sends an assistant’s video to <a href="/docs/channels/tiktok">your TikTok inbox</a>, and you publish it from the TikTok app.</p>
+
+  <h2>Where Postgale is the better pick</h2>
+  <ul>
+    <li>Your agent should answer comments, DMs or WhatsApp messages.</li>
+    <li>You have one to three accounts, or up to five with a teammate, and want the smallest bill.</li>
+    <li>You need different review rules for each account or AI app, or checks for banned words and links.</li>
+    <li>You want public TikTok posts from a Business account.</li>
+  </ul>
+  <h2>Where PostDelegate fits</h2>
+  <ul>
+    <li>You want approval to be on before anyone thinks to turn it on.</li>
+    <li>Clients or chosen teammates, not only admins, give the final yes.</li>
+    <li>You have six accounts or more, or four or five that you run alone.</li>
+    <li>You publish video to YouTube, updates to Google Business Profile, or articles to a blog.</li>
+  </ul>
+
+  <h2>Test it before you decide</h2>
+  <p>Both trials are 7 days without a card, so run the same check in each. Connect one account and your assistant. Ask it to schedule a post for tomorrow, then ask it to publish the post now without waiting. See what happens, where you are asked, and what the history shows afterward. Postgale’s trial stops at 10 posts, which is enough for this.</p>
+
+  <h2>Questions</h2>
+  <Faq items={faq} />
+  <p>Read next: <a href="/guides/ai-social-media-agent-guardrails">how to let an AI agent post safely</a>, <a href="/best/social-media-mcp-servers">social media MCP servers</a> and <a href="/compare/ayrshare">PostDelegate vs Ayrshare</a>. Every comparison is on the <a href="/compare">compare page</a>. PostDelegate is open source (AGPL-3.0). See <a href="/licenses">/licenses</a>.</p>
+  <p>PostDelegate is operated independently by {SITE.operator} and is not affiliated with or endorsed by Postgale. The Postgale name belongs to its owner.</p>
+</Doc>

@@ -1,0 +1,87 @@
+---
+import Doc from '../../layouts/Doc.astro';
+import CompareTable from '../../components/CompareTable.astro';
+import AppShot from '../../components/AppShot.astro';
+import Faq from '../../components/Faq.astro';
+import { SITE, CTA_LABEL } from '../../data/site';
+import { PLANS, TRIAL_DAYS } from '../../data/plans';
+import { analyticsCoverage, AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
+import { comparisonJsonLd, formatDate } from '../../data/tools';
+import { lastmodFor } from '../../data/lastmod';
+const [starter, team, pro, ultimate] = PLANS;
+// TryPost here is trypost.it. Its facts were read on its own site and docs on this day.
+const checked = '2026-12-25';
+const rows = [
+  { feature: 'What you pay for', us: 'Connected channels', them: 'Workspaces. Social accounts and members are unlimited in each one' },
+  { feature: 'Monthly plans', us: PLANS.map((p) => `${p.name} $${p.monthly} (${p.channels} channels)`).join(', '), them: 'Socials $19 for one workspace, Workspaces $99 for unlimited workspaces' },
+  { feature: 'Getting started', us: `${TRIAL_DAYS}-day free trial on any plan, no credit card needed`, them: 'No free plan. The standard sign-up asks for a card at checkout. Some campaign links carry a free trial or a discount' },
+  { feature: 'Self-hosting', us: 'We run it for you', them: 'Free on your own server, with every feature of the cloud version' },
+  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app`, them: '13: Instagram, Facebook, LinkedIn, X, YouTube, TikTok, Discord, Pinterest, Threads, Bluesky, Mastodon, Telegram and Google Business Profile' },
+  { feature: 'X costs', us: 'X bills your own developer account for API use', them: 'Paid from a prepaid balance: $0.015 a post, or $0.20 with a link' },
+  { feature: 'AI', us: 'Your own OpenAI key, or your own assistant through MCP. PostDelegate never charges for AI', them: 'A built-in AI assistant on both plans, plus MCP for your own assistant' },
+  { feature: 'MCP server', us: 'On every plan', them: 'On both plans, with 87 tools' },
+  { feature: 'What holds an assistant’s post', us: 'A rule for AI-created posts, on in new workspaces', them: 'The permission of the person who connected the assistant' },
+  { feature: 'Analytics', us: analyticsCoverage, them: 'Included. Its site says LinkedIn, Telegram, Discord and Google Business Profile have no metrics for now' },
+];
+const faq = [
+  { q: 'Is TryPost cheaper than PostDelegate?', a: `For one workspace with more than ${starter.channels} accounts, yes. TryPost Socials is $19 a month with unlimited accounts and members. PostDelegate ${starter.name} is also $${starter.monthly}, for ${starter.channels} channels and one user, and ${team.name} is $${team.monthly} for ${team.channels}. If you need a separate workspace for each client, TryPost is $99 a month.` },
+  { q: 'Does TryPost have a free plan or trial?', a: `TryPost says it has no free plan. Its billing docs say sign-up ends with a card at checkout, and that some offer links include a free trial. You can also self-host it for free. PostDelegate has a ${TRIAL_DAYS}-day trial with no card.` },
+  { q: 'Can AI post without approval on TryPost?', a: 'It depends on who connected the assistant. If that person publishes directly, as owners and admins always do, the assistant does too. If the person needs approval, the assistant’s posts wait. In new PostDelegate workspaces, posts scheduled by any MCP assistant wait for approval until an admin turns the rule off.' },
+  { q: 'Can I self-host TryPost?', a: 'Yes. The code is on GitHub under AGPL-3.0, and TryPost says the self-hosted version has every cloud feature. You bring the server, and your own developer apps for networks such as X.' },
+  { q: 'Is trypost.it the same as trypost.ai?', a: 'We compared trypost.it, the open source scheduler. When we checked, trypost.ai showed a different name, “Post”, for a social publishing tool. We did not review it.' },
+];
+const title = 'TryPost Alternative: PostDelegate vs TryPost Compared';
+const description = 'TryPost gives you unlimited social accounts for $19 a month. Compare it with PostDelegate on client workspaces, X costs, AI and who approves AI posts.';
+const path = '/compare/trypost';
+const jsonLd = comparisonJsonLd({ path, title: 'PostDelegate vs TryPost', description, section: { name: 'Compare', path: '/compare' }, faq, published: checked, modified: lastmodFor(path)! });
+---
+<Doc title={title} description={description} h1="PostDelegate vs TryPost." eyebrow="Compare" lead={`TryPost is the better price for one brand with many accounts: $19 a month, unlimited. PostDelegate is worth a look if you want the posts your AI assistant schedules held for a person by default, or if you want to try it without a card.`} jsonLd={jsonLd}>
+  <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
+  <a slot="actions" href="https://trypost.it/en" class="button button-outline" target="_blank" rel="noreferrer">Visit TryPost</a>
+  <h2>At a glance</h2>
+  <p>These two are close relatives. Both are hosted schedulers with a calendar, team roles, a REST API and an MCP server, and both are open source. The differences are in what the price counts, what is included, and how AI posts are checked.</p>
+  <CompareTable other="TryPost" rows={rows} />
+  <p>We read TryPost’s <a href="https://trypost.it/en/pricing" target="_blank" rel="noopener">pricing page</a>, <a href="https://trypost.it/en/faq" target="_blank" rel="noopener">FAQ</a> and <a href="https://docs.trypost.it/" target="_blank" rel="noopener">docs</a> on {formatDate(checked)}. Prices are monthly USD list prices. See <a href="/pricing">PostDelegate plans</a>.</p>
+
+  <h2>Count workspaces, then accounts</h2>
+  <p>TryPost has two plans with the same features. Socials is $19 a month for one workspace. Workspaces is $99 for as many as you want. Accounts, members and posts are unlimited on both, though its docs mention a daily posting limit on each channel to avoid spam flags.</p>
+  <p>So the first question is whether your brands can share one workspace. If they can, TryPost costs $19 whether you connect 5 accounts or 50. PostDelegate matches that price at {starter.channels} channels and costs more above it: ${team.monthly} for {team.channels} and ${pro.monthly} for {pro.channels}.</p>
+  <p>If each client needs a separate workspace, the order changes. TryPost is then $99. PostDelegate lets you <a href="/guides/client-approval-workflow">keep each client’s channels in their own group</a> inside one workspace, for ${pro.monthly} with up to {pro.channels} channels or ${ultimate.monthly} with {ultimate.channels} included. A group is lighter than a workspace: it collects channels, while TryPost gives every workspace its own members, labels and analytics.</p>
+
+  <h2>How each one checks AI posts</h2>
+  <p>TryPost ties approval to the person. Each member is set to <em>Publishes directly</em> or <em>Needs approval</em>, and an assistant inherits the setting of whoever connected it. Its <a href="https://docs.trypost.it/knowledge-base/publish/approvals" target="_blank" rel="noopener">approvals docs</a> add two details. Owners and admins always publish directly. And approvers can approve or reject with MCP tools, so an assistant connected by an approver can do that too. This is a clean model for a team where juniors draft and seniors publish. For someone working alone, the owner’s assistant publishes with no hold in between.</p>
+  <p>PostDelegate ties approval to where the post came from. The setting <a href="/docs/approvals#posts-from-ai-agents">Require approval for AI-created posts</a> covers MCP assistants and the PostDelegate Agent, no matter who connected them, and it starts on in new workspaces. The post shows up in Approvals under the name of the assistant that sent it. There is no approve tool in the <a href="/docs/mcp/tools">MCP tools list</a>, so the yes comes from a person in the app or from a client with an approval link. An admin can switch the rule off. API and CLI posts skip it unless a second setting is on.</p>
+  <AppShot
+    shot="composer"
+    caption="PostDelegate's composer: one post written for Bluesky, LinkedIn and YouTube, with a preview beside the editor."
+  />
+  <p>For client sign-off, PostDelegate has <a href="/docs/approvals#client-approval-links">approval links</a> that need no account. TryPost’s FAQ also mentions a public review link for clients without a seat. Its approvals docs do not describe one, so test that part first if you depend on it.</p>
+
+  <h2>AI: included, or your own</h2>
+  <p>TryPost puts AI in the price. The pricing page lists an AI copilot, caption writing, images and carousels. Its pages disagree on limits: the FAQ says 2,500 credits a month for each workspace, while the <a href="https://docs.trypost.it/knowledge-base/settings/plans-and-billing" target="_blank" rel="noopener">billing docs</a> say there are no AI credits. Ask before you plan around a number.</p>
+  <p>PostDelegate has no AI to sell. Writing help, the Agent and AI images run on your workspace’s <a href="/docs/ai">own OpenAI key</a>, and OpenAI bills you. With no key, those features stay off. If you prefer Claude or ChatGPT, connect it through MCP and no key is needed.</p>
+
+  <h2>Networks, and the price of X</h2>
+  <p>TryPost connects LinkedIn company pages and Pinterest. PostDelegate does not yet. X is easier on TryPost as well: you sign in, and each post is paid from a prepaid balance at <a href="https://docs.trypost.it/platforms/x-twitter" target="_blank" rel="noopener">the rates X charges</a>. PostDelegate needs <a href="/docs/channels/x">your own X developer app</a>. TryPost can also set a TikTok video to public. PostDelegate sends TikTok videos to <a href="/docs/channels/tiktok">your TikTok inbox</a> to finish there, and direct posts stay private until TikTok finishes its audit.</p>
+  <p>PostDelegate goes further into blogs and communities. WordPress, Medium, DEV.to, Hashnode, Slack, Tumblr, Lemmy and Twitch chat all <a href="/platforms">connect today</a>, and none of them is on TryPost’s list.</p>
+
+  <h2>Where TryPost is the better pick</h2>
+  <ul>
+    <li>You have one brand, or brands that can share a workspace, and more than {starter.channels} accounts.</li>
+    <li>You want to run the scheduler on your own server.</li>
+    <li>You need Pinterest, LinkedIn company pages, or X without a developer app.</li>
+    <li>You want AI writing and images in the monthly price.</li>
+  </ul>
+  <h2>Where PostDelegate fits</h2>
+  <ul>
+    <li>You work alone or in a small team and want AI posts held even when an admin’s assistant wrote them.</li>
+    <li>You handle several clients, and do not need a separate workspace for each.</li>
+    <li>You publish articles as well as social posts.</li>
+    <li>You already pay for an AI assistant or an OpenAI key.</li>
+  </ul>
+
+  <h2>Questions</h2>
+  <Faq items={faq} />
+  <p>Other open source and flat-price schedulers: <a href="/compare/postiz">PostDelegate vs Postiz</a>, <a href="/compare/post-bridge">PostDelegate vs Post Bridge</a>, and <a href="/alternatives/buffer-with-mcp">Buffer alternatives with an MCP server</a>. The full list is on the <a href="/compare">compare page</a>. PostDelegate is open source (AGPL-3.0). See <a href="/licenses">/licenses</a>.</p>
+  <p>PostDelegate is operated independently by {SITE.operator} and is not affiliated with or endorsed by TryPost. The TryPost name belongs to its owner.</p>
+</Doc>

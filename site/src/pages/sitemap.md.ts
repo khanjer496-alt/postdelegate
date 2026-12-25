@@ -19,6 +19,7 @@ const titles = new Map<string, string>([
   ['/api', 'REST API'], ['/mcp', 'MCP server'], ['/agents', 'AI agents'], ['/claude-cowork', 'Claude'], ['/codex', 'Codex and coding agents'],
   ['/platforms', 'Platform status'], ['/press', 'Press'], ['/docs', 'Documentation'], ['/guides', 'Guides'], ['/tools', 'Free tools'], ['/compare', 'Compare schedulers'],
   ['/alternatives', 'Scheduler alternatives'], ['/best', 'Best-of lists'],
+  ['/alternatives/buffer-with-mcp', 'Buffer alternatives with an MCP server'], ['/compare/trypost', 'PostDelegate vs TryPost'],
   ...BEST_LISTS.map((list) => [bestHref(list), list.h1] as [string, string]),
   ...COMPARE_PAIRS.map((pair) => [pairHref(pair), `${TOOLS[pair.a].name} vs ${TOOLS[pair.b].name}`] as [string, string]),
   ...COUNTER_NETWORKS.map((network) => [counterHref(network), `${toolName(network)} character counter`] as [string, string]),

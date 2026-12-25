@@ -122,5 +122,11 @@ for (const path of [
   '/compare/postiz', '/compare/postiz-vs-blotato',
 ]) LASTMOD[path] = visibilityRelease;
 
+// Three comparisons and the Buffer MCP page, with the pages that link to them.
+for (const path of [
+  '/compare', '/compare/ayrshare', '/compare/buffer', '/compare/post-bridge', '/compare/postgale', '/compare/trypost',
+  '/alternatives', '/alternatives/buffer-with-mcp', '/guides/social-media-mcp-server',
+]) LASTMOD[path] = '2026-12-25';
+
 export const lastmodFor = (pathname: string): string | undefined =>
   LASTMOD[pathname.replace(/\/+$/, '') || '/'];
