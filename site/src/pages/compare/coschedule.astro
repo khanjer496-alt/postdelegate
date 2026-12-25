@@ -47,7 +47,7 @@ const rows = [
   },
   {
     "feature": "AI approach",
-    "us": "Bring your own: AI runs on your workspace's own OpenAI key, and PostDelegate never charges for AI",
+    "us": "Use the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), through MCP. An OpenAI API key is optional, for AI writing, the Agent and AI images inside the app. PostDelegate never charges for AI",
     "them": "AI assistants listed as unlimited on all paid plans; for long-form content you can choose the model behind them: OpenAI, Anthropic or Microsoft Copilot where licensed"
   },
   {
@@ -79,7 +79,7 @@ const faq = [
   },
   {
     "q": "Can I choose which AI model CoSchedule uses?",
-    "a": "Yes, and it is a nice touch: their AI settings let you pick OpenAI, Anthropic or Microsoft Copilot where your organisation licenses it, for long-form content. PostDelegate goes further in the same direction by not supplying AI at all — it runs on your own OpenAI key, or on whichever assistant you connect over MCP."
+    "a": "Yes, and it is a nice touch: their AI settings let you pick OpenAI, Anthropic or Microsoft Copilot where your organisation licenses it, for long-form content. PostDelegate works differently: it does not supply AI at all. You connect the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), through MCP, which CoSchedule offers too. An OpenAI API key is optional: it turns on AI writing, the Agent and AI images inside the app, and you pay OpenAI directly."
   }
 ];
 const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
@@ -111,7 +111,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   <h2>Both have MCP, and only one has a public API</h2>
   <p>CoSchedule’s <a href="https://coschedule.com/support/integrations/other-tools/use-webhooks">support documentation</a> explicitly says there is no public API and points to webhooks on Suite, Zapier and an ICS calendar feed. Its <a href="https://coschedule.com/support/integrations/ai-chat-apps/use-ai-assistants-with-coschedule" target="_blank" rel="noopener">MCP server</a> is on Free, Starter, Professional and Suite. An assistant can create, schedule, change and delete social posts, projects and tasks with it, and answer questions about your calendar and results. Nothing is scheduled until you approve a preview of that exact post in the chat. If your team uses Social Approvals, the post still waits for your approvers.</p>
   <p>PostDelegate ships a REST API and webhooks on every plan and an MCP server on every plan, so an assistant such as Claude or ChatGPT can draft, schedule and publish. New workspaces hold AI-created posts for approval, and an admin can turn that off. So both let an assistant work on the calendar. The difference is code: if you want your own scripts or product to create posts, CoSchedule has no API for it, and PostDelegate does.</p>
-  <p>Where CoSchedule does something thoughtful is model choice: its AI settings let you pick OpenAI, Anthropic or Microsoft Copilot where your organisation licenses it — for long-form content; social messages and images keep their own model. PostDelegate takes the same idea further by not selling AI at all — it runs on your own key, so you pay the model provider directly and we never mark it up.</p>
+  <p>Where CoSchedule does something thoughtful is model choice: its AI settings let you pick OpenAI, Anthropic or Microsoft Copilot where your organisation licenses it — for long-form content; social messages and images keep their own model. PostDelegate takes a different route: it does not sell AI at all. You connect the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), through MCP, and it drafts posts on your calendar with no API key. If you also want AI writing, the Agent and AI images inside the app, an admin can add an OpenAI API key, and you pay OpenAI directly. PostDelegate never charges for AI or marks it up.</p>
 
   <h2>Where CoSchedule is the better pick</h2>
   <ul>
@@ -132,7 +132,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   </ul>
 
   <h2>What to check before choosing</h2>
-  <ul><li>Whether the exact accounts you manage can connect and publish today.</li><li>The monthly total for your real number of channels and people, not the headline price.</li><li>How you want to pay for AI: included in the plan, or on your own key.</li><li>How approvals work for your team and your clients.</li><li>The support, subscription and data-handling terms of each service.</li></ul>
+  <ul><li>Whether the exact accounts you manage can connect and publish today.</li><li>The monthly total for your real number of channels and people, not the headline price.</li><li>How you want to pay for AI: included in the plan, or through your own assistant or key.</li><li>How approvals work for your team and your clients.</li><li>The support, subscription and data-handling terms of each service.</li></ul>
 
   <h2>Questions</h2>
   <Faq items={faq} />

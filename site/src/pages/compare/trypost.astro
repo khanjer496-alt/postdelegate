@@ -18,7 +18,7 @@ const rows = [
   { feature: 'Self-hosting', us: 'We run it for you', them: 'Free on your own server, with every feature of the cloud version' },
   { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app`, them: '13: Instagram, Facebook, LinkedIn, X, YouTube, TikTok, Discord, Pinterest, Threads, Bluesky, Mastodon, Telegram and Google Business Profile' },
   { feature: 'X costs', us: 'X bills your own developer account for API use', them: 'Paid from a prepaid balance: $0.015 a post, or $0.20 with a link' },
-  { feature: 'AI', us: 'Your own OpenAI key, or your own assistant through MCP. PostDelegate never charges for AI', them: 'A built-in AI assistant on both plans, plus MCP for your own assistant' },
+  { feature: 'AI', us: 'Use the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), through MCP. An OpenAI API key is optional, for AI writing, the Agent and AI images inside the app. PostDelegate never charges for AI', them: 'A built-in AI assistant on both plans, plus MCP for your own assistant' },
   { feature: 'MCP server', us: 'On every plan', them: 'On both plans, with 87 tools' },
   { feature: 'What holds an assistant’s post', us: 'A rule for AI-created posts, on in new workspaces', them: 'The permission of the person who connected the assistant' },
   { feature: 'Analytics', us: analyticsCoverage, them: 'Included. Its site says LinkedIn, Telegram, Discord and Google Business Profile have no metrics for now' },
@@ -59,7 +59,7 @@ const jsonLd = comparisonJsonLd({ path, title: 'PostDelegate vs TryPost', descri
 
   <h2>AI: included, or your own</h2>
   <p>TryPost puts AI in the price. The pricing page lists an AI copilot, caption writing, images and carousels. Its pages disagree on limits: the FAQ says 2,500 credits a month for each workspace, while the <a href="https://docs.trypost.it/knowledge-base/settings/plans-and-billing" target="_blank" rel="noopener">billing docs</a> say there are no AI credits. Ask before you plan around a number.</p>
-  <p>PostDelegate has no AI to sell. Writing help, the Agent and AI images run on your workspace’s <a href="/docs/ai">own OpenAI key</a>, and OpenAI bills you. With no key, those features stay off. If you prefer Claude or ChatGPT, connect it through MCP and no key is needed.</p>
+  <p>PostDelegate has no AI to sell. You connect the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), through MCP, which TryPost offers too. Your assistant drafts posts on your calendar with no API key. If you also want AI writing, the Agent and AI images inside the app, an admin can add an <a href="/docs/ai">OpenAI API key</a>, and you pay OpenAI directly. With no key, those features stay off.</p>
 
   <h2>Networks, and the price of X</h2>
   <p>TryPost connects LinkedIn company pages and Pinterest. PostDelegate does not yet. X is easier on TryPost as well: you sign in, and each post is paid from a prepaid balance at <a href="https://docs.trypost.it/platforms/x-twitter" target="_blank" rel="noopener">the rates X charges</a>. PostDelegate needs <a href="/docs/channels/x">your own X developer app</a>. TryPost can also set a TikTok video to public. PostDelegate sends TikTok videos to <a href="/docs/channels/tiktok">your TikTok inbox</a> to finish there, and direct posts stay private until TikTok finishes its audit.</p>

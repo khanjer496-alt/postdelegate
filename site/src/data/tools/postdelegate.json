@@ -12,6 +12,6 @@
   "trial": { "value": "7-day free trial, no credit card", "src": "https://postdelegate.com/docs/billing" },
   "api": { "value": "Public REST API and webhooks on every plan", "src": "https://postdelegate.com/docs/api" },
   "mcp": { "value": "MCP server on every plan, with sign-in (OAuth) or an API key", "src": "https://postdelegate.com/docs/mcp" },
-  "ai": { "value": "Bring your own: AI runs on your own OpenAI key or the assistant you connect over MCP; PostDelegate never charges for AI", "src": "https://postdelegate.com/docs/ai" },
+  "ai": { "value": "Use the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), through MCP. An OpenAI API key is optional, for AI writing, the Agent and AI images inside the app. PostDelegate never charges for AI", "src": "https://postdelegate.com/docs/ai" },
   "teams": { "value": "Team members on Team, Pro and Ultimate; client approval links that need no account", "src": "https://postdelegate.com/docs/approvals" }
 }

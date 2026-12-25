@@ -41,7 +41,7 @@ const days = [7, 8, 9, 10, 11].map((day) => new Date(Date.UTC(2026, 0, day)).toL
       ))}
     </div>
     <p class="status" data-status data-approved={preview.approved} data-edited={preview.edited} tabindex="-1">{preview.draft}</p>
-    <div data-preview-actions hidden>
+    <div data-preview-actions style="visibility:hidden">
       <button type="button" data-approve data-pulse-goal="sample_approve">✓ {preview.approve}</button>
       <button type="button" data-edit data-pulse-goal="sample_edit">{preview.edit}</button>
       <a href={authHref(lang, 'trial')} data-trial data-pulse-goal="trial_clicked" data-pulse-goal-location="sample" hidden>{t.home.startTrial(TRIAL_DAYS)}</a>
@@ -61,7 +61,8 @@ const days = [7, 8, 9, 10, 11].map((day) => new Date(Date.UTC(2026, 0, day)).toL
     const original = copy.textContent;
     const draft = status.textContent;
     const actions = demo.querySelector<HTMLElement>('[data-preview-actions]')!;
-    actions.hidden = false;
+    // Their space is there from the start, so the first screen does not move when they show.
+    actions.style.visibility = '';
     // Every click swaps the buttons, so the second click of a double click would land on another one.
     actions.addEventListener('click', () => {
       actions.style.pointerEvents = 'none';
@@ -122,7 +123,8 @@ const days = [7, 8, 9, 10, 11].map((day) => new Date(Date.UTC(2026, 0, day)).toL
   .is-approved .slot em{font-size:12px}
   .is-approved .landed{display:flex}
   .status{margin:12px 0 0;color:#c8ff4d;font-size:14px;font-weight:650;line-height:1.5}
-  [data-preview-actions]:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  [data-preview-actions]{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  @media(scripting:none){[data-preview-actions]{display:none}}
   button,a{padding:9px 16px;min-height:44px;border:1px solid #58565f;border-radius:11px;background:#25232e;color:#fff;font-size:14px;font-weight:650;cursor:pointer}
   a:not([hidden]){display:inline-grid;place-items:center;text-align:center}
   button:hover{border-color:#c8ff4d}
