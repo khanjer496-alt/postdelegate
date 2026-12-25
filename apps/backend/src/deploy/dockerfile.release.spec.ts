@@ -1,51 +1,62 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-// deploy/postdelegate/Dockerfile.release builds the apps against the PINNED
-// upstream image's node_modules and never copies this repo's package.json, so a
-// version bumped in package.json alone does not reach production. Anything this
-// repo needs at a specific version has to be installed explicitly in that
-// Dockerfile, and this spec is what notices when the two drift apart - which is
-// how the @sentry security upgrade nearly shipped as a no-op.
+// deploy/postdelegate/Dockerfile.release starts from the PINNED upstream image,
+// whose node_modules belong to upstream's own release. It has to install this
+// repo's package.json and pnpm-lock.yaml in their place: a version bumped here
+// does not reach production otherwise - which is how the @sentry security
+// upgrade nearly shipped as a no-op. This spec is what notices when a library
+// is added by hand again or a manifest is missing from the install.
 
 const root = join(__dirname, '..', '..', '..', '..');
-const dockerfile = readFileSync(
-  join(root, 'deploy', 'postdelegate', 'Dockerfile.release'),
-  'utf8'
-);
-const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const read = (...path: string[]) => readFileSync(join(root, ...path), 'utf8');
 
-// Packages the release image installs over the base image, and therefore has to
-// pin to whatever this repo declares.
-const PINNED_IN_RELEASE = [
-  '@aws-sdk/client-sesv2',
-  '@sentry/nestjs',
-  '@sentry/nextjs',
-  '@sentry/profiling-node',
-  '@sentry/react',
-];
+// one entry per instruction, without the comments
+const steps = read('deploy', 'postdelegate', 'Dockerfile.release')
+  .replace(/^#.*\n/gm, '')
+  .replace(/\\\n\s*/g, '')
+  .split('\n')
+  .filter(Boolean);
+const install = steps.findIndex((step) => step.includes('pnpm install'));
 
-describe('the release image dependency pins', () => {
-  it.each(PINNED_IN_RELEASE)(
-    '%s is installed at exactly the version package.json declares',
-    (name) => {
-      const declared = pkg.dependencies?.[name] ?? pkg.devDependencies?.[name];
-      expect(declared).toBeDefined();
-      // package.json may carry a range (^3.1003.0); the Dockerfile must pin the
-      // exact version, or the image and the repo can resolve differently
-      const exact = declared.replace(/^[\^~]/, '');
-      expect(exact).toMatch(/^\d+\.\d+\.\d+$/);
-      expect(dockerfile).toContain(`${name}@${exact}`);
-    }
-  );
+// every workspace project the lockfile was written for
+const projects = [
+  ...read('pnpm-lock.yaml').matchAll(/^ {2}((?:apps|libraries)\/[\w-]+):/gm),
+].map(([, name]) => name);
 
-  it.each(PINNED_IN_RELEASE)('%s has its installed version asserted', (name) => {
-    const declared = pkg.dependencies?.[name] ?? pkg.devDependencies?.[name];
-    // either named in its own assertion or covered by the loop over @sentry/*
-    const asserted =
-      dockerfile.includes(`${name}/package.json`) ||
-      (name.startsWith('@sentry/') && dockerfile.includes("'@sentry/nestjs',"));
-    expect(asserted).toBe(true);
-    expect(dockerfile).toContain(declared.replace(/^[\^~]/, ''));
+describe('the release image libraries', () => {
+  it('come from a frozen install that replaces the ones of the pinned image', () => {
+    expect(steps[install]).toMatch(
+      /^RUN rm -rf \/app\/node_modules .*&& pnpm install --frozen-lockfile /
+    );
+  });
+
+  // besides the scripts of package.json, no other command of a package manager
+  it('are not added by hand', () => {
+    const commands = steps
+      .filter((step) => step.startsWith('RUN'))
+      .flatMap((step) => step.match(/\b(npm|npx|pnpm|yarn)\b[^&|;)]*/g) || [])
+      .map((command) => command.trim())
+      .filter((command) => !/ run /.test(command));
+
+    expect(commands).toEqual([
+      'pnpm install --frozen-lockfile --ignore-scripts',
+      'pnpm store path',
+    ]);
+  });
+
+  // the pinned image holds the manifests of its own release in these places, and
+  // sources copied this early would have every release install all libraries again
+  it('are installed with the manifests of the lockfile in place and nothing else', () => {
+    const copied = steps
+      .slice(0, install)
+      .filter((step) => /^(COPY|ADD) (?!deploy\/)/.test(step));
+
+    expect(copied.sort()).toEqual(
+      [
+        'COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc /app/',
+        ...projects.map((name) => `COPY ${name}/package.json /app/${name}/`),
+      ].sort()
+    );
   });
 });

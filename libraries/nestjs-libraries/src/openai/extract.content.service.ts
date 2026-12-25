@@ -4,6 +4,7 @@ import {
   readResponseText,
   ssrfSafeFetch,
 } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
+import { isNestedTooDeep } from '@gitroom/helpers/utils/sanitize.post.content';
 
 const MAX_PAGE_BYTES = 2 * 1024 * 1024;
 const MAX_BRIEF_LENGTH = 1200;
@@ -70,10 +71,21 @@ function findDepth(element: Element) {
   return depth;
 }
 
+// Only the text of a page is needed, so it gets no window: scripts don't run,
+// nothing it links to is loaded, frames and style sheets are not processed.
+// Messages about third-party markup stay out of the application logs.
+export function parsePage(page: string) {
+  if (isNestedTooDeep(page)) {
+    throw new Error('The page is nested too deep');
+  }
+  const { window } = new JSDOM('', { virtualConsole: new VirtualConsole() });
+  return new window.DOMParser().parseFromString(page, 'text/html');
+}
+
 @Injectable()
 export class ExtractContentService {
   async extractProductBrief(url: string): Promise<string> {
-    let page: string;
+    let document: Document;
     try {
       const response = await ssrfSafeFetch(
         url,
@@ -92,75 +104,67 @@ export class ExtractContentService {
         await response.body?.cancel().catch(() => undefined);
         throw new Error('Page is not available as HTML');
       }
-      page = await readResponseText(response, MAX_PAGE_BYTES);
+      document = parsePage(await readResponseText(response, MAX_PAGE_BYTES));
     } catch {
       throw new BadRequestException(
         'Could not read that page. Use a public website or App Store link.'
       );
     }
 
-    // Scripts and subresources are disabled by default. Keep messages from
-    // third-party markup out of the application logs.
-    const dom = new JSDOM(page, { virtualConsole: new VirtualConsole() });
-    try {
-      const { document } = dom.window;
-      const application = readApplicationMetadata(document);
-      const heading =
-        document.querySelector('main h1, [role="main"] h1, article h1') ||
-        document.querySelector('h1');
-      const title = (
-        application?.title ||
-        plainText(
-          document
-            .querySelector('meta[property="og:title"]')
-            ?.getAttribute('content')
-        ) ||
-        plainText(heading?.textContent) ||
-        plainText(document.title)
-      ).slice(0, 200);
-      const descriptions = [
-        application?.description,
-        ...Array.from(
-          document.querySelectorAll(
-            'meta[name="description"], meta[property="og:description"]'
-          ),
-          (tag) => plainText(tag.getAttribute('content'))
-        ),
-      ];
-      let description = descriptions.find((text) => (text?.length ?? 0) >= 10);
-
-      if (!description) {
+    const application = readApplicationMetadata(document);
+    const heading =
+      document.querySelector('main h1, [role="main"] h1, article h1') ||
+      document.querySelector('h1');
+    const title = (
+      application?.title ||
+      plainText(
         document
-          .querySelectorAll(
-            'script, style, noscript, template, nav, footer, h1, [hidden], [aria-hidden="true"]'
-          )
-          .forEach((element) => element.remove());
-        const content =
-          document.querySelector('main, [role="main"], article') || document.body;
-        description = Array.from(content.querySelectorAll('p'))
-          .slice(0, 8)
-          .map((element) => plainText(element.textContent))
-          .filter(Boolean)
-          .join(' ');
-        if (description.length < 10) {
-          description = plainText(content.textContent);
-        }
-      }
+          .querySelector('meta[property="og:title"]')
+          ?.getAttribute('content')
+      ) ||
+      plainText(heading?.textContent) ||
+      plainText(document.title)
+    ).slice(0, 200);
+    const descriptions = [
+      application?.description,
+      ...Array.from(
+        document.querySelectorAll(
+          'meta[name="description"], meta[property="og:description"]'
+        ),
+        (tag) => plainText(tag.getAttribute('content'))
+      ),
+    ];
+    let description = descriptions.find((text) => (text?.length ?? 0) >= 10);
 
+    if (!description) {
+      document
+        .querySelectorAll(
+          'script, style, noscript, template, nav, footer, h1, [hidden], [aria-hidden="true"]'
+        )
+        .forEach((element) => element.remove());
+      const content =
+        document.querySelector('main, [role="main"], article') || document.body;
+      description = Array.from(content.querySelectorAll('p'))
+        .slice(0, 8)
+        .map((element) => plainText(element.textContent))
+        .filter(Boolean)
+        .join(' ');
       if (description.length < 10) {
-        throw new BadRequestException(
-          'This page has no readable product description. Try another page.'
-        );
+        description = plainText(content.textContent);
       }
-
-      const brief =
-        title && !description.startsWith(title)
-          ? [title, description].join('\n\n')
-          : description;
-      return brief.slice(0, MAX_BRIEF_LENGTH).trimEnd();
-    } finally {
-      dom.window.close();
     }
+
+    if (description.length < 10) {
+      throw new BadRequestException(
+        'This page has no readable product description. Try another page.'
+      );
+    }
+
+    const brief =
+      title && !description.startsWith(title)
+        ? [title, description].join('\n\n')
+        : description;
+    return brief.slice(0, MAX_BRIEF_LENGTH).trimEnd();
   }
 
   async extractContent(url: string) {

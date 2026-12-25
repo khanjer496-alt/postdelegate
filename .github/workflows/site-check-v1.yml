@@ -42,8 +42,10 @@ jobs:
       - name: Raw worker staging and non-executing syntax checks
         run: node site/scripts/test-stage-pages-worker.mjs
       - name: Install standalone site
+        # site/pnpm-workspace.yaml makes it a workspace of its own and holds its
+        # overrides, --ignore-workspace would skip that file
         working-directory: site
-        run: pnpm install --ignore-workspace --frozen-lockfile
+        run: pnpm install --frozen-lockfile
       - name: Full site build (including OG generation)
         working-directory: site
         run: pnpm build

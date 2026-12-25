@@ -1,11 +1,15 @@
 export default {
   testEnvironment: 'node',
   transform: {
+    '/node_modules/.+\\.m?js$': '<rootDir>/test/esm.transform.js',
     '^.+\\.[tj]sx?$': [
       'ts-jest',
       { tsconfig: '<rootDir>/tsconfig.test.json', diagnostics: false },
     ],
   },
+  transformIgnorePatterns: [
+    '/node_modules/(?!(.+/node_modules/)?(@asamuzakjp|@csstools|@exodus|dom-serializer|domelementtype|domhandler|domutils|entities|parse5)/)',
+  ],
   // Frontend specs render the actual components, including their JSX.
   moduleFileExtensions: ['ts', 'js', 'json', 'tsx'],
   moduleNameMapper: {

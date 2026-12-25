@@ -43,84 +43,35 @@ RUN fc-cache -f \
       -f lavfi -i anullsrc=r=48000:cl=stereo \
       -t 1 -c:v libx264 -preset veryfast -c:a aac -f null -
 
-# The apps are built against the pinned image's own node_modules, and no
-# install runs for this repo's package.json, so a dependency we declare and
-# that image does not carry is absent at build time: the 6 Nov upstream sync
-# brought upstream's SES email provider, and v2.25.3 has no
-# @aws-sdk/client-sesv2, so the backend build failed on its import.
+# The libraries come from this repo's own package.json and pnpm-lock.yaml, the
+# set CI tests: a version bumped there, a security fix above all, reaches the
+# release without a line here. The pinned image's node_modules belong to its own
+# release and go first, so no older copy survives next to ours.
 #
-# pnpm and not npm: the tree is pnpm's (hoisted linking), and npm reconciles it
-# and dies on peer conflicts that have nothing to do with this package. Note
-# that `pnpm add -w` reconciles the workspace as well, against the BASE IMAGE's
-# package.json and lockfile - this repo's are never copied in - and upstream's
-# shipped node_modules is not a frozen install of its own lockfile, so the
-# install also re-hoists other packages to versions that lockfile already
-# carries. Keep the staging click-through for that reason.
-#
-# The version is asserted against our own pnpm-lock.yaml so it cannot drift
-# when a later upstream sync bumps it, the module must resolve the way the
-# build imports it, and pnpm's store is dropped afterwards: linking is hoisted,
-# so node_modules keeps the files and the store is 2.4 GB of dead weight in
-# the image.
-# Next.js the same way, and for the same reason as @sentry/*: bumping it in this
-# repo's package.json alone (Dependabot #230) leaves the release on the pinned
-# image's 16.4.2, which misses the 16.4.5 security fixes (among them cached
-# responses leaking between users and HttpOnly cookies leaking on Edge routes).
-# The pinned image also forces next through its own pnpm "overrides", so that
-# entry is moved to the same version first, or pnpm keeps 16.4.2. The version
-# is asserted against our own pnpm-lock.yaml, and the build fails if any copy
-# of next or @next/env in the image is not 16.4.5.
-COPY pnpm-lock.yaml /tmp/pd-pnpm-lock.yaml
-# @sentry/* for the same reason, and it is a security upgrade rather than a
-# missing import: the pinned image carries 10.56.0, which has the middleware
-# bypass advisory (GHSA, <10.75.2). Because this repo's package.json is never
-# copied in, bumping it there alone would leave the release on 10.56.0 - so the
-# version is installed and asserted here too, or the upgrade does not ship.
-# music-metadata likewise: the pinned image carries 11.15.0, which parses
-# uploaded media with three DoS advisories (memory exhaustion in the APEv2 and
-# EBML parsers, an MP4 infinite loop; fixed in 11.16.0).
-# follow-redirects likewise: the pinned image carries 1.16.1, where custom
-# credentials survive a cross-host redirect (fixed in 1.16.2). It sits under
-# the HTTP clients that fetch user-supplied URLs - RSS, webhooks, media - so
-# that redirect is reachable. Verified in the image that the upgrade leaves no
-# nested 1.16.1 behind; node-forge was checked the same way and deliberately
-# left alone, because its only copy is under google-p12-pem (Google .p12
-# service-account keys), a path this deployment never takes.
-# Pin Studio's ZIP dependency independently of the base image's transitive packages.
-RUN grep -qE "@aws-sdk/client-sesv2@3\.1003\.0'?:" /tmp/pd-pnpm-lock.yaml \
-    && grep -qE "@sentry/nestjs@10\.78\.0'?:" /tmp/pd-pnpm-lock.yaml \
-    && grep -qE "@sentry/nextjs@10\.78\.0'?:" /tmp/pd-pnpm-lock.yaml \
-    && grep -qE "@sentry/profiling-node@10\.78\.0'?:" /tmp/pd-pnpm-lock.yaml \
-    && grep -qE "@sentry/react@10\.78\.0'?:" /tmp/pd-pnpm-lock.yaml \
-    && grep -qE "music-metadata@11\.16\.1'?:" /tmp/pd-pnpm-lock.yaml \
-    && grep -qE "^  fflate@0\.8\.2:" /tmp/pd-pnpm-lock.yaml \
-    && grep -qE "follow-redirects@1\.16\.2'?:" /tmp/pd-pnpm-lock.yaml \
-    && grep -qE "^  next@16\.4\.5'?:" /tmp/pd-pnpm-lock.yaml \
-    && grep -qE "^  '@next/env@16\.4\.5'?:" /tmp/pd-pnpm-lock.yaml \
-    && grep -q '"next": "16.4.2"' /app/package.json \
-    && sed -i 's/"next": "16\.4\.2"/"next": "16.4.5"/g' /app/package.json \
-    && pnpm add -w @aws-sdk/client-sesv2@3.1003.0 \
-      @sentry/nestjs@10.78.0 @sentry/nextjs@10.78.0 \
-      @sentry/profiling-node@10.78.0 @sentry/react@10.78.0 \
-      music-metadata@11.16.1 follow-redirects@1.16.2 next@16.4.5 fflate@0.8.2 \
-    && node -e "require.resolve('fflate'); const v=require('/app/node_modules/fflate/package.json').version; if (v !== '0.8.2') { throw new Error('fflate installed ' + v); }" \
-    && node -e "require.resolve('@aws-sdk/client-sesv2')" \
-    && node -e "const v=require('/app/node_modules/@aws-sdk/client-sesv2/package.json').version; if (v !== '3.1003.0') { throw new Error('installed ' + v); }" \
-    && node -e "for (const p of ['@sentry/nestjs','@sentry/nextjs','@sentry/profiling-node','@sentry/react']) { const v = require('/app/node_modules/' + p + '/package.json').version; if (v !== '10.78.0') { throw new Error(p + ' installed ' + v); } }" \
-    && node -e "const v=require('/app/node_modules/music-metadata/package.json').version; if (v !== '11.16.1') { throw new Error('music-metadata installed ' + v); }" \
-    && node -e "const fs=require('fs'),path=require('path'); const bad=[]; (function walk(d,depth){ if(depth>8) return; let e=[]; try{ e=fs.readdirSync(d,{withFileTypes:true}); }catch(x){ return; } for(const i of e){ if(!i.isDirectory()) continue; const q=path.join(d,i.name); if(i.name==='follow-redirects' && d.endsWith('node_modules')){ try{ const v=require(q+'/package.json').version; if(v!=='1.16.2') bad.push(q+' @'+v); }catch(x){} } walk(q,depth+1); } })('/app',0); if(bad.length) throw new Error('stale follow-redirects: '+bad.join(', ')); " \
-    && node -e "for (const p of ['next','@next/env','@next/swc-linux-x64-gnu']) { const v=require('/app/node_modules/'+p+'/package.json').version; if (v !== '16.4.5') { throw new Error(p + ' installed ' + v); } }" \
-    && node -e "const fs=require('fs'),path=require('path'); const bad=[]; (function walk(d,depth){ if(depth>8) return; let e=[]; try{ e=fs.readdirSync(d,{withFileTypes:true}); }catch(x){ return; } for(const i of e){ if(!i.isDirectory()) continue; const q=path.join(d,i.name); if((i.name==='next' && d.endsWith('node_modules')) || (i.name==='env' && d.endsWith(path.join('node_modules','@next')))){ try{ const v=require(q+'/package.json').version; if(v!=='16.4.5') bad.push(q+' @'+v); }catch(x){} } walk(q,depth+1); } })('/app',0); if(bad.length) throw new Error('stale next: '+bad.join(', ')); " \
-    && rm -rf "$(pnpm store path)" /tmp/pd-pnpm-lock.yaml \
-    && node -e "require.resolve('@aws-sdk/client-sesv2')"
+# Only the manifests are copied at this point, so a release that changes none of
+# them reuses this layer. No install script runs: bcrypt ships its binaries
+# (loaded once below to prove it) and the Prisma client is generated further
+# down. pnpm's store is dropped afterwards: linking is hoisted, so node_modules
+# keeps the files and the store is dead weight in the image.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc /app/
+COPY apps/backend/package.json /app/apps/backend/
+COPY apps/cli/package.json /app/apps/cli/
+COPY apps/commands/package.json /app/apps/commands/
+COPY apps/extension/package.json /app/apps/extension/
+COPY apps/frontend/package.json /app/apps/frontend/
+COPY apps/orchestrator/package.json /app/apps/orchestrator/
+COPY apps/sdk/package.json /app/apps/sdk/
+RUN rm -rf /app/node_modules /app/apps/*/node_modules \
+    && pnpm install --frozen-lockfile --ignore-scripts \
+    && node -e "require('bcrypt').hashSync('build check', 4)" \
+    && rm -rf "$(pnpm store path)"
 
 # The provider changes are used by both HTTP handlers and Temporal workers.
-# Rebuild all three applications with the pinned image's installed dependencies.
+# Rebuild all three applications with the libraries installed above.
 # COPY only adds and overwrites, so clear the upstream sources and public
 # assets first: files deleted or renamed in this repo (old upstream logos, a
 # set.timezone.tsx that became .ts) must not survive in the image, or the build
-# can resolve the stale upstream copy. The pinned image keeps no node_modules
-# inside these folders.
+# can resolve the stale upstream copy.
 RUN rm -rf /app/apps/frontend/public /app/apps/frontend/src \
       /app/apps/backend/src /app/apps/orchestrator/src /app/libraries
 COPY apps/frontend /app/apps/frontend
@@ -129,9 +80,8 @@ COPY apps/orchestrator /app/apps/orchestrator
 COPY libraries /app/libraries
 COPY tsconfig.base.json /app/tsconfig.base.json
 COPY i18n.json /app/i18n.json
-# The schema gained the affiliate models, so the Prisma client generated in
-# the pinned upstream image must be regenerated before the apps are built.
-# The schema is the file copied in with /app/libraries above.
+# The install above runs no scripts, so the Prisma client is generated here,
+# from the schema copied in with /app/libraries.
 RUN pnpm run prisma-generate
 RUN rm -rf /app/apps/backend/dist /app/apps/orchestrator/dist \
     && NODE_OPTIONS=--max-old-space-size=4096 pnpm --filter ./apps/backend run build \

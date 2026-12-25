@@ -1,5 +1,5 @@
 import DOMPurify from 'isomorphic-dompurify';
-import { parseFragment } from 'parse5';
+import { defaultTreeAdapter, parse, parseFragment } from 'parse5';
 
 const ALLOWED_TAGS = [
   'p',
@@ -39,6 +39,38 @@ DOMPurify.addHook('uponSanitizeElement', (node, data) => {
   }
 });
 
+// Browsers stop nesting at 512 levels, jsdom doesn't and slows down with each
+// one. This is the parser jsdom uses, set up the same way, so it meets the same
+// elements and gives up at the first one that is too deep.
+export const isNestedTooDeep = (html: string, levels = 512) => {
+  try {
+    parse(html, {
+      scriptingEnabled: false,
+      treeAdapter: {
+        ...defaultTreeAdapter,
+        appendChild: (parent: any, node: any) => {
+          let level = 0;
+          for (let up = parent; up; up = up.parentNode) {
+            level++;
+          }
+          if (level > levels) {
+            throw new Error('The HTML is nested too deep');
+          }
+          defaultTreeAdapter.appendChild(parent, node);
+        },
+        // the content of a <template> has no parent, which would start over at 0
+        setTemplateContent: (template: any, content: any) => {
+          content.parentNode = template;
+          defaultTreeAdapter.setTemplateContent(template, content);
+        },
+      },
+    });
+    return false;
+  } catch (err) {
+    return true;
+  }
+};
+
 export const sanitizePostContent = (value: unknown): string => {
   if (typeof value !== 'string' || !value) {
     return '';
@@ -51,7 +83,15 @@ export const sanitizePostContent = (value: unknown): string => {
     '<$1p>'
   );
 
-  return DOMPurify.sanitize(paragraphs, {
+  // the editor writes a handful of levels, of a post that goes far beyond them
+  // only the text, paragraphs and line breaks are kept
+  const content = isNestedTooDeep(paragraphs, 100)
+    ? paragraphs.replace(/<(?:(\/?p|br)\b)?[^<>]*>?/gi, (_, tag) =>
+        tag ? `<${tag}>` : ''
+      )
+    : paragraphs;
+
+  return DOMPurify.sanitize(content, {
     ALLOWED_TAGS,
     ALLOWED_ATTR,
     ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|\/|#)/i,
