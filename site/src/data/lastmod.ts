@@ -131,5 +131,10 @@ for (const path of [
   '/guides/schedule-social-media-posts-with-claude', '/guides/social-media-mcp-server',
 ]) LASTMOD[path] = '2026-12-25';
 
+// AI on the visitor's own assistant first, with an OpenAI key as an option.
+for (const path of [
+  '/compare/buffer', '/compare/hootsuite', '/compare/publer', '/compare/sprout-social', '/docs/billing',
+]) LASTMOD[path] = homeRelease;
+
 export const lastmodFor = (pathname: string): string | undefined =>
   LASTMOD[pathname.replace(/\/+$/, '') || '/'];
