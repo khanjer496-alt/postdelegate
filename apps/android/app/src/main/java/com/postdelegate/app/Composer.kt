@@ -296,6 +296,10 @@ internal fun ComposerScreen(
     zone: ZoneId = ZoneId.systemDefault(),
     // what another app shared: its text is the caption, its files are uploaded and attached
     shared: SharedContent? = null,
+    // counts the connects the browser handed back, and the last one's result
+    channelsReload: Int = 0,
+    connectReturn: ConnectReturn? = null,
+    onReturnShown: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -320,6 +324,8 @@ internal fun ComposerScreen(
     var reconnecting by remember(api) { mutableStateOf<ConnectRequest?>(null) }
     var findingReconnect by remember(api) { mutableStateOf(false) }
     var reconnectInBrowser by remember(api) { mutableStateOf(false) }
+    // how the connect the browser handed back went, shown with the channels
+    var connectNotice by remember(api) { mutableStateOf<ConnectReturn?>(null) }
     var attachments by rememberSaveable(stateSaver = attachmentSaver) { mutableStateOf(emptyList<Attachment>()) }
     var pickingLibrary by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
@@ -338,7 +344,7 @@ internal fun ComposerScreen(
     val channels = if (editing) connected?.filter { it.id == existing?.channelId }
     else connected?.filter(ConnectedChannel::usableInDraft)
 
-    LaunchedEffect(api, generation) {
+    LaunchedEffect(api, generation, channelsReload) {
         loadingChannels = true
         channelFailure = false
         try {
@@ -381,6 +387,11 @@ internal fun ComposerScreen(
         }
     }
 
+    LaunchedEffect(connectReturn) {
+        connectNotice = connectReturn ?: return@LaunchedEffect
+        onReturnShown()
+    }
+
     LifecycleResumeEffect(api) {
         if (reconnectInBrowser) {
             reconnectInBrowser = false
@@ -391,6 +402,7 @@ internal fun ComposerScreen(
 
     fun reconnect(channel: ConnectedChannel) {
         findingReconnect = true
+        connectNotice = null
         scope.launch {
             // the network list only says how the channel's network connects
             val networks = try {
@@ -652,6 +664,9 @@ internal fun ComposerScreen(
                         }
                     }
                     if (loadingChannels) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    connectNotice?.let {
+                        Text(it.message, color = if (it.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                    }
                     if (channelFailure) {
                         Text("Couldn't load channels.", color = MaterialTheme.colorScheme.error)
                         TextButton(onClick = { generation++ }) { Text("Retry") }
