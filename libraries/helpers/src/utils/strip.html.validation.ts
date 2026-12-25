@@ -144,7 +144,12 @@ export const stripHtmlValidation = (
     return val;
   }
 
-  const value = serialize(parseFragment(val));
+  // parse5 writes the < and > of an attribute as entities. Decoded below they
+  // could end the tag and open another one, striptags only drops them as they are.
+  const value = serialize(parseFragment(val)).replace(
+    /<[a-z][^>]*>/gi,
+    (tag) => tag.replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  );
 
   if (type === 'none') {
     return striptags(value)

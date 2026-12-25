@@ -7,6 +7,7 @@ module.exports = {
   roots: ['<rootDir>/apps/backend/src', '<rootDir>/libraries'],
   testMatch: ['**/*.spec.ts'],
   transform: {
+    '/node_modules/.+\\.m?js$': '<rootDir>/test/esm.transform.js',
     '^.+\\.ts$': [
       'ts-jest',
       {
@@ -15,6 +16,9 @@ module.exports = {
       },
     ],
   },
+  transformIgnorePatterns: [
+    '/node_modules/(?!(.+/node_modules/)?(@asamuzakjp|@csstools|@exodus|dom-serializer|domelementtype|domhandler|domutils|entities|parse5)/)',
+  ],
   moduleNameMapper: {
     '^file-type$': '<rootDir>/apps/backend/test/esm-only.stub.js',
     '^@gitroom/backend/(.*)$': '<rootDir>/apps/backend/src/$1',

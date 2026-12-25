@@ -32,4 +32,13 @@ describe('stripHtmlValidation with the editor output', () => {
     expect(published('markdown')).toContain('## Title');
     expect(published('markdown')).toContain('[link](https://example.com)');
   });
+
+  it('opens no other tag from inside a link for the html editor', () => {
+    const link = `<p><a href='https://example.com/"><img src=x>'>link</a></p>`;
+
+    expect(stripHtmlValidation('html', link)).not.toContain('<img');
+    expect(
+      stripHtmlValidation('html', link, false, false, false, undefined, true)
+    ).not.toContain('<img');
+  });
 });
