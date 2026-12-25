@@ -19,7 +19,7 @@ description: "PostDelegate plans from $19 to $79 a month: channels, team members
 
 All prices are in US dollars. Yearly prices are per year.
 
-PostDelegate never charges for AI. Connect the assistant you already have, such as Claude or ChatGPT, through [MCP](/docs/mcp), which is included in every plan. Check [which subscriptions work](/docs/mcp#which-subscriptions-work): ChatGPT needs Business, Enterprise or Edu. An OpenAI API key is optional. An admin can add one in **Settings → AI** to turn on AI writing, the Agent and AI images inside the app, and OpenAI bills you directly for that use. AI video is not available.
+PostDelegate never charges for AI. Connect the assistant you already have, such as Claude, ChatGPT or Cursor, through [MCP](/docs/mcp), which is included in every plan. Check [which subscriptions work](/docs/mcp#which-subscriptions-work): ChatGPT needs Business, Enterprise or Edu. An OpenAI API key is optional. An admin can add one in **Settings → AI** to turn on AI writing, the Agent and AI images inside the app, and OpenAI bills you directly for that use. AI video is not available.
 
 ## Extra channels
 

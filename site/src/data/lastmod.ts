@@ -138,8 +138,17 @@ for (const path of [
 ]) LASTMOD[path] = '2026-12-25';
 
 // AI on the visitor's own assistant first, with an OpenAI key as an option.
+for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
+  LASTMOD[lang + '/about'] = homeRelease;
+  LASTMOD[lang + '/alternatives'] = homeRelease;
+}
 for (const path of [
-  '/compare/buffer', '/compare/hootsuite', '/compare/publer', '/compare/sprout-social', '/docs/billing',
+  '/alternatives/blotato', '/alternatives/buffer-with-mcp', '/alternatives/postiz', '/compare/agorapulse',
+  '/compare/ayrshare', '/compare/buffer', '/compare/coschedule', '/compare/hootsuite', '/compare/later',
+  '/compare/loomly', '/compare/metricool', '/compare/planable', '/compare/post-bridge', '/compare/postiz',
+  '/compare/postiz-vs-blotato', '/compare/publer', '/compare/sendible', '/compare/socialbee',
+  '/compare/sprout-social', '/compare/trypost', '/compare/typefully', '/compare/vista-social',
+  '/compare/zoho-social', '/docs/billing',
 ]) LASTMOD[path] = homeRelease;
 
 export const lastmodFor = (pathname: string): string | undefined =>

@@ -20,7 +20,7 @@ const rows = [
   { feature: 'Approval before publishing', us: 'A workspace rule. In new workspaces it is on for posts from MCP assistants and the PostDelegate Agent. API and CLI posts skip it unless an admin includes them', them: 'A field on each post request, requiresApproval, which is off by default' },
   { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. X and Reddit each need your own developer app, and Reddit is for personal, non-commercial use. ${waitingConnectList} are on the waitlist`, them: them.networks!.value },
   { feature: 'MCP server', us: 'On every plan', them: them.mcp!.value },
-  { feature: 'AI writing', us: 'Your own OpenAI key, or the assistant you connect. PostDelegate never charges for AI', them: 'Part of the Max Pack, $300 a month on Launch and Business, included on Enterprise. Premium does not offer it' },
+  { feature: 'AI writing', us: 'Use the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), through MCP. An OpenAI API key is optional, for AI writing, the Agent and AI images inside the app. PostDelegate never charges for AI', them: 'Part of the Max Pack, $300 a month on Launch and Business, included on Enterprise. Premium does not offer it' },
   { feature: 'Posting volume by API', us: `Unlimited posts a month; ${API_POSTS_PER_HOUR} create-post requests an hour for each workspace`, them: 'Unlimited API calls and posts on every plan; API rate limits rise from Launch' },
 ];
 const faq = [
@@ -66,7 +66,7 @@ const jsonLd = comparisonJsonLd({ path, title: 'PostDelegate vs Ayrshare', descr
   <p>One warning for developers: posts sent through PostDelegate’s REST API or CLI skip approval by default. If your script should wait for a person too, turn on <strong>Also require approval for API and CLI posts</strong>.</p>
 
   <h2>AI costs</h2>
-  <p>Ayrshare sells its AI text endpoints as part of the <a href="https://www.ayrshare.com/docs/additional/maxpack" target="_blank" rel="noopener">Max Pack</a>, an add-on at $300 a month that also covers link shortening, image resizing and more. PostDelegate has no AI charge. An admin adds the workspace’s own <a href="/docs/ai">OpenAI key</a> and OpenAI bills you, or you connect the assistant you already use. If you only need your assistant to write and schedule, you can skip the paid AI in both.</p>
+  <p>Ayrshare sells its AI text endpoints as part of the <a href="https://www.ayrshare.com/docs/additional/maxpack" target="_blank" rel="noopener">Max Pack</a>, an add-on at $300 a month that also covers link shortening, image resizing and more. PostDelegate has no AI charge. You connect the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), through MCP, with no API key. If you also want AI writing, the Agent and AI images inside the app, an admin can add an <a href="/docs/ai">OpenAI API key</a>, and you pay OpenAI directly. If you only need your assistant to write and schedule, you can skip the paid AI in both.</p>
 
   <h2>Networks</h2>
   <p>Ayrshare publishes to 13 networks and handles WhatsApp messages, in beta. It covers LinkedIn company pages, Pinterest and Snapchat, which PostDelegate cannot connect today. It also says TikTok posts go out public. On PostDelegate, TikTok posts from the API or an assistant go to your <a href="/docs/channels/tiktok">TikTok inbox</a>, and you finish them in the TikTok app.</p>

@@ -43,7 +43,7 @@ const rows = [
   },
   {
     "feature": "AI approach",
-    "us": "Bring your own: AI runs on your workspace's own OpenAI key, and PostDelegate never charges for AI",
+    "us": "Use the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), through MCP. An OpenAI API key is optional, for AI writing, the Agent and AI images inside the app. PostDelegate never charges for AI",
     "them": "Metered by credits: 1,000 a month on Professional, 2,000 on Advanced, 3,500 on Scale, unlimited on Enterprise"
   },
   {
@@ -60,7 +60,7 @@ const rows = [
 const faq = [
   {
     "q": "Is PostDelegate cheaper than Vista Social?",
-    "a": `Substantially, at every size. Ten channels are $${team.monthly} a month here against $99 there, and thirty are $${pro.monthly} against $199. Vista Social has no tier below $99, so a handful of accounts costs the same as fifteen. What you get for the difference is review management, listening, a larger AI allowance and a more mature set of integrations.`
+    "a": `Substantially, at every size. Ten channels are $${team.monthly} a month here against $99 there, and thirty are $${pro.monthly} against $199. Vista Social has no tier below $99, so a handful of accounts costs the same as fifteen. What you get for the difference is review management, listening, an AI allowance and a more mature set of integrations.`
   },
   {
     "q": "Does Vista Social include X?",
@@ -72,7 +72,7 @@ const faq = [
   },
   {
     "q": "How does AI billing differ?",
-    "a": "Vista Social meters AI by credits: a thousand a month on Professional, rising to unlimited on Enterprise. PostDelegate does not meter AI at all because it does not supply it — the AI runs on your own OpenAI key, you pay OpenAI for what you use, and PostDelegate never charges for it."
+    "a": "Vista Social meters AI by credits: a thousand a month on Professional, rising to unlimited on Enterprise. PostDelegate does not meter AI at all because it does not supply it. You connect the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), through MCP, which Vista Social offers too. An OpenAI API key is optional: it turns on AI writing, the Agent and AI images inside the app, and you pay OpenAI directly. PostDelegate never charges for AI."
   },
   {
     "q": "Can I get a public API on the cheaper Vista Social plans?",
@@ -84,7 +84,7 @@ const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', it
   { '@type': 'ListItem', position: 2, name: 'PostDelegate vs Vista Social', item: `${SITE.url}/compare/vista-social` }] };
 const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) };
 ---
-<Doc title="Vista Social alternative: PostDelegate vs Vista Social compared" description="PostDelegate vs Vista Social: flat channel plans against bundled tiers, AI credits or your own key, two MCP servers compared, and the X surcharge." h1="PostDelegate vs Vista Social." eyebrow="Compare" lead="Vista Social bundles a lot into each tier and ships one of the more capable MCP servers in this category. PostDelegate is cheaper and runs AI on your own key. Here is where each one wins." jsonLd={[crumbs, faqLd]}>
+<Doc title="Vista Social alternative: PostDelegate vs Vista Social compared" description="PostDelegate vs Vista Social: flat channel plans against bundled tiers, AI credits or your own assistant, two MCP servers compared, and the X surcharge." h1="PostDelegate vs Vista Social." eyebrow="Compare" lead="Vista Social bundles a lot into each tier and ships one of the more capable MCP servers in this category. PostDelegate is cheaper and sells no AI credits: you use the assistant you already have, such as Claude, ChatGPT or Cursor. Here is where each one wins." jsonLd={[crumbs, faqLd]}>
   <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
   <a slot="actions" href={them.site} class="button button-outline" target="_blank" rel="noreferrer">Visit Vista Social</a>
 
@@ -122,13 +122,13 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   <ul>
     <li>You want to schedule posts for <a href="/docs/channels/instagram">professional Instagram accounts</a> through Instagram Login and publish to <a href="/docs/channels/threads">Threads</a> from the same calendar.</li>
     <li>Thirty channels for ${pro.monthly} a month against $199, when you do not need the suite around it.</li>
-    <li>You would rather pay OpenAI directly for AI than buy a monthly credit allowance.</li>
+    <li>You already have an AI assistant, so you would rather not pay for a monthly AI credit allowance in the plan.</li>
     <li>You want a REST API and webhooks on the cheapest plan rather than on Enterprise.</li>
     <li>You publish to Bluesky, Mastodon, blogs, developer communities or community chats.</li>
   </ul>
 
   <h2>What to check before choosing</h2>
-  <ul><li>Whether the exact accounts you manage can connect and publish today.</li><li>The monthly total for your real number of channels and people, not the headline price.</li><li>How you want to pay for AI: included in the plan, or on your own key.</li><li>How approvals work for your team and your clients.</li><li>The support, subscription and data-handling terms of each service.</li></ul>
+  <ul><li>Whether the exact accounts you manage can connect and publish today.</li><li>The monthly total for your real number of channels and people, not the headline price.</li><li>How you want to pay for AI: included in the plan, or through your own assistant or key.</li><li>How approvals work for your team and your clients.</li><li>The support, subscription and data-handling terms of each service.</li></ul>
 
   <h2>Questions</h2>
   <Faq items={faq} />

@@ -79,7 +79,9 @@ const bufferChecked = formatDate(buffer.checked, t.dateLocale);
       <div class="ai-lead">
         <h2 class="section-heading" id="ai-title">{h.aiTitle}</h2>
         <p class="section-intro">{h.aiIntro}</p>
-        <a class="text-link ai-setup" href={href('/claude-cowork')}>{h.claudeLink} <span aria-hidden="true">→</span></a>
+        <p class="ai-setup">
+          {assistants.flatMap(({ links }) => links).filter(({ label }) => ['Claude', 'ChatGPT', 'Cursor'].includes(label)).map((link) => <a class="text-link" href={link.href}>{h.setupLink(link.label)} <span aria-hidden="true">→</span></a>)}
+        </p>
         <p class="ai-proof" set:html={h.aiProof} />
         <small>{h.claudeNote}</small>
       </div>

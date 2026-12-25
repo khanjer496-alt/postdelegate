@@ -1,7 +1,8 @@
 @import 'tailwindcss';
-@font-face{font-family:'Plus Jakarta Sans';src:url('/fonts/plus-jakarta-sans.woff2') format('woff2');font-style:normal;font-weight:200 800;font-display:swap}
+/* optional: a slow first visit keeps the system font, because a late swap moves the first screen. Base.astro preloads both. */
+@font-face{font-family:'Plus Jakarta Sans';src:url('/fonts/plus-jakarta-sans.woff2') format('woff2');font-style:normal;font-weight:200 800;font-display:optional}
 /* Arabic pages: Arabic glyphs from Noto Sans Arabic, only downloaded where Arabic text is shown */
-@font-face{font-family:'Noto Sans Arabic';src:url('/fonts/noto-sans-arabic.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC}
+@font-face{font-family:'Noto Sans Arabic';src:url('/fonts/noto-sans-arabic.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:optional;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC}
 @theme{
  --font-sans:'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif;
  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -28,6 +29,7 @@ button,input,select,textarea{font:inherit}button,summary{cursor:pointer}a,button
    A word too long for a narrow heading breaks instead of overflowing. */
 html[lang=ar] body{font-family:'Plus Jakarta Sans','Noto Sans Arabic',ui-sans-serif,system-ui,sans-serif;line-height:1.6}
 html[lang=ar] *{letter-spacing:normal!important}
+html[lang=ar] .section-heading{line-height:1.32}
 html:not([lang=en]) :is(h1,h2,h3){overflow-wrap:break-word}
 /* data-phone-fold (Base.astro): always open on wider screens, so only phones get a button with a plus or minus */
 @media(min-width:601px){[data-phone-fold]>summary{pointer-events:none}}

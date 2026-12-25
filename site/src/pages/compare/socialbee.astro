@@ -48,7 +48,7 @@ const rows = [
   },
   {
     "feature": "AI approach",
-    "us": "Bring your own: AI runs on your workspace's own OpenAI key, and PostDelegate never charges for AI",
+    "us": "Use the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), through MCP. An OpenAI API key is optional, for AI writing, the Agent and AI images inside the app. PostDelegate never charges for AI",
     "them": "Unlimited AI content generation included on every plan, plus an AI Copilot that drafts a posting strategy"
   },
   {
@@ -76,7 +76,7 @@ const faq = [
   },
   {
     "q": "Do I pay extra for AI on PostDelegate?",
-    "a": "Not to PostDelegate. AI writing, the agent and AI images run on your own OpenAI key, so you pay OpenAI for what you use and nothing to us. SocialBee includes unlimited AI generation in the plan price instead, which is simpler if you would rather not hold an API key."
+    "a": "Not to PostDelegate. You connect the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), through MCP, on your own plan with its provider. An OpenAI API key is optional: it turns on AI writing, the Agent and AI images inside the app, and you pay OpenAI directly. SocialBee includes unlimited AI generation in the plan price instead, which is simpler if you would rather not connect an assistant of your own."
   }
 ];
 const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
@@ -84,7 +84,7 @@ const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', it
   { '@type': 'ListItem', position: 2, name: 'PostDelegate vs SocialBee', item: `${SITE.url}/compare/socialbee` }] };
 const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) };
 ---
-<Doc title="SocialBee alternative: PostDelegate vs SocialBee compared" description="PostDelegate vs SocialBee: flat channel plans, content categories and recycling, AI on your own key or included, approvals, MCP and the networks each connects." h1="PostDelegate vs SocialBee." eyebrow="Compare" lead="SocialBee is built around reusable content categories. PostDelegate is built around a calendar and an API that an AI assistant can drive. Here is how the two compare on price, AI, approvals and networks." jsonLd={[crumbs, faqLd]}>
+<Doc title="SocialBee alternative: PostDelegate vs SocialBee compared" description="PostDelegate vs SocialBee: flat channel plans, content categories and recycling, your own AI or AI included, approvals, MCP and the networks each connects." h1="PostDelegate vs SocialBee." eyebrow="Compare" lead="SocialBee is built around reusable content categories. PostDelegate is built around a calendar and an API that an AI assistant can drive. Here is how the two compare on price, AI, approvals and networks." jsonLd={[crumbs, faqLd]}>
   <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
   <a slot="actions" href={them.site} class="button button-outline" target="_blank" rel="noreferrer">Visit SocialBee</a>
 
@@ -107,13 +107,13 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   
   <h2>AI, and who pays for it</h2>
   <p>SocialBee includes unlimited AI content generation on every plan and adds an AI Copilot that will draft a whole posting strategy. Nothing is metered on their pricing page and you need no key of your own.</p>
-  <p>PostDelegate takes the other road: AI writing, the agent and AI images run on your workspace's own OpenAI key. You pay OpenAI directly for what you use, PostDelegate never charges for AI, and nothing is marked up. The same decision has a second effect — because the assistant is yours, you can point Claude or ChatGPT at the PostDelegate MCP server and have it draft and schedule posts in your calendar, with an AI review inbox holding those drafts until a person approves them. SocialBee's pricing page lists no MCP server and no public API, so the comparable route there is Zapier.</p>
+  <p>PostDelegate takes the other road. You connect the assistant you already have, such as Claude, Cursor or ChatGPT (Business, Enterprise or Edu), to the PostDelegate MCP server, and it drafts and schedules posts in your calendar with no API key. An AI review inbox can hold those drafts until a person approves them. If you also want AI writing, the Agent and AI images inside the app, an admin can add an OpenAI API key, and you pay OpenAI directly. PostDelegate never charges for AI, and nothing is marked up. SocialBee's pricing page lists no MCP server and no public API, so the comparable route there is Zapier.</p>
 
   <h2>Where SocialBee is the better pick</h2>
   <ul>
     <li>You need LinkedIn Company Pages or Pinterest, or want to post to X without setting up a developer app.</li>
     <li>You run a category-based evergreen programme and want the tool to cycle through themes on a schedule.</li>
-    <li>You would rather AI were included in the price than run on an API key you hold.</li>
+    <li>You want AI included in the price, without connecting an assistant of your own.</li>
     <li>You want a 30-day money-back guarantee behind the purchase.</li>
   </ul>
 
@@ -126,7 +126,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   </ul>
 
   <h2>What to check before choosing</h2>
-  <ul><li>Whether the exact accounts you manage can connect and publish today.</li><li>The monthly total for your real number of channels and people, not the headline price.</li><li>How you want to pay for AI: included in the plan, or on your own key.</li><li>How approvals work for your team and your clients.</li><li>The support, subscription and data-handling terms of each service.</li></ul>
+  <ul><li>Whether the exact accounts you manage can connect and publish today.</li><li>The monthly total for your real number of channels and people, not the headline price.</li><li>How you want to pay for AI: included in the plan, or through your own assistant or key.</li><li>How approvals work for your team and your clients.</li><li>The support, subscription and data-handling terms of each service.</li></ul>
 
   <h2>Questions</h2>
   <Faq items={faq} />
