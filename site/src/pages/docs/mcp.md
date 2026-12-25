@@ -173,7 +173,7 @@ You add the server address to your assistant. The assistant opens a PostDelegate
 
 ### API key
 
-Use the workspace [API key](/docs/api#authentication) from **Settings > Agents / Dev**. This key grants broad access. It can schedule, publish and delete on every channel, and it does not expire. Prefer a [scoped agent credential](#scoped-agent-credentials), or OAuth where the client supports it. At `/mcp` send it as `Authorization: Bearer YOUR_API_KEY`. The bare key, the way the REST API takes it, works at `/mcp` too.
+Use the workspace [API key](/docs/api#authentication) from **Settings > Agents / Dev**. This key grants broad access. It can schedule, publish and delete on every channel, and it does not expire. Prefer a [scoped agent credential](#scoped-agent-credentials), or OAuth where the client supports it. At `/mcp` send it as `Authorization: Bearer YOUR_API_KEY`. The bare key works too. The REST API takes both forms as well.
 
 Rotating the key invalidates it everywhere.
 
@@ -218,7 +218,7 @@ The API key and MCP setup live in **Settings > Agents / Dev** for workspace admi
 
 ## Troubleshooting
 
-- **`401` or "Invalid API Key or OAuth token".** The key was rotated, mistyped, or sent in the wrong form. `/mcp` takes the key with or without `Bearer `, the REST API only without it.
+- **`401` or "Invalid API Key or OAuth token".** The key or token was mistyped, rotated or revoked, or it has expired. `Bearer ` in front of it is optional, both at `/mcp` and in the REST API.
 - **The browser sign-in window never opens.** Your client may not support OAuth for remote servers. Use the same address with a key in the client's HTTP headers instead.
 - **"redirect_uri host is not a verified domain".** A web client is trying to register a callback outside the allowed list. Use a local client, or a key in the client's HTTP headers.
 - **A tool is missing.** The server lists only the tools your connection address offers. See [MCP tools](/docs/mcp/tools).

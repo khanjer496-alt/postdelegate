@@ -125,5 +125,11 @@ for (const path of [
   '/compare/postiz', '/compare/postiz-vs-blotato',
 ]) LASTMOD[path] = visibilityRelease;
 
+// The REST API takes the key with or without Bearer, and the date check tells when a date has passed.
+for (const path of [
+  '/api', '/ar/api', '/de/api', '/es/api', '/fr/api', '/it/api', '/pt/api', '/mcp', '/docs/api', '/docs/mcp', '/docs/mcp/tools',
+  '/guides/schedule-social-media-posts-with-claude', '/guides/social-media-mcp-server',
+]) LASTMOD[path] = '2026-12-25';
+
 export const lastmodFor = (pathname: string): string | undefined =>
   LASTMOD[pathname.replace(/\/+$/, '') || '/'];

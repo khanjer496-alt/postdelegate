@@ -18,7 +18,7 @@ Call the API from your server or a script. Browsers are blocked from calling it 
 
 ## Authentication
 
-Send your workspace API key in the `Authorization` header, as the bare key with no `Bearer ` prefix.
+Send your workspace API key in the `Authorization` header.
 
 ```bash
 curl https://app.postdelegate.com/api/public/v1/is-connected \
@@ -29,9 +29,9 @@ curl https://app.postdelegate.com/api/public/v1/is-connected \
 { "connected": true }
 ```
 
-<div class="callout warn">
+<div class="callout">
 
-The REST API wants the bare key: `Authorization: Bearer YOUR_API_KEY` is rejected with a `401`. The [MCP server](/docs/mcp) at `/mcp` takes the key with or without `Bearer `.
+`Authorization: Bearer YOUR_API_KEY` works too. The [MCP server](/docs/mcp) at `/mcp` also takes the key with or without `Bearer `. A [scoped agent credential](/docs/mcp#scoped-agent-credentials), which starts with `mca_`, works only there: the REST API answers it with a `401`.
 
 </div>
 
@@ -47,7 +47,7 @@ Treat the key like a password. It acts as the whole workspace: it can read, publ
 
 ### Apps and OAuth tokens
 
-If you build a product that posts for other PostDelegate users, create an OAuth app in **Settings > Apps**. Your users authorise your app and you receive a token that starts with `pos_`. Send it in the same `Authorization` header, again without `Bearer `. It works like an API key for the user's workspace.
+If you build a product that posts for other PostDelegate users, create an OAuth app in **Settings > Apps**. Your users authorise your app and you receive a token that starts with `pos_`. Send it in the same `Authorization` header, with or without `Bearer `. It works like an API key for the user's workspace.
 
 ## OpenAPI specification
 
@@ -100,7 +100,7 @@ To create a post, set the step up like this:
 | --- | --- |
 | Method | `POST` |
 | URL | `https://app.postdelegate.com/api/public/v1/posts` |
-| Header `Authorization` | `YOUR_API_KEY`, the key alone with no `Bearer ` in front |
+| Header `Authorization` | `YOUR_API_KEY`, with or without `Bearer ` in front |
 | Header `Content-Type` | `application/json` |
 | Body | JSON, as below |
 
