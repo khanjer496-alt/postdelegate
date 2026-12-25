@@ -82,6 +82,9 @@ export const OG_CARDS = {
   '/compare/zoho-social': { kicker: 'Compare', title: 'PostDelegate vs Zoho Social' },
   '/compare/typefully': { kicker: 'Compare', title: 'PostDelegate vs Typefully' },
   '/compare/coschedule': { kicker: 'Compare', title: 'PostDelegate vs CoSchedule' },
+  '/compare/ayrshare': { kicker: 'Compare', title: 'PostDelegate vs Ayrshare: an app or an API?' },
+  '/compare/trypost': { kicker: 'Compare', title: 'PostDelegate vs TryPost' },
+  '/compare/postgale': { kicker: 'Compare', title: 'PostDelegate vs Postgale' },
   '/compare/metricool': { kicker: 'Compare', title: 'PostDelegate vs Metricool' },
 
   // The best-of lists from src/pages/best/[list].astro; best-lists.ts fails the build if one of
@@ -142,6 +145,7 @@ export const OG_CARDS = {
   '/api': { kicker: 'Developers', title: 'Social media posting API' },
   '/alternatives': { kicker: 'Compare', title: 'Social media scheduler alternatives' },
   '/alternatives/postiz': { kicker: 'Compare', title: 'Postiz alternatives: hosted, self-hosted and API' },
+  '/alternatives/buffer-with-mcp': { kicker: 'Compare', title: 'Buffer alternatives with an MCP server' },
   '/alternatives/blotato': { kicker: 'Compare', title: 'Blotato alternatives: cost at 5, 10 and 30 accounts' },
   '/guides': { kicker: 'Guides', title: 'Guides for scheduling social media' },
   '/compare': { kicker: 'Compare', title: 'PostDelegate compared to every scheduler' },
