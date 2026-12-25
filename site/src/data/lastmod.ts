@@ -140,7 +140,7 @@ for (const path of [
 // AI on the visitor's own assistant first, with an OpenAI key as an option.
 for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
   LASTMOD[lang + '/about'] = homeRelease;
-  LASTMOD[lang + '/compare'] = homeRelease;
+  LASTMOD[lang + '/alternatives'] = homeRelease;
 }
 for (const path of [
   '/alternatives/blotato', '/alternatives/buffer-with-mcp', '/alternatives/postiz', '/compare/agorapulse',
