@@ -19,12 +19,14 @@ People who already use Claude or a similar assistant. Agencies that need client 
 1. Hero: "Your AI drafts the posts. You approve what goes out." with a working sample: one request to Claude,
    three drafts, and an Approve button that puts them on the calendar. After approval the sample offers the trial.
    The assistants' logos stand above the headline, as on the old page.
-2. Your AI: Claude first, then a plain list of which plans of the other assistants can connect.
+2. Your AI: use the subscription you already have, and a plain list of which plans can connect. On the owner's request
+   (25 December) this part became short, 1,091px to about 500px on a phone, and an OpenAI key is only named as an option in
+   pricing and the FAQ. The approval rule is in the sample and the FAQ.
 3. Features: client approvals lead. Every feature has a readable picture.
 4. Networks: all live networks in one compact block, with the TikTok limit said next to them.
 5. Why switch: 10 channels with a team, PostDelegate Team against Buffer Team.
 6. Pricing: shorter cards that fold on phones. "Pay now" stays on the pricing page.
-7. A clearly shorter phone page (it came out 27% shorter: 9,880px instead of 13,486px), and body text of 15px or more in the FAQ and closing band.
+7. A clearly shorter phone page (it came out 31% shorter: 9,305px instead of 13,486px), and body text of 15px or more in the FAQ and closing band.
 
 ## Non-goals
 
@@ -70,4 +72,4 @@ entry of `heroAssistants` in `HomePage.astro` a plain name. The plans table uses
 
 The page says the launch offer runs until 2026-12-31. A trial gets the discount when it turns into a paid plan, up to
 a week later. If the Stripe code `LAUNCH30` or the coupon `LAUNCH30-3M` stops on December 31, trials started in the last days
-miss it. Check both end dates in Stripe. If one is set, the code has to work until about January 8.
+miss it. Check both end dates in Stripe. If one is set, the code has to work until about January 5.

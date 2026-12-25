@@ -14,7 +14,7 @@ const rows = [
   { feature: 'Free plan or trial', us: `A ${TRIAL_DAYS}-day free trial on every plan, no credit card needed, then paid plans`, them: 'Free plan for 3 accounts (not X) and 10 scheduled posts per account; 7-day trial of Professional, 14-day trial of Business' },
   { feature: 'Team and approvals', us: 'Team members on Team, Pro and Ultimate; post statuses, client approval links that need no account, and an AI review inbox', them: 'Workspaces, with extra members and approval workflows added per member' },
   { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. Connect professional Instagram accounts through Instagram Login and add Threads separately. ${waitingConnectList} are on the waitlist. X and Reddit each require your own developer app. X bills for API use.`, them: 'Facebook, Instagram, TikTok, X, Threads, LinkedIn, Pinterest, Mastodon, Google Business Profile, YouTube, Telegram, Bluesky and WordPress' },
-  { feature: 'AI approach', us: 'Bring your own: AI writing, the Agent and AI images run on your workspace’s own OpenAI API key. PostDelegate never charges for AI', them: 'Unlimited AI Assist prompts on Business' },
+  { feature: 'AI approach', us: 'Use the assistant you already have, such as Claude, through MCP. An OpenAI API key is optional, for AI writing, the Agent and AI images inside the app. PostDelegate never charges for AI', them: 'Unlimited AI Assist prompts on Business' },
   { feature: 'API and MCP', us: 'Public REST API, webhooks and an MCP server on every plan', them: 'API and MCP server on Business and Enterprise' },
   { feature: 'Bulk and recycling', us: 'Bulk CSV import and evergreen posts that recycle on a schedule', them: 'Bulk scheduling of up to 500 posts from a CSV; post recycling on Business' },
 ];
@@ -22,7 +22,7 @@ const faq = [
   { q: 'Is PostDelegate cheaper than Publer?', a: `For one or two accounts, Publer usually costs less: it has a free plan, and paid plans start at $5 a month for one account. Publer’s price then rises with every account and every extra member. PostDelegate is a flat $${starter.monthly} a month for ${starter.channels} channels, $${team.monthly} for ${team.channels} channels with team members and $${pro.monthly} for ${pro.channels} channels. Compare totals for your real account and member count.` },
   { q: 'Can PostDelegate post to Instagram, Facebook, TikTok or X like Publer?', a: `PostDelegate supports professional Instagram accounts through Instagram Login, Facebook Pages and Threads. For public TikTok videos, send the video to your TikTok inbox and finish posting there. Direct posts stay private during the TikTok audit. X requires your own X developer app and bills you for API use.` },
   { q: 'Do I need a higher plan to use the API or MCP?', a: 'Not on PostDelegate. The public REST API, webhooks and the MCP server come with every plan, including Starter. Publer offers its API and MCP server on Business and Enterprise.' },
-  { q: 'How does AI differ between PostDelegate and Publer?', a: 'Publer includes unlimited AI Assist prompts on its Business plan. PostDelegate runs AI writing, the Agent and AI images on your workspace’s own OpenAI API key, so you pay OpenAI directly and PostDelegate never charges for AI.' },
+  { q: 'How does AI differ between PostDelegate and Publer?', a: 'Publer includes unlimited AI Assist prompts on its Business plan. With PostDelegate you connect the assistant you already have, such as Claude, through MCP. An OpenAI API key is optional: it turns on AI writing, the Agent and AI images inside the app, and you pay OpenAI directly. PostDelegate never charges for AI.' },
   { q: 'Can I use PostDelegate for free like Publer?', a: `For ${TRIAL_DAYS} days. Every PostDelegate plan starts with a ${TRIAL_DAYS}-day free trial that needs no credit card, and after that PostDelegate is paid. Add a card before the trial ends to keep your plan.` },
 ];
 const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
@@ -47,7 +47,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   <p>For one or two accounts, Publer is likely to cost less, and its free plan costs nothing. As accounts and members grow, a flat plan becomes easier to predict, so work out the totals for your own numbers with Publer’s calculator. Publer offers a 7-day trial of Professional and a 14-day trial of Business. PostDelegate offers a {TRIAL_DAYS}-day free trial on every plan that needs no credit card; add a card before the trial ends to keep your plan.</p>
 
   <h2>AI</h2>
-  <p>Publer’s Business plan includes unlimited AI Assist prompts. PostDelegate takes a bring-your-own approach. An admin adds the workspace’s own OpenAI API key, and AI writing, the Agent and AI images run on that key. You pay OpenAI directly for what you use, and PostDelegate never charges for AI. If you would rather not hold an API key, Publer’s included prompts are simpler.</p>
+  <p>Publer’s Business plan includes unlimited AI Assist prompts. PostDelegate takes a bring-your-own approach. You connect the assistant you already have, such as Claude, through MCP, and it drafts posts on your calendar with no API key. If you also want AI writing, the Agent and AI images inside the app, an admin can add an OpenAI API key, and you pay OpenAI directly. PostDelegate never charges for AI.</p>
   <p>Both services let outside assistants work with the calendar. Publer offers an MCP server and its API on Business and Enterprise. PostDelegate’s <a href="/mcp">MCP server</a>, public <a href="/api">REST API</a> and webhooks come with every plan, including {starter.name}, so Claude, ChatGPT, Cursor, Claude Code and other MCP clients can draft and schedule posts from the start. Drafts from an assistant can wait in the AI review inbox until a person approves them.</p>
 
   <h2>Workflow</h2>
@@ -62,7 +62,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   <ul>
     <li>You need LinkedIn Company Pages or Pinterest, or want to post to X without setting up a developer app.</li>
     <li>You manage one or two accounts, or want a free plan rather than a trial.</li>
-    <li>You want AI prompts included in the plan rather than on your own key.</li>
+    <li>You want AI prompts included in the plan, without connecting an assistant of your own.</li>
   </ul>
   <h2>Where PostDelegate fits</h2>
   <ul>
@@ -73,7 +73,7 @@ const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity
   </ul>
 
   <h2>What to check before choosing</h2>
-  <ul><li>Whether the exact accounts you manage can connect and publish today.</li><li>The monthly total for your real number of accounts and people.</li><li>Which plan includes the API and MCP, if you automate your work.</li><li>How you want to pay for AI: included in the plan, or on your own key.</li><li>The support, subscription and data-handling terms of each service.</li></ul>
+  <ul><li>Whether the exact accounts you manage can connect and publish today.</li><li>The monthly total for your real number of accounts and people.</li><li>Which plan includes the API and MCP, if you automate your work.</li><li>How you want to pay for AI: included in the plan, or through your own assistant or key.</li><li>The support, subscription and data-handling terms of each service.</li></ul>
 
   <h2>Questions</h2>
   <Faq items={faq} />
