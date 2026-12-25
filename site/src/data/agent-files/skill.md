@@ -140,7 +140,7 @@ Networks that support follow-ups include {{followup_names}}. Check the connected
 
 | Signal | Meaning | What to do |
 | --- | --- | --- |
-| `401`, "Invalid API Key or OAuth token" | Wrong, rotated or revoked credentials, or `Bearer ` used wrongly | Ask the user to reconnect, or check the key format |
+| `401`, "Invalid API Key or OAuth token" | Wrong, rotated or revoked credentials | Ask the user to reconnect, or to check the key |
 | `output.errors` with a network name | The post failed validation (settings, media, length) | Fix exactly what it says, then try again |
 | `output.errors` about allowed channels or posts per day | Workspace guardrails for agents | Tell the user. Do not work around it |
 | `approvalStatus: "IN_REVIEW"` | Waiting for a teammate's approval | Tell the user. Do not resubmit |
@@ -154,7 +154,7 @@ Networks that support follow-ups include {{followup_names}}. Check the connected
 
 ## REST fallback
 
-Base `{{rest_base}}`, header `Authorization: YOUR_API_KEY` (no `Bearer `). Call it from a server or script, not a browser.
+Base `{{rest_base}}`, header `Authorization: YOUR_API_KEY` (`Bearer ` in front is optional). Call it from a server or script, not a browser.
 
 | MCP tool | REST |
 | --- | --- |

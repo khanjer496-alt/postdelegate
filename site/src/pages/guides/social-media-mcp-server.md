@@ -95,7 +95,7 @@ All three reach the same posts, and the right one depends on the job.
 
 - Use **the app** when you are writing and arranging posts yourself.
 - Use **MCP** when you want an assistant to do the looking up and drafting in a conversation, with you approving the result.
-- Use **the REST API** for scripts and automations that run without a conversation. It takes the API key without `Bearer`, and uses UTC for dates. See the [API overview](/docs/api).
+- Use **the REST API** for scripts and automations that run without a conversation. It takes the API key in the `Authorization` header, and uses UTC for dates. See the [API overview](/docs/api).
 
 Webhooks complement both: PostDelegate can send an HTTP request when a post is published, see [webhooks](/docs/webhooks).
 

@@ -117,7 +117,7 @@ Claude can schedule posts only for accounts you connect in PostDelegate. Connect
 ## Troubleshooting
 
 - **The sign-in window never opens.** Your client may not support OAuth for remote servers. Use the same address with an API key in the header instead. The [MCP overview](/docs/mcp#three-ways-to-sign-in) explains how.
-- **`401` or "Invalid API Key or OAuth token".** The key was rotated or sent in the wrong form. Over MCP the key goes as `Authorization: Bearer YOUR_API_KEY`.
+- **`401` or "Invalid API Key or OAuth token".** The key was mistyped, rotated or revoked. Over MCP, send it as `Authorization: Bearer YOUR_API_KEY`. The bare key works too.
 - **A tool is missing.** The server lists only the tools your connection address offers.
 
 ## Next steps
