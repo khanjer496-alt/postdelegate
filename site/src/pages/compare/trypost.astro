@@ -24,7 +24,7 @@ const rows = [
   { feature: 'Analytics', us: analyticsCoverage, them: 'Included. Its site says LinkedIn, Telegram, Discord and Google Business Profile have no metrics for now' },
 ];
 const faq = [
-  { q: 'Is TryPost cheaper than PostDelegate?', a: `For one workspace with more than ${starter.channels} accounts, yes. TryPost Socials is $19 a month with unlimited accounts and members. PostDelegate ${starter.name} is also $${starter.monthly}, for ${starter.channels} channels and one user, and ${team.name} is $${team.monthly} for ${team.channels}. If you need a separate workspace for each client, TryPost is $99 a month.` },
+  { q: 'Is TryPost cheaper than PostDelegate?', a: `For one workspace with more than ${starter.channels} accounts, or with any teammates, yes. TryPost Socials is $19 a month with unlimited accounts and members. PostDelegate ${starter.name} is also $${starter.monthly}, for ${starter.channels} channels and one user, and ${team.name} is $${team.monthly} for ${team.channels}. If you need a separate workspace for each client, TryPost is $99 a month.` },
   { q: 'Does TryPost have a free plan or trial?', a: `TryPost says it has no free plan. Its billing docs say sign-up ends with a card at checkout, and that some offer links include a free trial. You can also self-host it for free. PostDelegate has a ${TRIAL_DAYS}-day trial with no card.` },
   { q: 'Can AI post without approval on TryPost?', a: 'It depends on who connected the assistant. If that person publishes directly, as owners and admins always do, the assistant does too. If the person needs approval, the assistant’s posts wait. In new PostDelegate workspaces, posts scheduled by any MCP assistant wait for approval until an admin turns the rule off.' },
   { q: 'Can I self-host TryPost?', a: 'Yes. The code is on GitHub under AGPL-3.0, and TryPost says the self-hosted version has every cloud feature. You bring the server, and your own developer apps for networks such as X.' },
@@ -45,7 +45,7 @@ const jsonLd = comparisonJsonLd({ path, title: 'PostDelegate vs TryPost', descri
 
   <h2>Count workspaces, then accounts</h2>
   <p>TryPost has two plans with the same features. Socials is $19 a month for one workspace. Workspaces is $99 for as many as you want. Accounts, members and posts are unlimited on both, though its docs mention a daily posting limit on each channel to avoid spam flags.</p>
-  <p>So the first question is whether your brands can share one workspace. If they can, TryPost costs $19 whether you connect 5 accounts or 50. PostDelegate matches that price at {starter.channels} channels and costs more above it: ${team.monthly} for {team.channels} and ${pro.monthly} for {pro.channels}.</p>
+  <p>So the first question is whether your brands can share one workspace. If they can, TryPost costs $19 whether you connect 5 accounts or 50. For one person, PostDelegate matches that price at {starter.channels} channels. With a teammate, or with more channels, it costs more: ${team.monthly} for {team.channels} and ${pro.monthly} for {pro.channels}.</p>
   <p>If each client needs a separate workspace, the order changes. TryPost is then $99. PostDelegate lets you <a href="/guides/client-approval-workflow">keep each client’s channels in their own group</a> inside one workspace, for ${pro.monthly} with up to {pro.channels} channels or ${ultimate.monthly} with {ultimate.channels} included. A group is lighter than a workspace: it collects channels, while TryPost gives every workspace its own members, labels and analytics.</p>
 
   <h2>How each one checks AI posts</h2>
@@ -67,7 +67,7 @@ const jsonLd = comparisonJsonLd({ path, title: 'PostDelegate vs TryPost', descri
 
   <h2>Where TryPost is the better pick</h2>
   <ul>
-    <li>You have one brand, or brands that can share a workspace, and more than {starter.channels} accounts.</li>
+    <li>You have one brand, or brands that can share a workspace, and more than {starter.channels} accounts or any teammates.</li>
     <li>You want to run the scheduler on your own server.</li>
     <li>You need Pinterest, LinkedIn company pages, or X without a developer app.</li>
     <li>You want AI writing and images in the monthly price.</li>

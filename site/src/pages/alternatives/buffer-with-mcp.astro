@@ -17,7 +17,7 @@ const ten = planFor(10);
 const [essentials, bufferTeam] = [tieredMonthly(buffer, 'essentials', 10), tieredMonthly(buffer, 'team', 10)];
 const options = [
   { name: 'Buffer', href: 'https://buffer.com/mcp', mcp: 'Every plan, Free included', cost: `$${essentials} for one user, $${bufferTeam} with a team`, stop: 'Your assistant’s own confirmation prompt, or asking it to save a draft' },
-  { name: 'Metricool', href: 'https://help.metricool.com/mcp-limits-and-plan-requirements-h72jg', mcp: 'Every plan, Free included', cost: `${metricool.cost!['10']!.value}, by number of brands`, stop: 'You can ask it to send posts for review, on Advanced and higher' },
+  { name: 'Metricool', href: 'https://help.metricool.com/mcp-limits-and-plan-requirements-h72jg', mcp: 'Every plan, Free included', cost: `${metricool.cost!['10']!.value}, by number of brands`, stop: 'You can ask it to send posts for review, on Advanced and higher (from $67 a month)' },
   { name: 'Post Bridge', href: 'https://www.post-bridge.com/mcp', mcp: 'Both plans', cost: postBridge.cost!['10']!.value, stop: 'The pages we read do not describe an approval step' },
   { name: 'PostDelegate (ours)', href: '/docs/mcp', mcp: 'Every plan', cost: `$${ten.monthly}`, stop: 'Held for a person by default in new workspaces' },
   { name: 'Postiz', href: 'https://postiz.com/mcp', mcp: 'Every plan', cost: postiz.cost!['10']!.value, stop: 'Drafts, and a preview link that collects comments' },
@@ -66,12 +66,12 @@ const jsonLd = comparisonJsonLd({ path, title: h1, description, section: { name:
   <h2>How we chose the five</h2>
   <p>A tool is here if it meets all four of these rules:</p>
   <ol>
-    <li>It is a hosted scheduler with its own web app, like Buffer.</li>
+    <li>It is a hosted scheduler, made first for people to plan posts in its own web app, like Buffer.</li>
     <li>Its own site says the MCP server comes with every plan it sells.</li>
     <li>Its MCP server can schedule a post, not only draft one.</li>
     <li>We could read its price and MCP pages ourselves on the date above.</li>
   </ol>
-  <p>This is a short list, not the whole market. We did not re-read CoSchedule, RecurPost or Vista Social that day, and Typefully’s plan details did not load for us. All four may qualify. Our <a href="/best/social-media-mcp-servers">list of social media MCP servers</a> covers them. Publer is out because it keeps MCP for its higher plans. <a href="/compare/ayrshare">Ayrshare</a> and <a href="/compare/postgale">Postgale</a> are built first as an API or a server for agents, so they have their own pages.</p>
+  <p>This is a short list, not the whole market. We did not re-read Agorapulse, Blotato, CoSchedule, RecurPost or Vista Social that day, and Typefully’s plan details did not load for us. All six may qualify. Our <a href="/best/social-media-mcp-servers">list of social media MCP servers</a> covers them. Publer is out because it keeps MCP for its higher plans. <a href="/compare/ayrshare">Ayrshare</a> and <a href="/compare/postgale">Postgale</a> do not meet the first rule: they are built first as an API or a server for agents, so they have their own pages.</p>
 
   <h2 id="compared">Compared on what matters for MCP</h2>
   <table>
@@ -102,7 +102,7 @@ const jsonLd = comparisonJsonLd({ path, title: h1, description, section: { name:
     <li>Move the rest, then clear the Buffer queue before the first date arrives.</li>
     <li>In Buffer, remove the assistant’s access under Settings &gt; API.</li>
   </ol>
-  <p>We could not confirm a one-click import from Buffer into any of these tools. PostDelegate can take up to 200 posts at a time from a <a href="/docs/bulk-import">CSV file</a>.</p>
+  <p>We could not confirm a one-click import from Buffer into any of these tools. TryPost’s <a href="https://trypost.it/en/faq" target="_blank" rel="noopener">FAQ</a> says its team helps people move over from Buffer. PostDelegate can take up to 200 posts at a time from a <a href="/docs/bulk-import">CSV file</a>.</p>
   <p><a href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a></p>
 
   <h2>Questions</h2>

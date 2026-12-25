@@ -18,7 +18,7 @@ const rows = [
   { feature: 'Free trial', us: `${TRIAL_DAYS} days on any plan, no credit card needed`, them: them.trial!.value },
   { feature: 'Team members', us: `Unlimited on ${team.name}, ${pro.name} and ${ultimate.name}; none on ${starter.name}`, them: them.teams!.value },
   { feature: 'Approval before publishing', us: 'A workspace rule. In new workspaces it is on for posts from MCP assistants and the PostDelegate Agent. API and CLI posts skip it unless an admin includes them', them: 'A field on each post request, requiresApproval, which is off by default' },
-  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. X and Reddit each need your own developer app. ${waitingConnectList} are on the waitlist`, them: them.networks!.value },
+  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. X and Reddit each need your own developer app, and Reddit is for personal, non-commercial use. ${waitingConnectList} are on the waitlist`, them: them.networks!.value },
   { feature: 'MCP server', us: 'On every plan', them: them.mcp!.value },
   { feature: 'AI writing', us: 'Your own OpenAI key, or the assistant you connect. PostDelegate never charges for AI', them: 'Part of the Max Pack, $300 a month on Launch and Business, included on Enterprise. Premium does not offer it' },
   { feature: 'Posting volume by API', us: `Unlimited posts a month; ${API_POSTS_PER_HOUR} create-post requests an hour for each workspace`, them: 'Unlimited API calls and posts on every plan; API rate limits rise from Launch' },
@@ -26,7 +26,7 @@ const rows = [
 const faq = [
   { q: 'Is PostDelegate an Ayrshare alternative?', a: 'It is if you want to run your own accounts, or your clients’ accounts, from a calendar, with an API on the side. It is not a replacement if your own customers need to connect their accounts inside your product. Ayrshare is made for that.' },
   { q: 'How much does Ayrshare cost for one brand?', a: `Premium is $149 a month for one social profile and one user, billed monthly. That profile can hold an account on every network Ayrshare supports. PostDelegate ${starter.name} is $${starter.monthly} a month for ${starter.channels} channels and one user.` },
-  { q: 'Does Ayrshare have a free trial?', a: `Yes, 28 days of the Launch plan for first-time customers, and it needs a credit card or Stripe Link to start. Premium, Business and Enterprise are billed at signup. The PostDelegate trial is ${TRIAL_DAYS} days on any plan, with no card.` },
+  { q: 'Does Ayrshare have a free trial?', a: `Yes, 28 days of the Launch plan for first-time customers, with the Max Pack unlocked, and it needs a credit card or Stripe Link to start. Premium, Business and Enterprise are billed at signup. The PostDelegate trial is ${TRIAL_DAYS} days on any plan, with no card.` },
   { q: 'Can Claude or ChatGPT post through Ayrshare?', a: 'Yes. Ayrshare hosts an MCP server with 35 tools and lets you sign in from Claude or ChatGPT. PostDelegate has an MCP server too. In new PostDelegate workspaces, posts an assistant schedules or publishes wait for a person first, and an admin can turn that off.' },
   { q: 'Do I need my own X developer app?', a: 'Yes, with both. Ayrshare asks for your X app’s credentials on each request to X. PostDelegate connects X only through an X developer app you create, and X bills you for API use.' },
 ];
@@ -69,7 +69,7 @@ const jsonLd = comparisonJsonLd({ path, title: 'PostDelegate vs Ayrshare', descr
   <p>Ayrshare sells its AI text endpoints as part of the <a href="https://www.ayrshare.com/docs/additional/maxpack" target="_blank" rel="noopener">Max Pack</a>, an add-on at $300 a month that also covers link shortening, image resizing and more. PostDelegate has no AI charge. An admin adds the workspace’s own <a href="/docs/ai">OpenAI key</a> and OpenAI bills you, or you connect the assistant you already use. If you only need your assistant to write and schedule, you can skip the paid AI in both.</p>
 
   <h2>Networks</h2>
-  <p>Ayrshare publishes to 13 networks and handles WhatsApp messages. It covers LinkedIn company pages, Pinterest and Snapchat, which PostDelegate cannot connect today. It also says TikTok posts go out public. On PostDelegate, TikTok posts from the API or an assistant go to your <a href="/docs/channels/tiktok">TikTok inbox</a>, and you finish them in the TikTok app.</p>
+  <p>Ayrshare publishes to 13 networks and handles WhatsApp messages, in beta. It covers LinkedIn company pages, Pinterest and Snapchat, which PostDelegate cannot connect today. It also says TikTok posts go out public. On PostDelegate, TikTok posts from the API or an assistant go to your <a href="/docs/channels/tiktok">TikTok inbox</a>, and you finish them in the TikTok app.</p>
   <p>PostDelegate reaches places that are not on Ayrshare’s list: Discord, Slack, Mastodon, and blogs on <a href="/docs/channels/wordpress">WordPress</a>, Medium, DEV.to and Hashnode. The <a href="/platforms">platforms page</a> shows what connects today.</p>
 
   <h2>Where Ayrshare is the better pick</h2>
