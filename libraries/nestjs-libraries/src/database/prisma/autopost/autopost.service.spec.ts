@@ -104,6 +104,24 @@ describe('AutopostService SSRF hardening', () => {
     expect(await service.loadUrl('http://8.8.8.8/article')).toContain('hello');
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ redirect: 'manual' });
   });
+
+  it('reads the text of an item page without its scripts and styles', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        '<title>t</title><style>a{}</style><p>hello <b>all</b></p><script>x()</script>'
+      )
+    );
+
+    expect(await service.loadUrl('http://8.8.8.8/article')).toBe('hello all');
+  });
+
+  it('skips an item page nested deeper than a browser would build it', async () => {
+    fetchMock.mockResolvedValue(
+      new Response('<div>'.repeat(5000) + 'hello')
+    );
+
+    expect(await service.loadUrl('http://8.8.8.8/article')).toBe('');
+  });
 });
 
 describe('AutopostService workspace key', () => {

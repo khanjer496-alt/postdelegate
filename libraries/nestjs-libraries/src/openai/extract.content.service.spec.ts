@@ -1,4 +1,4 @@
-import { ExtractContentService } from './extract.content.service';
+import { ExtractContentService, parsePage } from './extract.content.service';
 
 const PUBLIC_PAGE = 'https://8.8.8.8/product';
 const html = (markup: string) =>
@@ -116,6 +116,24 @@ describe('ExtractContentService product briefs', () => {
     await expect(service.extractProductBrief(PUBLIC_PAGE)).rejects.toThrow(
       'Could not read that page'
     );
+  });
+
+  it('rejects a page nested deeper than a browser would build it', async () => {
+    fetchPage.mockResolvedValueOnce(
+      html(`${'<div>'.repeat(5000)}Plan the day with your team.`)
+    );
+
+    await expect(service.extractProductBrief(PUBLIC_PAGE)).rejects.toThrow(
+      'Could not read that page'
+    );
+  });
+
+  it('leaves the frames and style sheets of a page alone', () => {
+    const page = parsePage('<style>a { color: red }</style><iframe></iframe>');
+
+    expect(page.defaultView).toBeNull();
+    expect(page.querySelector('style').sheet).toBeNull();
+    expect(page.querySelector('iframe').contentWindow).toBeNull();
   });
 
   it('constrains the imported brief and rejects pages with only a heading', async () => {

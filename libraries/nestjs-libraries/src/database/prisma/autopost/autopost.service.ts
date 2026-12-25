@@ -7,7 +7,6 @@ import { AutoPost, Integration } from '@prisma/client';
 import { BaseMessage } from '@langchain/core/messages';
 import striptags from 'striptags';
 import { ChatOpenAI, DallEAPIWrapper } from '@langchain/openai';
-import { JSDOM } from 'jsdom';
 import { z } from 'zod';
 import { ChatPromptTemplate } from '@langchain/core/prompts';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
@@ -26,6 +25,7 @@ import {
   readResponseText,
   ssrfSafeFetch,
 } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
+import { parsePage } from '@gitroom/nestjs-libraries/openai/extract.content.service';
 const parser = new Parser();
 
 // feeds and article pages are text, anything bigger is not worth reading
@@ -206,17 +206,13 @@ export class AutopostService {
     try {
       // the url comes from the feed item, so it is attacker-controlled
       const response = await ssrfSafeFetch(url, {}, { allowHttp: true });
-      const loadDom = new JSDOM(
+      const document = parsePage(
         await readResponseText(response, MAX_REMOTE_TEXT_BYTES)
       );
-      loadDom.window.document
-        .querySelectorAll('script')
-        .forEach((s) => s.remove());
-      loadDom.window.document
-        .querySelectorAll('style')
-        .forEach((s) => s.remove());
+      document.querySelectorAll('script').forEach((s) => s.remove());
+      document.querySelectorAll('style').forEach((s) => s.remove());
       // remove all html, script and styles
-      return striptags(loadDom.window.document.body.innerHTML);
+      return striptags(document.body.innerHTML);
     } catch (err) {
       return '';
     }
