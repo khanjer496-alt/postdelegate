@@ -1,13 +1,15 @@
 ---
-import { PLANS, TRIAL_DAYS, planPerks, LAUNCH_OFFER, launchOfferLive } from '../data/plans';
+import { PLANS, TRIAL_DAYS, planPerks, LAUNCH_OFFER, launchOfferLive, type Plan } from '../data/plans';
 import { SITE, authHref } from '../data/site';
 import { AVAILABLE_NETWORKS, FEATURED_LIVE_NETWORKS } from '../data/networks';
 import LogoStack from './LogoStack.astro';
 import NetworkCoverage from './NetworkCoverage.astro';
 import Icon from './Icon.astro';
 import { localeHref, localizeLinks, strings, type Lang } from '../i18n';
-interface Props { heading?: boolean; lang?: Lang }
-const { heading = true, lang = 'en' } = Astro.props;
+// compact: for the home page. No network coverage, Pay now or custom plan, the perks every plan has are listed
+// once, and on phones each card folds to its name, price and trial button (data-phone-fold, Base.astro).
+interface Props { heading?: boolean; compact?: boolean; lang?: Lang }
+const { heading = true, compact = false, lang = 'en' } = Astro.props;
 const t = strings(lang);
 const p = t.pricing;
 const num = (value: number, digits = 0) => value.toLocaleString(t.numberLocale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -19,7 +21,7 @@ const maxChannels = num(Math.max(...PLANS.map((plan) => plan.maxChannels || plan
 const lowest = Math.min(...PLANS.map((plan) => plan.monthly));
 // The launch offer on monthly plans; hidden once it ends (see LAUNCH_OFFER)
 const offer = launchOfferLive() ? LAUNCH_OFFER : null;
-const offerEnds = new Date(LAUNCH_OFFER.ends).toLocaleDateString(lang === 'ar' ? 'ar-u-nu-latn' : t.numberLocale, { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const offerEnds = new Date(LAUNCH_OFFER.ends).toLocaleDateString(t.dateLocale, { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const offerPrice = (monthly: number) => num(monthly * (100 - LAUNCH_OFFER.percent) / 100, 2);
 // Stroke icons for the perk list (24x24, drawn with currentColor).
 const icons: Record<string, string> = {
@@ -28,11 +30,17 @@ const icons: Record<string, string> = {
   posts: 'M5 5h14v14H5zM5 9h14M9 13h6M9 16h4',
   agent: 'M8 9h8M8 13h5M5 4h14v12H9l-4 4z',
   webhook: 'M13 3 5 13h6l-1 8 8-10h-6z',
+  reports: 'M6 3h9l4 4v14H6zM9 17v-3M12.5 17v-6M16 17v-2',
   studio: 'M7 3h10v18H7zM10 9l4 3-4 3z',
   ai: 'M14.5 4.5a4 4 0 1 1-3.9 4.8L4 16v4h4v-2h2v-2h2l1.2-1.2',
 };
+const perks = (plan: Plan) => planPerks(plan, t.perks, t.numberLocale).filter((perk) => !compact || !perk.everyPlan);
+// Fair use is a limit, so on the short list it stays with the Content Studio line.
+const everyPlan = [...(compact ? planPerks(PLANS[0], t.perks, t.numberLocale).filter((perk) => perk.everyPlan).map((perk) => (perk.icon === 'studio' ? `${perk.text} · ${perk.note}` : perk.text)) : []), ...p.everyPlan];
+const Fold = compact ? 'details' : 'div';
+const fold = compact ? { open: true, 'data-phone-fold': '' } : {};
 ---
-<div class="pricing">
+<div class:list={['pricing', { 'is-compact': compact }]}>
   {heading && (
     <div class="pricing-heading">
       <p class="eyebrow">{p.eyebrow}</p>
@@ -40,10 +48,10 @@ const icons: Record<string, string> = {
       <p class="muted">{p.intro(TRIAL_DAYS)}</p>
     </div>
   )}
-  {!heading && <h2 class="sr-only">{p.heading(lowest)}</h2>}
+  {!heading && !compact && <h2 class="sr-only">{p.heading(lowest)}</h2>}
   {/* pricing_viewed fires when half of it is on screen: the switch right above
       the plans, since half of the whole block never fits on a phone */}
-  <NetworkCoverage lang={lang} />
+  {!compact && <NetworkCoverage lang={lang} />}
   {offer && <p class="launch-offer price-monthly-offer" data-offer-ends={offer.ends}>{p.offerBanner(offer.percent, offer.months, offerEnds)}</p>}
   <fieldset class="billing-toggle" data-pulse-scroll="pricing_viewed">
     <legend class="sr-only">{p.billingPeriod}</legend>
@@ -68,36 +76,39 @@ const icons: Record<string, string> = {
         {(['monthly', 'yearly'] as const).map((period) => (
           <div class={`plan-actions price-${period}`}>
             <a href={authHref(lang, 'trial', plan.slug, period)} class:list={['button', { 'button-outline': !plan.popular }]} data-pulse-goal="plan_clicked" data-pulse-goal-plan={plan.slug} data-pulse-goal-period={period}>{p.startTrial}</a>
-            <p class="plan-pay"><a class="text-link" href={authHref(lang, 'pay', plan.slug, period)} data-pulse-goal="pay_clicked" data-pulse-goal-plan={plan.slug} data-pulse-goal-period={period}>{t.launch.payNow}</a></p>
+            {!compact && <p class="plan-pay"><a class="text-link" href={authHref(lang, 'pay', plan.slug, period)} data-pulse-goal="pay_clicked" data-pulse-goal-plan={plan.slug} data-pulse-goal-period={period}>{t.launch.payNow}</a></p>}
           </div>
         ))}
         <div class="plan-channels">
           <p><strong>{plan.channels}</strong> {p.channels}{plan.extraChannelMonthly && <span class="plan-extra price-monthly">{p.extraMonthly(num(plan.extraChannelMonthly), num(plan.maxChannels || plan.channels))}</span>}{plan.extraChannelYearly && <span class="plan-extra price-yearly">{p.extraYearly(num(plan.extraChannelYearly, 2), num(plan.maxChannels || plan.channels))}</span>}</p>
-          <div class="plan-networks"><LogoStack networks={FEATURED_LIVE_NETWORKS} max={5} size="xs" decorative lang={lang} /><small><a href={localeHref(lang, '/platforms')}>{t.launch.choose(AVAILABLE_NETWORKS.length)}</a></small></div>
+          {!compact && <div class="plan-networks"><LogoStack networks={FEATURED_LIVE_NETWORKS} max={5} size="xs" decorative lang={lang} /><small><a href={localeHref(lang, '/platforms')}>{t.launch.choose(AVAILABLE_NETWORKS.length)}</a></small></div>}
         </div>
+        <Fold class="plan-more" {...fold}>
+        {compact && <summary>{p.included}<span class="sr-only">: {plan.name}</span></summary>}
         <ul class="plan-perks">
-          {planPerks(plan, t.perks, t.numberLocale).map((perk) => (
+          {perks(plan).map((perk) => (
             <li>
               <span class="perk-icon" aria-hidden="true">{perk.icon === 'agent' ? <Icon name="claude" class="size-4" /> : <svg viewBox="0 0 24 24"><path d={icons[perk.icon]} /></svg>}</span>
               <span>{perk.text}{perk.note && <small>{perk.note}</small>}</span>
             </li>
           ))}
         </ul>
+        </Fold>
       </article>
     ))}
   </div>
   {/* The same on every plan, so it is listed once under the plans rather than in each card,
       where it pushed the next plan down a whole screen on a phone. */}
-  <div class="plan-every-all">
-    <p class="plan-every">{p.everyPlanTitle}</p>
-    <ul class="plan-every-list">{p.everyPlan.map((item) => <li>{item}</li>)}</ul>
-  </div>
+  <Fold class="plan-every-all" {...fold}>
+    {compact ? <summary class="plan-every">{p.everyPlanTitle}</summary> : <p class="plan-every">{p.everyPlanTitle}</p>}
+    <ul class="plan-every-list">{everyPlan.map((item) => <li>{item}</li>)}</ul>
+  </Fold>
   {/* The trial terms are the same for every plan, so they are said once, under the plans. */}
   <p class="plan-trial">{t.launch.trial(TRIAL_DAYS, lowest)}</p>
-  <div class="plan-custom">
+  {!compact && <div class="plan-custom">
     <div><h3>{p.customTitle}</h3><p>{p.customText(maxChannels)}</p></div>
     <a href={`mailto:${SITE.email}?subject=${encodeURIComponent(p.customSubject)}`} class="button button-outline">{p.talkToUs}</a>
-  </div>
+  </div>}
   <p class="pricing-note muted" set:html={localizeLinks(lang, p.note)} />
 </div>
 {offer && <script is:inline>document.querySelectorAll('[data-offer-ends]').forEach(function(el){if(Date.now()>=Date.parse(el.getAttribute('data-offer-ends')))el.remove()})</script>}
@@ -162,6 +173,13 @@ const icons: Record<string, string> = {
   .pricing-note :global(a) { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
   .pricing-note :global(strong) { color: #fff; font-weight: 700; }
   .pricing-note + .pricing-note { margin-top: 12px; }
+  /* compact: the summaries only show on phones, where Base.astro closes these */
+  .is-compact .plan-more summary { display: none; }
+  .is-compact .plan-channels { margin-top: 20px; padding: 16px 0 0; border: 0; border-top: 1px solid #ffffff1a; border-radius: 0; background: none; }
+  .is-compact .plan-perks { margin-top: 14px; font-size: 14px; }
+  .is-compact .plan-tagline { min-height: 1.5em; }
+  /* four across, this line wraps in some cards only; the buttons below stay level */
+  @media (min-width: 1101px) { .plan-offer { min-height: 2.8em; } }
   @media (max-width: 1100px) { .plan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 600px) {
     .pricing-heading { margin-bottom: 28px; }
@@ -171,6 +189,28 @@ const icons: Record<string, string> = {
     .plan-card { padding: 22px 20px; border-radius: 22px; }
     .plan-custom { flex-direction: column; align-items: flex-start; }
     .plan-every-all { padding: 20px; }
+    .is-compact .plan-grid { gap: 10px; }
+    /* name and price share the first row; the yearly price is one tap away on the switch above */
+    .is-compact .plan-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; padding: 18px 18px 4px; }
+    .is-compact .plan-card > * { grid-column: 1 / -1; }
+    .is-compact .plan-topline { grid-area: 1 / 1; justify-content: flex-start; }
+    .is-compact .plan-card > .plan-tagline { grid-area: 2 / 1; margin-top: 2px; }
+    .is-compact .plan-card > .plan-price { grid-area: 1 / 2 / 3 / 3; flex-direction: column; align-items: flex-end; gap: 4px; margin-top: 0; }
+    .is-compact .plan-price strong { font-size: 32px; }
+    .is-compact .plan-yearly.price-monthly { display: none; }
+    .is-compact .plan-channels { order: 1; margin-top: 10px; padding-top: 0; border: 0; }
+    .is-compact .plan-channels strong { font-size: 16px; letter-spacing: 0; }
+    .is-compact .plan-extra { flex-basis: auto; }
+    .is-compact .plan-offer, .is-compact .plan-yearly.price-yearly { order: 1; margin-top: 4px; }
+    .is-compact .plan-actions, .is-compact .plan-more { order: 2; }
+    .is-compact .plan-card .button { margin-top: 12px; }
+    .is-compact .plan-trial { margin-top: 16px; }
+    .is-compact .pricing-note { margin-top: 16px; }
+    .is-compact .plan-more summary, .is-compact .plan-every { display: flex; align-items: center; justify-content: space-between; min-height: 48px; color: #d1bfff; font-size: 14px; font-weight: 650; letter-spacing: 0; text-transform: none; }
+    .is-compact .plan-more summary::after, .is-compact .plan-every::after { font-size: 20px; font-weight: 400; }
+    .is-compact .plan-perks { margin: 4px 0 14px; }
+    .is-compact .plan-every-all { padding: 4px 18px; }
+    .is-compact .plan-every-list { margin-bottom: 14px; }
   }
 </style>
 

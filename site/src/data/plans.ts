@@ -75,18 +75,20 @@ export const planFeatures = (plan: Plan) => [
 // The pricing card list: what each plan gets you, with an icon key for Pricing.astro.
 // Same facts as planFeatures, worded as results; channels have their own block on the card.
 // The words come from the page's language (src/i18n/locales, `perks`).
-export interface PlanPerk { icon: 'team' | 'solo' | 'posts' | 'agent' | 'webhook' | 'studio' | 'ai'; text: string; note?: string }
+// everyPlan: the same on all plans, so the home page lists it once under the cards.
+export interface PlanPerk { icon: 'team' | 'solo' | 'posts' | 'agent' | 'webhook' | 'reports' | 'studio' | 'ai'; text: string; note?: string; everyPlan?: boolean }
 export interface PlanPerkStrings {
   team: string; solo: string; soloNote: string; posts: string; agent: string; agentNote: string;
-  webhooks: (count: string) => string; webhooksNote: string; studio: string; studioNote: string; ai: string; aiNote: string;
+  webhooks: (count: string) => string; webhooksNote: string; reports: string; reportsNote: string; studio: string; studioNote: string; ai: string; aiNote: string;
 }
 export const planPerks = (plan: Plan, t: PlanPerkStrings, numberLocale = 'en-US'): PlanPerk[] => [
   plan.teamMembers
     ? { icon: 'team', text: t.team }
     : { icon: 'solo', text: t.solo, note: t.soloNote },
-  { icon: 'posts', text: t.posts },
-  { icon: 'agent', text: t.agent, note: t.agentNote },
+  { icon: 'posts', text: t.posts, everyPlan: true },
+  { icon: 'agent', text: t.agent, note: t.agentNote, everyPlan: true },
   { icon: 'webhook', text: t.webhooks(plan.webhooks.toLocaleString(numberLocale)), note: t.webhooksNote },
-  { icon: 'studio', text: t.studio, note: t.studioNote },
-  { icon: 'ai', text: t.ai, note: t.aiNote },
+  ...(plan.reports ? [{ icon: 'reports' as const, text: t.reports, note: t.reportsNote }] : []),
+  { icon: 'studio', text: t.studio, note: t.studioNote, everyPlan: true },
+  { icon: 'ai', text: t.ai, note: t.aiNote, everyPlan: true },
 ];

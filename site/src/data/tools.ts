@@ -83,8 +83,8 @@ export function tieredMonthly(t: Tool, plan: string, units: number): number {
 
 // The oldest `checked` date among the tools on a page: the page's "Prices checked on" date.
 export const checkedOn = (tools: Tool[]) => tools.map((t) => t.checked).sort()[0];
-export const formatDate = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+export const formatDate = (iso: string, locale = 'en-US') =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
 // The cheapest PostDelegate plan that covers a number of channels, from plans.ts.
 export const planFor = (channels: number): Plan =>

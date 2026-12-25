@@ -1,5 +1,5 @@
 import { API_POSTS_PER_HOUR } from './plans';
-// Questions people ask before paying, shown on /pricing (with FAQPage schema). The home page has its own six in src/i18n.
+// Questions people ask before paying, shown on /pricing (with FAQPage schema). The home page has its own in src/i18n.
 // Every answer is checked against the docs: billing, approvals, API rate limits and the privacy policy.
 export const BUYER_FAQ:{q:string;a:string}[]=[
  {q:'Will scheduled posts get less reach than posting by hand?',a:'PostDelegate publishes through each network’s own API or bot integration, the same route other schedulers use. Reach depends on your content, your timing and each network’s algorithm. No scheduler can promise reach, and we do not claim to change it either way.'},
