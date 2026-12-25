@@ -110,7 +110,7 @@ If you are comparing servers, these questions separate a useful one from a risky
 - Which networks can actually be connected today, and which are only on a roadmap?
 - Who pays for the AI?
 
-For how other schedulers answer some of these, our list of [social media MCP servers](/best/social-media-mcp-servers) links each vendor's own documentation, and says which plans include MCP and which servers cannot publish.
+For how other schedulers answer some of these, our list of [social media MCP servers](/best/social-media-mcp-servers) links each vendor's own documentation, and says which plans include MCP and which servers cannot publish. If you use Buffer today, see [Buffer alternatives with an MCP server](/alternatives/buffer-with-mcp).
 
 ## Next steps
 

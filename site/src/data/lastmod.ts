@@ -125,6 +125,12 @@ for (const path of [
   '/compare/postiz', '/compare/postiz-vs-blotato',
 ]) LASTMOD[path] = visibilityRelease;
 
+// Three comparisons and the Buffer MCP page, with the pages that link to them.
+for (const path of [
+  '/compare', '/compare/ayrshare', '/compare/buffer', '/compare/post-bridge', '/compare/postgale', '/compare/trypost',
+  '/alternatives', '/alternatives/buffer-with-mcp', '/guides/social-media-mcp-server',
+]) LASTMOD[path] = '2026-12-25';
+
 // The REST API takes the key with or without Bearer, and the date check tells when a date has passed.
 for (const path of [
   '/api', '/ar/api', '/de/api', '/es/api', '/fr/api', '/it/api', '/pt/api', '/mcp', '/docs/api', '/docs/mcp', '/docs/mcp/tools',

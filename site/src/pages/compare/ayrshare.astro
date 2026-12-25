@@ -1,0 +1,94 @@
+---
+import Doc from '../../layouts/Doc.astro';
+import CompareTable from '../../components/CompareTable.astro';
+import AppShot from '../../components/AppShot.astro';
+import Faq from '../../components/Faq.astro';
+import { SITE, CTA_LABEL } from '../../data/site';
+import { API_POSTS_PER_HOUR, PLANS, TRIAL_DAYS } from '../../data/plans';
+import { AVAILABLE_NETWORKS, waitingConnectList } from '../../data/networks';
+import { tool, planFor, comparisonJsonLd, formatDate } from '../../data/tools';
+import { lastmodFor } from '../../data/lastmod';
+const [starter, team, pro, ultimate] = PLANS;
+// Ayrshare facts come from src/data/tools/ayrshare.json (monthly billing, re-checked every 90 days).
+const them = tool('ayrshare');
+const rows = [
+  { feature: 'What it is', us: 'A scheduling app with a calendar, approvals, an API and an MCP server', them: 'A social media API that you build into your own product, with a dashboard for your internal use' },
+  { feature: 'What you pay for', us: 'Connected channels. Each account you connect counts as one', them: 'Social profiles. One customer, brand or location is one profile, with any number of networks' },
+  { feature: 'Monthly plans', us: PLANS.map((p) => `${p.name} $${p.monthly} (${p.channels} channels)`).join(', '), them: them.plans!.value },
+  { feature: 'Free trial', us: `${TRIAL_DAYS} days on any plan, no credit card needed`, them: them.trial!.value },
+  { feature: 'Team members', us: `Unlimited on ${team.name}, ${pro.name} and ${ultimate.name}; none on ${starter.name}`, them: them.teams!.value },
+  { feature: 'Approval before publishing', us: 'A workspace rule. In new workspaces it is on for posts from MCP assistants and the PostDelegate Agent. API and CLI posts skip it unless an admin includes them', them: 'A field on each post request, requiresApproval, which is off by default' },
+  { feature: 'Networks', us: `${AVAILABLE_NETWORKS.length} networks included. X and Reddit each need your own developer app, and Reddit is for personal, non-commercial use. ${waitingConnectList} are on the waitlist`, them: them.networks!.value },
+  { feature: 'MCP server', us: 'On every plan', them: them.mcp!.value },
+  { feature: 'AI writing', us: 'Your own OpenAI key, or the assistant you connect. PostDelegate never charges for AI', them: 'Part of the Max Pack, $300 a month on Launch and Business, included on Enterprise. Premium does not offer it' },
+  { feature: 'Posting volume by API', us: `Unlimited posts a month; ${API_POSTS_PER_HOUR} create-post requests an hour for each workspace`, them: 'Unlimited API calls and posts on every plan; API rate limits rise from Launch' },
+];
+const faq = [
+  { q: 'Is PostDelegate an Ayrshare alternative?', a: 'It is if you want to run your own accounts, or your clients’ accounts, from a calendar, with an API on the side. It is not a replacement if your own customers need to connect their accounts inside your product. Ayrshare is made for that.' },
+  { q: 'How much does Ayrshare cost for one brand?', a: `Premium is $149 a month for one social profile and one user, billed monthly. That profile can hold an account on every network Ayrshare supports. PostDelegate ${starter.name} is $${starter.monthly} a month for ${starter.channels} channels and one user.` },
+  { q: 'Does Ayrshare have a free trial?', a: `Yes, 28 days of the Launch plan for first-time customers, with the Max Pack unlocked, and it needs a credit card or Stripe Link to start. Premium, Business and Enterprise are billed at signup. The PostDelegate trial is ${TRIAL_DAYS} days on any plan, with no card.` },
+  { q: 'Can Claude or ChatGPT post through Ayrshare?', a: 'Yes. Ayrshare hosts an MCP server with 35 tools and lets you sign in from Claude or ChatGPT. PostDelegate has an MCP server too. In new PostDelegate workspaces, posts an assistant schedules or publishes wait for a person first, and an admin can turn that off.' },
+  { q: 'Do I need my own X developer app?', a: 'Yes, with both. Ayrshare asks for your X app’s credentials on each request to X. PostDelegate connects X only through an X developer app you create, and X bills you for API use.' },
+];
+const title = 'Ayrshare Alternative: PostDelegate vs Ayrshare Compared';
+const description = 'Ayrshare is a social media API priced per social profile, from $149 a month. See when a scheduling app with an API fits better, with costs worked out.';
+const path = '/compare/ayrshare';
+const jsonLd = comparisonJsonLd({ path, title: 'PostDelegate vs Ayrshare', description, section: { name: 'Compare', path: '/compare' }, faq, published: '2026-12-25', modified: lastmodFor(path)! });
+---
+<Doc title={title} description={description} h1="PostDelegate vs Ayrshare." eyebrow="Compare" lead={`Choose Ayrshare if you are building social posting into your own product. Choose PostDelegate if you want an app to plan, approve and publish posts yourself, from $${starter.monthly} a month, with an API when you need one.`} jsonLd={jsonLd}>
+  <a slot="actions" href={SITE.signup} data-pulse-goal="trial_clicked" class="button">{CTA_LABEL}</a>
+  <a slot="actions" href={them.site} class="button button-outline" target="_blank" rel="noreferrer">Visit Ayrshare</a>
+  <h2>An API or an app</h2>
+  <p>Ayrshare’s <a href={them.pricingUrl} target="_blank" rel="noopener">pricing page</a> puts it in one line: “Built for Products, Not Seats.” Your developers call one API, and your customers connect their social accounts from inside your product. There is also a dashboard where you can publish by hand, read analytics and answer comments. Ayrshare’s <a href="https://www.ayrshare.com/docs/dashboard/overview" target="_blank" rel="noopener">docs</a> say the dashboard is for your internal use only and should not be given to your users.</p>
+  <p>PostDelegate starts from the other end. The calendar, the composer and the approval list are the product, and people use them every day. The <a href="/docs/api">REST API</a>, <a href="/docs/webhooks">webhooks</a> and <a href="/docs/mcp">MCP server</a> let scripts and assistants work on that same calendar.</p>
+  <AppShot
+    shot="calendar"
+    caption="PostDelegate's calendar in month view: the part of the product that people work in every day."
+  />
+
+  <h2>At a glance</h2>
+  <CompareTable other="Ayrshare" rows={rows} />
+  <p>We read Ayrshare’s pricing page and docs on {formatDate(them.checked)}. Prices are monthly USD list prices before tax. See <a href="/pricing">PostDelegate plans</a>.</p>
+
+  <h2>What the two prices count</h2>
+  <p>This is the part that is easy to get wrong. An Ayrshare social profile is one customer, brand or location. It can hold Instagram, TikTok, LinkedIn and the rest, and still counts once. A PostDelegate channel is one connected account, so a brand on five networks uses five channels.</p>
+  <ul>
+    <li><strong>One brand on five networks.</strong> Ayrshare: one profile, Premium, $149 a month. PostDelegate: five channels, {planFor(5).name}, ${planFor(5).monthly} a month.</li>
+    <li><strong>Ten clients on three networks each.</strong> Ayrshare: ten profiles, Launch, $299 a month. PostDelegate: 30 channels, {planFor(30).name}, ${planFor(30).monthly} a month.</li>
+    <li><strong>Thirty clients on three networks each.</strong> Ayrshare: 30 profiles, Business, $599 a month. PostDelegate: 90 channels, {planFor(90).name}, ${planFor(90).monthly} a month.</li>
+  </ul>
+  <p>The lower number does not make the two equal. Ayrshare’s price pays for an API your customers never see, custom branding from Launch, and posting on behalf of many users. If you need that, a scheduling app will not do the job at any price. Ayrshare’s cost per profile also falls with size: on Business, profiles 31 to 100 are $8.99 each, and 101 to 500 are $3.49 each.</p>
+
+  <h2>Who says yes before a post goes out</h2>
+  <p>Both can hold a post for approval. The difference is who decides that it should be held.</p>
+  <p>In Ayrshare, the request decides. Your code sends <code>requiresApproval: true</code> with a post, and the post waits until it is approved through the API or the dashboard. The <a href="https://www.ayrshare.com/docs/apis/post/post" target="_blank" rel="noopener">Post reference</a> gives the field a default of false, so a request that leaves it out is not held. That suits a product where you design the review step yourself.</p>
+  <p>In PostDelegate, the workspace decides. An admin sets the rule once under <a href="/docs/approvals#posts-from-ai-agents">Settings &gt; Approvals</a>. New workspaces start with approval on for posts from Claude, ChatGPT and other MCP clients, and from the PostDelegate Agent. An assistant’s draft stays a draft. When it tries to schedule or publish, the post waits in the Approvals inbox, whatever the prompt said. An admin can turn this off.</p>
+  <p>One warning for developers: posts sent through PostDelegate’s REST API or CLI skip approval by default. If your script should wait for a person too, turn on <strong>Also require approval for API and CLI posts</strong>.</p>
+
+  <h2>AI costs</h2>
+  <p>Ayrshare sells its AI text endpoints as part of the <a href="https://www.ayrshare.com/docs/additional/maxpack" target="_blank" rel="noopener">Max Pack</a>, an add-on at $300 a month that also covers link shortening, image resizing and more. PostDelegate has no AI charge. An admin adds the workspace’s own <a href="/docs/ai">OpenAI key</a> and OpenAI bills you, or you connect the assistant you already use. If you only need your assistant to write and schedule, you can skip the paid AI in both.</p>
+
+  <h2>Networks</h2>
+  <p>Ayrshare publishes to 13 networks and handles WhatsApp messages, in beta. It covers LinkedIn company pages, Pinterest and Snapchat, which PostDelegate cannot connect today. It also says TikTok posts go out public. On PostDelegate, TikTok posts from the API or an assistant go to your <a href="/docs/channels/tiktok">TikTok inbox</a>, and you finish them in the TikTok app.</p>
+  <p>PostDelegate reaches places that are not on Ayrshare’s list: Discord, Slack, Mastodon, and blogs on <a href="/docs/channels/wordpress">WordPress</a>, Medium, DEV.to and Hashnode. The <a href="/platforms">platforms page</a> shows what connects today.</p>
+
+  <h2>Where Ayrshare is the better pick</h2>
+  <ul>
+    <li>Your customers must connect their own accounts inside your software, under your brand.</li>
+    <li>You send more than {API_POSTS_PER_HOUR} create-post requests an hour, or need direct messages, reviews or ads through an API.</li>
+    <li>You need Pinterest, Snapchat or LinkedIn company pages.</li>
+    <li>Your bill should follow the number of customers, not the number of accounts each one connects.</li>
+  </ul>
+  <h2>Where PostDelegate fits</h2>
+  <ul>
+    <li>You are a team or an agency posting for yourselves or for clients, and nobody wants to build an interface.</li>
+    <li>Clients should approve posts from a <a href="/docs/approvals#client-approval-links">link, without an account</a>.</li>
+    <li>You want an assistant to fill the calendar, with a person’s yes required by the workspace and not by the prompt.</li>
+    <li>You want to try the API on a {TRIAL_DAYS}-day trial without a card.</li>
+  </ul>
+
+  <h2>Questions</h2>
+  <Faq items={faq} />
+  <p>Comparing APIs? See <a href="/best/social-media-scheduling-apis">social media scheduling APIs</a> and <a href="/compare/postgale">PostDelegate vs Postgale</a>, another service built for agents. All our pages are on the <a href="/compare">compare page</a>. PostDelegate is open source (AGPL-3.0). See <a href="/licenses">/licenses</a>.</p>
+  <p>PostDelegate is operated independently by {SITE.operator} and is not affiliated with or endorsed by Ayrshare. The Ayrshare name belongs to its owner.</p>
+</Doc>

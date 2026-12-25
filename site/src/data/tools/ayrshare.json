@@ -3,7 +3,7 @@
   "slug": "ayrshare",
   "site": "https://www.ayrshare.com",
   "pricingUrl": "https://www.ayrshare.com/pricing/",
-  "checked": "2026-12-24",
+  "checked": "2026-12-25",
   "kind": { "value": "Social media API for products, SaaS platforms and agencies", "src": "https://www.ayrshare.com/pricing/" },
   "hosting": { "value": "Hosted API", "src": "https://www.ayrshare.com/social-media-publishing-api/" },
   "pricingModel": { "value": "Per active social profile, not per account, user or seat. One profile is one customer, brand or location with any number of networks connected", "src": "https://www.ayrshare.com/pricing/" },
