@@ -22,6 +22,8 @@ const factsRelease = '2026-12-23';
 // The Claude plugin, and what Medium and TikTok posts need.
 const pluginRelease = '2026-12-24';
 const visibilityRelease = '2026-12-24';
+// The home page rewritten around approving what an assistant drafts, and client reports on the plan cards.
+const homeRelease = '2026-12-25';
 for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
   LASTMOD[lang || '/'] = metaRelease;
   LASTMOD[lang + '/pricing'] = metaRelease;
@@ -100,10 +102,11 @@ LASTMOD['/compare/buffer-vs-metricool'] = auditRelease;
 
 // Facts re-read against the code and vendor pages, a Claude and Instagram guide, and a Blotato page.
 for (const lang of ['', '/ar', '/de', '/es', '/fr', '/it', '/pt']) {
-  LASTMOD[lang || '/'] = visibilityRelease;
+  LASTMOD[lang || '/'] = homeRelease;
   for (const page of [
-    '/agents', '/alternatives', '/api', '/claude-cowork', '/codex', '/compare', '/mcp', '/platforms', '/pricing',
+    '/agents', '/alternatives', '/api', '/claude-cowork', '/codex', '/compare', '/mcp', '/platforms',
   ]) LASTMOD[lang + page] = visibilityRelease;
+  LASTMOD[lang + '/pricing'] = homeRelease;
 }
 for (const path of [
   '/best/bluesky-schedulers', '/best/mastodon-schedulers', '/best/social-media-schedulers-for-multiple-accounts',
@@ -126,6 +129,12 @@ for (const path of [
 for (const path of [
   '/compare', '/compare/ayrshare', '/compare/buffer', '/compare/post-bridge', '/compare/postgale', '/compare/trypost',
   '/alternatives', '/alternatives/buffer-with-mcp', '/guides/social-media-mcp-server',
+]) LASTMOD[path] = '2026-12-25';
+
+// The REST API takes the key with or without Bearer, and the date check tells when a date has passed.
+for (const path of [
+  '/api', '/ar/api', '/de/api', '/es/api', '/fr/api', '/it/api', '/pt/api', '/mcp', '/docs/api', '/docs/mcp', '/docs/mcp/tools',
+  '/guides/schedule-social-media-posts-with-claude', '/guides/social-media-mcp-server',
 ]) LASTMOD[path] = '2026-12-25';
 
 export const lastmodFor = (pathname: string): string | undefined =>

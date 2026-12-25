@@ -135,7 +135,7 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 
 <h2>If something does not work</h2>
 <ul>
-<li><strong>A 401, or "Invalid API Key or OAuth token".</strong> The key was rotated, mistyped or sent in the wrong form. The MCP address takes the key with or without the word Bearer in front.</li>
+<li><strong>A 401, or "Invalid API Key or OAuth token".</strong> The key was mistyped, rotated or revoked. The MCP address takes the key with or without the word Bearer in front.</li>
 <li><strong>The browser sign-in window never opens.</strong> Your client may not support OAuth for remote servers. Use the API key address instead.</li>
 <li><strong>"redirect_uri host is not a verified domain".</strong> A web client is trying to register a callback outside the allowed list. Use a local client or the API key address.</li>
 <li><strong>A tool is missing.</strong> The server lists only the tools your connection address offers. See the <a href="/docs/mcp/tools">tools reference</a>.</li>
@@ -148,6 +148,8 @@ const mcpBody = `<h2>What an MCP server does for your social calendar</h2>
 const en = {
   // BCP 47 tag for formatting numbers (1,000). Arabic uses Western digits, like the prices.
   numberLocale: 'en-US',
+  // month and weekday names; the same as numberLocale except in Arabic
+  dateLocale: 'en-US',
   launch: {
     available: (count: number) => `${count} networks available today`,
     examples: "Instagram Business & Creator · Threads · Facebook Pages",
@@ -166,7 +168,7 @@ const en = {
     skipToContent: 'Skip to content',
     homeLabel: 'PostDelegate home',
     // alt text of /og.png, the share image of the pages with no card of their own (src/data/og-cards.mjs)
-    ogImageAlt: 'PostDelegate logo and the line “Put your social media on autopilot with your favorite AI” on a dark background',
+    ogImageAlt: 'PostDelegate logo and the line “Your AI drafts the posts. You approve what goes out.” on a dark background',
   },
   header: {
     mainNav: 'Main navigation',
@@ -210,7 +212,7 @@ const en = {
     follow: 'Follow PostDelegate', featuredOn: 'Featured on', trialDetails: 'Trial details', signInHelp: 'Sign-in help',
     rights: 'All rights reserved.',
     source: 'Source code',
-    trademarks: 'Network names and logos belong to their respective owners.',
+    trademarks: 'Network and assistant names and logos belong to their respective owners.',
   },
   cookies: {
     title: 'Cookies',
@@ -263,6 +265,7 @@ const en = {
     posts: 'Unlimited posts per month',
     agent: 'Claude, ChatGPT and scripts', agentNote: 'MCP server and public REST API',
     webhooks: (count: string) => `${count} webhooks`, webhooksNote: 'Tell your own tools when a post goes out',
+    reports: 'Client PDF reports', reportsNote: 'With your name and logo',
     studio: 'Content Studio vertical videos', studioNote: 'Fair use',
     ai: 'AI on your own OpenAI key', aiNote: 'No AI markup, no credit cap',
   },
@@ -283,6 +286,8 @@ const en = {
     startTrial: 'Start free trial',
     trialNote: (days: number) => `${days} days free · no card`,
     channels: 'channels',
+    // phones: opens the rest of a plan card on the home page
+    included: 'What’s included',
     extraMonthly: (price: string, max: string) => `then $${price}/month each, up to ${max}`,
     extraYearly: (price: string, max: string) => `then $${price}/year each, up to ${max}`,
     anyLive: (count: number) => `Any of ${count} live networks`,
@@ -298,75 +303,104 @@ const en = {
     note: 'Prices in USD. Bring your own OpenAI key or assistant — no AI markup. See <a href="/docs/billing">plans and billing</a>.',
   },
   buyerFaq: BUYER_FAQ as QA[],
-  // The home page (HomePage.astro), top to bottom: hero, how it works, networks, features,
-  // bring your own AI, pricing, compare, FAQ and the closing call to action.
+  // The home page (HomePage.astro), top to bottom: hero with a working sample, your AI, features,
+  // networks, the price comparison, pricing, FAQ and the closing call to action.
   home: {
+    // ApprovalPreview.astro: one request to Claude and the drafts it leaves in PostDelegate.
+    // The times in `ask`, `posts` and `approved` are the same event, so change them together, with the Friday 10:00 slot in ApprovalPreview.astro.
     preview: {
-      tryApproval: "Try the demo",
-      sample: "Sample post",
-      draft: "New roast this Saturday. Join us for a free tasting.",
-      revised: "New roast this Saturday. Join us for a free tasting from 9 to 11 am.",
-      edit: "Add tasting hours",
-      approve: "Approve",
-      reset: "Start over",
-      edited: "Hours added",
-      time: "Friday · 10:00",
+      label: 'Sample: one request to Claude and three drafts to approve',
+      tryApproval: 'Try the demo',
+      sample: 'Sample',
+      asking: 'You ask Claude',
+      ask: 'Lumen Coffee has a free tasting this Saturday, 9 to 11 am. Write a post for Instagram, Threads and Google Business for Friday at 10. Use the tasting photo from my library.',
+      waiting: 'PostDelegate · Approvals',
+      posts: {
+        instagram: 'New roast this Saturday. Join us for a free tasting from 9 to 11 am.',
+        threads: 'Free tasting this Saturday, 9 to 11 am. Come try the new roast.',
+        google_business: 'Join us this Saturday from 9 to 11 am for a free tasting of our new roast.',
+      },
+      revised: 'New roast this Saturday. Join us for a free tasting from 9 to 11 am. Bring a friend.',
+      draft: 'Three drafts are waiting. Nothing goes out yet.',
+      edit: 'Add “Bring a friend.”',
+      edited: 'Instagram draft updated. Nothing goes out yet.',
+      approve: 'Approve all three',
+      approved: 'Approved. All three go out Friday at 10:00.',
+      reset: 'Start over',
     },
     title: "PostDelegate | Agentic AI Scheduler for Social Media",
     description: (count: number) => `PostDelegate is an agentic AI scheduler for social media. Plan, write, and schedule posts across ${count} networks with AI agents. Review it all in one calendar.`,
     appDescription: "PostDelegate is an agentic AI scheduler for social media. Connect Claude, ChatGPT, or another compatible agent to plan a campaign, tailor each post to its channel, and schedule it. You can review the full calendar, share posts with clients, or write them yourself.",
     appFeatures: ['Visual content calendar', 'Post composer with per-channel settings', 'Content Studio: vertical 1080×1920 videos with a hook line or word-by-word captions', 'Bulk video scheduling across your posting time slots', 'Bulk post import from CSV', 'Daily views gained analytics for YouTube channels', 'YouTube publish later and AI content label', 'Media library', 'Workspaces and team members', 'MCP server and REST API on every plan', 'Bring your own AI: Claude or ChatGPT over MCP, or your own OpenAI key', 'Agent files for Claude, ChatGPT, Cursor and coding agents'],
-    h1: "Put your social media on autopilot with ",
-    h1Mark: "your favorite AI",
-    lead: (count: number) => `Plan Instagram Reels, Threads posts and more across ${count} networks with your AI assistant. Review every draft in one calendar before it goes out.`,
+    h1: 'Your AI drafts the posts. ',
+    h1Mark: 'You approve',
+    h1End: ' what goes out.',
+    lead: (count: number) => `PostDelegate is a social media scheduler that works with Claude and other AI assistants. Ask for a post in chat, check the drafts, and approve them. PostDelegate publishes to ${count} networks on schedule.`,
     startTrial: (days: number) => `Start a ${days}-day trial for $0`,
     trialNote: (price: number) => `No card needed. Then from $${price}/month.`,
-    mcpLink: 'See how MCP works',
-    cardScheduled: 'Scheduled',
-    cardDraft: 'Draft ready to review',
-    stepsTitle: 'How it works',
-    steps: ["Draft with your AI.", "Review the channel previews.", "Schedule the posts."],
-    modeLabel: 'How do you want to post?',
-    modeAi: "Use your AI",
-    modeClassic: "Write it yourself",
-    classicSteps: ["Write your post.", "Adapt it for each channel.", "Pick a time to publish."],
-    channelsEyebrow: 'Live networks',
-    channelsTitle: (count: number) => `Schedule to ${count} networks from one calendar.`,
-    featuresEyebrow: 'Inside PostDelegate',
-    featuresTitle: 'A social media scheduler with a calendar, approvals and video.',
-    // same order as the cards in HomePage.astro: calendar, approvals, Content Studio, bulk video
-    features: [
-      { title: 'Calendar', text: 'Every channel’s week in one view, with drafts and scheduled posts side by side.' },
-      { title: 'Client approvals', text: 'Send a link and your client approves or asks for changes, no account needed.' },
-      { title: 'Content Studio', text: 'Turn a clip into a captioned vertical video, ready to schedule.' },
-      { title: 'Bulk video', text: 'Drop in up to 50 videos and PostDelegate spreads them across your posting slots.' },
-    ] as Card[],
-    demoAlt: 'The PostDelegate calendar in week view: a labeled sidebar, a channel strip for three example brands (Harbor Fitness, Lumen Coffee and Northwind), a week of scheduled, published and draft posts, and a This week panel with approval actions',
-    aiEyebrow: 'Bring your own AI',
-    aiTitleA: 'No AI markup. Use the assistant',
-    aiTitleB: 'you already ',
-    aiMark: 'pay for.',
-    aiIntro: 'Connect Claude or ChatGPT over MCP, or add your own OpenAI key. You pay the provider’s own rates, and we never resell AI credits.',
-    aiLinksLabel: 'Ways to connect your AI',
+    aiTitle: 'Works with the assistant you already use.',
+    aiIntro: 'Connect it once, then ask for posts in a normal chat. We charge nothing for AI: no credits and no markup.',
+    claudeText: 'Every Claude plan can connect, Free included. Find PostDelegate in Claude’s connectors directory, choose Connect, sign in, and ask for your first post.',
+    claudeLink: 'Set up Claude',
+    claudeNote: 'PostDelegate is not affiliated with or endorsed by Anthropic or OpenAI.',
     aiProof: 'PostDelegate is listed in <a class="text-link" href="https://claude.ai/directory/postdelegate" target="_blank" rel="noopener">Claude’s connectors directory</a>. The source code is public under the <a class="text-link" href="/licenses">AGPL-3.0 license</a>.',
-    pricingEyebrow: 'Pricing',
+    aiPlansTitle: 'Other assistants, and the plans that can connect',
+    // the plans come from the table in /docs/mcp; bots covers Grok Bot, Meta Muse and OpenBot
+    aiPlans: {
+      chatgpt: 'Business, Enterprise and Edu.',
+      codex: 'Your ChatGPT plan.',
+      cursor: 'Your Cursor plan.',
+      bots: 'Accounts that can add custom connectors.',
+      other: 'Any other app that supports MCP, or your own code.',
+    },
+    aiApprovalTitle: 'Assistant posts wait for you.',
+    aiApprovalText: 'In a new workspace, a post your assistant schedules is held until a person approves it in PostDelegate. The assistant can’t approve its own posts. An admin can change this in Settings.',
+    aiSelf: 'No assistant? Write and schedule posts yourself, or add your own OpenAI key for help in the composer.',
+    featuresTitle: 'A social media scheduler with a calendar, approvals and video.',
+    // same order as the pictures in HomePage.astro
+    features: {
+      approvals: { title: 'Clients approve from a link', text: 'Send a link and your client sees the post as it will look. They approve it or request changes, with no account to create.' },
+      calendar: { title: 'One calendar for every channel', text: 'Drafts, posts in review and scheduled posts sit side by side. Filter by client, and drag a post to another day to move it.' },
+      studio: { title: 'Content Studio', text: 'Turn a clip into a captioned vertical video, ready to schedule.' },
+      bulk: { title: 'Bulk video', text: 'Drop in up to 50 videos and PostDelegate spreads them across your posting slots.' },
+    },
+    learnMore: 'Learn more',
+    client: {
+      alt: 'A sample client approval page: a post for Lumen Coffee with a note from the client and buttons to approve or request changes',
+      note: 'Looks great. Can we say there is parking behind the café?',
+      from: 'Maya, Lumen Coffee',
+      approve: 'Approve',
+      changes: 'Request changes',
+    },
+    calendarAlt: 'Part of the PostDelegate calendar: published, scheduled, in review and draft posts for several channels, side by side on each day',
+    studioAlt: 'A vertical video of a coffee cup with a caption across the lower third',
+    studioCaption: 'Slow pour, big flavor',
+    bulkAlt: 'Four videos, each placed in its own posting slot during the week',
+    demoAlt: 'The PostDelegate calendar in week view: a labeled sidebar, a channel strip for three example brands (Harbor Fitness, Lumen Coffee and Northwind), a week of scheduled, published and draft posts, and a This week panel with approval actions',
+    channelsTitle: (count: number) => `Schedule to ${count} networks from one calendar.`,
+    instagramNote: '<b>Instagram</b> needs a Business or Creator account.',
+    tiktokNote: '<b>TikTok</b> posts from an assistant or a bulk upload arrive in your TikTok inbox, and you finish them in the TikTok app within 24 hours. Posts sent straight from the composer are visible only to you until TikTok finishes its audit.',
+    // p: the channel count compared and the monthly price of each side, from plans.ts and tools/buffer.json
+    switchTitle: (p: { channels: number; us: number; them: number }) => `${p.channels} channels with a team: $${p.us} a month, not $${p.them}.`,
+    switchText: (channels: number) => `Buffer’s Team plan charges for each channel. Ours is one price for ${channels} channels and as many teammates as you need.`,
+    switchSource: (p: { rate: number; url: string; date: string }) => `Monthly billing, in USD. Buffer Team costs $${p.rate} per channel on <a href="${p.url}" target="_blank" rel="noopener">Buffer’s pricing page</a>, checked on ${p.date}.`,
     pricingTitle: "Choose a plan by channel count.",
     pricingMore: 'Compare every plan',
-    compareLine: '<b>Switching?</b> Compare with <a href="/compare/buffer">Buffer</a> · <a href="/compare/hootsuite">Hootsuite</a> · <a href="/compare/publer">Publer</a>',
-    faqTitle: 'Frequently asked ',
-    faqMark: 'questions.',
+    compareLine: 'Full comparisons: <a href="/compare/buffer">Buffer</a> · <a href="/compare/hootsuite">Hootsuite</a> · <a href="/compare/publer">Publer</a>',
+    faqTitle: 'Frequently asked questions.',
     // p: live network count and names (from networks.ts), trial days and the lowest monthly price (from plans.ts)
     faq: (p: { count: number; live: string; days: number; price: number }) => [
-      { q: 'What is PostDelegate?', a: "PostDelegate is an agentic AI scheduler for social media. Connect Claude, ChatGPT, or another compatible agent to plan a campaign, tailor each post to its channel, and schedule it. You can review the full calendar, share posts with clients, or write them yourself." },
-      { q: 'Do I need a credit card for the trial?', a: `No. You can try any plan free for ${p.days} days without a card, or choose Pay now to skip the trial. After ${p.days} days, pick a plan to keep publishing, from $${p.price}/month. If you don’t choose a plan, your workspace pauses and your posts are kept.` },
+      { q: 'What is PostDelegate?', a: 'PostDelegate is a social media scheduler that works with the AI assistant you already use. Ask Claude or another connected assistant for posts, check the drafts in one calendar, and approve what goes out. You can also write and schedule every post yourself.' },
+      { q: 'Can my assistant post without asking me?', a: 'Not in a new workspace. A post your assistant schedules waits in Approvals until a person approves it in PostDelegate, and an assistant can’t approve its own posts. A workspace admin can turn this off. Posts sent through the REST API or the CLI skip approval unless an admin turns it on for them too. See <a href="/docs/approvals">approvals</a>.' },
+      { q: 'Do I need a credit card for the trial?', a: `No. You can try any plan free for ${p.days} days without a card. Add a card before the trial ends to keep your plan, from $${p.price}/month. If you don’t choose a plan, your workspace pauses and your posts are kept. You can also skip the trial with Pay now on the <a href="/pricing">pricing page</a>.` },
       { q: 'Which networks can I connect?', a: `${p.count} today: ${p.live}. Connect a Business or Creator account through Instagram Login. Connect your Threads profile separately. LinkedIn company Pages and Pinterest are still awaiting approval. X works only through your own X developer app, and X bills you for API use. See <a href="/platforms">platform status</a>.` },
-      { q: 'Is there a mobile app?', a: 'Yes. The <a href="https://apps.apple.com/app/postdelegate/id6849833829">iPhone app</a> needs iOS 17 or later. You can plan your week, write drafts, attach a photo, schedule posts and review posts that wait for approval. The <a href="https://play.google.com/store/apps/details?id=com.postdelegate.app">Android app</a> shows your calendar, including drafts from your AI assistants. You can write posts, attach photos or an MP4 video, and save or schedule them.' },
       { q: 'How much does the AI cost?', a: 'Nothing from us. Connect the assistant you already pay for over MCP, or add your own OpenAI key and pay OpenAI directly. There are no AI credits and no markup.' },
+      { q: 'Is my data safe?', a: 'Connection tokens and the credentials you enter are encrypted at rest, and off-site backups are encrypted before they leave the server. Uploaded media is served from public links, so upload only what you intend to publish. Read the <a href="https://app.postdelegate.com/legal/privacy/">privacy policy</a> and the <a href="/licenses">source code (AGPL-3.0)</a>.' },
+      { q: 'Is there a mobile app?', a: 'Yes. The <a href="https://apps.apple.com/app/postdelegate/id6849833829">iPhone app</a> needs iOS 17 or later. You can plan your week, write drafts, attach a photo, schedule posts and review posts that wait for approval. The <a href="https://play.google.com/store/apps/details?id=com.postdelegate.app">Android app</a> shows your calendar, including drafts from your AI assistants. You can write posts, attach photos or an MP4 video, and save or schedule them.' },
       { q: 'Can I cancel anytime?', a: 'Yes. A workspace admin cancels from Billing, and the plan runs to the end of the period you have paid for. See <a href="/docs/billing">plans and billing</a>.' },
     ] as QA[],
     ctaTitle: 'Get next week’s posts off your plate.',
     ctaText: (days: number, price: number) => `${days} days free, no card. Then from $${price}/month.`,
-    pricingLabel: 'Plans and pricing',
     supportBubble: 'Support',
   },
   pricingPage: {
@@ -536,7 +570,7 @@ const en = {
     lead: (p: { count: number; price: number; days: number }) => `Create drafts and schedule posts on ${p.count} networks with one REST API. It is included in every plan, from $${p.price} a month, and you can try it free for ${p.days} days.`,
     readDocs: 'Read the API docs',
     discuss: 'Discuss an integration',
-    body: (p: { request: string; response: string; perHour: number; count: number; live: string; prices: string }) => `<h2>Create a post with one request</h2><p>Send the channel, the text and the time to <code>POST /posts</code>. This request saves a draft on your calendar:</p>${p.request}<p>The API answers <code>201</code> and returns a post id for each channel:</p>${p.response}<p>To schedule the post, change <code>draft</code> to <code>schedule</code> and set <code>date</code> to a future time in UTC. If the time has already passed, the post publishes right away. The type <code>now</code> also publishes right away.</p><p>Some networks need more than text. For example, YouTube needs a title, a visibility and a video, and Slack needs the channel to post in. <code>GET /integration-settings/:id</code> lists the <code>settings</code> fields and rules for a channel, and the <a href="/docs/channels">channel guides</a> explain them.</p><h2>Start in three steps</h2><ol><li>Connect your social accounts in PostDelegate with Add Channel.</li><li>Copy your API key from Settings, Agents / Dev. Send the key on its own in the <code>Authorization</code> header, as in the example.</li><li>Call <code>GET /integrations</code> to get your channel ids. Then create a draft and check it on the calendar.</li></ol><p>Every path starts with <code>https://app.postdelegate.com/api/public/v1</code>.</p><h2>Limits and checks</h2><ul><li>Each workspace can send ${p.perHour} <code>POST /posts</code> requests an hour. After that the API answers <code>429</code> for one hour. The <code>Retry-After</code> header gives the seconds left. One request can cover several channels and counts once.</li><li>The API applies the same checks as the app. If a post breaks a rule of a network, the answer is <code>400</code> with the reason and the channel name, or the position of the entry in <code>posts</code>, such as <code>posts.0</code>.</li><li>Call the API from a server or a script. Browsers cannot call it from another website.</li><li>To hear when a post is published, set up a <a href="/docs/webhooks">webhook</a>.</li></ul><h2>Networks you can post to</h2><p>${p.count} networks connect today: ${p.live}.</p><h2>When this API is not the right fit</h2><ul><li>LinkedIn company Pages and Pinterest cannot be connected yet. They are waiting for approval. LinkedIn works for personal profiles.</li><li>Instagram needs a Business or Creator account.</li><li>X works only through your own X developer app, and X bills you for API use.</li><li>Posts for TikTok go to the TikTok inbox of the account. You finish them in the TikTok app.</li><li>If you build a product for other people, each of them needs a PostDelegate workspace. They authorize your <a href="/docs/api#apps-and-oauth-tokens">OAuth app</a>, and you post with the token you receive.</li></ul><h2>Prices</h2><p>The API is included in every plan. Prices are in US dollars.</p>${p.prices}<p>See <a href="/pricing">what each plan includes</a>.</p><h2>For AI agents and code generators</h2><p>The <a href="/openapi.json">OpenAPI 3.1 file</a> describes every endpoint. You can import it into Postman or a code generator. Coding agents can read <a href="/agents/AGENTS.md">AGENTS.md</a>. An AI assistant can use the <a href="/mcp">MCP server</a> to work with the same calendar.</p><h2>Keep credentials out of content</h2><p>Store your API key in your application or agent’s secure settings. Do not include it in prompts, public repositories or screenshots. You can rotate it at any time in the app.</p><h2>Explore the docs</h2><p><a href="/docs/api">API</a> · <a href="/docs/api/posts">Posts</a> · <a href="/docs/api/uploads">Uploads</a> · <a href="/docs/api/channels">Channels</a> · <a href="/docs/webhooks">Webhooks</a> · <a href="/docs/mcp">MCP</a> · <a href="/agents">Agent overview</a> · <a href="/best/social-media-scheduling-apis">Social media scheduling APIs compared</a></p>`,
+    body: (p: { request: string; response: string; perHour: number; count: number; live: string; prices: string }) => `<h2>Create a post with one request</h2><p>Send the channel, the text and the time to <code>POST /posts</code>. This request saves a draft on your calendar:</p>${p.request}<p>The API answers <code>201</code> and returns a post id for each channel:</p>${p.response}<p>To schedule the post, change <code>draft</code> to <code>schedule</code> and set <code>date</code> to a future time in UTC. If the time has already passed, the post publishes right away. The type <code>now</code> also publishes right away.</p><p>Some networks need more than text. For example, YouTube needs a title, a visibility and a video, and Slack needs the channel to post in. <code>GET /integration-settings/:id</code> lists the <code>settings</code> fields and rules for a channel, and the <a href="/docs/channels">channel guides</a> explain them.</p><h2>Start in three steps</h2><ol><li>Connect your social accounts in PostDelegate with Add Channel.</li><li>Copy your API key from Settings, Agents / Dev. Send the key in the <code>Authorization</code> header, as in the example.</li><li>Call <code>GET /integrations</code> to get your channel ids. Then create a draft and check it on the calendar.</li></ol><p>Every path starts with <code>https://app.postdelegate.com/api/public/v1</code>.</p><h2>Limits and checks</h2><ul><li>Each workspace can send ${p.perHour} <code>POST /posts</code> requests an hour. After that the API answers <code>429</code> for one hour. The <code>Retry-After</code> header gives the seconds left. One request can cover several channels and counts once.</li><li>The API applies the same checks as the app. If a post breaks a rule of a network, the answer is <code>400</code> with the reason and the channel name, or the position of the entry in <code>posts</code>, such as <code>posts.0</code>.</li><li>Call the API from a server or a script. Browsers cannot call it from another website.</li><li>To hear when a post is published, set up a <a href="/docs/webhooks">webhook</a>.</li></ul><h2>Networks you can post to</h2><p>${p.count} networks connect today: ${p.live}.</p><h2>When this API is not the right fit</h2><ul><li>LinkedIn company Pages and Pinterest cannot be connected yet. They are waiting for approval. LinkedIn works for personal profiles.</li><li>Instagram needs a Business or Creator account.</li><li>X works only through your own X developer app, and X bills you for API use.</li><li>Posts for TikTok go to the TikTok inbox of the account. You finish them in the TikTok app.</li><li>If you build a product for other people, each of them needs a PostDelegate workspace. They authorize your <a href="/docs/api#apps-and-oauth-tokens">OAuth app</a>, and you post with the token you receive.</li></ul><h2>Prices</h2><p>The API is included in every plan. Prices are in US dollars.</p>${p.prices}<p>See <a href="/pricing">what each plan includes</a>.</p><h2>For AI agents and code generators</h2><p>The <a href="/openapi.json">OpenAPI 3.1 file</a> describes every endpoint. You can import it into Postman or a code generator. Coding agents can read <a href="/agents/AGENTS.md">AGENTS.md</a>. An AI assistant can use the <a href="/mcp">MCP server</a> to work with the same calendar.</p><h2>Keep credentials out of content</h2><p>Store your API key in your application or agent’s secure settings. Do not include it in prompts, public repositories or screenshots. You can rotate it at any time in the app.</p><h2>Explore the docs</h2><p><a href="/docs/api">API</a> · <a href="/docs/api/posts">Posts</a> · <a href="/docs/api/uploads">Uploads</a> · <a href="/docs/api/channels">Channels</a> · <a href="/docs/webhooks">Webhooks</a> · <a href="/docs/mcp">MCP</a> · <a href="/agents">Agent overview</a> · <a href="/best/social-media-scheduling-apis">Social media scheduling APIs compared</a></p>`,
   },
   comparePage: {
     title: 'Social Media Scheduler Comparisons (2026) | PostDelegate',

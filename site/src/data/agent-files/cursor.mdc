@@ -42,7 +42,7 @@ Networks that support follow-ups include {{followup_names}}. Check the connected
 
 {{safety}}
 - Read `POSTDELEGATE_API_KEY` from the environment. Never commit it or put it in front-end code.
-- Errors: `401` is a bad or rotated key (REST takes no `Bearer `). `400` is validation, so fix the named field. `402` is a plan limit. `429` is the hourly post limit.
+- Errors: `401` is a bad or rotated key. `400` is validation, so fix the named field. `402` is a plan limit. `429` is the hourly post limit.
 
 
 ## Results to reviewed drafts

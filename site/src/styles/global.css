@@ -14,7 +14,7 @@ html{background:var(--bg);color:var(--text);scroll-behavior:smooth;scroll-paddin
 body{margin:0;min-width:0;min-height:100vh;font-family:var(--font-sans);font-size:16px;-webkit-font-smoothing:antialiased;overflow-x:clip}
 button,input,select,textarea{font:inherit}button,summary{cursor:pointer}a,button{-webkit-tap-highlight-color:transparent}a{text-decoration:none}img,svg{max-width:100%}button{color:inherit}summary{list-style:none}summary::-webkit-details-marker{display:none}
 :focus-visible{outline:2px solid #c8ff4d;outline-offset:5px;border-radius:5px}::selection{color:#fff;background:#7357ff}[hidden]{display:none!important}
-.container,.container-x{width:min(1160px,calc(100% - 48px));margin-inline:auto}.home-wide{width:min(1240px,calc(100% - 40px));margin-inline:auto}.section{padding-block:110px}
+.container,.container-x{width:min(1160px,calc(100% - 48px));margin-inline:auto}.section{padding-block:110px}
 .section-heading,.h2{font-size:clamp(34px,4.15vw,52px);line-height:1.15;font-weight:800;letter-spacing:-.035em;text-wrap:balance}.section-intro{margin:21px auto 0;max-width:660px;font-size:21px;line-height:1.55;color:var(--muted);text-wrap:pretty}
 .eyebrow{display:block;color:#bca9ff;font-size:12px;font-weight:700;line-height:1.5;letter-spacing:.16em;text-transform:uppercase}.muted,.lead{color:var(--muted)}.lead{font-size:20px;line-height:1.65}
 .button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:52px;border:1px solid transparent;border-radius:100px;padding:13px 24px;background:#fff;color:#101010;font-size:15px;font-weight:650;line-height:1.5;text-align:center;transition:background .18s,transform .18s,border-color .18s}.button:hover,.btn:hover{background:#eae7f7;transform:translateY(-2px)}.button svg,.btn svg{flex-shrink:0}.button-outline,.btn-outline,.btn-ghost{border-color:#777;color:#fff;background:transparent}.button-outline:hover,.btn-outline:hover,.btn-ghost:hover{background:#222;border-color:#fff}.btn-lg{padding:16px 28px;font-size:16px;min-height:58px}.btn-primary,.btn-white{color:#101010;background:#fff}.button-dark{color:#fff;background:#111;border-color:#333}
@@ -23,12 +23,15 @@ button,input,select,textarea{font:inherit}button,summary{cursor:pointer}a,button
 .chip{display:inline-block;padding:5px 11px;border:1px solid #ffffff32;border-radius:20px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}.mock{border:1px solid #ffffff20;border-radius:18px;background:#151515}.g-purple{background:linear-gradient(125deg,#620fa9,#3b0566)}.g-magenta{background:linear-gradient(130deg,#7c167f,#9c1c86)}.g-blue{background:linear-gradient(130deg,#293896,#271465)}.g-violet{background:linear-gradient(135deg,#502092,#6223b8)}.g-night{background:linear-gradient(135deg,#252153,#3d2875)}.tile-ai{display:inline-flex;align-items:center;justify-content:center;flex:none}.doodle-draw{pointer-events:none}
 .pd-accent{pointer-events:none}.pd-arc,.pd-ring{position:absolute;display:block}.pd-arc svg,.pd-ring svg{display:block;width:100%;height:100%;overflow:visible}.pd-arc i,.pd-ring i{position:absolute;width:.16em;height:.16em;min-width:7px;min-height:7px;border-radius:50%;background:#c8ff4d;box-shadow:0 0 0 .05em #0d0d0d,0 0 .4em #c8ff4d99}.pd-arc i{right:-.05em;top:40%;translate:0 -50%}.pd-ring i{right:1.7%;top:41.7%;translate:50% -50%}.pd-ring{rotate:-4deg}.pd-planet{position:absolute;overflow:visible}.shot{border:1px solid #333;border-radius:24px;box-shadow:0 35px 100px #0008}.grad-text{color:#fff}
 @keyframes floaty{50%{transform:translateY(-7px) rotate(4deg)}}.floaty{animation:floaty 8s ease-in-out infinite}
-@media(max-width:767px){.container,.container-x,.home-wide{width:calc(100% - 36px)}.section{padding-block:72px}.section-intro{font-size:17px;line-height:1.65}.section-heading,.h2{font-size:34px}.button,.btn{min-height:49px;padding:12px 20px}.prose-pd{font-size:16px}}
+@media(max-width:767px){.container,.container-x{width:calc(100% - 36px)}.section{padding-block:72px}.section-intro{font-size:17px;line-height:1.65}.section-heading,.h2{font-size:34px}.button,.btn{min-height:49px;padding:12px 20px}.prose-pd{font-size:16px}}
 /* Translated pages. Arabic: its own font after the Latin one, no letter-spacing (it breaks the joined script).
    A word too long for a narrow heading breaks instead of overflowing. */
 html[lang=ar] body{font-family:'Plus Jakarta Sans','Noto Sans Arabic',ui-sans-serif,system-ui,sans-serif;line-height:1.6}
 html[lang=ar] *{letter-spacing:normal!important}
 html:not([lang=en]) :is(h1,h2,h3){overflow-wrap:break-word}
+/* data-phone-fold (Base.astro): always open on wider screens, so only phones get a button with a plus or minus */
+@media(min-width:601px){[data-phone-fold]>summary{pointer-events:none}}
+@media(max-width:600px){[data-phone-fold]>summary::after{content:'+';content:'+' / ''}[data-phone-fold][open]>summary::after{content:'−';content:'−' / ''}}
 /* Right-to-left: arrows at the end of a link point the reading way */
 :where([dir=rtl] a>span[aria-hidden=true]:last-child:not(.flag)){display:inline-block}
 [dir=rtl] a>span[aria-hidden=true]:last-child:not(.flag,.cta-orb){scale:-1 1}
