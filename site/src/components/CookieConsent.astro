@@ -201,8 +201,8 @@ const privacy = `${SITE.legal.privacy}#cookies`;
         return rect.height > 0 && rect.bottom > area.top && rect.top < area.bottom && rect.right > area.left && rect.left < area.right;
       });
     };
-    // Keep watching while scrolling. A delayed font load or switching
-    // pricing periods can move a protected element without a scroll.
+    // Keep watching while scrolling. Switching pricing periods or opening
+    // the phone menu can move a protected element without a scroll.
     let atEnd = false;
     let watching = false;
     const reveal = () => {
@@ -220,7 +220,7 @@ const privacy = `${SITE.legal.privacy}#cookies`;
     const deferReveal = () => requestAnimationFrame(reveal);
     const stopWatching = () => {
       watching = false;
-      removeEventListener('scroll', reveal);
+      removeEventListener('scroll', reveal, true);
       document.removeEventListener('change', reveal);
       document.removeEventListener('toggle', reveal, true);
       banner.removeEventListener('focusout', deferReveal);
@@ -234,7 +234,8 @@ const privacy = `${SITE.legal.privacy}#cookies`;
       if (view === 'banner') {
         watching = true;
         reveal();
-        addEventListener('scroll', reveal, { passive: true });
+        // capture: the open phone menu scrolls inside itself
+        addEventListener('scroll', reveal, { passive: true, capture: true });
         document.addEventListener('change', reveal);
         document.addEventListener('toggle', reveal, true);
         banner.addEventListener('focusout', deferReveal);
